@@ -183,7 +183,7 @@ try {
             : 0;
     if ($discoveryResult) {
         $prefill = icct_nms_scan_wizard_values($discoveryResult);
-        $matches = icct_nms_scan_existing($prefill['hostname']);
+        $matches = $prefill['linked_host'] ? [$prefill['linked_host']] : icct_nms_scan_existing($prefill['hostname']);
         if (count($matches) > 1) {
             throw new InvalidArgumentException(
                 'Multiple saved devices match this address. Review them in Device Mgmt before adding another device.',
@@ -266,6 +266,11 @@ try {
     }
     if ($wizard) {
         require dirname(__DIR__, 2) . '/inventory/services/wizard_view.php';
+        $automationNetworkId = $id ? (int) icct_nms_meta('automation_network_for_host_' . $id) : 0;
+        if ($automationNetworkId) {
+            [$networkDeviceType, $networkProtocolChoices] = icct_nms_automation_defaults($automationNetworkId);
+            $protocolDraft = array_values(array_unique(array_merge($protocolDraft ?? [], $networkProtocolChoices)));
+        }
         if (!empty($discoveryResult) && (int) $old['snmp_version'] > 0) {
             $scanJob = icct_nms_scan_job($scanResult['job_id']);
             $protocolDraft = array_values(
@@ -274,6 +279,9 @@ try {
                     'lldp',
                 ]),
             );
+        }
+        if (!empty($prefill['onboard_protocols'])) {
+            $protocolDraft = array_unique(array_merge($protocolDraft ?? [], $prefill['onboard_protocols']));
         }
         echo '<script type="application/json" id="protocol-default-values">' .
             json_encode(

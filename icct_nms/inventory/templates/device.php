@@ -131,6 +131,16 @@ foreach (
 }
 icct_nms_select('Segment', 'category_id', $categories, $values['category_id']);
 $typeProfiles = icct_nms_device_types();
+$deviceRules = array_column(db_fetch_assoc('SELECT id,host_template,availability_method FROM automation_templates'), null, 'id');
+$snmpDefaults = [];
+if (is_realm_allowed(23)) {
+    foreach (db_fetch_assoc('SELECT snmp_id,snmp_version,snmp_port,snmp_timeout,max_oids,snmp_auth_protocol,snmp_priv_protocol
+        FROM automation_snmp_items ORDER BY snmp_id,sequence,id') as $item) {
+        $group = $item['snmp_id'];
+        unset($item['snmp_id']);
+        $snmpDefaults[$group] ??= $item;
+    }
+}
 $typeChoices = ['' => 'None'];
 foreach ($typeProfiles as $profile) {
     if ((int) $profile['category_id'] === (int) $values['category_id']) {
@@ -141,11 +151,31 @@ icct_nms_select('Device Type', 'device_type', $typeChoices, $values['device_type
             <script
                 type="application/json"
                 id="device-type-profiles"><?= json_encode(
-                    array_map(static function ($p) {
+                    array_map(static function ($p) use ($deviceRules, $snmpDefaults) {
+                        $settings = [];
+                        foreach ($p['protocol_settings'] ?? [] as $section => $fields) {
+                            $allowed = icct_nms_protocol_preset_fields($section);
+                            if ($section === 'ntp') $allowed = array_merge($allowed, icct_nms_ntp_optional_fields());
+                            $settings[$section] = array_intersect_key($fields, array_flip($allowed));
+                        }
+                        if (isset($snmpDefaults[$p['snmp_id'] ?? 0])) {
+                            $settings['snmp'] = $snmpDefaults[$p['snmp_id']];
+                        }
+                        $rule = $deviceRules[$p['automation_rule_id'] ?? 0] ?? [];
+                        if ($rule && in_array('snmp', $p['protocols'] ?? [], true)) {
+                            $settings['snmp']['availability_method'] = $rule['availability_method'];
+                        }
                         return [
+                            'host_template_id' => $rule['host_template'] ?? 0,
                             'name' => $p['name'],
                             'category_id' => $p['category_id'],
+                            'notes' => $p['notes'] ?? '',
+                            'cross_launch_url' => $p['cross_launch_url'] ?? '',
+                            'rack_id' => $p['rack_id'] ?? 0,
                             'physical_ports' => $p['physical_ports'],
+                            'protocols' => $p['protocols'] ?? (!empty($p['snmp_id']) ? ['snmp'] : []),
+                            'protocol_settings' => $settings,
+                            'diagnostics' => $p['diagnostics'] ?? [],
                             'shape' => icct_nms_type_shape($p),
                         ];
                     }, array_values($typeProfiles)),

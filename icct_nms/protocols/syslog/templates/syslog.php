@@ -33,6 +33,7 @@ $syslogHelp = static function ($label, $help) {
 };
 ?>
 <div class="protocol-grid cols-2">
+    <?php if (empty($typeProtocolEditor)): ?>
     <label class="field">
         <span class="field-label">Source IP address <?php $syslogHelp('Source IP address', 'Uses the saved Syslog sender IP or the IP from Basic Information.'); ?></span>
         <input
@@ -41,6 +42,7 @@ $syslogHelp = static function ($label, $help) {
             value="<?= !empty($presetMode) ? '' : icct_nms_h(filter_var($syslog['source_address'] ?? $host['hostname'] ?? $values['hostname'] ?? $old['hostname'] ?? '', FILTER_VALIDATE_IP) ?: '') ?>"
             placeholder="<?= !empty($presetMode) ? 'Provided by each device' : 'Device IP required in Basic Information' ?>">
     </label>
+    <?php endif; ?>
     <?php
         $port = filter_var($syslogPortStatus['syslog_port'] ?? null, FILTER_VALIDATE_INT,
             ['options' => ['min_range' => 1, 'max_range' => 65535]]);

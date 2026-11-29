@@ -340,53 +340,6 @@
         }
         return n.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' ' + units[i];
     }
-    function mtrReadings(section, reports) {
-        if (!reports.length) {
-            section.append(el('small', 'mtr-empty', 'MTR: no reading'));
-            return;
-        }
-        const report = [...reports].sort((a, b) =>
-                (b.collected || '').localeCompare(a.collected || ''),
-            )[0],
-            final = report.hops.at(-1);
-        section.append(
-            el('b', 'mtr-heading', report.method),
-            el('small', 'mtr-path', report.collector + ' → ' + report.target),
-        );
-        const ms = (v) =>
-            v === null || v === undefined
-                ? 'Unavailable'
-                : Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' ms';
-        const values = {
-            'Latency (avg)': ms(final?.avg_ms),
-            'Packet loss': final ? final.loss_percent + '%' : 'Unavailable',
-            Measured: report.collected,
-        };
-        if (final && final.address !== report.target)
-            values['Final hop'] = final.address === '???' ? 'No reply' : final.address;
-        const rows = el('dl', '');
-        Object.entries(values).forEach(([k, v]) =>
-            rows.append(el('dt', '', k), el('dd', '', String(v))),
-        );
-        section.append(rows);
-        if (report.timed_out || report.status !== 'complete')
-            section.append(el('p', 'mtr-issue', report.timed_out ? 'MTR timed out' : 'MTR failed'));
-        else if (final?.loss_percent > 0)
-            section.append(
-                el(
-                    'p',
-                    'mtr-issue',
-                    'Hop ' +
-                        final.hop +
-                        ' · ' +
-                        final.address +
-                        ' reports ' +
-                        final.loss_percent +
-                        '% reply loss',
-                ),
-            );
-    }
-
     function showLink(link, anchor, event) {
         if (editing) return;
         clearTimeout(linkTimer);
@@ -402,7 +355,7 @@
         linkTip.hidden = false;
         linkTip.style.left = Math.max(8, Math.min(left + 14, window.innerWidth - 350)) + 'px';
         linkTip.style.top = Math.max(8, Math.min(top + 14, window.innerHeight - 300)) + 'px';
-        const loading = el('p', '', 'Loading link and MTR readings…');
+        const loading = el('p', '', 'Loading link readings…');
         linkTip.append(loading);
         function refresh() {
             fetch(
@@ -470,7 +423,6 @@
                             });
                             section.append(rows);
                         }
-                        mtrReadings(section, fresh.mtr?.[i] || []);
                         linkTip.append(section);
                     });
                     linkTip.scrollTop = scrollTop;
@@ -528,7 +480,7 @@
             hit.classList.add('topology-link-hit');
             hit.style.stroke = 'transparent';
             hit.setAttribute('tabindex', '0');
-            hit.setAttribute('aria-label', 'Link bandwidth and MTR: ' + link.label);
+            hit.setAttribute('aria-label', 'Link bandwidth: ' + link.label);
             hit.setAttribute('aria-describedby', linkTip.id);
             hit.addEventListener('pointerenter', (e) => {
                 if (!activeLink) showLink(link, hit, e);

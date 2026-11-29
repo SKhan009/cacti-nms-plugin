@@ -6,24 +6,7 @@ $networkField = function ($key, $label, $kind = 'text', $tip = '', $extra = '') 
     <div
         class="field"
         <?= $extra ?>>
-        <label for="network_<?= $key ?>"><?= icct_nms_h($label) ?><?php if ($tip !== ''): ?> <span
-                    class="field-info"
-                    tabindex="0"
-                    role="img"
-                    aria-label="Information about <?= icct_nms_h($label) ?>"
-                    data-tooltip="<?= icct_nms_h($tip) ?>">
-                    <svg
-                        viewBox="0 0 20 20"
-                        aria-hidden="true">
-                        <circle
-                            cx="10"
-                            cy="10"
-                            r="8" />
-                        <path d="M10 9v5M10 6v.5" />
-                    </svg>
-                </span>
-            <?php endif; ?>
-        </label>
+        <label for="network_<?= $key ?>" data-field-help="<?= icct_nms_h($tip) ?>"><?= icct_nms_h($label) ?></label>
         <?php if (isset($networkOptions[$key])):
             $selected = is_array($value) ? $value : explode(',', (string)$value); ?>
             <select
@@ -100,18 +83,18 @@ $networkField = function ($key, $label, $kind = 'text', $tip = '', $extra = '') 
     </div>
     <h3>General Settings</h3>
     <div class="form-grid">
-        <?php $networkField('name', 'Network Name *');
-$networkField('poller_id', 'Data Collector');
-$networkField('site_id', 'Associated Site');
-$networkField('sched_type', 'Schedule Type');
+        <?php $networkField('name', 'Network Name *', 'text', 'Enter a name you will recognize in the Networks list and discovery results.');
+$networkField('poller_id', 'Data Collector', 'text', 'Choose the collector that can reach the addresses in this network.');
+$networkField('site_id', 'Associated Site', 'text', 'Choose the site associated with devices discovered on this network.');
+$networkField('sched_type', 'Schedule Type', 'text', 'Choose Manual to start discovery yourself, or select how often Cacti should run it.');
 $networkField(
     'dns_servers',
     'Alternate DNS Servers',
     'text',
     'Space-separated DNS IP addresses or names. Blank uses the collector’s DNS.',
 );
-$networkField('threads', 'Discovery Threads');
-$networkField('run_limit', 'Run Limit');
+$networkField('threads', 'Discovery Threads', 'text', 'Set how many discovery workers can check addresses at the same time.');
+$networkField('run_limit', 'Run Limit', 'text', 'Set the maximum duration of one discovery run.');
 $networkField('total_ips', 'Total IP Addresses', 'read', 'Calculated when the network is saved.'); ?>
     </div>
     <div class="network-subnets">
@@ -119,25 +102,25 @@ $networkField('total_ips', 'Total IP Addresses', 'read', 'Calculated when the ne
             'subnet_range',
             'Subnet Range *',
             'textarea',
-            'Comma-separated IPs, CIDR ranges, netmask ranges or wildcards. Example: 192.168.1.0/24.',
+            'Enter addresses or ranges separated by commas or new lines. Use 10.0.2.15/32 for one host or 10.0.2.0/24 for a subnet.',
         ); ?>
     </div>
     <div class="network-toggle-grid">
         <?php foreach (
             [
-                'enabled' => 'Network Enabled',
-                'enable_netbios' => 'Enable NetBIOS',
-                'add_to_cacti' => 'Automatically Add to Cacti',
-                'same_sysname' => 'Allow Same sysName on Different Hosts',
-                'rerun_data_queries' => 'Rerun Data Queries',
-            ] as $key => $label
+                'enabled' => ['Network Enabled', 'Allow the scheduler to run discovery for this network.'],
+                'enable_netbios' => ['Enable NetBIOS', 'Look up NetBIOS names during discovery.'],
+                'add_to_cacti' => ['Automatically Add to Cacti', 'Create Cacti devices automatically when discovered hosts match an automation rule.'],
+                'same_sysname' => ['Allow Same sysName on Different Hosts', 'Allow different hosts to be discovered with the same SNMP system name.'],
+                'rerun_data_queries' => ['Rerun Data Queries', 'Run data queries again for known devices during discovery.'],
+            ] as $key => [$label, $tip]
         ) {
-            $networkField($key, $label, 'checkbox');
+            $networkField($key, $label, 'checkbox', $tip);
         } ?>
     </div>
     <h3>Notification Settings</h3>
     <div class="form-grid">
-        <?php $networkField('notification_enabled', 'Notifications', 'checkbox');
+        <?php $networkField('notification_enabled', 'Notifications', 'checkbox', 'Send discovery reports to the recipients configured below.');
 $networkField(
     'notification_email',
     'Notification Email',
@@ -169,14 +152,14 @@ $networkField(
             'Uses the Cacti server timezone.',
             'data-network-schedules="2,3,4,5"',
         );
-$networkField('recur_every', 'Rerun Every', 'text', '', 'data-network-schedules="2,3"');
-$networkField('day_of_week', 'Days of Week', 'multi', '', 'data-network-schedules="3"');
-$networkField('month', 'Months of Year', 'multi', '', 'data-network-schedules="4,5"');
-$networkField('day_of_month', 'Days of Month', 'multi', '', 'data-network-schedules="4"');
-$networkField('monthly_week', 'Weeks of Month', 'multi', '', 'data-network-schedules="5"');
-$networkField('monthly_day', 'Days of Week', 'multi', '', 'data-network-schedules="5"'); ?>
+$networkField('recur_every', 'Rerun Every', 'text', 'Choose the number of days or weeks between runs, according to the schedule type.', 'data-network-schedules="2,3"');
+$networkField('day_of_week', 'Days of Week', 'multi', 'Select the weekdays on which discovery should run.', 'data-network-schedules="3"');
+$networkField('month', 'Months of Year', 'multi', 'Select the months in which discovery should run.', 'data-network-schedules="4,5"');
+$networkField('day_of_month', 'Days of Month', 'multi', 'Select the calendar dates on which discovery should run.', 'data-network-schedules="4"');
+$networkField('monthly_week', 'Weeks of Month', 'multi', 'Choose which occurrence of the selected weekday to use each month.', 'data-network-schedules="5"');
+$networkField('monthly_day', 'Days of Week', 'multi', 'Choose the weekdays to use with the selected weeks of the month.', 'data-network-schedules="5"'); ?>
     </div>
-    <h3>Discovery Methods</h3>
+    <h3 data-field-help="Select the checks the collector should run for addresses in this network. You can combine methods.">Discovery Methods</h3>
     <input
         type="hidden"
         name="scan_methods_present"
@@ -201,13 +184,49 @@ $networkField('monthly_day', 'Days of Week', 'multi', '', 'data-network-schedule
         );
 $networkField('scan_timeout', 'Probe Timeout (ms)', 'number', '100–10000 ms per probe.'); ?>
     </div>
+    <h3>Add Device Defaults</h3>
+    <input type="hidden" name="onboard_present" value="1">
+    <div class="form-grid">
+        <div class="field">
+            <label for="network-onboard-type" data-field-help="Devices added from this network inherit the selected type’s protocols. Select extra protocols below to include them as well.">Device type preset</label>
+            <select id="network-onboard-type" name="onboard_type">
+                <option value="">Unassigned</option>
+                <?php $segments = array_column(db_fetch_assoc('SELECT id,name FROM plugin_icct_nms_categories'), 'name', 'id');
+                $types = icct_nms_device_types();
+                $selectedType = $networkEdit['onboard_type'] ?? '';
+                $inherited = is_string($selectedType) ? ($types[$selectedType]['protocols'] ?? []) : [];
+                $extras = (array) ($networkEdit['onboard_protocols'] ?? []);
+                foreach ($types as $key => $type): ?>
+                    <option value="<?= icct_nms_h($key) ?>" data-protocols="<?= icct_nms_h(json_encode(array_values($type['protocols'] ?? []))) ?>" <?= ($networkEdit['onboard_type'] ?? '') === $key ? 'selected' : '' ?>>
+                        <?= icct_nms_h(($segments[$type['category_id']] ?? 'Unclassified') . ' / ' . $type['name']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+    </div>
+    <p>Device type protocols are selected automatically. Select any additional protocols for this network.</p>
+    <div class="network-toggle-grid">
+        <?php foreach (icct_nms_network_device_protocols() as $key => $label):
+            $fromType = in_array($key, $inherited, true);
+            $extra = in_array($key, $extras, true); ?>
+            <label class="network-check">
+                <input type="hidden" name="onboard_protocols[]" value="<?= icct_nms_h($key) ?>"
+                    data-protocol-extra <?= $extra && $fromType ? '' : 'disabled' ?>>
+                <input type="checkbox" name="onboard_protocols[]" value="<?= icct_nms_h($key) ?>"
+                    data-extra="<?= $extra ? '1' : '0' ?>"
+                    <?= $fromType || $extra ? 'checked' : '' ?> <?= $fromType ? 'disabled' : '' ?>>
+                <?= icct_nms_h($label) ?>
+                <span class="protocol-origin from-type">Device type</span>
+                <span class="protocol-origin from-network">Network extra</span>
+            </label>
+        <?php endforeach; ?>
+    </div>
     <h3>Reachability Settings</h3>
     <div class="form-grid">
-        <?php $networkField('snmp_id', 'SNMP Options');
-$networkField('ping_method', 'Ping Method');
-$networkField('ping_port', 'Ping Port', 'number', '', 'data-network-ping="2,3,5"');
-$networkField('ping_timeout', 'Ping Timeout (ms)', 'number', '', 'data-network-ping="1,2,3,5"');
-$networkField('ping_retries', 'Ping Retry Count', 'number', '', 'data-network-ping="1,2,3,5"'); ?>
+        <?php $networkField('ping_method', 'Ping Method', 'text', 'Choose how Cacti checks whether an address is reachable.');
+$networkField('ping_port', 'Ping Port', 'number', 'Enter the destination port used by the selected reachability method.', 'data-network-ping="2,3,5"');
+$networkField('ping_timeout', 'Ping Timeout (ms)', 'number', 'Set how many milliseconds to wait for a reply to each reachability check.', 'data-network-ping="1,2,3,5"');
+$networkField('ping_retries', 'Ping Retry Count', 'number', 'Set how many times to retry a reachability check after a timeout.', 'data-network-ping="1,2,3,5"'); ?>
     </div>
     <div class="type-editor-actions">
         <a

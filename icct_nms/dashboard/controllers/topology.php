@@ -11,7 +11,6 @@ require_once dirname(__DIR__, 2) . '/dashboard/rack-view/services/rack_view_serv
 require_once dirname(__DIR__, 2) . '/dashboard/topology/services/topology_view_service.php';
 require_once dirname(__DIR__, 2) . '/dashboard/topology/services/topology_summary_service.php';
 require_once dirname(__DIR__, 2) . '/dashboard/topology/services/topology_link_service.php';
-require_once dirname(__DIR__, 2) . '/dashboard/topology/services/topology_mtr_service.php';
 require_once dirname(__DIR__, 2) . '/dashboard/widgets/services/dashboard_service.php';
 require_once dirname(__DIR__, 2) . '/dashboard/widgets/services/lnms_service.php';
 try {
@@ -93,7 +92,6 @@ try {
                 $selected['target_identity'] ?? '',
             ),
         ];
-        $selected['mtr'] = [icct_nms_link_mtr($a), icct_nms_link_mtr($b)];
         echo json_encode($selected, JSON_THROW_ON_ERROR);
         exit();
     }

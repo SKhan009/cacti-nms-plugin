@@ -1,5 +1,6 @@
 <?php
 
+require_once __DIR__ . '/type_alarm_defaults.php';
 require_once __DIR__ . '/../../protocols/ntp/services/ntp_service.php';
 
 /** Whitelisted observations from the saved chrony sample; none issue another network query. */
@@ -201,7 +202,7 @@ function icct_nms_ntp_fault_assign_defaults($id, $settings = [])
     icct_backend_category_execute(
         'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ' .
             'ON DUPLICATE KEY UPDATE meta_key=meta_key',
-        [$key, '[]'],
+        [$key, json_encode(icct_nms_type_alarm_defaults($id, 'fault_rules'), JSON_THROW_ON_ERROR)],
     );
     $stored = db_fetch_cell_prepared(
         'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=? FOR UPDATE',

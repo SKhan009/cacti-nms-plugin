@@ -1,5 +1,5 @@
 <?php
-$passiveRules = $id ? icct_nms_passive_fault_rules($id) : [];
+$passiveRules = $typeAlarms['passive_rules'] ?? ($id ? icct_nms_passive_fault_rules($id) : []);
 $trapChoices = [
     '1.3.6.1.6.3.1.1.5.1' => 'coldStart',
     '1.3.6.1.6.3.1.1.5.2' => 'warmStart',

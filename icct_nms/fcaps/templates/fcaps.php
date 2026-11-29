@@ -2,7 +2,8 @@
 <section
     id="device-fcaps"
     class="device-fcaps"
-    hidden>
+    <?= isset($typeAlarms) ? 'data-type-alarms' : 'hidden' ?>>
+    <?php if (!isset($typeAlarms)): ?>
     <div
         class="fcaps-tabs"
         role="tablist"
@@ -25,10 +26,24 @@
                 tabindex="<?= $key === 'fault' ? '0' : '-1' ?>"><?= $label ?></button>
         <?php endforeach; ?>
     </div>
+    <?php endif; ?>
     <section
         id="fcaps-fault"
         role="tabpanel"
-        aria-labelledby="fcaps-tab-fault">
+        <?= isset($typeAlarms) ? 'aria-label="Alarm"' : 'aria-labelledby="fcaps-tab-fault"' ?>>
+        <?php if (isset($typeAlarms)): ?>
+        <div class="type-alarm-toolbar">
+            <div class="type-alarm-navigation">
+                <label class="field"><span class="field-label">Alarm type</span>
+                    <select id="type-alarm-source">
+                        <?php foreach (['rrd'=>'Cacti Data Source', 'snmp'=>'SNMP Faults', 'trap'=>'SNMP Traps and Informs', 'ntp'=>'NTP', 'netflow'=>'NetFlow / IPFIX'] as $source=>$label): ?>
+                            <option value="<?= $source ?>"><?= $label ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <input id="type-alarm-search" type="search" aria-label="Search alarm sources" placeholder="Search alarm sources">
+            </div>
+        <?php else: ?>
         <fieldset class="fault-source-options">
             <legend>Fault Source <span
                     class="field-info"
@@ -92,18 +107,20 @@
                     value="trap"> Trap and inform rules
             </label>
         </fieldset>
+        <?php endif; ?>
         <div class="fcaps-form-actions">
             <button
                 type="button"
-                class="button"
+                class="button<?= isset($typeAlarms) ? ' primary' : '' ?>"
                 id="add-fault-rule">+ Add Rule</button>
-            <button
+            <?php if (!isset($typeAlarms)): ?><button
                 type="submit"
                 class="button primary"
                 form="fault-form"
                 formnovalidate
-                id="save-fault-rule">Save</button>
+                id="save-fault-rule">Save</button><?php endif; ?>
         </div>
+        <?php if (isset($typeAlarms)): ?></div><?php endif; ?>
         <form
             id="fault-form"
             method="post">
@@ -190,7 +207,7 @@
             <?php require __DIR__ . '/../../protocols/netflow/templates/fault_rules.php'; ?>
         </section>
         <?php $faultCatalogue = icct_nms_fault_catalogue();
-        $faultRules = icct_nms_fault_rules($id);
+        $faultRules = $typeAlarms['fault_rules'] ?? icct_nms_fault_rules($id);
         $faultObservations = $id ? icct_nms_fault_observations($old) : []; ?>
         <script
             type="application/json"
@@ -199,6 +216,7 @@
                 JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE,
             ) ?></script>
     </section>
+    <?php if (!isset($typeAlarms)): ?>
     <section
         id="fcaps-configuration"
         role="tabpanel"
@@ -349,6 +367,7 @@
         <p>Security monitoring policies are not configured yet. Manage device credentials and
             enabled protocols in Protocol Config.</p>
     </section>
+    <?php endif; ?>
     <script
         type="application/json"
         id="fault-catalogue"><?= json_encode(
@@ -358,7 +377,7 @@
     <?php $ntpFaultCurrent = icct_nms_ntp_current($id);
     $ntpFaultAssignment = icct_nms_ntp_assignment($id);
     $ntpEditorParameters = icct_nms_ntp_fault_parameters(
-        icct_nms_ntp_fault_method($ntpFaultAssignment, $ntpFaultCurrent['sample']),
+        isset($typeAlarms) ? null : icct_nms_ntp_fault_method($ntpFaultAssignment, $ntpFaultCurrent['sample']),
     );
     foreach (icct_nms_ntp_fault_default_preset() as $parameter => $starter) {
         if (isset($ntpEditorParameters[$parameter])) {
@@ -385,7 +404,7 @@
     <script
         type="application/json"
         id="fault-mib-preset-values"><?= json_encode(
-            icct_nms_fault_presets($id),
+            icct_nms_fault_presets($id, isset($typeAlarms)),
             JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR,
         ) ?></script>
     <script

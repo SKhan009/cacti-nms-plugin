@@ -490,9 +490,21 @@ if (picker) {
     const trigger = document.querySelector('#add-protocol');
     const options = Array.from(picker.querySelectorAll('[data-protocol-target]'));
     const confirm = picker.querySelector('#confirm-protocols');
+    const selectAll = picker.querySelector('#select-all-protocols');
+    const available = options.filter(option => !option.disabled);
     const updatePicker = () => {
+        if (selectAll) {
+            const count = available.filter(option => option.checked).length;
+            selectAll.checked = count === available.length;
+            selectAll.indeterminate = count > 0 && count < available.length;
+            return;
+        }
         confirm.disabled = !options.some((option) => option.checked);
     };
+    selectAll?.addEventListener('change', () => {
+        available.forEach(option => { option.checked = selectAll.checked; });
+        updatePicker();
+    });
     trigger.addEventListener('click', () => {
         options.forEach((option) => {
             option.checked = !document.querySelector(
@@ -523,8 +535,13 @@ if (picker) {
     });
     options.forEach((option) => option.addEventListener('change', updatePicker));
     confirm.addEventListener('click', () => {
+        if (selectAll) {
+            available.filter(option => !option.checked).forEach(option => {
+                document.getElementById('protocol-' + option.dataset.protocolTarget).hidden = true;
+            });
+        }
         options
-            .filter((option) => option.checked)
+            .filter((option) => option.checked && !option.disabled)
             .forEach((option) => {
                 const target = document.querySelector(`#protocol-${option.dataset.protocolTarget}`);
                 target.hidden = false;
@@ -714,7 +731,7 @@ if (
 }
 
 // Credential visibility is an explicit, local display choice.
-document.querySelectorAll('input[type="password"]').forEach((input) => {
+function attachCredentialToggle(input) {
     if (input.name === 'snmp_community' || input.closest('fieldset[disabled]')) return;
     const wrapper = document.createElement('span');
     wrapper.className = 'password-wrap';
@@ -733,7 +750,7 @@ document.querySelectorAll('input[type="password"]').forEach((input) => {
     toggle.addEventListener('click', async () => {
         if (input.disabled) return;
         const show = input.type === 'password';
-        if (show && input.dataset.coreSecret && !input.value && !input.dataset.edited) {
+        if (show && input.dataset.coreSecret && !input.value && !input.dataset.edited && input.closest('[data-core-item]')?.dataset.coreItem !== '0') {
             const section = input.closest('[data-snmp-preset]');
             const owner = document.querySelector('#device-type-editor');
             toggle.disabled = true;
@@ -769,7 +786,8 @@ document.querySelectorAll('input[type="password"]').forEach((input) => {
         toggle.dataset.tooltip = toggle.getAttribute('aria-label');
     });
     wrapper.append(toggle);
-});
+}
+document.querySelectorAll('input[type="password"]').forEach(attachCredentialToggle);
 
 // Keep row actions visible inside the viewport even when the table scrolls.
 const rowMenus = Array.from(document.querySelectorAll('.row-menu'));
@@ -1221,17 +1239,14 @@ if (protocolStatesNode) {
 const diagnosticSettings = document.querySelector('.diagnostics-settings');
 if (diagnosticSettings) {
     const dependencies = {
-        ping_count: ['ping', 'arp', 'mtr_icmp', 'mtr_tcp'],
+        ping_count: ['ping', 'arp'],
         trace_hops: [
             'traceroute',
             'traceroute_icmp',
             'traceroute_tcp',
-            'mtr_icmp',
-            'mtr_tcp',
             'pathchar',
         ],
         bandwidth_seconds: ['iperf3', 'iperf3_udp', 'netperf'],
-        mtr_cycles: ['mtr_icmp', 'mtr_tcp'],
         pathchar_hops: ['pathchar'],
         pathchar_timeout: ['pathchar'],
     };
@@ -1244,15 +1259,6 @@ if (diagnosticSettings) {
             input.checked = traceGroup.checked;
         });
     });
-    const mtrGroup = diagnosticSettings.querySelector('[data-mtr-group]');
-    const mtrMethods = [
-        ...diagnosticSettings.querySelectorAll('input[name="diagnostic_tools[]"]'),
-    ].filter((input) => input.value.startsWith('mtr_'));
-    mtrGroup?.addEventListener('change', () => {
-        mtrMethods.forEach((input) => {
-            input.checked = mtrGroup.checked;
-        });
-    });
     const iperfGroup = diagnosticSettings.querySelector('[data-iperf-group]');
     const iperfMethods = [
         ...diagnosticSettings.querySelectorAll('input[name="diagnostic_tools[]"]'),
@@ -1262,17 +1268,7 @@ if (diagnosticSettings) {
             input.checked = iperfGroup.checked;
         });
     });
-    const monitor = diagnosticSettings.querySelector('input[name="mtr_background"]');
     const updateDiagnostics = () => {
-        if (monitor) {
-            monitor.disabled = !mtrMethods.some((input) => input.checked);
-            if (monitor.disabled) monitor.checked = false;
-        }
-        if (mtrGroup) {
-            const checked = mtrMethods.filter((input) => input.checked).length;
-            mtrGroup.checked = checked === mtrMethods.length && checked > 0;
-            mtrGroup.indeterminate = checked > 0 && checked < mtrMethods.length;
-        }
         if (traceGroup) {
             const checked = traceMethods.filter((input) => input.checked).length;
             traceGroup.checked = checked === traceMethods.length && checked > 0;

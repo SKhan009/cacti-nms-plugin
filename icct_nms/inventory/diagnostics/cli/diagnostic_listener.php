@@ -69,9 +69,7 @@ try {
         $queueWake = false; // Check the durable queue once per second; no alternate transport.
         if (microtime(true) - $lastQueueCheck >= 1) {
             $lastQueueCheck = microtime(true);
-            $queueWake = icct_backend_mtr_monitor_once($collector) || $queueWake;
             $queueWake =
-                $queueWake ||
                 db_fetch_cell_prepared(
                     "SELECT id FROM plugin_icct_nms_diagnostic_jobs WHERE poller_id=? AND status IN ('queued','running') LIMIT 1",
                     [$collector],

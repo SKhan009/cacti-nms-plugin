@@ -9,6 +9,11 @@ function icct_backend_nd_assignment_write($host_id, $assignment)
     if (!db_fetch_cell_prepared("SELECT id FROM host WHERE id=? AND deleted=''", [$host_id])) {
         throw new InvalidArgumentException('Device no longer exists.');
     }
+    icct_backend_nd_store_assignment($host_id, $assignment);
+}
+
+function icct_backend_nd_store_assignment($host_id, $assignment)
+{
     // Keep explicit unassigned rows so future-assignment rules cannot override a deliberate choice.
     icct_backend_category_execute(
         'INSERT INTO ' .

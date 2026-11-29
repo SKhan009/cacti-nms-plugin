@@ -10,13 +10,13 @@
     $versionsByPreset = array_fill_keys(array_column($groups, 'id'), []);
     $versionsByPreset[0] = [];
     foreach ($items as $option) {
-        $versionsByPreset[(int) $option['snmp_id']][(int) $option['snmp_version']] ??= $option;
+        $versionsByPreset[(int) $option['snmp_id']][(int) $option['snmp_version']][] = $option;
     }
     $selectedId = (int) ($typeValues['snmp_id'] ?? $editingType['snmp_id'] ?? 0);
     ?>
     <div class="protocol-grid cols-4">
         <label class="field">
-            <span class="field-label" data-field-help="Select an SNMP option set from Cacti. Save updates the shared Cacti preset. Each version shows its first polling option in the configured sequence.">Cacti SNMP preset</span>
+            <span class="field-label" data-field-help="Select an SNMP option set from Cacti. Save updates the shared Cacti preset. Options are listed in polling sequence.">Cacti SNMP preset</span>
             <select id="type-core-snmp-preset" name="snmp_id" form="device-type-editor">
                 <option value="0">Unassigned</option>
                 <?php foreach ($groups as $group): ?>
@@ -25,8 +25,37 @@
             </select>
         </label>
     </div>
-    <?php foreach ($versionsByPreset as $presetId => $versions): ?>
-        <fieldset class="radio-group" data-preset-versions="<?= $presetId ?>" <?= $selectedId === $presetId ? '' : 'hidden' ?>>
+    <?php
+    $new = is_array($typeValues['new_snmp'] ?? null) ? $typeValues['new_snmp'] : [];
+    $newVersion = (int) ($new['version'] ?? 0);
+    ?>
+    <div class="type-create-actions"><button type="button" class="button primary" id="type-add-snmp">+ Add SNMP Option</button></div>
+    <div id="type-new-snmp" class="protocol-grid cols-4" <?= $newVersion ? '' : 'hidden' ?>>
+        <label class="field"><span class="field-label">SNMP Version</span>
+            <select id="type-new-snmp-version">
+                <?php foreach ([1=>'v1',2=>'v2c',3=>'v3'] as $code=>$label): ?>
+                    <option value="<?= $code ?>" <?= $newVersion === $code ? 'selected' : '' ?>><?= $label ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <label class="field" id="type-new-snmp-name-field"><span class="field-label">New preset name</span>
+            <input id="type-new-snmp-name" maxlength="100" value="<?= icct_nms_h($new['name'] ?? '') ?>">
+        </label>
+    </div>
+    <?php
+    $defaults = array_map(static fn($field) => $field['default'] ?? '', $fields_snmp_item_with_retry);
+    foreach (['snmp_password','snmp_priv_passphrase','snmp_community'] as $secret) $defaults[$secret] = '';
+    foreach ([1,2,3] as $version) {
+        $draft = $defaults;
+        if ($version === $newVersion && is_array($new['fields'] ?? null)) {
+            foreach ($new['fields'] as $key=>$value) {
+                if (isset($draft[$key]) && is_string($value) && !in_array($key, ['snmp_password','snmp_priv_passphrase','snmp_community'], true)) $draft[$key] = $value;
+            }
+        }
+        $versionsByPreset[-1][$version][] = $draft + ['id'=>0];
+    }
+    foreach ($versionsByPreset as $presetId => $versions): ?>
+        <?php if ($presetId !== -1): ?><fieldset class="radio-group" data-preset-versions="<?= $presetId ?>" <?= $selectedId === $presetId ? '' : 'hidden' ?>>
             <legend data-field-help="<?= icct_nms_h($fields_snmp_item_with_retry['snmp_version']['description']) ?>">Select SNMP Version</legend>
             <?php foreach ([1, 2, 3] as $version): ?>
                 <label>
@@ -35,8 +64,8 @@
                         <?= $version === array_key_first($versions) ? 'checked' : '' ?>>SNMP V<?= $version ?>
                 </label>
             <?php endforeach; ?>
-        </fieldset>
-    <?php foreach ($versions as $version => $item):
+        </fieldset><?php endif; ?>
+    <?php foreach ($versions as $version => $entries): foreach ($entries as $item):
         if ($version === 3) {
             // Cacti derives the displayed security level from the saved protocols.
             $item['snmp_security_level'] = $item['snmp_auth_protocol'] === '[None]'
@@ -50,6 +79,7 @@
         }
         ?>
         <section data-core-item="<?= (int) $item['id'] ?>" data-snmp-version="<?= $version ?>" data-snmp-preset="<?= $presetId ?>" <?= $selectedId === $presetId && $version === array_key_first($versions) ? '' : 'hidden' ?>>
+            <?php if (count($entries) > 1): ?><h4>Option <?= (int) $item['sequence'] ?></h4><?php endif; ?>
             <div class="protocol-grid cols-4">
                 <?php foreach ($fields_snmp_item_with_retry as $key => $field):
                     if ($key === 'snmp_version' || !array_key_exists($key, $item)) continue;
@@ -58,6 +88,9 @@
                     $isSecret = in_array($key, ['snmp_community', 'snmp_password', 'snmp_priv_passphrase'], true);
                     if ($isSecret) {
                         $value = $raw ? 'Configured' : 'Unset';
+                    }
+                    if ($presetId === -1 && $key === 'snmp_community' && (string) $field['default'] !== '') {
+                        $value = 'Use Cacti default';
                     }
                     ?>
                     <label class="field">
@@ -78,6 +111,10 @@
                 <?php endforeach; ?>
             </div>
         </section>
+    <?php endforeach; endforeach; ?>
     <?php endforeach; ?>
-    <?php endforeach; ?>
+    <div class="type-create-actions type-snmp-cancel-actions">
+        <button type="button" class="button" id="type-cancel-snmp">Cancel</button>
+        <button type="button" class="button primary" data-save-item="snmp">Save</button>
+    </div>
 <?php endif; ?>

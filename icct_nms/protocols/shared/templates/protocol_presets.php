@@ -4,8 +4,8 @@ $wizard = true;
 $id = 0;
 $protocolPresets = icct_nms_protocol_presets();
 if (!empty($typeProtocolEditor)) {
-    foreach ($typeProtocolSettings as $section => $settings) {
-        $protocolPresets[$section] = array_replace($protocolPresets[$section] ?? [], $settings);
+    foreach ($typeProtocolSettings as $section => $sectionSettings) {
+        $protocolPresets[$section] = array_replace($protocolPresets[$section] ?? [], $sectionSettings);
     }
 }
 $failedProtocol = '';

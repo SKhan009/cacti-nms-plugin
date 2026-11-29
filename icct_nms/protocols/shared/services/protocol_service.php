@@ -68,6 +68,16 @@ function icct_nms_save_discovery($id, $input)
             'Collection interval must be a multiple of the poller interval.',
         );
     }
+    icct_backend_require_management();
+    icct_backend_require_device_access($id);
+    if (!db_fetch_cell_prepared("SELECT id FROM host WHERE id=? AND deleted=''", [$id])) {
+        throw new InvalidArgumentException('Device no longer exists.');
+    }
+    icct_nms_store_discovery_preset($id, $preset, !empty($input['collection_enabled']));
+}
+
+function icct_nms_store_discovery_preset($id, $preset, bool $enabled)
+{
     // Create a device-specific snapshot, never mutate a preset used by other devices.
     icct_backend_category_execute(
         'INSERT INTO ' .
@@ -76,10 +86,10 @@ function icct_nms_save_discovery($id, $input)
         array_merge(array_values($preset), [icct_backend_current_user_id()]),
     );
     $presetId = (int) db_fetch_cell('SELECT LAST_INSERT_ID()');
-    icct_backend_nd_assignment_write($id, [
+    icct_backend_nd_store_assignment($id, [
         'preset_id' => $presetId,
         'methods' => '',
-        'collection_enabled' => !empty($input['collection_enabled']) ? 1 : 0,
+        'collection_enabled' => $enabled ? 1 : 0,
     ]);
 }
 
@@ -100,6 +110,11 @@ function icct_nms_save_diagnostics($id, $input)
         return;
     }
     icct_backend_require_management(3);
+    icct_nms_store_diagnostic_profile($id, $input);
+}
+
+function icct_nms_store_diagnostic_profile($id, $input)
+{
     $profile = icct_backend_diag_profile_validate(
         $input + [
             'diagnostic_profile_name' => 'ICCT device ' . $id . ' ' . bin2hex(random_bytes(6)),
@@ -108,9 +123,9 @@ function icct_nms_save_diagnostics($id, $input)
     icct_backend_category_execute(
         'INSERT INTO ' .
             ('plugin_icct_nms_diagnostic_profiles(name,tools,ping_count,trace_hops,bandwidth_seconds,' .
-                'mtr_cycles,mtr_background,mtr_interval,arp_interface,pathchar_hops,pathchar_timeout,' .
+                'arp_interface,pathchar_hops,pathchar_timeout,' .
                 'updated_by,updated_at) ') .
-            'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NOW())',
+            'VALUES(?,?,?,?,?,?,?,?,?,NOW())',
         array_merge(array_values($profile), [icct_backend_current_user_id()]),
     );
     icct_backend_category_execute(

@@ -20,28 +20,7 @@
             type="hidden"
             name="port_settings"
             value="<?= icct_nms_h(json_encode($portSettings, JSON_THROW_ON_ERROR)) ?>">
-        <div class="field port-monitor-switch">
-            <span class="field-label">Port Monitoring <span
-                    class="field-info"
-                    tabindex="0"
-                    data-tooltip="Enable the saved link-status alarms for this device."
-                    aria-label="About Port Monitoring">ⓘ</span>
-            </span>
-            <label class="switch-label">
-                <input
-                    class="switch-input"
-                    type="checkbox"
-                    id="port-monitor-enabled"
-                    <?= $portSettings['enabled'] ? 'checked' : '' ?>
-
-                    aria-label="Port Monitoring">
-                <span class="switch-track"></span>
-                <span id="port-monitor-label"><?= $portSettings['enabled'] ? 'Yes' : 'No' ?></span>
-            </label>
-        </div>
-        <div
-            id="port-rows"
-            class="port-config-rows"></div>
+        <?php require __DIR__ . '/port_controls.php'; ?>
     </form>
     <script
         type="application/json"

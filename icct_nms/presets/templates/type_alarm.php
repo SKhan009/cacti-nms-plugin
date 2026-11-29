@@ -1,0 +1,22 @@
+<?php
+require_once __DIR__ . '/../../shared/services/presentation.php';
+$alarmGraphs = [];
+foreach (db_fetch_assoc('SELECT host_template_id, graph_template_id FROM host_template_graph') as $link) {
+    $alarmGraphs[$link['host_template_id']][] = (int) $link['graph_template_id'];
+}
+$savedTemplate = empty($editingType['automation_rule_id']) ? 0 : (int) db_fetch_cell_prepared(
+    'SELECT host_template FROM automation_templates WHERE id=?', [$editingType['automation_rule_id']]);
+?>
+<script type="application/json" id="alarm-template-links"><?= json_encode(['graphs'=>$alarmGraphs, 'saved'=>$savedTemplate], JSON_THROW_ON_ERROR) ?></script>
+<?php
+(static function ($typeAlarms, $retry) {
+    $id = 0;
+    foreach (['fault_rules','passive_rules','netflow_rules'] as $key) {
+        if (isset($retry[$key]) && is_string($retry[$key])) {
+            $rows = json_decode($retry[$key], true);
+            if (is_array($rows)) $typeAlarms[$key] = $rows;
+        }
+        $typeAlarms[$key] ??= [];
+    }
+    require __DIR__ . '/../../fcaps/templates/fcaps.php';
+})($editingType['alarms'] ?? [], $typeValues['type_alarms'] ?? []);

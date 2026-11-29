@@ -49,6 +49,7 @@ let typeStep = 0;
 
 function showTypeStep(step) {
     typeStep = step;
+    if (step === 4) typeShell.dispatchEvent(new Event('show-port-config'));
     typeShell.querySelectorAll('[data-type-panel]').forEach((panel, index) => {
         panel.hidden = index !== step;
     });
@@ -59,24 +60,129 @@ function showTypeStep(step) {
         else button.removeAttribute('aria-current');
     });
     document.querySelector('#type-previous').disabled = step === 0;
-    document.querySelector('#type-next').hidden = step === 1;
+    document.querySelector('#type-next').hidden = step === typeShell.querySelectorAll('[data-type-panel]').length - 1;
     typeList.hidden = true;
     typeAdd.hidden = true;
 }
 
 const typeProtocolPanel = document.querySelector('#type-panel-1');
 const coreSnmpPreset = document.querySelector('#type-core-snmp-preset');
+const newSnmp = document.querySelector('#type-new-snmp');
+const newSnmpVersion = document.querySelector('#type-new-snmp-version');
 function showPresetVersion() {
+    const adding = newSnmp && !newSnmp.hidden;
+    if (newSnmp) {
+        document.querySelector('#type-new-snmp-name-field').hidden = coreSnmpPreset.value !== '0';
+        document.querySelector('#type-add-snmp').hidden = adding;
+    }
     let version;
     for (const choices of typeProtocolPanel.querySelectorAll('[data-preset-versions]')) {
-        choices.hidden = choices.dataset.presetVersions !== coreSnmpPreset.value;
+        choices.hidden = adding || choices.dataset.presetVersions !== coreSnmpPreset.value;
         if (!choices.hidden) version = choices.querySelector(':checked')?.value;
     }
     for (const option of typeProtocolPanel.querySelectorAll('[data-snmp-preset]')) {
-        option.hidden = option.dataset.snmpPreset !== coreSnmpPreset.value || option.dataset.snmpVersion !== version;
+        option.hidden = option.dataset.snmpPreset !== (adding ? '-1' : coreSnmpPreset.value) ||
+            option.dataset.snmpVersion !== (adding ? newSnmpVersion.value : version);
     }
 }
+async function saveTypeItem(button, payload, apply) {
+    if (typeShell.inert) return;
+    typeShell.inert = true;
+    try {
+        payload.set('action', 'create_type_item');
+        payload.set('kind', button.dataset.saveItem);
+        payload.set('__csrf_magic', typeEditor.elements.__csrf_magic.value);
+        const response = await fetch(location.href, {method: 'POST', body: payload});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not save this item.');
+        apply(result);
+        icctToast({title: 'Saved', text: 'The new item is selected for this device type.'});
+    } catch (error) {
+        await icctShowMessage({title: 'Save item', text: error.message});
+    } finally {
+        typeShell.inert = false;
+    }
+}
+
+function bindNewRuleActions(choice, kind, save) {
+    const actions = document.querySelector('[data-new-rule-actions="' + kind + '"]');
+    let previous = choice.value === 'new' ? '' : choice.value;
+    function refresh() {
+        actions.hidden = choice.value !== 'new';
+        if (actions.hidden) previous = choice.value;
+    }
+    choice.addEventListener('change', refresh);
+    refresh();
+    actions.querySelector('[data-cancel-rule]').onclick = () => {
+        choice.value = previous;
+        choice.dispatchEvent(new Event('change', {bubbles:true}));
+        choice.focus();
+    };
+    actions.querySelector('[data-save-item]').onclick = event => save(event.currentTarget);
+}
+
+document.querySelectorAll('[data-create-rule]').forEach(button => button.addEventListener('click', () => {
+    const choice = document.getElementById(button.dataset.createRule);
+    choice.value = 'new';
+    choice.dispatchEvent(new Event('change', {bubbles:true}));
+    choice.closest('.type-rule-grid').querySelector('[data-rule-field], [data-graph-field="name"]')?.focus();
+}));
+document.querySelector('#type-add-snmp')?.addEventListener('click', () => {
+    newSnmp.hidden = false;
+    showPresetVersion();
+    newSnmpVersion.focus();
+});
+document.querySelector('#type-cancel-snmp')?.addEventListener('click', () => {
+    newSnmp.hidden = true;
+    showPresetVersion();
+    document.querySelector('#type-add-snmp').focus();
+});
+document.querySelector('[data-save-item="snmp"]')?.addEventListener('click', event => {
+    const payload = new FormData();
+    payload.set('snmp_id', coreSnmpPreset.value);
+    const version = newSnmpVersion.value;
+    payload.set('new_snmp[version]', version);
+    payload.set('new_snmp[name]', document.querySelector('#type-new-snmp-name').value);
+    const draft = typeProtocolPanel.querySelector('[data-snmp-preset="-1"]:not([hidden])');
+    for (const field of draft.querySelectorAll('[data-core-field]')) {
+        if (field.dataset.coreField !== 'snmp_security_level')
+            payload.set('new_snmp[fields][' + field.dataset.coreField + ']', field.value);
+    }
+    saveTypeItem(event.currentTarget, payload, result => {
+        const rendered = new DOMParser().parseFromString(result.html, 'text/html');
+        const id = String(result.id);
+        if (![...coreSnmpPreset.options].some(option => option.value === id))
+            coreSnmpPreset.add(rendered.querySelector('#type-core-snmp-preset option[value="' + id + '"]'));
+        const selector = '[data-preset-versions="' + id + '"]';
+        const choices = rendered.querySelector(selector);
+        const old = typeProtocolPanel.querySelector(selector);
+        if (old) old.replaceWith(choices);
+        else newSnmp.after(choices);
+        choices.querySelector('[value="' + version + '"]').checked = true;
+        choices.addEventListener('change', showPresetVersion);
+        for (const section of rendered.querySelectorAll('[data-snmp-preset="' + id + '"]')) {
+            const existing = typeProtocolPanel.querySelector('[data-core-item="' + section.dataset.coreItem + '"]');
+            if (existing) {
+                if (!existing.querySelector('h4') && section.querySelector('h4')) existing.prepend(section.querySelector('h4'));
+            } else {
+                draft.before(section);
+                section.querySelectorAll('input[type="password"]').forEach(attachCredentialToggle);
+            }
+        }
+        for (const field of draft.querySelectorAll('[data-core-field]')) {
+            if (field.tagName === 'SELECT') field.selectedIndex = Math.max(0, [...field.options].findIndex(option => option.defaultSelected));
+            else field.value = field.defaultValue;
+            delete field.dataset.edited;
+        }
+        document.querySelector('#type-new-snmp-name').value = '';
+        newSnmp.hidden = true;
+        coreSnmpPreset.value = id;
+        showPresetVersion();
+    });
+});
+newSnmpVersion?.addEventListener('change', showPresetVersion);
 coreSnmpPreset?.addEventListener('change', showPresetVersion);
+if (coreSnmpPreset) showPresetVersion();
 typeProtocolPanel?.querySelectorAll('[data-preset-versions]').forEach(choices =>
     choices.addEventListener('change', showPresetVersion)
 );
@@ -128,16 +234,31 @@ typeProtocolPanel?.addEventListener('input', markTypeProtocol);
 typeProtocolPanel?.addEventListener('change', markTypeProtocol);
 typeProtocolPanel?.addEventListener('submit', event => {
     event.preventDefault();
+    if (event.target.id === 'type-diagnostics-fields') typeEditor.requestSubmit(typeSaveButton);
     if (event.target.elements.preset_protocol) {
         changedForms.add(event.target);
         typeEditor.requestSubmit(typeSaveButton);
     }
 });
 typeEditor?.addEventListener('formdata', event => {
+    const diagnostics = document.getElementById('type-diagnostics-fields');
+    if (diagnostics) {
+        event.formData.append('type_diagnostics_present', '1');
+        for (const [key, value] of new FormData(diagnostics)) event.formData.append(key, value);
+    }
     for (const section of protocolSections.filter(item => !item.hidden)) {
         const key = section.id.slice('protocol-'.length);
         event.formData.append('type_protocols[]', key);
         if (key === 'snmp' && coreSnmpPreset) {
+            if (newSnmp && !newSnmp.hidden) {
+                event.formData.set('new_snmp[version]', newSnmpVersion.value);
+                event.formData.set('new_snmp[name]', document.querySelector('#type-new-snmp-name').value);
+                const draft = section.querySelector('[data-snmp-preset="-1"]:not([hidden])');
+                for (const field of draft.querySelectorAll('[data-core-field]')) {
+                    if (field.dataset.coreField !== 'snmp_security_level')
+                        event.formData.set(`new_snmp[fields][${field.dataset.coreField}]`, field.value);
+                }
+            }
             for (const panel of section.querySelectorAll('[data-core-item]')) {
                 if (panel.dataset.snmpPreset !== coreSnmpPreset.value) continue;
                 for (const field of panel.querySelectorAll('[data-core-field][data-edited]')) {
@@ -165,7 +286,7 @@ typeEditor?.querySelectorAll('[data-type-step]').forEach((button) => {
 function nextTypeStep() {
     const panel = typeShell.querySelectorAll('[data-type-panel]')[typeStep];
     for (const input of panel.querySelectorAll('input, select, textarea')) {
-        if (!input.reportValidity()) return;
+        if (input.getClientRects().length && !input.reportValidity()) return;
     }
     showTypeStep(typeStep + 1);
 }
@@ -555,4 +676,90 @@ if (typePager) {
         if (event.target.name === 'per_page') typePager.elements.page.value = '1';
         if (['per_page', 'page'].includes(event.target.name)) typePager.requestSubmit();
     });
+}
+
+const ruleChoice = document.querySelector('#type-rule-choice');
+if (ruleChoice) {
+    const data = JSON.parse(document.querySelector('#type-rule-data').textContent);
+    const fields = document.querySelector('#type-rule-fields');
+    function displayRule(draft, revision) {
+        const rule = data.rules[ruleChoice.value] || {};
+        fields.hidden = !ruleChoice.value;
+        for (const control of fields.querySelectorAll('[data-rule-field]')) {
+            const key = control.dataset.ruleField;
+            control.disabled = fields.hidden;
+            const fallback = key === 'availability_method' ? data.availability : control.options?.[0]?.value;
+            control.value = draft[key] ?? rule[key] ?? fallback ?? '';
+        }
+        document.querySelector('#type-rule-revision').value = revision ?? rule.revision ?? '';
+    }
+    const drafts = new Map();
+    let previousChoice = ruleChoice.value;
+    ruleChoice.addEventListener('change', () => {
+        if (previousChoice) {
+            const draft = {};
+            for (const control of fields.querySelectorAll('[data-rule-field]')) {
+                draft[control.dataset.ruleField] = control.value;
+            }
+            drafts.set(previousChoice, draft);
+        }
+        previousChoice = ruleChoice.value;
+        displayRule(drafts.get(previousChoice) ?? {}, null);
+    });
+    bindNewRuleActions(ruleChoice, 'device', button => {
+        const payload = new FormData();
+        for (const control of fields.querySelectorAll('[data-rule-field]')) payload.set(control.name, control.value);
+        saveTypeItem(button, payload, ({rule}) => {
+            const template = fields.querySelector('[data-rule-field="host_template"]');
+            data.rules[rule.id] = rule;
+            ruleChoice.add(new Option(template.selectedOptions[0].text + ' (#' + rule.id + ')', rule.id));
+            ruleChoice.value = String(rule.id);
+            ruleChoice.dispatchEvent(new Event('change', {bubbles:true}));
+            drafts.delete('new');
+        });
+    });
+    displayRule(data.draft, data.revision);
+}
+
+const diagnosticsPicker = document.querySelector('#diagnostics-picker');
+if (diagnosticsPicker) {
+    const trigger = document.querySelector('#add-diagnostics');
+    const form = document.querySelector('#type-diagnostics-fields');
+    const choices = [...form.querySelectorAll('.diagnostic-row')].map(row => {
+        const label = document.createElement('label');
+        label.className = 'check-row';
+        const option = document.createElement('input');
+        option.type = 'checkbox';
+        const caption = document.createElement('span');
+        caption.textContent = row.querySelector('.diagnostic-primary').textContent.trim();
+        label.append(option, caption);
+        diagnosticsPicker.querySelector('.diagnostics-options').append(label);
+        return {row, option, methods: [...row.querySelectorAll('[name="diagnostic_tools[]"]')]};
+    });
+    function refreshRows() {
+        for (const {row, methods} of choices) row.hidden = !methods.some(input => input.checked);
+        form.hidden = choices.every(({row}) => row.hidden);
+    }
+    trigger.addEventListener('click', () => {
+        for (const {option, methods} of choices) option.checked = methods.some(input => input.checked);
+        diagnosticsPicker.showModal();
+        trigger.setAttribute('aria-expanded', 'true');
+    });
+    diagnosticsPicker.addEventListener('close', () => trigger.setAttribute('aria-expanded', 'false'));
+    diagnosticsPicker.addEventListener('click', event => {
+        if (event.target !== diagnosticsPicker) return;
+        const bounds = diagnosticsPicker.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right ||
+            event.clientY < bounds.top || event.clientY > bounds.bottom) diagnosticsPicker.close();
+    });
+    diagnosticsPicker.querySelector('[data-apply-diagnostics]').addEventListener('click', () => {
+        for (const {option, methods} of choices) {
+            if (option.checked !== methods.some(input => input.checked))
+                for (const input of methods) input.checked = option.checked;
+        }
+        form.querySelector('.diagnostics-settings').dispatchEvent(new Event('change', {bubbles:true}));
+        diagnosticsPicker.close();
+    });
+    form.addEventListener('change', refreshRows);
+    refreshRows();
 }

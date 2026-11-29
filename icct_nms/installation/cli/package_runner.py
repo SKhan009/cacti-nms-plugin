@@ -30,7 +30,6 @@ SYSLOG_SCRIPTS = STATE / "runner/syslog"
 LOGGER = logging.getLogger(UNIT)
 REMOVAL_IMPACTS = {
     "traceroute": "Traceroute UDP, ICMP and TCP tools",
-    "mtr": "On-demand and scheduled MTR diagnostics",
     "iperf3": "iPerf bandwidth tests",
     "netperf": "Netperf throughput tests",
     "python3-websockets": "Python applications that use the WebSocket library",

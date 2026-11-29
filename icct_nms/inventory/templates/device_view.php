@@ -53,8 +53,6 @@ $paths = [
     'traceroute' => 'M3 5h5v7h8v7h5 M18 16l3 3-3 3',
     'traceroute_icmp' => 'M3 5h6v7h6v7h6 M3 3v4 M7 3v4',
     'traceroute_tcp' => 'M3 5h6v7h6v7h6 M17 3h4v4 M17 7l4-4',
-    'mtr_icmp' => 'M3 18V9h4v9 M10 18V5h4v13 M17 18V2h4v16',
-    'mtr_tcp' => 'M3 18V9h4v9 M10 18V5h4v13 M17 18V2h4v16 M2 22h20',
     'arp' => 'M3 3h6v6H3z M15 3h6v6h-6z M9 15h6v6H9z M6 9v3h12V9 M12 12v3',
     'iperf3' => 'M4 18a9 9 0 1 1 16 0 M12 12l5-5 M4 18h16',
     'netperf' => 'M3 17l5-5 4 3 8-10 M15 5h5v5',
@@ -65,9 +63,7 @@ $diagnosticGroups = [];
 foreach ($diagnostics as $tool => $label) {
     $family = in_array($tool, ['traceroute', 'traceroute_icmp', 'traceroute_tcp'], true)
         ? 'traceroute'
-        : (in_array($tool, ['mtr_icmp', 'mtr_tcp'], true)
-            ? 'mtr'
-            : ($tool === 'iperf3_udp' ? 'iperf3' : $tool));
+        : ($tool === 'iperf3_udp' ? 'iperf3' : $tool);
     $diagnosticGroups[$family][$tool] = $label;
 }
 $display = static function ($value) {
@@ -113,8 +109,8 @@ $display = static function ($value) {
             class="device-view-actions"
             aria-label="Device diagnostics and actions">
             <?php foreach ($diagnosticGroups as $family => $methods): ?>
-                <?php if (in_array($family, ['traceroute', 'mtr'], true)):
-                    $familyLabel = $family === 'traceroute' ? 'Traceroute' : 'MTR'; ?>
+                <?php if ($family === 'traceroute'):
+                    $familyLabel = 'Traceroute'; ?>
                     <details class="row-menu device-diagnostic-menu">
                         <summary
                             class="device-tool"
@@ -123,7 +119,7 @@ $display = static function ($value) {
                             <svg
                                 viewBox="0 0 24 24"
                                 aria-hidden="true">
-                                <path d="<?= $paths[$family === 'traceroute' ? 'traceroute' : 'mtr_icmp'] ?>" />
+                                <path d="<?= $paths['traceroute'] ?>" />
                             </svg>
                             <span
                                 class="device-tool-caret"

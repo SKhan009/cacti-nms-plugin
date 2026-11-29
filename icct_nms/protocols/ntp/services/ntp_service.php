@@ -164,6 +164,11 @@ function icct_nms_ntp_save($id, $input)
 {
     icct_backend_require_management(3);
     icct_backend_require_device_access($id);
+    icct_nms_ntp_store_assignment($id, $input);
+}
+
+function icct_nms_ntp_store_assignment($id, $input)
+{
     if (!icct_nms_ntp_ready()) {
         throw new RuntimeException(
             'Upgrade ICCT NMS through Plugin Management before configuring NTP.',

@@ -81,10 +81,6 @@
         ping_timeout: 'Wait for a reachability response.',
         ping_retries: 'Retry failed reachability probes.',
         ping_count: 'Packets per ping test.',
-        mtr_cycles:
-            'Readings per MTR report, sampled once per second. Automatic monitoring repeats the report at the saved monitoring interval.',
-        mtr_interval:
-            'Seconds between automatic MTR reports for this device (60–3600). Monitoring runs on its assigned Cacti collector while the page is closed.',
         trace_hops: 'Maximum traceroute hops.',
         bandwidth_seconds: 'Bandwidth-test duration.',
     };

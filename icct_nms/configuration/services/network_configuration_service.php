@@ -1,6 +1,13 @@
 <?php
 
 require_once __DIR__ . '/../../inventory/discovery/services/discovery_workflow.php';
+require_once __DIR__ . '/../../presets/services/device_type_service.php';
+
+function icct_nms_network_device_protocols(): array
+{
+    return array_diff_key(icct_nms_protocol_choices(), ['tacacs' => true]);
+}
+
 /** Plugin editor for Cacti's native automation network records. */
 function icct_nms_network_options()
 {
@@ -169,7 +176,6 @@ function icct_nms_network_save($input)
         [
             'poller_id',
             'site_id',
-            'snmp_id',
             'sched_type',
             'threads',
             'run_limit',
@@ -297,6 +303,24 @@ function icct_nms_network_save($input)
         }
         $save['total_ips'] += $count;
     }
+    $type = $existing['onboard_type'] ?? '';
+    $protocols = $existing['onboard_protocols'] ?? [];
+    $types = icct_nms_device_types();
+    if (isset($input['onboard_present'])) {
+        $type = $input['onboard_type'] ?? '';
+        if (!is_string($type) || ($type !== '' && !isset($types[$type]))) {
+            throw new InvalidArgumentException('Choose a saved device type.');
+        }
+        $protocols = $input['onboard_protocols'] ?? [];
+        if (!is_array($protocols) || array_filter($protocols, 'is_string') !== $protocols ||
+            array_diff($protocols, array_keys(icct_nms_network_device_protocols()))) {
+            throw new InvalidArgumentException('Choose supported device protocols.');
+        }
+        $protocols = array_values(array_unique($protocols));
+    }
+    $save['snmp_id'] = isset($types[$type])
+        ? (int) ($types[$type]['snmp_id'] ?? 0)
+        : (int) ($existing['snmp_id'] ?? array_key_first($options['snmp_id']) ?? 0);
     $extended = null;
     if (!empty($input['scan_methods_present'])) {
         $extended = icct_nms_scan_validate([
@@ -323,6 +347,8 @@ function icct_nms_network_save($input)
                 'discovery_network_' . $result,
                 json_encode(
                     [
+                        'onboard_type' => $type,
+                        'onboard_protocols' => $protocols,
                         'scan_methods' => $extended['methods'],
                         'scan_ports' => implode(',', $extended['ports']),
                         'scan_timeout' => $extended['timeout_ms'],

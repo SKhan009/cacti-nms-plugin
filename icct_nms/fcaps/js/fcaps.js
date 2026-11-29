@@ -7,11 +7,38 @@
         hidden = form.elements.fault_rules;
     const catalogue = JSON.parse(document.querySelector('#fault-catalogue').textContent),
         saved = JSON.parse(document.querySelector('#saved-fault-rules').textContent);
+    const templateLinks = JSON.parse(document.querySelector('#alarm-template-links')?.textContent || 'null');
     const navigation = document.querySelector('#fault-alarm-navigation'),
         empty = document.querySelector('#fault-alarm-empty');
     const oidSection = document.querySelector('#fault-oid-section'),
         oidNavigation = document.querySelector('#fault-oid-navigation'),
         mibNavigation = document.querySelector('#fault-mib-navigation');
+    const sourcePicker = document.querySelector('#type-alarm-source');
+    const search = document.querySelector('#type-alarm-search');
+    function sourceCount(source, count) {
+        const option = sourcePicker?.querySelector(`option[value="${source}"]`);
+        if (!option) return;
+        option.dataset.label ||= option.textContent;
+        option.textContent = `${option.dataset.label} (${count})`;
+    }
+    function filterSidebar() {
+        if (!search) return;
+        const query = search.value.trim().toLowerCase();
+        for (const item of panel.querySelectorAll('.fault-alarm-sidebar :is(.fault-data-source-link, .fault-oid-link)')) {
+            const group = item.closest('details')?.querySelector('summary')?.textContent || '';
+            item.hidden = !(group + ' ' + item.textContent).toLowerCase().includes(query);
+        }
+        for (const group of panel.querySelectorAll('.fault-template-group')) {
+            group.hidden = !group.querySelector('.fault-data-source-link:not([hidden])');
+            if (query && !group.hidden) group.open = true;
+        }
+    }
+    search?.addEventListener('input', filterSidebar);
+    sourcePicker?.addEventListener('change', () => {
+        search.value = '';
+        showFaultSource(sourcePicker.value);
+        filterSidebar();
+    });
     const sourceRadios = [...document.querySelectorAll('.fault-source-options input')];
     const passiveForm = document.querySelector('#passive-fault-form');
     const netflowSummary = document.querySelector('#fault-netflow-summary');
@@ -47,6 +74,9 @@
     const alarmList = document.querySelector('#fault-saved-alarm-list');
     const repositoryEdit = document.querySelector('#fault-mib-repository-edit');
     let selectedRepositoryItem = null;
+    let pendingMeasurement = null;
+    let editedMibPreset = null;
+    const presetEditOriginals = new WeakMap();
     let savedPollingCounts = countRulesByOid(saved, 'snmp');
     function oidKey(oid) {
         return (oid || '').trim().replace(/^\.+/, '');
@@ -62,8 +92,26 @@
     }
     function showOidRuleCount(badge, counts, oid) {
         const count = counts.get(oidKey(oid)) || 0;
+        if (sourcePicker) {
+            badge.classList.add('fault-oid-rule-count');
+            badge.classList.toggle('has-rules', count > 0);
+            badge.textContent = count ? `✓ ${count}` : '0';
+            badge.title = `${count} configured alarm rules`;
+            badge.setAttribute('aria-label', badge.title);
+            return;
+        }
         badge.textContent = `${count} saved`;
         badge.title = `${count} saved ${count === 1 ? 'rule' : 'rules'}`;
+    }
+    function alarmEditButton(label) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'icon-button fault-alarm-edit';
+        button.innerHTML =
+            '<svg class="icct-edit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5L8 21l-5 1 1-5ZM14 5l5 5"/></svg>';
+        button.setAttribute('aria-label', label);
+        button.title = label;
+        return button;
     }
     function renderAlarmList(container, entries, passive, edit) {
         if (!container) return;
@@ -86,20 +134,32 @@
                 .filter(Boolean)
                 .join(' · ');
             text.append(title, detail);
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'icon-button fault-alarm-edit';
-            button.innerHTML =
-                '<svg class="icct-edit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5L8 21l-5 1 1-5ZM14 5l5 5"/></svg>';
-            button.setAttribute('aria-label', `Edit ${name}`);
-            button.title = `Edit ${name}`;
+            const button = alarmEditButton(`Edit ${name}`);
             button.addEventListener('click', () => {
                 edit(row);
                 const nameField = field('name');
                 nameField.focus({ preventScroll: true });
                 nameField.scrollIntoView({ block: 'center' });
             });
-            entry.append(text, button);
+            entry.append(text);
+            if (sourcePicker) {
+                const enabled = field('enabled');
+                const toggle = document.createElement('button');
+                toggle.type = 'button';
+                toggle.className = 'type-alarm-switch';
+                toggle.setAttribute('role', 'switch');
+                toggle.setAttribute('aria-label', `Enable ${name}`);
+                toggle.setAttribute('aria-checked', String(enabled.checked));
+                toggle.title = enabled.checked ? 'Disable alarm' : 'Enable alarm';
+                toggle.addEventListener('click', () => {
+                    enabled.checked = !enabled.checked;
+                    const index = [...container.children].indexOf(entry);
+                    enabled.dispatchEvent(new Event('change', {bubbles: true}));
+                    container.children[index]?.querySelector('[role="switch"]')?.focus({preventScroll:true});
+                });
+                entry.append(toggle);
+            }
+            entry.append(button);
             container.append(entry);
         }
         if (!entries.length) {
@@ -126,20 +186,22 @@
         const fields = (row) => [...row.querySelectorAll('[data-field]')];
         function render() {
             const rows = [...editors.children];
+            sourceCount('netflow', rows.length);
             choices.forEach((choice) => {
                 const key = choice.dataset.netflowMetric;
                 choice.setAttribute('aria-pressed', String(key === metric));
                 const count = rows.filter(
-                    (row) => row.dataset.alarmSaved && row.dataset.ruleMetric === key,
+                    (row) => (sourcePicker || row.dataset.alarmSaved) && row.dataset.ruleMetric === key,
                 ).length;
                 const detail = choice.querySelector('[data-netflow-rule-count]');
-                detail.textContent = `${detail.dataset.unit} · ${count} saved`;
+                if (sourcePicker) showOidRuleCount(detail, new Map([[key,count]]), key);
+                else detail.textContent = `${detail.dataset.unit} · ${count} saved`;
             });
             rows.forEach((row) => (row.hidden = row !== selected));
             empty.hidden = Boolean(selected);
             list.hidden = rows.length === 0;
             if (activeFaultSource === 'netflow') addFaultButton.disabled = !canAddNetflowRule();
-            renderAlarmList(list, rows, true, (row) => {
+            renderAlarmList(list, sourcePicker ? rows.filter(row => row.dataset.ruleMetric === metric) : rows, true, (row) => {
                 selected = row;
                 metric = row.dataset.ruleMetric;
                 render();
@@ -249,33 +311,59 @@
                   row.querySelector('[data-metric]').value === metric
             : row === target;
     }
-    function renderMeasurements(preferred = null) {
+    function renderMeasurements(preferred = null, closeEditor = false) {
         form.dataset.faultSource = selectedSource;
+        if (sourcePicker && !form.hidden) sourcePicker.value = activeFaultSource = selectedSource;
+        const allowed = associated();
         const rows = [...list.children],
             matching = rows.filter(
-                (row) => row.querySelector('[data-source]').value === selectedSource,
+                (row) => row.querySelector('[data-source]').value === selectedSource &&
+                    (!templateLinks || row === editedMibPreset || selectedSource !== 'rrd' || !row.querySelector('[data-template]').value ||
+                     allowed.has(Number(row.querySelector('[data-template]').value))),
             );
-        if (preferred && matching.includes(preferred)) selectedRow = preferred;
+        const metricCounts = new Map();
+        if (sourcePicker) {
+            const totals = {rrd:0, snmp:0, ntp:0};
+            savedPollingCounts = new Map();
+            for (const row of rows) {
+                const source = row.querySelector('[data-source]').value;
+                totals[source]++;
+                if (source === 'rrd' && templateLinks && !allowed.has(Number(row.querySelector('[data-template]').value)) && row !== editedMibPreset) totals.rrd--;
+                const key = source === 'rrd' ? row.querySelector('[data-template]').value + '|' + row.querySelector('[data-metric]').value :
+                    source === 'snmp' ? oidKey(row.querySelector('[data-oid]').value) : row.querySelector('[data-parameter]').value;
+                const counts = source === 'snmp' ? savedPollingCounts : metricCounts;
+                counts.set(key, (counts.get(key) || 0) + 1);
+            }
+            for (const [source, count] of Object.entries(totals)) sourceCount(source, count);
+        }
+        if (preferred && matching.includes(preferred)) {
+            pendingMeasurement = null;
+            selectedRow = preferred;
+        }
+        if (pendingMeasurement) closeEditor = true;
         if (!matching.includes(selectedRow)) selectedRow = matching[0] || null;
         if (!form.hidden) {
             sourceRadios.forEach((radio) => (radio.checked = radio.value === selectedSource));
-            snmpRuleType.hidden = selectedSource !== 'snmp';
+            if (snmpRuleType) snmpRuleType.hidden = selectedSource !== 'snmp';
             if (selectedSource === 'snmp') {
                 snmpRuleRadios.forEach((radio) => (radio.checked = radio.value === 'snmp'));
             }
         }
+        if (closeEditor) selectedRow = null;
         empty.hidden = !!selectedRow;
         rows.forEach((row) => (row.hidden = !sameMeasurement(row, selectedRow)));
-        renderAlarmList(alarmList, matching, false, (row) => renderMeasurements(row));
+        const measurementRows = sourcePicker && selectedRow ? matching.filter(row => sameMeasurement(row, selectedRow)) : matching;
+        renderAlarmList(alarmList, pendingMeasurement ? [] : measurementRows, false, (row) => renderMeasurements(row));
         graphSection.hidden = selectedSource !== 'rrd';
         navigation.replaceChildren();
         if (selectedSource === 'rrd') {
-            const items = catalogue.filter((item) => associated().has(Number(item.template_id))),
+            const items = catalogue.filter((item) => allowed.has(Number(item.template_id))),
                 seen = new Set(),
                 groups = new Map(),
                 sections = [];
             // Preserve access to saved rules whose template association was removed.
             matching.forEach((row) => {
+                if (templateLinks) return;
                 const template = row.querySelector('[data-template]'),
                     metric = row.querySelector('[data-metric]');
                 if (
@@ -296,6 +384,12 @@
                             'Data source ' + metric.value,
                     });
             });
+            if (templateLinks && !items.length) {
+                const message = document.createElement('p');
+                message.className = 'fault-oid-empty';
+                message.textContent = 'No graph measurements are associated with the selected device template.';
+                navigation.append(message);
+            }
             items.forEach((item) => {
                 const key = String(item.template_id) + '|' + String(item.metric_id);
                 if (seen.has(key)) return;
@@ -304,14 +398,14 @@
                 if (!group) {
                     const section = document.createElement('details');
                     section.className = 'fault-template-group';
-                    section.setAttribute('name', 'fault-graph-templates');
-                    section.open = selectedRow
+                    if (!sourcePicker) section.setAttribute('name', 'fault-graph-templates');
+                    section.open = pendingMeasurement ? String(item.template_id) === String(pendingMeasurement.template_id) : selectedRow
                         ? String(item.template_id) ===
                           selectedRow.querySelector('[data-template]').value
                         : groups.size === 0;
                     sections.push(section);
                     section.addEventListener('toggle', () => {
-                        if (section.open)
+                        if (section.open && !sourcePicker)
                             sections.forEach((other) => {
                                 if (other !== section) other.open = false;
                             });
@@ -330,9 +424,15 @@
                 button.type = 'button';
                 button.className = 'fault-data-source-link';
                 button.textContent = item.data_source_name;
+                if (sourcePicker) {
+                    const badge = document.createElement('span');
+                    badge.className = 'fault-oid-rule-count';
+                    showOidRuleCount(badge, metricCounts, key);
+                    button.append(badge);
+                }
                 button.setAttribute(
                     'aria-pressed',
-                    selectedRow &&
+                    (pendingMeasurement?.source === 'rrd' && String(item.template_id) === String(pendingMeasurement.template_id) && String(item.metric_id) === String(pendingMeasurement.metric_id)) || selectedRow &&
                         String(item.template_id) ===
                             selectedRow.querySelector('[data-template]').value &&
                         String(item.metric_id) === selectedRow.querySelector('[data-metric]').value
@@ -346,10 +446,11 @@
             });
         }
         renderOids();
-        renderParameterNavigation();
+        renderParameterNavigation(metricCounts);
         renderMibPresets();
+        filterSidebar();
     }
-    function renderParameterNavigation() {
+    function renderParameterNavigation(metricCounts) {
         if (!ntpSection) return;
         const choices = measurementParameters[selectedSource];
         ntpSection.hidden = !choices;
@@ -360,9 +461,15 @@
             button.type = 'button';
             button.className = 'fault-data-source-link';
             button.textContent = item.label;
+            if (sourcePicker) {
+                const badge = document.createElement('span');
+                badge.className = 'fault-oid-rule-count';
+                showOidRuleCount(badge, metricCounts, parameter);
+                button.append(badge);
+            }
             button.setAttribute(
                 'aria-pressed',
-                selectedRow?.querySelector('[data-parameter]').value === parameter
+                (pendingMeasurement?.parameter || selectedRow?.querySelector('[data-parameter]').value) === parameter
                     ? 'true'
                     : 'false',
             );
@@ -397,7 +504,8 @@
             label.className = 'check-row';
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
-            checkbox.checked = row ? row.querySelector('[data-enabled]').checked : !!preset.enabled;
+            if (sourcePicker) { checkbox.className = 'type-alarm-switch'; checkbox.setAttribute('role', 'switch'); }
+            checkbox.checked = row ? row.querySelector('[data-enabled]').checked : !panel.hasAttribute('data-type-alarms') && !!preset.enabled;
             checkbox.setAttribute('aria-label', preset.name);
             const title = document.createElement('span');
             title.textContent = preset.name + ' · ';
@@ -419,25 +527,42 @@
                     return;
                 }
                 sync();
+                if (sourcePicker) {
+                    const index = [...mibPicker.children].indexOf(checkbox.closest('.type-alarm-preset'));
+                    renderMeasurements();
+                    mibPicker.children[index]?.querySelector('[role="switch"]')?.focus({preventScroll:true});
+                }
             });
-            const edit = document.createElement('button');
-            edit.type = 'button';
-            edit.className = 'button';
-            edit.textContent = 'Edit thresholds';
+            const edit = alarmEditButton(`Edit thresholds for ${preset.name}`);
             edit.addEventListener('click', () => {
                 let target = [...list.children].find(
                     (item) => item.dataset.presetKey === preset.preset_key,
                 );
+                const original = target && serializeRule(target);
                 if (!target && list.children.length < 100) {
                     addRule(preset);
                     target = list.children[list.children.length - 1];
                 }
                 if (target) {
+                    if (!presetEditOriginals.has(target)) presetEditOriginals.set(target, original);
+                    editedMibPreset = target;
                     selectedSource = target.querySelector('[data-source]').value;
                     renderMeasurements(target);
+                    const threshold = target.querySelector('[data-minimum]:not(:disabled), [data-maximum]:not(:disabled)');
+                    if (threshold?.getClientRects().length) threshold.focus();
+                    else target.querySelector('[data-name]')?.focus();
                 }
             });
-            mibPicker.append(label, edit);
+            if (panel.hasAttribute('data-type-alarms')) {
+                const entry = document.createElement('div');
+                entry.className = 'type-alarm-preset';
+                title.textContent = preset.name;
+                checkbox.setAttribute('aria-label', `Enable ${preset.name}`);
+                entry.append(title, badge, checkbox, edit);
+                mibPicker.append(entry);
+            } else {
+                mibPicker.append(label, edit);
+            }
         }
     }
     function selectMeasurement(item) {
@@ -456,7 +581,7 @@
             return;
         }
         if (list.children.length + hiddenUdpRules.length >= 100) return;
-        addRule({
+        const draft = {
             source: item.source,
             name: item.label || item.parameter || item.data_source_name || '',
             parameter: item.parameter || '',
@@ -466,23 +591,31 @@
             template_id: item.template_id || 0,
             metric_id: item.metric_id || 0,
             ...(item.source === 'ntp' ? ntpParameters[item.parameter]?.starter : {}),
-        });
+        };
+        if (sourcePicker) {
+            pendingMeasurement = draft;
+            renderMeasurements(null, true);
+            return;
+        }
+        addRule(draft);
         const added = list.children[list.children.length - 1];
         renderMeasurements(added);
         sync();
     }
     function showFaultSource(source) {
+        pendingMeasurement = null;
         const tab = source === 'trap' ? 'snmp' : source;
         const passive = source === 'trap';
         const netflow = source === 'netflow';
         sourceRadios.forEach((radio) => (radio.checked = radio.value === tab));
-        snmpRuleType.hidden = tab !== 'snmp';
+        if (snmpRuleType) snmpRuleType.hidden = tab !== 'snmp';
         if (tab === 'snmp') {
             snmpRuleRadios.forEach((radio) => (radio.checked = radio.value === source));
         }
         form.hidden = passive || netflow;
         if (netflowSummary) netflowSummary.hidden = !netflow;
         activeFaultSource = source;
+        if (sourcePicker) sourcePicker.value = source;
         saveFaultButton?.setAttribute(
             'form',
             passive ? 'passive-fault-form' : netflow ? 'netflow-fault-form' : 'fault-form',
@@ -545,6 +678,11 @@
         let selectedTrapOid = '';
         let untouchedTrapDraft = null;
         function syncPassive() {
+            if (sourcePicker) {
+                const entries = rows(trapPane);
+                sourceCount('trap', entries.length);
+                updateTrapRuleCounts(entries.map(row => ({source:'trap', oid:trapOid(row)})));
+            }
             trapChoices.forEach((choice) => (choice.checked = choice.value === selectedTrapOid));
             passiveForm.elements.passive_rules.value = JSON.stringify([
                 ...syslogRules,
@@ -558,7 +696,7 @@
                     );
                     renderAlarmList(
                         pane.querySelector('[data-passive-alarm-list]'),
-                        entries,
+                        sourcePicker ? entries.filter(row => !row.hidden) : entries,
                         true,
                         (row) => {
                             if (pane === trapPane) selectedTrapOid = trapOid(row);
@@ -634,7 +772,7 @@
                 discardTrapDraft();
             }
             selectedTrapOid = choice.value;
-            if (!atRuleLimit() && !rows(trapPane).some((row) => trapOid(row) === selectedTrapOid)) {
+            if (!sourcePicker && !atRuleLimit() && !rows(trapPane).some((row) => trapOid(row) === selectedTrapOid)) {
                 untouchedTrapDraft = addTrapDraft(choice);
             }
             syncPassive();
@@ -705,6 +843,11 @@
         true,
     );
     function associated() {
+        if (templateLinks) {
+            const choice = document.querySelector('#type-rule-choice');
+            const id = choice ? (choice.value && document.querySelector('#type-rule-fields [data-rule-field="host_template"]').value) : templateLinks.saved;
+            return new Set(templateLinks.graphs[id] || []);
+        }
         return new Set(
             [
                 ...document.querySelectorAll(
@@ -778,7 +921,7 @@
                 button.append(heading, oid);
                 button.setAttribute(
                     'aria-pressed',
-                    selectedRow?.querySelector('[data-oid]').value === item.oid ? 'true' : 'false',
+                    (pendingMeasurement?.oid || selectedRow?.querySelector('[data-oid]').value) === item.oid ? 'true' : 'false',
                 );
                 button.addEventListener('click', () => {
                     selectedRepositoryItem = item.repository ? item : null;
@@ -807,31 +950,34 @@
     document
         .querySelector('#device-form [name=device_type]')
         ?.addEventListener('change', () => renderMeasurements());
+    function serializeRule(row) {
+        return {
+            preset_key: row.dataset.presetKey || '',
+            description: row.querySelector('[data-description]').value,
+            source: row.querySelector('[data-source]').value,
+            parameter: row.querySelector('[data-parameter]').value,
+            oid: row.querySelector('[data-oid]').value,
+            expected_source: row.querySelector('[data-expected-source]')?.value || '',
+            units: row.querySelector('[data-units]').value,
+            scale: row.querySelector('[data-scale]').value,
+            condition: row.querySelector('[data-condition]').value,
+            template_id: row.querySelector('[data-template]').value,
+            metric_id: row.querySelector('[data-metric]').value,
+            minimum: row.querySelector('[data-minimum]').value,
+            maximum: row.querySelector('[data-maximum]').value,
+            name: row.querySelector('[data-name]').value,
+            corrective_action: row.querySelector('[data-corrective-action]').value,
+            email_recipients: row.querySelector('[data-email-recipients]').value,
+            email: row.querySelector('[data-email]').checked,
+            audio: row.querySelector('[data-audio]').checked,
+            severity: row.querySelector('[data-severity]').value,
+            enabled: row.querySelector('[data-enabled]').checked,
+        };
+    }
     function sync() {
         hidden.value = JSON.stringify(
             [...list.children]
-                .map((row) => ({
-                    preset_key: row.dataset.presetKey || '',
-                    description: row.querySelector('[data-description]').value,
-                    source: row.querySelector('[data-source]').value,
-                    parameter: row.querySelector('[data-parameter]').value,
-                    oid: row.querySelector('[data-oid]').value,
-                    expected_source: row.querySelector('[data-expected-source]')?.value || '',
-                    units: row.querySelector('[data-units]').value,
-                    scale: row.querySelector('[data-scale]').value,
-                    condition: row.querySelector('[data-condition]').value,
-                    template_id: row.querySelector('[data-template]').value,
-                    metric_id: row.querySelector('[data-metric]').value,
-                    minimum: row.querySelector('[data-minimum]').value,
-                    maximum: row.querySelector('[data-maximum]').value,
-                    name: row.querySelector('[data-name]').value,
-                    corrective_action: row.querySelector('[data-corrective-action]').value,
-                    email_recipients: row.querySelector('[data-email-recipients]').value,
-                    email: row.querySelector('[data-email]').checked,
-                    audio: row.querySelector('[data-audio]').checked,
-                    severity: row.querySelector('[data-severity]').value,
-                    enabled: row.querySelector('[data-enabled]').checked,
-                }))
+                .map(serializeRule)
                 .concat(hiddenUdpRules)
                 .sort((a, b) => a.source.localeCompare(b.source)),
         );
@@ -1321,7 +1467,36 @@
         actions.className = 'fault-rule-actions';
         const enabled = field(actions, 'Enabled', 'checkbox', 'enabled');
         enabled.checked = rule.enabled ?? true;
-        actions.append(remove);
+        if (panel.hasAttribute('data-type-alarms')) {
+            const buttons = document.createElement('div');
+            buttons.className = 'fcaps-form-actions';
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'button';
+            cancel.textContent = 'Cancel';
+            cancel.addEventListener('click', () => {
+                const fromPreset = row === editedMibPreset;
+                const original = presetEditOriginals.has(row)
+                    ? presetEditOriginals.get(row)
+                    : index >= 0 ? rule : null;
+                if (original) {
+                    addRule(original, index);
+                    row.before(list.lastElementChild);
+                }
+                row.remove();
+                if (fromPreset) {
+                    editedMibPreset = null;
+                    showFaultSource('snmp');
+                }
+                sync();
+                renderMeasurements(null, true);
+                addFaultButton.focus();
+            });
+            buttons.append(cancel, remove);
+            actions.append(buttons);
+        } else {
+            actions.append(remove);
+        }
         row.append(actions);
         row.addEventListener('input', () => {
             sync();
@@ -1370,7 +1545,7 @@
             return;
         }
         if (list.children.length + hiddenUdpRules.length < 100) {
-            const rule = { source: selectedSource };
+            const rule = pendingMeasurement || { source: selectedSource };
             if (selectedRow)
                 for (const key of [
                     'name',
@@ -1387,9 +1562,41 @@
                     ] = value;
                 }
             addRule(rule);
+            sync();
             renderMeasurements(list.children[list.children.length - 1]);
         }
     });
+    if (panel.hasAttribute('data-type-alarms')) {
+        function refreshTemplate() {
+            editedMibPreset = null;
+            pendingMeasurement = null;
+            const allowed = associated();
+            for (const control of list.querySelectorAll('[data-template]')) {
+                const value = control.value;
+                const entries = new Map(catalogue.filter(item => allowed.has(Number(item.template_id)))
+                    .map(item => [String(item.template_id), item.template_name]));
+                if (value && !entries.has(value)) entries.set(value, 'Previously selected template');
+                control.replaceChildren(new Option('Select associated template', ''));
+                entries.forEach((label, id) => control.add(new Option(label, id)));
+                control.value = value;
+            }
+            renderMeasurements();
+        }
+        document.querySelector('#type-panel-2')?.addEventListener('change', event => {
+            if (event.target.matches('#type-rule-choice, [data-rule-field="host_template"]')) refreshTemplate();
+        });
+        document.addEventListener('DOMContentLoaded', refreshTemplate, {once:true});
+        const editor = document.querySelector('#device-type-editor');
+        for (const alarmForm of panel.querySelectorAll('form')) {
+            alarmForm.addEventListener('submit', event => { event.preventDefault(); editor.requestSubmit(); });
+        }
+        editor.addEventListener('formdata', event => {
+            for (const key of ['fault_rules', 'passive_rules', 'netflow_rules']) {
+                event.formData.set('type_alarms[' + key + ']', panel.querySelector('[name="' + key + '"]').value);
+            }
+        });
+        return;
+    }
     new MutationObserver(() => {
         for (const row of list.children) {
             const select = row.querySelector('[data-template]'),

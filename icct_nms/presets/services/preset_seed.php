@@ -97,7 +97,7 @@ function icct_nms_seed_inventory_presets(): void
             $types[$id]['seed_key'] = $seed;
         }
         $json = json_encode($types, JSON_THROW_ON_ERROR);
-        if (strlen($json) > 60000) {
+        if (strlen($json) > ICCT_NMS_TYPE_CATALOGUE_MAX_BYTES) {
             throw new RuntimeException('The device type catalogue has no room for starter presets.');
         }
         foreach (['device_type_profiles' => $json, $marker => '1'] as $key => $value) {

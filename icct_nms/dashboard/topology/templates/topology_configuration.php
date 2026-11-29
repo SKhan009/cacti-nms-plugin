@@ -436,19 +436,30 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             <tr>
                                 <td><?= icct_nms_h($network['name']) ?></td>
                                 <td><?= icct_nms_h($network['subnet_range']) ?></td>
-                                <td><?= $network['enabled'] === 'on' ? 'Enabled' : 'Disabled' ?></td>
-                                <td><?= (int) $network['total_ips'] ?> / <?= (int) $network['up_hosts'] ?> / <?= (int) $network['snmp_hosts'] ?></td>
+                                <td><span class="discovery-tag <?= $network['enabled'] === 'on' ? 'is-good' : '' ?>"><?= $network['enabled'] === 'on' ? 'Enabled' : 'Disabled' ?></span></td>
+                                <td>
+                                    <div class="discovery-tags">
+                                        <?php foreach (['total_ips' => ['Addresses', 'is-info'], 'up_hosts' => ['Up', 'is-good'], 'snmp_hosts' => ['SNMP', 'is-snmp']] as $key => [$label, $tone]): ?>
+                                            <span class="discovery-tag <?= (int) $network[$key] > 0 ? $tone : '' ?>"><?= $label ?> <?= (int) $network[$key] ?></span>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </td>
                                 <td><?= icct_nms_time_cell($network['last_started']) ?></td>
                                 <td>
                                     <?php $job = $scanJobs[$network['id']] ?? null;
-                            $nativeBusy = in_array($network['id'], $nativeRunning); ?>
-                                    <?php if ($nativeBusy): ?> Native discovery running ·
-                                    <?php endif; ?><?= icct_nms_h(
-                                        $job
-                                            ? ucfirst($job['state']) . ' · ' . $job['completed'] . ' / ' . $job['total']
-                                            : $network['last_status'],
-                                    ) ?><?php if ($job && !empty($job['last_error'])): ?><div><?= icct_nms_h($job['last_error']) ?></div>
-                                    <?php endif; ?>
+                                    $nativeBusy = in_array($network['id'], $nativeRunning);
+                                    $result = $job ? ucfirst($job['state']) : trim((string) $network['last_status']);
+                                    $tone = [
+                                        'completed' => 'is-good', 'running' => 'is-info', 'queued' => 'is-info',
+                                        'partial' => 'is-warning', 'cancelled' => 'is-warning', 'failed' => 'is-error',
+                                    ][strtolower($result)] ?? ''; ?>
+                                    <div class="discovery-tags">
+                                        <?php if ($nativeBusy): ?><span class="discovery-tag is-info">Native discovery running</span><?php endif; ?>
+                                        <?php if ($result !== ''): ?>
+                                            <span class="discovery-tag <?= $tone ?>"><?= icct_nms_h($result) ?><?= $job ? ' · ' . (int) $job['completed'] . ' / ' . (int) $job['total'] : '' ?></span>
+                                        <?php elseif (!$nativeBusy): ?>—<?php endif; ?>
+                                    </div>
+                                    <?php if ($job && !empty($job['last_error'])): ?><div><?= icct_nms_h($job['last_error']) ?></div><?php endif; ?>
                                 </td>
                                 <td>
                                     <div class="topology-row-actions network-row-actions">
@@ -569,15 +580,21 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 </select>
             </div>
         </div>
-        <p
-            id="discoveredCount"
-            aria-live="polite"></p>
-        <div class="topology-table-scroll">
+        <div class="discovered-selection-bar">
+            <p id="discoveredCount" aria-live="polite"></p>
+            <?php if ($management): ?>
+                <form id="manual-device-form" action="inventory/controllers/device.php" method="get">
+                    <button class="button primary" id="manual-device-add" disabled>Add Device</button>
+                </form>
+            <?php endif; ?>
+        </div>
+        <div class="topology-table-scroll discovered-list" tabindex="0" role="region" aria-label="Discovered devices and neighbours">
             <table
                 class="site-table"
                 id="discoveredTable">
                 <thead>
                     <tr>
+                        <?php if ($management): ?><th class="manual-device-choice" scope="col">Select</th><?php endif; ?>
                         <th>Device / Identity</th>
                         <th>Address</th>
                         <th>MAC Address</th>
@@ -595,18 +612,26 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             data-source="scan"
                             data-method="IP scan"
                             data-network="<?= (int) $d['network_id'] ?>">
+                            <?php if ($management): ?>
+                                <td class="manual-device-choice">
+                                    <?php if ($d['reachable'] && !$d['host_id'] && empty($d['ambiguous'])): ?>
+                                        <input type="checkbox" form="manual-device-form" name="discovery_result"
+                                            value="<?= (int) $d['id'] ?>" aria-label="Select <?= icct_nms_h($d['address']) ?> for manual addition">
+                                    <?php endif; ?>
+                                </td>
+                            <?php endif; ?>
                             <td><?= icct_nms_h($d['name']) ?></td>
                             <td><?= icct_nms_h($d['address']) ?></td>
                             <td>—</td>
                             <td><?= icct_nms_h($d['scan_name'] . ' / ' . $d['collector']) ?></td>
-                            <td>Discovery scan<div><?= icct_nms_h($d['method']) ?></div></td>
+                            <td>Discovery scan / <?= icct_nms_h($d['method']) ?></td>
                             <td>—</td>
                             <td>
                                 <span class="device-status <?= $d['reachable'] ? 'online' : 'other' ?>"><?= $d['reachable'] ? 'Detected' : 'No response' ?></span>
                             </td>
-                            <td><?= icct_nms_time_cell($d['observed_at']) ?></td>
+                            <td><?= icct_nms_h(icct_nms_display_time($d['observed_at'])) ?></td>
                             <td><?= icct_nms_h($d['detail']) ?><div class="topology-row-actions">
-                                    <?php $scanResultAction($d); ?>
+                                    <?php if ($d['host_id'] || !empty($d['ambiguous'])) $scanResultAction($d); ?>
                                 </div>
                             </td>
                         </tr>
@@ -617,6 +642,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             data-source="cacti"
                             data-method="Cacti Network"
                             data-network="<?= (int) $d['network_id'] ?>">
+                            <?php if ($management): ?><td></td><?php endif; ?>
                             <td><?= icct_nms_h($d['sysName'] ?: ($d['hostname'] ?: 'Not detected')) ?></td>
                             <td><?= icct_nms_h($d['ip']) ?></td>
                             <td>—</td>
@@ -627,7 +653,14 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                                 <span class="device-status <?= icct_nms_status_class($status) ?>"><?= $status ?></span>
                             </td>
                             <td><?= icct_nms_h($d['last_check']) ?></td>
-                            <td><?= $d['known'] ? 'Known to Cacti' : 'Not added' ?> · SNMP <?= $d['snmp'] ? 'Up' : 'Down' ?></td>
+                            <td>
+                                <?php if (isset($byId[$d['host_id']])): ?>
+                                    <a href="inventory/controllers/device.php?id=<?= (int) $d['host_id'] ?>">Open in Device Mgmt</a>
+                                <?php else: ?>
+                                    <?= $d['known'] || $d['host_id'] ? 'Known to Cacti' : 'Not added' ?>
+                                <?php endif; ?>
+                                · SNMP <?= $d['snmp'] ? 'Up' : 'Down' ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                     <?php foreach ($observations as $d):
@@ -644,32 +677,33 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             data-source="observation"
                             data-method="<?= icct_nms_h($fdbMatches ? 'ARP|FDB' : $d['protocol']) ?>"
                             data-network="">
+                            <?php if ($management): ?><td></td><?php endif; ?>
                             <td><?= icct_nms_h($d['name']) ?></td>
                             <td><?= icct_nms_h($d['address'] ?: '—') ?></td>
                             <td><?= icct_nms_h(($d['mac'] ?? '') ?: '—') ?></td>
                             <td>
                                 <?php foreach ($sources as $i => $source): ?>
-                                    <div><?= icct_nms_h(($sourceLabels[$i] ?? '') . $source['reporter']) ?></div>
+                                    <span class="observation-value"><?= icct_nms_h(($sourceLabels[$i] ?? '') . $source['reporter']) ?></span>
                                 <?php endforeach; ?>
                             </td>
-                            <td>Neighbour observation<div><?= icct_nms_h($fdbMatches ? 'ARP + FDB' : $d['protocol']) ?></div></td>
+                            <td>Neighbour observation / <?= icct_nms_h($fdbMatches ? 'ARP + FDB' : $d['protocol']) ?></td>
                             <td>
                                 <?php foreach ($sources as $i => $source):
                                     $port = ($source['learned_port'] ?? '') ?: $source['port'];
                                     if ($source['remote_port'] !== '') {
                                         $port = ($port ?: '—') . ' / ' . $source['remote_port'];
                                     } ?>
-                                    <div><?= icct_nms_h(($sourceLabels[$i] ?? '') . ($port ?: '—')) ?></div>
+                                    <span class="observation-value"><?= icct_nms_h(($sourceLabels[$i] ?? '') . ($port ?: '—')) ?></span>
                                 <?php endforeach; ?>
                             </td>
                             <td>
                                 <?php foreach ($sources as $i => $source): ?>
-                                    <div><?= icct_nms_h($sourceLabels[$i] ?? '') ?><span class="device-status <?= $source['status'] === 'Current' ? 'online' : 'other' ?>"><?= $source['status'] === 'Current' ? 'Fresh observation' : 'Stale observation' ?></span></div>
+                                    <span class="observation-value"><?= icct_nms_h($sourceLabels[$i] ?? '') ?><span class="device-status <?= $source['status'] === 'Current' ? 'online' : 'other' ?>"><?= $source['status'] === 'Current' ? 'Fresh observation' : 'Stale observation' ?></span></span>
                                 <?php endforeach; ?>
                             </td>
                             <td>
                                 <?php foreach ($sources as $i => $source): ?>
-                                    <div><?= icct_nms_h(($sourceLabels[$i] ?? '') . ($source['last_check'] ?: '—')) ?></div>
+                                    <span class="observation-value"><?= icct_nms_h(($sourceLabels[$i] ?? '') . ($source['last_check'] ?: '—')) ?></span>
                                 <?php endforeach; ?>
                             </td>
                             <td><?= icct_nms_h($d['detail']) ?></td>
@@ -678,7 +712,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                     <tr
                         id="discoveredEmpty"
                         hidden>
-                        <td colspan="9">No matching discovery results.</td>
+                        <td colspan="<?= $management ? 10 : 9 ?>">No matching discovery results.</td>
                     </tr>
                 </tbody>
             </table>
@@ -689,8 +723,9 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
             <label>Items per page: <select id="discoveredSize">
                     <option>5</option>
                     <option>10</option>
-                    <option selected>25</option>
+                    <option>25</option>
                     <option>50</option>
+                    <option value="all" selected>All</option>
                 </select>
             </label>
             <span

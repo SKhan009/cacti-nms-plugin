@@ -1,5 +1,9 @@
 <?php
 
+require_once __DIR__ . '/graph_rule_service.php';
+require_once __DIR__ . '/../../fcaps/services/fcaps_service.php';
+require_once __DIR__ . '/../../fcaps/services/passive_fault_service.php';
+require_once __DIR__ . '/../../protocols/netflow/services/netflow_service.php';
 require_once __DIR__ . '/../../protocols/shared/services/protocol_choices.php';
 
 /** Topology appearance uses local assets and the NMS network/rack/map visibility model. */
@@ -88,7 +92,7 @@ function icct_nms_type_icon_asset($key)
     return $icons[is_string($key) ? $key : '']['asset'] ?? ($icons['device']['asset'] ?? '');
 }
 /** Resolve a submitted device type against the current segment catalogue. */
-function icct_nms_resolve_device_type($category, $name)
+function icct_nms_resolve_device_type($category, $name, &$selectedProfile = null)
 {
     $name = icct_backend_classification_text($name, 150);
     if ($name === '') {
@@ -96,11 +100,14 @@ function icct_nms_resolve_device_type($category, $name)
     }
     foreach (icct_nms_device_types() as $profile) {
         if ((int) $profile['category_id'] === (int) $category && $profile['name'] === $name) {
+            $selectedProfile = $profile;
             return $name;
         }
     }
     throw new InvalidArgumentException('Choose a saved device type for the selected segment.');
 }
+const ICCT_NMS_TYPE_CATALOGUE_MAX_BYTES = 16777215; // MEDIUMTEXT capacity.
+
 function icct_nms_device_types()
 {
     $json = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', [
@@ -242,48 +249,80 @@ function icct_nms_type_image_upload($file)
     }
     return $relative;
 }
-/** Save field-level changes to the displayed (first in sequence) core options. */
-function icct_nms_update_type_snmp_options(int $preset, $changes): void
+/** Validate option fields against the installed Cacti form for this SNMP version. */
+function icct_nms_snmp_option_values(int $version, array $fields): array
 {
     global $fields_snmp_item_with_retry;
+    $allowed = ['snmp_port', 'snmp_timeout', 'snmp_retries', 'max_oids'];
+    if ($version > 1) $allowed[] = 'bulk_walk_size';
+    $allowed = array_merge($allowed, $version === 3
+        ? ['snmp_auth_protocol','snmp_username','snmp_password','snmp_priv_protocol','snmp_priv_passphrase','snmp_context','snmp_engine_id']
+        : ['snmp_community']);
+    $values = [];
+    $ranges = icct_nms_native_ranges() + ['snmp_retries' => [0, 255]];
+    foreach ($fields as $key => $raw) {
+        if (!in_array($key, $allowed, true) || !isset($fields_snmp_item_with_retry[$key])) {
+            throw new InvalidArgumentException('Invalid SNMP preset field.');
+        }
+        $value = icct_backend_core_field_value($key, $fields_snmp_item_with_retry[$key], $raw);
+        if (isset($ranges[$key])) {
+            $value = icct_backend_topology_integer($value, $ranges[$key][0], $ranges[$key][1], $key);
+        }
+        $values[$key] = $value;
+    }
+    return $values;
+}
+
+function icct_nms_update_type_snmp_options(int $preset, $changes): void
+{
     icct_backend_require_management(23);
     if (!$preset || !is_array($changes)) throw new InvalidArgumentException('Choose a valid SNMP preset.');
-    $items = db_fetch_assoc_prepared('SELECT id,snmp_version FROM automation_snmp_items
-        WHERE snmp_id=? ORDER BY sequence,id FOR UPDATE', [$preset]);
-    $versions = [];
-    foreach ($items as $item) {
-        $versions[(int) $item['snmp_version']] ??= (int) $item['id'];
-    }
     foreach ($changes as $id => $fields) {
-        $version = array_search($id, $versions, true);
+        $version = db_fetch_cell_prepared('SELECT snmp_version FROM automation_snmp_items WHERE snmp_id=? AND id=? FOR UPDATE', [$preset, $id]);
         if (!$version || !is_array($fields)) throw new InvalidArgumentException('The SNMP preset changed. Reload its options.');
-        $allowed = ['snmp_port', 'snmp_timeout', 'snmp_retries', 'max_oids'];
-        if ($version > 1) $allowed[] = 'bulk_walk_size';
-        $allowed = array_merge($allowed, $version === 3
-            ? ['snmp_auth_protocol','snmp_username','snmp_password','snmp_priv_protocol','snmp_priv_passphrase','snmp_context','snmp_engine_id']
-            : ['snmp_community']);
-        $columns = [];
-        $values = [];
-        $ranges = icct_nms_native_ranges() + ['snmp_retries' => [0, 255]];
-        foreach ($fields as $key => $raw) {
-            if (!in_array($key, $allowed, true) || !isset($fields_snmp_item_with_retry[$key])) {
-                throw new InvalidArgumentException('Invalid SNMP preset field.');
-            }
-            $value = icct_backend_core_field_value($key, $fields_snmp_item_with_retry[$key], $raw);
-            if (isset($ranges[$key])) {
-                $value = icct_backend_topology_integer($value, $ranges[$key][0], $ranges[$key][1], $key);
-            }
-            $columns[] = "$key=?";
-            $values[] = $value;
-        }
-        if ($columns) {
-            $values[] = $id;
-            $values[] = $preset;
-            icct_backend_category_execute('UPDATE automation_snmp_items SET ' . implode(',', $columns) .
-                ' WHERE id=? AND snmp_id=?', $values);
+        $values = icct_nms_snmp_option_values((int) $version, $fields);
+        if ($values) {
+            $columns = implode('=?,', array_keys($values)) . '=?';
+            icct_backend_category_execute("UPDATE automation_snmp_items SET $columns WHERE id=? AND snmp_id=?",
+                array_merge(array_values($values), [$id, $preset]));
         }
     }
 }
+
+/** Append a polling option in the same transaction as its device type. */
+function icct_nms_add_type_snmp_option(int $preset, array $draft): int
+{
+    icct_backend_require_management(23);
+    $version = icct_backend_topology_integer($draft['version'] ?? '', 1, 3, 'SNMP Version');
+    if (!is_array($draft['fields'] ?? null)) throw new InvalidArgumentException('Enter the SNMP option fields.');
+    if ($version < 3 && ($draft['fields']['snmp_community'] ?? '') === '') {
+        $draft['fields']['snmp_community'] = (string) read_config_option('snmp_community');
+    }
+    $values = icct_nms_snmp_option_values($version, $draft['fields']);
+    if ($version < 3 && ($values['snmp_community'] ?? '') === '') throw new InvalidArgumentException('Enter an SNMP community.');
+    if ($version === 3 && trim($values['snmp_username'] ?? '') === '') throw new InvalidArgumentException('Enter the SNMPv3 username.');
+    if ($version === 3) {
+        foreach (['snmp_auth_protocol'=>'snmp_password', 'snmp_priv_protocol'=>'snmp_priv_passphrase'] as $protocol=>$secret) {
+            if (!empty($values[$protocol]) && $values[$protocol] !== '[None]' && empty($values[$secret])) {
+                throw new InvalidArgumentException('Enter the passphrase for the selected SNMPv3 protocol.');
+            }
+        }
+    }
+    if ($preset) {
+        if (!db_fetch_cell_prepared('SELECT id FROM automation_snmp WHERE id=? FOR UPDATE', [$preset])) {
+            throw new InvalidArgumentException('The SNMP preset was removed. Choose another preset.');
+        }
+    } else {
+        $name = icct_backend_config_text($draft['name'] ?? '', 100, 'SNMP preset name', true);
+        $preset = (int) sql_save(['id'=>0, 'name'=>$name], 'automation_snmp');
+        if (!$preset) throw new RuntimeException('Cacti could not create the SNMP preset.');
+    }
+    $sequence = get_sequence('', 'sequence', 'automation_snmp_items', 'snmp_id=' . $preset);
+    $item = ['id'=>0, 'snmp_id'=>$preset, 'snmp_version'=>$version, 'sequence'=>$sequence] + $values + ['snmp_community'=>''];
+    if (!sql_save($item, 'automation_snmp_items')) throw new RuntimeException('Cacti could not create the SNMP option.');
+    return $preset;
+}
+
 function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
 {
     $lock = icct_nms_type_catalogue_lock();
@@ -387,7 +426,7 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 if (!is_array($protocols)) {
                     throw new InvalidArgumentException('Choose supported protocols.');
                 }
-                $choices = icct_nms_protocol_choices();
+                $choices = icct_nms_device_type_protocol_choices();
                 foreach ($protocols as $protocol) {
                     if (!is_string($protocol) || !isset($choices[$protocol]) || $protocol === 'tacacs') {
                         throw new InvalidArgumentException('Choose supported protocols.');
@@ -460,22 +499,72 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 'snmp_id' => $snmpId,
                 'protocols' => array_values($protocols),
                 'protocol_settings' => $protocolSettings,
+                'graph_rule_id' => $old['graph_rule_id'] ?? 0,
+                'automation_rule_id' => $old['automation_rule_id'] ?? 0,
                 'cross_launch_url' => $url,
                 'notes' => $notes,
                 'image' => $savedImage,
                 'display_modes' => $modes,
             ];
+            $diagnostics = $old['diagnostics'] ?? null;
+            if (isset($input['type_diagnostics_present'])) {
+                $methods = $input['diagnostic_tools'] ?? [];
+                if (!is_array($methods) || array_filter($methods, 'is_string') !== $methods ||
+                    array_diff($methods, array_keys(icct_backend_diag_available_labels()))) {
+                    throw new InvalidArgumentException('Unsupported diagnostic method.');
+                }
+                $diagnostics = icct_backend_diag_profile_validate(
+                    ['diagnostic_profile_name' => 'Device type defaults'] + $input, true
+                );
+                unset($diagnostics['name']);
+            }
+            if ($diagnostics !== null) $types[$id]['diagnostics'] = $diagnostics;
+            $alarms = $old['alarms'] ?? [];
+            if (isset($input['type_alarms'])) {
+                $alarmInput = $input['type_alarms'];
+                $rows = [];
+                foreach (['fault_rules', 'passive_rules', 'netflow_rules'] as $group) {
+                    if (!is_string($alarmInput[$group] ?? null)) throw new InvalidArgumentException('Invalid alarm rules.');
+                    $rows[$group] = json_decode($alarmInput[$group], true, 64, JSON_THROW_ON_ERROR);
+                }
+                $catalogue = icct_nms_fault_catalogue();
+                $alarms = array_filter([
+                    'fault_rules'=>icct_nms_fault_validate($rows['fault_rules'], $catalogue,
+                        array_map('intval', array_column($catalogue, 'template_id'))),
+                    'passive_rules'=>icct_nms_passive_fault_validate($rows['passive_rules']),
+                    'netflow_rules'=>icct_nms_netflow_validate_rules($rows['netflow_rules']),
+                ]);
+            }
+            if ($alarms) $types[$id]['alarms'] = $alarms;
+            $portSettings = isset($input['type_port_settings'])
+                ? icct_nms_validate_type_ports($input['type_port_settings'], (int) $ports)
+                : ($old['port_settings'] ?? null);
+            if ($portSettings && (!$portSettings['enabled'] || $portSettings['ports'])) {
+                $types[$id]['port_settings'] = $portSettings;
+            }
             if (isset($old['seed_key'])) {
                 $types[$id]['seed_key'] = $old['seed_key'];
             }
         }
-        $json = json_encode($types, JSON_THROW_ON_ERROR);
-        if (strlen($json) > 60000) {
-            throw new InvalidArgumentException('The device type catalogue is full.');
-        }
         if ($ownTransaction) {
             icct_backend_category_execute('START TRANSACTION');
             $transaction = true;
+        }
+        if (isset($input['graph_rule']) && ($input['action'] ?? '') === 'save_type') {
+            $types[$id]['graph_rule_id'] = icct_nms_save_graph_rule($input['graph_rule']);
+        }
+        if (isset($input['rule_choice']) && ($input['action'] ?? '') === 'save_type') {
+            $types[$id]['automation_rule_id'] = icct_nms_save_type_rule($input);
+        }
+        if (isset($input['new_snmp']) && ($input['action'] ?? '') === 'save_type') {
+            if (!in_array('snmp', $protocols, true) || !is_array($input['new_snmp'])) {
+                throw new InvalidArgumentException('Select SNMP before adding a polling option.');
+            }
+            $types[$id]['snmp_id'] = icct_nms_add_type_snmp_option($snmpId, $input['new_snmp']);
+        }
+        $json = json_encode($types, JSON_THROW_ON_ERROR);
+        if (strlen($json) > ICCT_NMS_TYPE_CATALOGUE_MAX_BYTES) {
+            throw new InvalidArgumentException('The device type catalogue is full.');
         }
         if (isset($input['core_options']) && ($input['action'] ?? '') === 'save_type') {
             icct_nms_update_type_snmp_options($snmpId, $input['core_options']);
@@ -499,6 +588,14 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 'DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
             ['device_type_profiles', $json],
         );
+        if (isset($types[$id]) && $old && (int) ($old['snmp_id'] ?? 0) !== (int) $types[$id]['snmp_id']) {
+            icct_backend_category_execute(
+                "UPDATE automation_networks n JOIN plugin_icct_nms_meta m
+                 ON m.meta_key=CONCAT('discovery_network_',n.id)
+                 SET n.snmp_id=? WHERE JSON_VALUE(m.meta_value,'$.onboard_type')=?",
+                [(int) $types[$id]['snmp_id'], $id],
+            );
+        }
         if ($transaction) {
             icct_backend_category_execute('COMMIT');
             $transaction = false;
@@ -535,4 +632,50 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
     } finally {
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
     }
+}
+
+/** Detect edits in the native Automation editor between opening and saving a preset. */
+function icct_nms_rule_revision(array $rule): string
+{
+    $values = [];
+    foreach (['id','host_template','availability_method','sysDescr','sysName','sysOid'] as $key) {
+        $values[] = (string) $rule[$key];
+    }
+    return hash('sha256', json_encode($values, JSON_THROW_ON_ERROR));
+}
+
+function icct_nms_save_type_rule(array $input): int
+{
+    icct_backend_require_management(23);
+    $choice = $input['rule_choice'];
+    if ($choice === '') return 0;
+    $id = $choice === 'new' ? 0 : icct_backend_topology_integer($choice, 1, 2147483647, 'Device Rule');
+    $old = $id ? db_fetch_row_prepared('SELECT * FROM automation_templates WHERE id=? FOR UPDATE', [$id]) : [];
+    if ($id && (!$old || ($input['rule_revision'] ?? '') !== icct_nms_rule_revision($old))) {
+        throw new InvalidArgumentException('The Cacti device rule changed. Reopen the preset to load the current rule.');
+    }
+    $fields = $input['device_rule'] ?? [];
+    $template = icct_backend_topology_integer($fields['host_template'] ?? '', 1, 2147483647, 'Device Template');
+    $availability = icct_backend_topology_integer($fields['availability_method'] ?? '', 0, 255, 'Availability Method');
+    if (!db_fetch_cell_prepared('SELECT id FROM host_template WHERE id=?', [$template]) ||
+        !isset($GLOBALS['availability_options'][$availability])) {
+        throw new InvalidArgumentException('Select a valid Cacti device template and availability method.');
+    }
+    $save = ['id' => $id, 'host_template' => $template, 'availability_method' => $availability];
+    foreach (['sysDescr' => 255, 'sysName' => 128, 'sysOid' => 60] as $key => $limit) {
+        $value = $fields[$key] ?? null;
+        if (!is_string($value) || mb_strlen($value) > $limit) {
+            throw new InvalidArgumentException("Invalid device rule match for $key.");
+        }
+        if ($key === 'sysDescr') {
+            $value = $old && $value === htmlspecialchars_decode($old[$key] ?? '', ENT_QUOTES)
+                ? $old[$key] : filter_var($value, FILTER_SANITIZE_FULL_SPECIAL_CHARS);
+            if (mb_strlen($value) > $limit) throw new InvalidArgumentException('System Description Match is too long after Cacti encoding.');
+        }
+        $save[$key] = $value;
+    }
+    if ($id && icct_nms_rule_revision($save) === icct_nms_rule_revision($old)) return $id;
+    $saved = sql_save($save, 'automation_templates');
+    if (!$saved) throw new RuntimeException('Cacti could not save the device rule.');
+    return (int) $saved;
 }

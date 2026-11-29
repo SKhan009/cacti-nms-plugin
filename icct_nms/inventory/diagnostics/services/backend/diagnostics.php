@@ -108,9 +108,6 @@ function icct_backend_diag_arguments($row, $tool, $name)
         'diagnostic_profile_name' => $row['name'],
         'diagnostic_tools' => [$tool],
         'ping_count' => $row['ping_count'],
-        'mtr_cycles' => $row['mtr_cycles'] ?? $row['ping_count'],
-        'mtr_background' => 0,
-        'mtr_interval' => $row['mtr_interval'] ?? 300,
         'arp_interface' => $row['arp_interface'] ?? '',
         'pathchar_hops' => $row['pathchar_hops'] ?? 20,
         'pathchar_timeout' => $row['pathchar_timeout'] ?? 60,
@@ -147,25 +144,6 @@ function icct_backend_diag_arguments($row, $tool, $name)
                 [$target],
             );
             $timeout = 2 * $row['trace_hops'] + 5;
-            break;
-        case 'mtr_icmp':
-        case 'mtr_tcp':
-            $args = array_merge(
-                $ipv6,
-                [
-                    '--report',
-                    '--no-dns',
-                    '--report-cycles',
-                    (string) ($row['mtr_cycles'] ?? $row['ping_count']),
-                    '--max-ttl',
-                    (string) $row['trace_hops'],
-                    '--interval',
-                    '1',
-                ],
-                $tool === 'mtr_tcp' ? ['--tcp', '--port', '443'] : [],
-                [$target],
-            );
-            $timeout = 60;
             break;
         case 'iperf3_udp':
         case 'iperf3':
@@ -234,9 +212,6 @@ function icct_backend_diag_assignment($host_id, $tool)
         'diagnostic_profile_name' => $row['name'],
         'diagnostic_tools' => $row['tools'],
         'ping_count' => $row['ping_count'],
-        'mtr_cycles' => $row['mtr_cycles'] ?? $row['ping_count'],
-        'mtr_background' => $row['mtr_background'] ?? 0,
-        'mtr_interval' => $row['mtr_interval'] ?? 300,
         'arp_interface' => $row['arp_interface'] ?? '',
         'pathchar_hops' => $row['pathchar_hops'] ?? 20,
         'pathchar_timeout' => $row['pathchar_timeout'] ?? 60,
@@ -377,8 +352,6 @@ function icct_backend_diag_labels()
         'traceroute' => 'Traceroute UDP',
         'traceroute_icmp' => 'Traceroute ICMP',
         'traceroute_tcp' => 'Traceroute TCP',
-        'mtr_icmp' => 'MTR ICMP',
-        'mtr_tcp' => 'MTR TCP',
         'arp' => 'ARP',
         'iperf3' => 'iPerf3',
         'iperf3_udp' => 'iPerf3 UDP',
@@ -387,7 +360,7 @@ function icct_backend_diag_labels()
     ];
 }
 
-function icct_backend_diag_profile_validate($input)
+function icct_backend_diag_profile_validate($input, bool $allowEmpty = false)
 {
     $name = trim((string) ($input['diagnostic_profile_name'] ?? ''));
     if ($name === '' || strlen($name) > 100) {
@@ -397,37 +370,26 @@ function icct_backend_diag_profile_validate($input)
     }
 
     $tools = icct_backend_diag_tools($input['diagnostic_tools'] ?? []);
-    if (!$tools) {
+    if (!$tools && !$allowEmpty) {
         throw new InvalidArgumentException('Select at least one diagnostic tool.');
     }
 
     $ping = (int) ($input['ping_count'] ?? 4);
-    $mtr = (int) ($input['mtr_cycles'] ?? $ping);
     $hops = (int) ($input['trace_hops'] ?? 20);
     $seconds = (int) ($input['bandwidth_seconds'] ?? 10);
     if (
         $ping < 1 ||
         $ping > 10 ||
-        $mtr < 1 ||
-        $mtr > 30 ||
         $hops < 1 ||
         $hops > 30 ||
         $seconds < 1 ||
         $seconds > 30
     ) {
         throw new InvalidArgumentException(
-            'Use 1–10 ping packets, 1–30 MTR readings, 1–30 hops, and a 1–30 second bandwidth test.',
+            'Use 1–10 ping packets, 1–30 hops, and a 1–30 second bandwidth test.',
         );
     }
 
-    $background = empty($input['mtr_background']) ? 0 : 1;
-    $interval = (int) ($input['mtr_interval'] ?? 300);
-    if ($interval < 60 || $interval > 3600) {
-        throw new InvalidArgumentException('Use an MTR monitoring interval of 60–3600 seconds.');
-    }
-    if ($background && !array_intersect($tools, ['mtr_icmp', 'mtr_tcp'])) {
-        throw new InvalidArgumentException('Select an MTR method for automatic monitoring.');
-    }
     $arpInterface = trim((string) ($input['arp_interface'] ?? ''));
     if (isset($input['arp_types_present'])) {
         $bits = $input['arp_types'] ?? [];
@@ -456,9 +418,6 @@ function icct_backend_diag_profile_validate($input)
         'ping_count' => $ping,
         'trace_hops' => $hops,
         'bandwidth_seconds' => $seconds,
-        'mtr_cycles' => $mtr,
-        'mtr_background' => $background,
-        'mtr_interval' => $interval,
         'arp_interface' => $arpInterface,
         'pathchar_hops' => $pathHops,
         'pathchar_timeout' => $pathTimeout,
@@ -711,9 +670,6 @@ function icct_backend_diag_signature($row)
                     'name',
                     'tools',
                     'ping_count',
-                    'mtr_cycles',
-                    'mtr_background',
-                    'mtr_interval',
                     'arp_interface',
                     'pathchar_hops',
                     'pathchar_timeout',

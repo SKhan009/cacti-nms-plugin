@@ -1226,23 +1226,6 @@
 .topology-link-tooltip small {
     color: #666;
 }
-.topology-link-tooltip .mtr-heading {
-    display: block;
-    margin-top: 10px;
-}
-.topology-link-tooltip .mtr-path {
-    display: block;
-    overflow-wrap: anywhere;
-    margin-top: 4px;
-}
-.topology-link-tooltip .mtr-empty {
-    display: block;
-    margin-top: 8px;
-}
-.topology-link-tooltip .mtr-issue {
-    color: #b45309;
-    margin: 6px 0;
-}
 .topology-link-tooltip {
     box-sizing: border-box;
 }

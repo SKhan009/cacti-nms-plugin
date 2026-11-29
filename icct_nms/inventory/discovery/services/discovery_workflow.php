@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/discovery_reuse.php';
+require_once __DIR__ . '/automation_onboarding.php';
 
 /** Unified discovery orchestration. Native Cacti owns ranges, credentials and monitored devices. */
 function icct_nms_scan_methods()
@@ -289,7 +290,8 @@ function icct_nms_scan_existing($address, $evidence = [])
 function icct_nms_scan_result($id)
 {
     icct_backend_require_management(23);
-    $r = db_fetch_row_prepared('SELECT * FROM plugin_icct_nms_scan_results WHERE id=?', [
+    $r = db_fetch_row_prepared("SELECT r.*,h.id AS linked_host FROM plugin_icct_nms_scan_results r
+        LEFT JOIN host h ON h.id=r.host_id AND h.deleted='' WHERE r.id=?", [
         (int) $id,
     ]);
     if (!$r) {
@@ -306,9 +308,9 @@ function icct_nms_scan_rows($allowedHosts)
     $seen = [];
     foreach (
         db_fetch_assoc(
-            'SELECT r.*,j.network_id,j.name AS scan_name,j.poller_id,p.name AS collector FROM ' .
+            'SELECT r.*,j.network_id,j.name AS scan_name,j.poller_id,p.name AS collector,h.id AS linked_host FROM ' .
                 'plugin_icct_nms_scan_results r JOIN plugin_icct_nms_scan_jobs j ON j.id=r.job_id LEFT ' .
-                'JOIN poller p ON p.id=j.poller_id WHERE r.state<>\'pending\' ORDER BY r.observed_at ' .
+                'JOIN poller p ON p.id=j.poller_id LEFT JOIN host h ON h.id=r.host_id AND h.deleted=\'\' WHERE r.state<>\'pending\' ORDER BY r.observed_at ' .
                 'DESC,r.id DESC',
         )
         as $r
@@ -319,7 +321,9 @@ function icct_nms_scan_rows($allowedHosts)
         }
         $seen[$key] = true;
         $e = json_decode($r['evidence_json'] ?: '{}', true) ?: [];
-        $matched = icct_nms_scan_existing($r['address'], $e);
+        // A saved onboarding link survives later hostname and address edits in Device Mgmt.
+        $linked = (int) ($r['linked_host'] ?? 0);
+        $matched = $linked ? [$linked] : icct_nms_scan_existing($r['address'], $e);
         $host = count($matched) === 1 ? $matched[0] : 0;
         if ($host && !isset($allowedHosts[$host])) {
             continue;
@@ -367,7 +371,13 @@ function icct_nms_scan_wizard_values($resultId)
     if ($r['state'] !== 'observed' || empty($e['reachable'])) {
         throw new InvalidArgumentException('Choose a completed, reachable discovery result.');
     }
-    return [
+    [$type, $additional] = icct_nms_automation_defaults((int) ($job['network_id'] ?? 0));
+    $defaults = ['onboard_protocols' => $additional, 'linked_host' => (int) ($r['linked_host'] ?? 0)];
+    if ($type) {
+        $defaults['category_id'] = $type['category_id'];
+        $defaults['device_type'] = $type['name'];
+    }
+    return $defaults + [
         'hostname' => $r['address'],
         'description' => $e['sysName'] ?? $r['address'],
         'host_template_id' => (int) $r['suggested_template'],
@@ -462,7 +472,7 @@ function icct_nms_scan_wizard_save($input)
             );
         }
         $e = $r['evidence'];
-        $matches = icct_nms_scan_existing($r['address'], $e);
+        $matches = $r['linked_host'] ? [(int) $r['linked_host']] : icct_nms_scan_existing($r['address'], $e);
         if (count($matches) > 1) {
             throw new InvalidArgumentException(
                 'Multiple saved devices match this address. Review them in Device Mgmt.',
@@ -484,6 +494,19 @@ function icct_nms_scan_wizard_save($input)
             $old = icct_nms_scan_wizard_host($resultId);
         }
         $saved = icct_nms_save_device($id, $old, $input);
+        icct_nms_link_automation_network($saved, (int) $job['network_id']);
+        if (empty($e['onboarding_complete']) && ($input['onboard_syslog'] ?? '1') === '1') {
+            require_once __DIR__ . '/../../../protocols/syslog/services/syslog_service.php';
+            $settings = [];
+            foreach (icct_nms_device_types() as $profile) {
+                if ((int) $profile['category_id'] === (int) ($input['category_id'] ?? 0)
+                    && $profile['name'] === ($input['device_type'] ?? '')) {
+                    $settings = $profile['protocol_settings']['syslog'] ?? [];
+                    break;
+                }
+            }
+            icct_nms_syslog_link_discovered($saved, $r['address'], $settings);
+        }
         icct_backend_category_execute(
             'UPDATE plugin_icct_nms_scan_results SET host_id=? WHERE id=?',
             [$saved, $resultId],

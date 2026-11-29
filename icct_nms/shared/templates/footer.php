@@ -172,12 +172,15 @@
         defer></script>
 <?php endif; ?>
 <?php if (!empty($presetsPage)): ?>
+    <script src="fcaps/js/fcaps.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../fcaps/js/fcaps.js'), 0, 12) ?>" defer></script>
+    <script src="ports/js/ports.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../ports/js/ports.js'), 0, 12) ?>" defer></script>
     <script
         src="protocols/shared/js/protocol-presets.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../protocols/shared/js/protocol-presets.js'), 0, 12) ?>"
         defer></script>
     <script
         src="presets/js/presets.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../presets/js/presets.js'), 0, 12) ?>"
         defer></script>
+    <script src="presets/js/type_graph_rule.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../presets/js/type_graph_rule.js'), 0, 12) ?>" defer></script>
 <?php endif; ?>
 <?php if (!empty($mapPage)): ?>
     <script

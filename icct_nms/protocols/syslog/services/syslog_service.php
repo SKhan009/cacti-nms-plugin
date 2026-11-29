@@ -100,3 +100,46 @@ function icct_nms_syslog_toggle($id, $enabled)
         $write();
     }
 }
+
+/** Native discovery uses the generic new-host hook for both automatic and console additions. */
+function icct_nms_syslog_device_created($host)
+{
+    if (in_array('automation_add_device', array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'function'), true)) {
+        try {
+            require_once __DIR__ . '/../../../shared/services/bootstrap.php';
+            icct_nms_backend();
+            require_once __DIR__ . '/../../../inventory/discovery/services/automation_onboarding.php';
+            // The worker registers its PID with Cacti. Console imports still have their discovery row.
+            $networkId = PHP_SAPI === 'cli' ? (int) db_fetch_cell_prepared(
+                'SELECT network_id FROM automation_processes WHERE pid=? AND poller_id=? LIMIT 1',
+                [getmypid(), (int) $host['poller_id']]
+            ) : 0;
+            if (!$networkId) {
+                $networkId = (int) db_fetch_cell_prepared('SELECT network_id FROM automation_devices WHERE ip=?', [$host['hostname']]);
+            }
+            icct_nms_automation_host_created($host, $networkId);
+        } catch (Throwable $error) {
+            cacti_log('Automation onboarding failed for host ' . (int) $host['id'] . ': ' . $error->getMessage(), false, 'ICCT NMS');
+        }
+    }
+    return $host;
+}
+
+function icct_nms_syslog_link_discovered(int $id, string $address, array $overrides = []): void
+{
+    require_once __DIR__ . '/backend/syslog.php';
+    require_once __DIR__ . '/../../shared/services/protocol_preset_service.php';
+    $source = icct_nms_syslog_ip($address);
+    $settings = array_replace(icct_nms_protocol_presets()['syslog'] ?? [], $overrides);
+    $filters = icct_backend_syslog_filters($settings);
+    icct_backend_syslog_execute(
+        'INSERT INTO plugin_icct_nms_syslog_devices
+            (host_id, enabled, source_address, transport, max_severity, severity_codes, facility_codes, match_strings, updated_by, updated_at)
+         VALUES (?,1,?,?,?,?,?,?,0,NOW()) ON DUPLICATE KEY UPDATE host_id=VALUES(host_id)',
+        [$id, $source, $settings['transport'] ?? 'both',
+            $filters['severity_codes'] ? max($filters['severity_codes']) : 0,
+            json_encode($filters['severity_codes'], JSON_THROW_ON_ERROR),
+            json_encode($filters['facility_codes'], JSON_THROW_ON_ERROR),
+            json_encode($filters['match_strings'], JSON_THROW_ON_ERROR)],
+    );
+}

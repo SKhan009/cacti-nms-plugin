@@ -4,7 +4,7 @@ require_once __DIR__ . '/port_evidence.php';
 require_once __DIR__ . '/backend/hardware.php';
 
 /** Device-owned alarm settings bound to a real interface index and name. */
-function icct_nms_port_monitoring($id)
+function icct_nms_saved_port_monitoring($id)
 {
     $raw = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', [
         'port_monitoring_' . $id,
@@ -14,7 +14,73 @@ function icct_nms_port_monitoring($id)
         is_bool($settings['enabled'] ?? null) &&
         is_array($settings['ports'] ?? null)
         ? $settings
-        : ['enabled' => true, 'ports' => []];
+        : null;
+}
+function icct_nms_port_type_defaults($type, $ports)
+{
+    $settings = ['enabled'=>$type['enabled'], 'ports'=>[]];
+    foreach (icct_nms_port_slots($ports, 0)['ports'] as $port) {
+        $index = $port['index'];
+        $slot = empty($port['hardware']) ? ($port['panel_port'] ?? 0) : 0;
+        $rule = $type['ports']['slot:' . $slot] ?? $type['ports'][$index . ':' . $port['name']] ?? $type['ports']['default'] ?? null;
+        if (!$rule) continue;
+        $rule['name'] = $port['name'];
+        if (!empty($port['hardware'])) $rule['admin_severity'] = '';
+        $settings['ports'][$index] = $rule;
+    }
+    return $settings;
+}
+
+function icct_nms_port_monitoring($id, $view = null)
+{
+    $saved = icct_nms_saved_port_monitoring($id);
+    if ($saved !== null) return $saved;
+    $class = db_fetch_row_prepared("SELECT category_id,device_type FROM plugin_icct_nms_device_classification
+        WHERE host_id=? AND device_type<>''", [$id]);
+    if ($class) {
+        $raw = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['device_type_profiles']);
+        foreach (json_decode((string) $raw, true) ?: [] as $type) {
+            if (isset($type['port_settings']) && (int) $type['category_id'] === (int) $class['category_id']
+                && $type['name'] === $class['device_type']) {
+                if ($view === null) {
+                    $host = db_fetch_row_prepared("SELECT * FROM host WHERE id=? AND deleted=''", [$id]);
+                    $view = $host ? icct_nms_config_ports_view($host) : ['ports'=>[]];
+                }
+                $ports = array_column($view['ports'], null, 'index');
+                foreach (icct_nms_port_alarm_snapshot($id)['ports'] ?? [] as $index=>$previous) {
+                    if (!isset($ports[$index]) && !empty($previous['name'])) {
+                        $ports[$index] = ['index'=>$index, 'name'=>$previous['name'], 'hardware'=>$index > 2147483647];
+                    }
+                }
+                return icct_nms_port_type_defaults($type['port_settings'], $ports);
+            }
+        }
+    }
+    return ['enabled'=>true, 'ports'=>[]];
+}
+
+function icct_nms_validate_type_ports($raw, $capacity = 65535)
+{
+    if (!is_string($raw) || strlen($raw) > 60000) throw new InvalidArgumentException('Invalid port preset.');
+    $settings = json_decode($raw, true);
+    if (!is_bool($settings['enabled'] ?? null) || !is_array($settings['ports'] ?? null)) {
+        throw new InvalidArgumentException('Invalid port preset.');
+    }
+    $out = ['enabled'=>$settings['enabled'], 'ports'=>[]];
+    foreach ($settings['ports'] as $key=>$row) {
+        $name = $row['name'] ?? '';
+        $index = $key === 'default' ? 1 : (int) $key;
+        if (preg_match('/^slot:([1-9][0-9]{0,4})$/D', (string) $key, $match)) {
+            $index = (int) $match[1];
+            if ($index > $capacity) continue;
+            $name = $row['name'] = 'Port ' . $index;
+        } elseif (!is_string($name) || $name === '' || ($key === 'default' ? $name !== 'All other ports' : $key !== "$index:$name")) {
+            throw new InvalidArgumentException('Invalid port identity.');
+        }
+        $valid = icct_nms_port_monitor_validate(['enabled'=>$out['enabled'], 'ports'=>[$index=>$row]], [$index=>$name]);
+        $out['ports'][$key] = $valid['ports'][$index];
+    }
+    return $out;
 }
 function icct_nms_port_monitor_validate($settings, $known)
 {
@@ -346,17 +412,23 @@ function icct_nms_record_port_alarms($host, $view, $settings)
 function icct_backend_collect_port_alarms()
 {
     $collector = icct_backend_inventory_collector_id();
-    $hosts = db_fetch_assoc_prepared(
-        "SELECT h.* FROM host h JOIN plugin_icct_nms_meta m ON m.meta_key=CONCAT('port_monitoring_',h.id) WHERE h.deleted='' AND h.poller_id=?",
-        [$collector],
-    );
+    $conditions = ["m.meta_key IS NOT NULL", "state.meta_key IS NOT NULL"];
+    $args = [$collector];
+    $raw = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['device_type_profiles']);
+    foreach (json_decode((string) $raw, true) ?: [] as $type) {
+        if (empty($type['port_settings']['ports'])) continue;
+        $conditions[] = '(c.category_id=? AND c.device_type=?)';
+        array_push($args, $type['category_id'], $type['name']);
+    }
+    $hosts = db_fetch_assoc_prepared("SELECT h.* FROM host h
+        LEFT JOIN plugin_icct_nms_device_classification c ON c.host_id=h.id
+        LEFT JOIN plugin_icct_nms_meta m ON m.meta_key=CONCAT('port_monitoring_',h.id)
+        LEFT JOIN plugin_icct_nms_meta state ON state.meta_key=CONCAT('port_alarm_state_',h.id)
+        WHERE h.deleted='' AND h.poller_id=? AND (" . implode(' OR ', $conditions) . ')', $args);
     foreach ($hosts as $host) {
         try {
-            icct_nms_record_port_alarms(
-                $host,
-                icct_nms_config_ports_view($host),
-                icct_nms_port_monitoring((int) $host['id']),
-            );
+            $view = icct_nms_config_ports_view($host);
+            icct_nms_record_port_alarms($host, $view, icct_nms_port_monitoring((int) $host['id'], $view));
         } catch (Throwable $error) {
             cacti_log(
                 'ICCT NMS port alarm history for device ' .

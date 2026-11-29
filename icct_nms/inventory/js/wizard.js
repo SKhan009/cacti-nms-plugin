@@ -41,12 +41,124 @@
                 ]),
         );
     const baseline = new Map([basic, ...forms].map((f) => [f, snapshot(f)]));
+    const diagnosticForm = forms.find(form => form.elements.action?.value === 'diagnostics');
+    const typeProfiles = document.getElementById('device-type-profiles');
+    if (!id && diagnosticForm && typeProfiles) {
+        const profiles = JSON.parse(typeProfiles.textContent);
+        const settings = diagnosticForm.querySelector('.diagnostics-settings');
+        const applyDiagnostics = () => {
+            if (id) return;
+            const profile = profiles.find(item => item.name === basic.elements.device_type.value &&
+                String(item.category_id) === basic.elements.category_id.value);
+            const defaults = profile?.diagnostics || {};
+            const tools = (defaults.tools || '').split(',');
+            for (const input of settings.querySelectorAll('[name="diagnostic_tools[]"]')) {
+                input.checked = tools.includes(input.value);
+            }
+            for (const input of settings.querySelectorAll('input[type="number"]')) {
+                input.value = defaults[input.name] ?? input.defaultValue;
+            }
+            settings.dispatchEvent(new Event('change'));
+            baseline.set(diagnosticForm, snapshot(diagnosticForm));
+        };
+        basic.elements.device_type.addEventListener('change', applyDiagnostics);
+        basic.elements.category_id.addEventListener('change', applyDiagnostics);
+        applyDiagnostics();
+    }
     const protocolInitial = new Map(
         [...document.querySelectorAll('.protocol-item')].map((p) => [
             p.id,
             { hidden: p.hidden, enabled: p.querySelector('.protocol-enable input')?.checked },
         ]),
     );
+    // The network draft and observed assignments are the starting point for type defaults.
+    if (typeProfiles) {
+        const profiles = JSON.parse(typeProfiles.textContent);
+        const startingPanels = new Set([...protocolInitial].filter(([, state]) => !state.hidden).map(([name]) => name));
+        const previousFields = new Map();
+        let suggested = new Set();
+        const template = basic.elements.host_template_id;
+        const originalTemplate = template?.value;
+        let lastTemplate = originalTemplate;
+        const basicDefaults = ['notes', 'cross_launch_url', 'rack_id'].map(name => {
+            const field = basic.elements[name];
+            const empty = name === 'rack_id' ? '0' : '';
+            let edited = field.value !== empty;
+            field.addEventListener('input', event => { if (event.isTrusted) edited = true; });
+            return profile => {
+                if (id || edited) return;
+                const value = String(profile?.[name] || empty);
+                if (value === field.value || (field.options && ![...field.options].some(option => option.value === value))) return;
+                field.value = value;
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+                field.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+        });
+        const applyButton = document.getElementById('apply-device-protocols');
+        const networkProtocols = JSON.parse(applyButton?.dataset.networkProtocols || '[]');
+        const applyTypeProtocols = (applyTemplate = true) => {
+            const profile = profiles.find(item => item.name === basic.elements.device_type.value &&
+                String(item.category_id) === basic.elements.category_id.value);
+            basicDefaults.forEach(apply => apply(profile));
+            if (applyTemplate && template && template.value === lastTemplate &&
+                (!id || basic.elements.device_type.value)) {
+                const next = String(profile?.host_template_id || originalTemplate);
+                if (next !== template.value && [...template.options].some(option => option.value === next)) {
+                    template.value = lastTemplate = next;
+                    template.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            }
+            for (const name of suggested) {
+                if (!startingPanels.has(name) && protocolInitial.get(name)?.hidden) document.getElementById(name).hidden = true;
+            }
+            suggested = new Set();
+            for (const key of new Set([...(profile?.protocols || []), ...networkProtocols])) {
+                const panel = document.getElementById('protocol-' + key);
+                if (panel?.hidden) {
+                    panel.hidden = false;
+                    suggested.add(panel.id);
+                }
+            }
+            for (const [field, prior] of previousFields) {
+                if (field[prior.property] === prior.applied) {
+                    field[prior.property] = prior.original;
+                    field.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            }
+            previousFields.clear();
+            for (const [section, values] of Object.entries(profile?.protocol_settings || {})) {
+                const action = section === 'snmp_notifications' ? 'trap_sender' : section;
+                const form = forms.find(item => item.elements.action?.value === action);
+                if (!form || ((id || basic.elements.discovery_result) &&
+                    form.closest('.protocol-item')?.dataset.saved === '1')) continue;
+                for (const [key, value] of Object.entries(values)) {
+                    const name = section === 'ntp' && key === 'method' ? 'ntp_method' : key;
+                    for (const field of [...form.elements].filter(input => input.name === name)) {
+                        const choice = ['radio', 'checkbox'].includes(field.type);
+                        const property = choice ? 'checked' : 'value';
+                        const original = field[property];
+                        const applied = choice ? String(value) === field.value :
+                            (Array.isArray(value) ? JSON.stringify(value) : String(value));
+                        field[property] = applied;
+                        previousFields.set(field, { property, original, applied: field[property] });
+                        field.dispatchEvent(new Event('input', { bubbles: true }));
+                        field.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+            }
+        };
+        basic.elements.device_type.addEventListener('change', applyTypeProtocols);
+        applyButton?.addEventListener('click', () => {
+            applyTypeProtocols(false);
+            document.getElementById('add-protocol').click();
+        });
+        if (!id) applyTypeProtocols();
+    }
+    if (!id) {
+        for (const [name, state] of protocolInitial) {
+            if (document.getElementById(name).dataset.saved !== '1') state.hidden = true;
+        }
+    }
     const staged = new Map();
     const protocolChanges = () =>
         [...protocolInitial].filter(([name, state]) => {
@@ -309,6 +421,11 @@
                 errorContext = basic;
                 const data = new FormData(basic);
                 data.set('action', 'basic');
+                if (data.get('discovery_result')) {
+                    const syslogPanel = document.getElementById('protocol-syslog');
+                    data.set('onboard_syslog', syslogPanel && !syslogPanel.hidden &&
+                        syslogPanel.querySelector('.protocol-enable input')?.checked ? '1' : '0');
+                }
                 await post(data);
                 baseline.set(basic, snapshot(basic));
                 saved++;
@@ -320,7 +437,12 @@
                 errorContext = p;
                 const data = new FormData();
                 data.set('protocol', name.replace('protocol-', ''));
-                if (p.hidden && !state.hidden) data.set('action', 'remove_protocol');
+                if (p.hidden && !state.hidden) {
+                    data.set('action', 'remove_protocol');
+                    if (name === 'protocol-serial') {
+                        data.set('assignment_revision', document.querySelector('#remove-protocol-form [name=assignment_revision]').value);
+                    }
+                }
                 else if (!p.hidden && enabled !== state.enabled) {
                     data.set('action', 'toggle_protocol');
                     data.set('enabled', enabled ? '1' : '0');

@@ -3,21 +3,6 @@
 /** Extract displayable measurements from the terminal text saved with a diagnostic run. */
 function icct_nms_diagnostic_reading($tool, $output)
 {
-    if (in_array($tool, ['mtr_icmp', 'mtr_tcp'], true)) {
-        $hops = [];
-        foreach (preg_split('/\R/', $output) as $line) {
-            if (
-                preg_match(
-                    '/^\s*(\d+)\.\|--\s+(\S+)\s+([\d.]+%)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*$/',
-                    $line,
-                    $match,
-                )
-            ) {
-                $hops[] = array_slice($match, 1);
-            }
-        }
-        return ['hops' => $hops];
-    }
     if ($tool === 'ping') {
         $metrics = [];
         if (

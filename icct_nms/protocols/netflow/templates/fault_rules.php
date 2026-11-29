@@ -1,5 +1,5 @@
 <?php
-$netflowRules = icct_nms_netflow_rules($id);
+$netflowRules = $typeAlarms['netflow_rules'] ?? icct_nms_netflow_rules($id);
 $netflowMetrics = icct_nms_netflow_rule_metrics();
 $netflowHasSynData = $netflowFaultConfig && db_fetch_cell_prepared(
     "SELECT 1 FROM plugin_icct_nms_netflow_flows WHERE host_id=? AND

@@ -12,6 +12,10 @@ function icct_nms_schema_install()
             );
         }
     }
+    $metaValue = db_fetch_row("SHOW COLUMNS FROM plugin_icct_nms_meta LIKE 'meta_value'");
+    if (strtolower($metaValue['Type'] ?? '') === 'text') {
+        icct_nms_schema_execute('ALTER TABLE plugin_icct_nms_meta MODIFY meta_value MEDIUMTEXT NOT NULL');
+    }
     // Older records remain unchanged: absent evidence is displayed as not recorded.
     foreach (
         [
@@ -188,8 +192,7 @@ function icct_nms_schema_install()
             throw new RuntimeException('Fault descriptions could not be upgraded.');
         }
     }
-    icct_nms_schema_diagnostic_mtr_migration();
-    icct_nms_schema_mtr_background_migration();
+    icct_nms_schema_diagnostic_profile_migration();
     icct_nms_schema_sites_migration();
     icct_nms_schema_rack_catalogue_migration();
     icct_nms_schema_missing_preset_racks();
@@ -487,32 +490,13 @@ function icct_nms_schema_rack_catalogue_migration()
     }
 }
 
-/** Preserve legacy MTR cycle counts when giving MTR its own device setting. */
-function icct_nms_schema_diagnostic_mtr_migration()
-{
-    if (!db_fetch_cell("SHOW COLUMNS FROM plugin_icct_nms_diagnostic_profiles LIKE 'mtr_cycles'")) {
-        if (
-            !db_execute(
-                'ALTER TABLE plugin_icct_nms_diagnostic_profiles ADD mtr_cycles TINYINT UNSIGNED NOT NULL DEFAULT 4',
-            ) ||
-            !db_execute('UPDATE plugin_icct_nms_diagnostic_profiles SET mtr_cycles=ping_count')
-        ) {
-            throw new RuntimeException('MTR settings upgrade failed.');
-        }
-    }
-}
-
-/** Background MTR settings are private to each device diagnostic assignment. */
-function icct_nms_schema_mtr_background_migration()
+function icct_nms_schema_diagnostic_profile_migration()
 {
     foreach (
         [
             ['diagnostic_profiles', 'arp_interface', "VARCHAR(15) NOT NULL DEFAULT ''"],
             ['diagnostic_profiles', 'pathchar_hops', 'TINYINT UNSIGNED NOT NULL DEFAULT 20'],
             ['diagnostic_profiles', 'pathchar_timeout', 'SMALLINT UNSIGNED NOT NULL DEFAULT 60'],
-            ['diagnostic_profiles', 'mtr_background', 'TINYINT UNSIGNED NOT NULL DEFAULT 0'],
-            ['diagnostic_profiles', 'mtr_interval', 'SMALLINT UNSIGNED NOT NULL DEFAULT 300'],
-            ['diagnostic_jobs', 'is_background', 'TINYINT UNSIGNED NOT NULL DEFAULT 0'],
         ]
         as [$table, $column, $definition]
     ) {

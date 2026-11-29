@@ -257,6 +257,22 @@
         const schedule = document.querySelector('#network_sched_type'),
             ping = document.querySelector('#network_ping_method'),
             notify = document.querySelector('#network_notification_enabled');
+        const type = editor.querySelector('#network-onboard-type');
+        const choices = editor.querySelectorAll('input[type="checkbox"][name="onboard_protocols[]"]');
+        function selectTypeProtocols() {
+            const inherited = new Set(JSON.parse(type.selectedOptions[0]?.dataset.protocols || '[]'));
+            for (const choice of choices) {
+                choice.disabled = inherited.has(choice.value);
+                choice.checked = choice.disabled || choice.dataset.extra === '1';
+                choice.closest('label').querySelector('[data-protocol-extra]').disabled =
+                    !(choice.disabled && choice.dataset.extra === '1');
+            }
+        }
+        for (const choice of choices) {
+            choice.addEventListener('change', () => { choice.dataset.extra = choice.checked ? '1' : '0'; });
+        }
+        type.addEventListener('change', selectTypeProtocols);
+        selectTypeProtocols();
         function visibility() {
             editor
                 .querySelectorAll('[data-network-schedules]')
@@ -289,14 +305,31 @@
         next = document.querySelector('#discoveredNext'),
         pageNumber = document.querySelector('#discoveredPageNumber'),
         rows = [...document.querySelectorAll('#discoveredTable tr[data-method]')];
+    const addDevice = document.querySelector('#manual-device-add');
+    const choices = document.querySelectorAll('input[form="manual-device-form"]');
+    function updateSelection() {
+        if (addDevice) addDevice.disabled = !Array.from(choices).some(choice => choice.checked);
+    }
+    for (const choice of choices) {
+        choice.addEventListener('change', () => {
+            if (choice.checked) {
+                for (const other of choices) other.checked = other === choice;
+            }
+            updateSelection();
+        });
+    }
     let page = 1,
         filtered = [];
     function render() {
-        const limit = Number(size.value),
+        const limit = size.value === 'all' ? Math.max(1, filtered.length) : Number(size.value),
             pages = Math.max(1, Math.ceil(filtered.length / limit));
         page = Math.max(1, Math.min(page, pages));
         rows.forEach((row) => (row.hidden = true));
         filtered.slice((page - 1) * limit, page * limit).forEach((row) => (row.hidden = false));
+        for (const choice of choices) {
+            if (choice.closest('tr').hidden) choice.checked = false;
+        }
+        updateSelection();
         document.querySelector('#discoveredCount').textContent =
             (filtered.length
                 ? `${(page - 1) * limit + 1}–${Math.min(page * limit, filtered.length)}`
@@ -311,6 +344,8 @@
         );
         document.querySelector('#discoveredPage').textContent = `of ${pages} pages`;
         document.querySelector('#discoveredEmpty').hidden = filtered.length > 0;
+        pageNumber.closest('.page-controls').hidden = pages <= 1;
+        document.querySelector('.discovered-list').scrollTop = 0;
         previous.disabled = page === 1;
         next.disabled = page === pages;
     }

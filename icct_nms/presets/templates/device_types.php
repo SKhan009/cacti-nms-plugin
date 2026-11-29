@@ -51,11 +51,11 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
         </div>
         <nav class="steps" aria-label="Device type configuration">
             <ol>
-                <?php foreach (['Basic Information & Appearance', 'Protocol'] as $index => $stepName): ?>
+                <?php foreach (['Basic Information & Appearance', 'Protocol & Diagnostics', 'Device Rule', 'Graph Rule', 'Port Config', 'Alarm'] as $index => $stepName): ?>
                     <li class="<?= $index === 0 ? 'current' : '' ?>">
                         <button type="button" data-type-step="<?= $index ?>" aria-controls="type-panel-<?= $index ?>">
                             <span class="step-marker" aria-hidden="true"></span>
-                            <span><?= icct_nms_h($stepName) ?><small><?= $index + 1 ?>/2</small></span>
+                            <span><?= icct_nms_h($stepName) ?><small><?= $index + 1 ?>/6</small></span>
                         </button>
                     </li>
                 <?php endforeach; ?>
@@ -259,9 +259,39 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                 $typeProtocolEditor = true;
                 require __DIR__ . '/../../protocols/shared/templates/protocol_presets.php';
                 ?>
+                <section class="type-diagnostics" aria-label="Diagnostics">
+                    <button type="button" class="add-protocol" id="add-diagnostics" aria-haspopup="dialog"
+                        aria-controls="diagnostics-picker" aria-expanded="false">+ Add Diagnostics</button>
+                    <dialog id="diagnostics-picker" class="protocol-picker" aria-label="Select diagnostics">
+                        <div class="diagnostics-options"></div>
+                        <button type="button" class="button" data-apply-diagnostics>Add</button>
+                    </dialog>
+                    <form id="type-diagnostics-fields" class="protocol-content">
+                        <?php
+                        $diag = $editingType['diagnostics'] ?? [];
+                        if (isset($typeValues['type_diagnostics_present'])) {
+                            $diag = array_filter($typeValues, 'is_scalar');
+                            $diag['tools'] = array_filter((array) ($typeValues['diagnostic_tools'] ?? []), 'is_string');
+                        }
+                        require __DIR__ . '/../../protocols/shared/templates/diagnostic_fields.php';
+                        ?>
+                    </form>
+                </section>
                 <script type="application/json" id="type-protocol-retry"><?= json_encode($retrySections, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?></script>
                 <?php
             endif; ?>
+        </section>
+        <section data-type-panel id="type-panel-2" hidden>
+            <?php if ($openType) require __DIR__ . '/type_device_rule.php'; ?>
+        </section>
+        <section data-type-panel id="type-panel-3" hidden>
+            <?php if ($openType) require __DIR__ . '/type_graph_rule.php'; ?>
+        </section>
+        <section data-type-panel id="type-panel-4" hidden>
+            <?php if ($openType) require __DIR__ . '/type_ports.php'; ?>
+        </section>
+        <section data-type-panel id="type-panel-5" hidden>
+            <?php if ($openType) require __DIR__ . '/type_alarm.php'; ?>
         </section>
         <div class="form-footer wizard-footer type-editor-actions">
             <button type="button" class="button previous" id="type-previous" disabled>Previous ←</button>

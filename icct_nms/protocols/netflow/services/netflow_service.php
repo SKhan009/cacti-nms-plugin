@@ -166,6 +166,11 @@ function icct_nms_netflow_save($id, $host, $input)
 {
     icct_backend_require_management(3);
     icct_backend_require_device_access($id);
+    icct_nms_netflow_store_assignment($id, $host, $input);
+}
+
+function icct_nms_netflow_store_assignment($id, $host, $input)
+{
     $saved = icct_nms_netflow_assignment($id);
     $preset = function_exists('icct_nms_netflow_profiles')
         ? (icct_nms_netflow_profiles()[(int) ($input['version'] ?? 0)] ?? icct_nms_protocol_presets()['netflow'] ?? [])

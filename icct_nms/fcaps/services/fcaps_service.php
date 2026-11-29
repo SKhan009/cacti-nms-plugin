@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/type_alarm_defaults.php';
+
 require_once __DIR__ . '/../../shared/services/native_rrd.php';
 require_once __DIR__ . '/../../protocols/snmp/services/native_samples.php';
 
@@ -215,15 +217,14 @@ function icct_nms_fault_parameters($id)
     return $out;
 }
 /** Native MIB fault presets are scoped to graph associations on this device. */
-function icct_nms_fault_presets($id)
+function icct_nms_fault_presets($id, bool $allTemplates = false)
 {
-    $rows = db_fetch_assoc_prepared(
-        'SELECT DISTINCT m.meta_value FROM graph_templates gt JOIN plugin_icct_nms_meta m ON ' .
-            'm.meta_key=CONCAT(\'graph_fault_presets_\',gt.id) WHERE EXISTS(SELECT 1 FROM host_graph ' .
-            'hg WHERE hg.graph_template_id=gt.id AND hg.host_id=?) OR EXISTS(SELECT 1 FROM ' .
-            'graph_local gl WHERE gl.graph_template_id=gt.id AND gl.host_id=?)',
-        [$id, $id],
-    );
+    $query = "SELECT DISTINCT m.meta_value FROM graph_templates gt JOIN plugin_icct_nms_meta m
+        ON m.meta_key=CONCAT('graph_fault_presets_',gt.id)";
+    $rows = $allTemplates ? db_fetch_assoc($query) : db_fetch_assoc_prepared($query .
+        ' WHERE EXISTS(SELECT 1 FROM host_graph hg WHERE hg.graph_template_id=gt.id AND hg.host_id=?)
+          OR EXISTS(SELECT 1 FROM graph_local gl WHERE gl.graph_template_id=gt.id AND gl.host_id=?)',
+        [$id, $id]);
     $unique = [];
     foreach ($rows as $row) {
         foreach (json_decode($row['meta_value'], true, 64, JSON_THROW_ON_ERROR) as $rule) {
@@ -240,7 +241,7 @@ function icct_nms_fault_rules($id)
         'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
         ['fault_rules_' . $id],
     );
-    $rules = $stored ? json_decode($stored, true, 64, JSON_THROW_ON_ERROR) : [];
+    $rules = $stored ? json_decode($stored, true, 64, JSON_THROW_ON_ERROR) : icct_nms_type_alarm_defaults($id, 'fault_rules');
     $overrides = array_fill_keys(array_filter(array_column($rules, 'preset_key')), true);
     foreach (icct_nms_fault_presets($id) as $preset) {
         if (!isset($overrides[$preset['preset_key']])) {
@@ -545,7 +546,7 @@ function icct_nms_save_faults($id, $input)
         icct_backend_category_execute(
             'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ' .
                 'ON DUPLICATE KEY UPDATE meta_key=meta_key',
-            [$key, '[]'],
+            [$key, json_encode(icct_nms_type_alarm_defaults($id, 'fault_rules'), JSON_THROW_ON_ERROR)],
         );
         $stored = db_fetch_cell_prepared(
             'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=? FOR UPDATE',
@@ -645,6 +646,16 @@ function icct_backend_collect_faults()
     $collector = icct_backend_inventory_collector_id();
     $now = time();
     $interval = max(60, (int) read_config_option('poller_interval'));
+    $typeClauses = [];
+    $args = [$collector];
+    $profiles = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['device_type_profiles']);
+    foreach (json_decode((string) $profiles, true) ?: [] as $type) {
+        if (empty($type['alarms']['fault_rules'])) continue;
+        $typeClauses[] = '(c.category_id=? AND c.device_type=?)';
+        array_push($args, $type['category_id'], $type['name']);
+    }
+    $typeFilter = $typeClauses ? ' OR EXISTS(SELECT 1 FROM plugin_icct_nms_device_classification c WHERE c.host_id=h.id AND ('
+        . implode(' OR ', $typeClauses) . '))' : '';
     $hosts = db_fetch_assoc_prepared(
         'SELECT h.* FROM host h WHERE h.deleted=\'\' AND h.disabled=\'\' AND h.poller_id=? AND ' .
             '(EXISTS(SELECT 1 FROM plugin_icct_nms_meta m WHERE ' .
@@ -652,8 +663,8 @@ function icct_backend_collect_faults()
             'plugin_icct_nms_meta p ON ' .
             'p.meta_key=CONCAT(\'graph_fault_presets_\',hg.graph_template_id) WHERE hg.host_id=h.id) ' .
             'OR EXISTS(SELECT 1 FROM graph_local gl JOIN plugin_icct_nms_meta p ON ' .
-            'p.meta_key=CONCAT(\'graph_fault_presets_\',gl.graph_template_id) WHERE gl.host_id=h.id))',
-        [$collector],
+            'p.meta_key=CONCAT(\'graph_fault_presets_\',gl.graph_template_id) WHERE gl.host_id=h.id)' . $typeFilter . ')',
+        $args,
     );
     foreach ($hosts as $host) {
         $id = (int) $host['id'];

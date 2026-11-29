@@ -1,20 +1,21 @@
 'use strict';
 (() => {
     const panel = document.querySelector('#device-ports');
-    if (!panel) return;
+    const preset = document.querySelector('#type-port-settings');
+    if (!panel && !preset) return;
     const basic = document.querySelector('#device-form'),
         wizard = document.querySelector('#device-wizard'),
         form = document.querySelector('#port-monitor-form');
     const rows = document.querySelector('#port-rows'),
         enabled = document.querySelector('#port-monitor-enabled'),
-        serialized = form.elements.port_settings;
+        serialized = preset || form.elements.port_settings;
     const settings = JSON.parse(serialized.value); // Interface indices are keys, not array positions (ifIndex starts at 1).
     settings.ports = Object.fromEntries(
         Object.entries(settings.ports || {}).filter(([, row]) => row !== null),
     );
     let observation = JSON.parse(document.querySelector('#port-observations').textContent);
-    const originalHostname = basic.elements.hostname.value,
-        originalPoller = basic.elements.poller_id.value;
+    const originalHostname = basic?.elements.hostname.value,
+        originalPoller = basic?.elements.poller_id.value;
     function sync() {
         settings.enabled = enabled.checked;
         serialized.value = JSON.stringify(settings);
@@ -74,6 +75,7 @@
         severities.forEach(([value, label]) => select.add(new Option(label, value)));
         select.value = row[key] || '';
         select.dataset.portSeverity = key;
+        if (preset) select.setAttribute('form', 'device-type-editor');
         select.addEventListener('change', () => {
             row[key] = select.value;
             sync();
@@ -89,11 +91,33 @@
             );
         });
     }
+    let firstSlot = 1;
+    const pageSize = 64;
+    const capacityInput = preset && document.querySelector('[name="physical_ports"]');
+    function presetRows(count) {
+        if (!count) return observation.ports;
+        const names = new Map();
+        for (const port of observation.ports) {
+            if (port.hardware || !Number.isInteger(port.panel_port)) continue;
+            const labels = names.get(port.panel_port) || new Set();
+            labels.add(port.name);
+            names.set(port.panel_port, labels);
+        }
+        if (firstSlot > count) firstSlot = 1;
+        const slots = [];
+        for (let number = firstSlot; number <= Math.min(count, firstSlot + pageSize - 1); number++) {
+            slots.push({key:'slot:' + number, index:number, name:'Port ' + number,
+                displayName:[...(names.get(number) || [])].join(' / ') || 'Awaiting discovery'});
+        }
+        return slots.concat(observation.ports.filter(port => port.key === 'default' ||
+            port.hardware || !port.panel_port || port.panel_port > count || settings.ports[port.key]));
+    }
     function render() {
         const changed =
-            basic.elements.hostname.value !== originalHostname ||
-            basic.elements.poller_id.value !== originalPoller;
-        const ports = changed ? [] : observation.ports;
+            basic && (basic.elements.hostname.value !== originalHostname ||
+            basic.elements.poller_id.value !== originalPoller);
+        const count = capacityInput && capacityInput.validity.valid ? Number(capacityInput.value) : 0;
+        const ports = preset ? presetRows(count) : (changed ? [] : observation.ports);
         rows.replaceChildren();
         if (!ports.length || observation.interface_count === 0 || !observation.fresh) {
             const message = changed
@@ -106,30 +130,47 @@
                 rows.append(status);
             }
         }
+        if (count > pageSize) {
+            const pages = document.createElement('select');
+            pages.setAttribute('aria-label', 'Port range');
+            for (let start = 1; start <= count; start += pageSize) {
+                pages.add(new Option(start + '–' + Math.min(start + pageSize - 1, count), start));
+            }
+            pages.value = firstSlot;
+            pages.onchange = () => { firstSlot = Number(pages.value); render(); };
+            rows.append(pages);
+        }
         for (const p of ports) {
-            const saved = settings.ports[p.index];
+            const key = p.key ?? p.index;
+            const saved = settings.ports[key];
             const rule =
                 saved?.name === p.name
                     ? saved
                     : {
-                          name: p.name,
                           alarm: false,
                           cnms: false,
                           oper_severity: '',
                           admin_severity: '',
+                          ...(preset ? settings.ports.default : {}),
+                          name: p.name,
                       };
             // Discovery is not a configuration change; default rows serialize only after a user edit.
             const box = document.createElement('div');
             box.className = 'port-config-row';
-            box.dataset.index = String(p.index);
+            box.dataset.index = String(key);
             if (p.hardware) box.dataset.hardware = 'true';
             const bind = () => {
-                settings.ports[p.index] = rule;
+                settings.ports[key] = rule;
             };
             box.addEventListener('change', () => {
                 bind();
                 sync();
                 updateValidation();
+                if (preset && key === 'default') {
+                    const focused = [...box.querySelectorAll('input, select')].indexOf(document.activeElement);
+                    render();
+                    rows.firstElementChild?.querySelectorAll('input, select')[focused]?.focus();
+                }
             });
             const status = p.status || 'Unknown';
             box.append(
@@ -141,7 +182,7 @@
                 field(
                     'Port Name',
                     'Interface name reported by the device. Current status: ' + status + '.',
-                    readonly(p.name, status),
+                    readonly(p.displayName ?? p.name, p.displayName ?? status),
                 ),
                 field(
                     'Enable Alarm',
@@ -190,6 +231,12 @@
         sync();
         updateValidation();
     });
+    if (preset) {
+        capacityInput.addEventListener('change', render);
+        preset.closest('#device-type-shell').addEventListener('show-port-config', render);
+        render();
+        return;
+    }
     basic.elements.hostname.addEventListener('input', render);
     basic.elements.poller_id.addEventListener('change', render);
     let loading = false;

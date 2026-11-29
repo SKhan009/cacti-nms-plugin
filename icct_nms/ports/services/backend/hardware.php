@@ -185,6 +185,6 @@ function icct_nms_config_ports_view($host)
     $hardware = icct_nms_hardware_view($host);
     $view['usb_hosts'] = array_values(array_filter($hardware['ports'],
         static fn ($row) => ($row['type'] ?? '') === 'USB host'));
-    $view['ports'] = array_merge($view['ports'], icct_nms_hardware_ports($hardware, icct_nms_port_monitoring($host['id'])));
+    $view['ports'] = array_merge($view['ports'], icct_nms_hardware_ports($hardware, icct_nms_saved_port_monitoring($host['id']) ?? ['ports'=>[]]));
     return $view;
 }

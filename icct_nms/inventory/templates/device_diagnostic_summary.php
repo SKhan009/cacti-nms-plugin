@@ -26,8 +26,6 @@ if ($protocol !== '' && $ipVersion !== '') {
         <p>This test ran within the collector. Use a remote device to measure speed across the network.</p>
     <?php elseif ($receiver && $run['status'] === 'complete'): ?>
         <p>The receiving device got data at <?= $display($receiver['speed']) ?> during this test.</p>
-    <?php elseif (!empty($reading['hops'])): ?>
-        <p>Each row shows a step along the route. Response times are in milliseconds. Loss shows how many probes went unanswered at that step.</p>
     <?php elseif (empty($reading['metrics']) && empty($reading['table_rows'])): ?>
         <p>Open Raw data for the full diagnostic output.</p>
     <?php endif; ?>
@@ -125,23 +123,6 @@ if ($metrics): ?>
         </div>
     </section>
 <?php endif; ?>
-<?php if (!empty($reading['hops'])): ?>
-    <section class="diagnostic-summary-section">
-        <h5>Route measurements</h5>
-        <div class="diagnostic-summary-table">
-            <table>
-                <thead><tr><th>Hop</th><th>Address</th><th>Loss</th><th>Probes sent</th><th>Latest (ms)</th>
-                    <th>Average (ms)</th><th>Fastest (ms)</th><th>Slowest (ms)</th><th>Variation (ms)</th></tr></thead>
-                <tbody>
-                    <?php foreach ($reading['hops'] as $hop): ?>
-                        <tr><?php foreach ($hop as $value): ?><td><?= $display($value) ?></td><?php endforeach; ?></tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    </section>
-<?php endif; ?>
-
 <?php
 $tables = $reading['tables'] ?? [];
 if (!empty($reading['table_rows'])) {

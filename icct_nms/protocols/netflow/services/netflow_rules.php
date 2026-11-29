@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../fcaps/services/type_alarm_defaults.php';
+
 /** SQL expressions are fixed here. Rule filters and thresholds are always data. */
 function icct_nms_netflow_rule_metrics()
 {
@@ -77,7 +79,7 @@ function icct_nms_netflow_rules($id)
             'netflow_fault_rules_' . (int) $id,
         ])
         : null;
-    return $json ? json_decode($json, true, 16, JSON_THROW_ON_ERROR) : [];
+    return $json ? json_decode($json, true, 16, JSON_THROW_ON_ERROR) : icct_nms_type_alarm_defaults($id, 'netflow_rules');
 }
 
 function icct_nms_netflow_rule_revision(array $rules)

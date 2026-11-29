@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../presets/services/device_type_service.php';
+require_once __DIR__ . '/../../protocols/shared/services/protocol_service.php';
 require_once __DIR__ . '/../../presets/services/rack_preset_service.php';
 require_once __DIR__ . '/../../dashboard/rack-view/services/rack_view_service.php';
 require_once __DIR__ . '/../../configuration/services/configuration_history.php';
@@ -83,7 +84,9 @@ function icct_nms_save_device($id, $old, $input)
         throw new InvalidArgumentException('Select a saved segment.');
     }
     // Only a saved profile in the selected segment can be assigned.
-    $type = icct_nms_resolve_device_type($category, $input['device_type']);
+    $type = icct_nms_resolve_device_type($category, $input['device_type'], $profile);
+    $diagnostics = !$id ? ($profile['diagnostics'] ?? []) : [];
+    if (!empty($diagnostics['tools'])) icct_backend_require_management(3);
     $url = icct_backend_config_text(
         $input['cross_launch_url'] ?? '',
         2048,
@@ -162,6 +165,10 @@ function icct_nms_save_device($id, $old, $input)
             $type,
             $classification['device_role'] ?? '',
         );
+        if (!empty($diagnostics['tools'])) {
+            $diagnostics['diagnostic_tools'] = icct_backend_diag_tools($diagnostics['tools']);
+            icct_nms_save_diagnostics($saved, $diagnostics);
+        }
         icct_backend_short_name_save($saved, $short);
         icct_backend_manual_serial_save($saved, $serial);
         icct_backend_identity_manual_save($saved, $identity);

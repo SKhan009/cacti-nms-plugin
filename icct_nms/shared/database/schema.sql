@@ -112,7 +112,6 @@ CREATE TABLE IF NOT EXISTS `plugin_icct_nms_diagnostic_jobs` (
     `user_id` int(10) unsigned NOT NULL,
     `tool` varchar(16) NOT NULL,
     `config_hash` char(64) NOT NULL,
-    `is_background` tinyint(1) unsigned NOT NULL DEFAULT 0,
     `status` varchar(16) NOT NULL DEFAULT 'queued',
     `result_json` mediumtext NOT NULL,
     `requested_at` datetime NOT NULL,
@@ -128,9 +127,6 @@ CREATE TABLE IF NOT EXISTS `plugin_icct_nms_diagnostic_profiles` (
     `name` varchar(100) NOT NULL,
     `tools` varchar(255) NOT NULL,
     `ping_count` tinyint(3) unsigned NOT NULL DEFAULT 4,
-    `mtr_cycles` tinyint(3) unsigned NOT NULL DEFAULT 4,
-    `mtr_background` tinyint(1) unsigned NOT NULL DEFAULT 0,
-    `mtr_interval` smallint unsigned NOT NULL DEFAULT 300,
     `arp_interface` varchar(15) NOT NULL DEFAULT '',
     `pathchar_hops` tinyint unsigned NOT NULL DEFAULT 20,
     `pathchar_timeout` smallint unsigned NOT NULL DEFAULT 60,
@@ -188,7 +184,7 @@ CREATE TABLE IF NOT EXISTS `plugin_icct_nms_managed_objects` (
 
 CREATE TABLE IF NOT EXISTS `plugin_icct_nms_meta` (
     `meta_key` varchar(64) NOT NULL,
-    `meta_value` text NOT NULL,
+    `meta_value` mediumtext NOT NULL,
     `updated_at` datetime NOT NULL,
     PRIMARY KEY (`meta_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;

@@ -22,7 +22,6 @@
             "iproute",
             "net-tools",
             "traceroute",
-            "mtr",
             "iperf3",
             "netperf",
             "acl",
@@ -59,7 +58,6 @@
             "iproute2",
             "net-tools",
             "traceroute",
-            "mtr-tiny",
             "iperf3",
             "netperf",
             "acl",
@@ -147,7 +145,6 @@
                 "Ping": ["ping"],
                 "IP / ARP": ["ip"],
                 "Traceroute": ["traceroute"],
-                "MTR": ["mtr"],
                 "iPerf": ["iperf3"],
                 "Netperf": ["netperf"],
                 "Pathchar": ["pchar", "pathchar", "/opt/icct-nms/native/pchar-1.5/sbin/pchar"]
@@ -212,10 +209,9 @@
             "label": "Path diagnostics",
             "packages": [
                 "traceroute",
-                "iputils",
-                "mtr"
+                "iputils"
             ],
-            "detail": "Traceroute, tracepath, MTR and packet probes.",
+            "detail": "Traceroute, tracepath and packet probes.",
             "category": "Plugin protocols and diagnostics"
         },
         "snmp-traps": {
@@ -294,11 +290,10 @@
         "Ping": "iputils",
         "IP / ARP": "iproute",
         "Traceroute": "traceroute",
-        "MTR": "mtr",
         "iPerf": "iperf3",
         "Netperf": "netperf"
     },
-    "rhel_removable_tools": ["traceroute", "mtr", "iperf3", "netperf"],
+    "rhel_removable_tools": ["traceroute", "iperf3", "netperf"],
     "pending_features": {
         "TACACS+": "Plugin authentication integration is pending.",
         "Telnet / FTP / TFTP / SFTP": "Client tools are available. Device configuration and file transfer workflows are pending.",

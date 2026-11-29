@@ -15,6 +15,55 @@ require_once dirname(__DIR__, 2) . '/inventory/services/device_service.php';
 require_once dirname(__DIR__, 2) . '/protocols/shared/services/protocol_service.php';
 require_once dirname(__DIR__, 2) . '/protocols/serial/services/serial_service.php';
 require_once dirname(__DIR__, 2) . '/protocols/shared/services/protocol_preset_service.php';
+if (($_POST['action'] ?? '') === 'create_type_item') {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    $transaction = false;
+    try {
+        icct_nms_backend();
+        icct_nms_post();
+        icct_backend_require_management(23);
+        icct_backend_category_execute('START TRANSACTION');
+        $transaction = true;
+        switch ($_POST['kind'] ?? '') {
+            case 'device':
+                $id = icct_nms_save_type_rule(['rule_choice' => 'new', 'device_rule' => $_POST['device_rule'] ?? []]);
+                $rule = db_fetch_row_prepared('SELECT * FROM automation_templates WHERE id=?', [$id]);
+                $rule['revision'] = icct_nms_rule_revision($rule);
+                $rule['sysDescr'] = htmlspecialchars_decode($rule['sysDescr'], ENT_QUOTES);
+                $result = ['rule' => $rule];
+                break;
+            case 'graph':
+                $draft = json_decode($_POST['graph_rule'] ?? '', true);
+                if (($draft['choice'] ?? '') !== 'new') throw new InvalidArgumentException('Choose a new graph rule.');
+                $id = icct_nms_save_graph_rule($_POST['graph_rule']);
+                $result = ['rule' => icct_nms_graph_rule($id)];
+                break;
+            case 'snmp':
+                $id = icct_nms_add_type_snmp_option((int) ($_POST['snmp_id'] ?? 0), $_POST['new_snmp'] ?? []);
+                $typeValues = ['snmp_id' => $id];
+                ob_start();
+                try {
+                    include dirname(__DIR__) . '/templates/type_snmp_preset.php';
+                    $html = ob_get_contents();
+                } finally {
+                    ob_end_clean();
+                }
+                $result = ['id' => $id, 'html' => $html];
+                break;
+            default:
+                throw new InvalidArgumentException('Unknown item.');
+        }
+        $response = json_encode($result, JSON_THROW_ON_ERROR);
+        icct_backend_category_execute('COMMIT');
+        echo $response;
+    } catch (Throwable $failure) {
+        if ($transaction) icct_backend_category_execute('ROLLBACK');
+        http_response_code(400);
+        echo json_encode(['error' => $failure instanceof InvalidArgumentException ? $failure->getMessage() : 'Could not save this item.']);
+    }
+    exit;
+}
 if (($_POST['action'] ?? '') === 'reveal_type_snmp_secret') {
     header('Content-Type: application/json');
     header('Cache-Control: no-store');
@@ -29,13 +78,30 @@ if (($_POST['action'] ?? '') === 'reveal_type_snmp_secret') {
             throw new InvalidArgumentException('Invalid credential field.');
         }
         $row = db_fetch_row_prepared("SELECT id,$column AS credential FROM automation_snmp_items
-            WHERE snmp_id=? AND snmp_version=? ORDER BY sequence,id LIMIT 1",
-            [(int) ($_POST['preset'] ?? 0), $version]);
+            WHERE snmp_id=? AND snmp_version=? AND id=?",
+            [(int) ($_POST['preset'] ?? 0), $version, (int) ($_POST['item'] ?? 0)]);
         if (!$row || (int) $row['id'] !== (int) ($_POST['item'] ?? 0)) throw new InvalidArgumentException('Preset option unavailable.');
         echo json_encode(['value' => (string) $row['credential']], JSON_THROW_ON_ERROR);
     } catch (Throwable $failure) {
         http_response_code(403);
         echo json_encode(['error' => 'Could not read the selected credential.']);
+    }
+    exit;
+}
+if (isset($_GET['graph_preview'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    try {
+        icct_nms_backend();
+        icct_backend_require_management(23);
+        $rule = icct_nms_graph_rule((int) ($_GET['rule_id'] ?? 0));
+        if (!$rule || !in_array($_GET['graph_preview'], ['hosts', 'graphs'], true)) {
+            throw new InvalidArgumentException('Unknown graph rule or preview.');
+        }
+        echo json_encode(icct_nms_graph_preview($rule, $_GET['graph_preview'], max(1, (int) ($_GET['page'] ?? 1))), JSON_THROW_ON_ERROR);
+    } catch (Throwable $failure) {
+        http_response_code(400);
+        echo json_encode(['error'=>'Unable to load the Cacti rule preview.']);
     }
     exit;
 }

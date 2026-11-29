@@ -1,12 +1,14 @@
 <?php
 
+require_once __DIR__ . '/type_alarm_defaults.php';
+
 /** Passive events are retained independently of the rules that raise alarms. */
 function icct_nms_passive_fault_rules($id)
 {
     $json = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', [
         'passive_fault_rules_' . (int) $id,
     ]);
-    return $json ? json_decode($json, true, 32, JSON_THROW_ON_ERROR) : [];
+    return $json ? json_decode($json, true, 32, JSON_THROW_ON_ERROR) : icct_nms_type_alarm_defaults($id, 'passive_rules');
 }
 
 function icct_nms_passive_oid($value)
