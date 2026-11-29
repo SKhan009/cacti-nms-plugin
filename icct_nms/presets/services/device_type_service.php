@@ -329,6 +329,14 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 $portInput === ''
                     ? null
                     : icct_backend_topology_integer($portInput, 0, 65535, 'Number of ports');
+            $snmpId = (int) ($old['snmp_id'] ?? 0);
+            if (array_key_exists('snmp_id', $input)) {
+                icct_backend_require_management(23);
+                $snmpId = icct_backend_topology_integer($input['snmp_id'], 0, 2147483647, 'SNMP Options');
+                if ($snmpId && !db_fetch_cell_prepared('SELECT id FROM automation_snmp WHERE id=?', [$snmpId])) {
+                    throw new InvalidArgumentException('Choose an existing Cacti SNMP option set.');
+                }
+            }
             $rackId = icct_backend_topology_integer($input['rack_id'] ?? $old['rack_id'] ?? 0, 0, 2147483647, 'Rack Name');
             if ($rackId && !db_fetch_cell_prepared('SELECT id FROM plugin_icct_nms_racks WHERE id=?', [$rackId])) {
                 throw new InvalidArgumentException('Select a saved rack.');
@@ -370,6 +378,7 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 'shape' => $shape,
                 'physical_ports' => $ports,
                 'rack_id' => $rackId,
+                'snmp_id' => $snmpId,
                 'cross_launch_url' => $url,
                 'notes' => $notes,
                 'image' => $savedImage,

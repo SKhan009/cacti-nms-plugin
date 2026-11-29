@@ -37,11 +37,98 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
         <h2 id="type-editor-title"><?= empty($typeValues['type_id']) ? 'Add Device Type' : 'Edit Device Type' ?></h2>
         <nav class="steps" aria-label="Device type configuration">
             <ol>
-                <li class="current" aria-current="step"><span class="step-marker"></span><span>Basic Information <small>1/2</small></span></li>
-                <li><span class="step-marker"></span><span>Appearance &amp; Visibility <small>2/2</small></span></li>
+                <?php foreach (['Appearance & Visibility', 'Basic Information', 'Protocol'] as $index => $stepName): ?>
+                    <li class="<?= $index === 0 ? 'current' : '' ?>">
+                        <button type="button" data-type-step="<?= $index ?>" aria-controls="type-panel-<?= $index ?>">
+                            <span class="step-marker" aria-hidden="true"></span>
+                            <span><?= icct_nms_h($stepName) ?><small><?= $index + 1 ?>/3</small></span>
+                        </button>
+                    </li>
+                <?php endforeach; ?>
             </ol>
         </nav>
-        <section data-type-panel>
+        <section data-type-panel id="type-panel-0">
+        <section class="type-shape-section">
+            <h3 data-field-help="Shape used to represent devices of this type in the topology view.">Device Shape</h3>
+            <fieldset class="type-shape-options">
+                <legend class="sr-only">Device Shape</legend>
+                <?php foreach (
+                    icct_nms_type_shapes() as $shape => $label
+                ): ?>
+                    <label class="type-shape-choice">
+                        <input
+                            type="radio"
+                            name="shape"
+                            value="<?= $shape ?>"
+                            <?= ($typeValues['shape'] ?? 'rectangle') === $shape ? 'checked' : '' ?>>
+                        <span
+                            class="device-shape-symbol shape-<?= $shape ?>"
+                            aria-hidden="true"></span>
+                        <span><?= $label ?></span>
+                    </label>
+                <?php endforeach; ?>
+            </fieldset>
+        </section>
+        <section class="type-image-upload">
+            <h3>Device Type Image <span
+                    class="field-info section-help"
+                    tabindex="0"
+                    role="img"
+                    aria-label="Maximum file size: 500 KB. Supported formats: .jpg, .png, .webp."
+                    data-tooltip="Maximum file size: 500 KB. Supported formats: .jpg, .png, .webp.">ⓘ</span>
+            </h3>
+            <label class="button primary type-upload-button">Upload <span aria-hidden="true">+</span>
+                <input
+                    type="file"
+                    name="device_image"
+                    accept="image/png,image/jpeg,image/webp"
+                    aria-label="Upload device type image">
+            </label>
+            <span id="type-upload-name"></span>
+            <img
+                id="type-upload-preview"
+                alt="Device type image preview"
+                hidden>
+            <label
+                class="enable-field"
+                id="type-remove-image">
+                <input
+                    type="checkbox"
+                    name="remove_image"
+                    value="1"
+                    <?= empty($typeValues['remove_image']) ? '' : 'checked' ?>>Remove saved image
+            </label>
+        </section>
+        <section
+            class="type-visibility"
+            aria-label="Topology visibility">
+            <h3>Visibility</h3>
+            <div class="form-grid">
+                <?php foreach (
+                    ['network' => 'Network Topology', 'rack' => 'Rack View'] as $view => $label
+                ): ?>
+                    <label class="field">
+                        <span
+                            class="field-label"
+                            data-field-help="Choose how this device type appears in <?= icct_nms_h($label) ?>: None, its selected icon, or its uploaded image."><?= $label ?></span>
+                        <span class="select-wrap">
+                        <select name="display_<?= $view ?>">
+                            <option value="">Select display type</option>
+                            <?php foreach (
+                                ['none' => 'None', 'icon' => 'Icon', 'image' => 'Image'] as $mode => $text
+                            ): ?>
+                                <option
+                                    value="<?= $mode ?>"
+                                    <?= ($typeValues['display_' . $view] ?? '') === $mode ? 'selected' : '' ?>><?= $text ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        </span>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+        </section>
+        </section>
+        <section data-type-panel id="type-panel-1" hidden>
         <div class="form-grid">
             <label class="field">
                 <span
@@ -146,86 +233,17 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             <textarea name="notes" maxlength="148"><?= icct_nms_h($typeValues['notes'] ?? '') ?></textarea>
         </label>
         </section>
-        <section data-type-panel hidden>
-        <section class="type-shape-section">
-            <h3 data-field-help="Shape used to represent devices of this type in the topology view.">Device Shape</h3>
-            <fieldset class="type-shape-options">
-                <legend class="sr-only">Device Shape</legend>
-                <?php foreach (
-                    icct_nms_type_shapes() as $shape => $label
-                ): ?>
-                    <label class="type-shape-choice">
-                        <input
-                            type="radio"
-                            name="shape"
-                            value="<?= $shape ?>"
-                            <?= ($typeValues['shape'] ?? 'rectangle') === $shape ? 'checked' : '' ?>>
-                        <span
-                            class="device-shape-symbol shape-<?= $shape ?>"
-                            aria-hidden="true"></span>
-                        <span><?= $label ?></span>
-                    </label>
-                <?php endforeach; ?>
-            </fieldset>
-        </section>
-        <section class="type-image-upload">
-            <h3>Device Type Image <span
-                    class="field-info section-help"
-                    tabindex="0"
-                    role="img"
-                    aria-label="Maximum file size: 500 KB. Supported formats: .jpg, .png, .webp."
-                    data-tooltip="Maximum file size: 500 KB. Supported formats: .jpg, .png, .webp.">ⓘ</span>
-            </h3>
-            <label class="button primary type-upload-button">Upload <span aria-hidden="true">+</span>
-                <input
-                    type="file"
-                    name="device_image"
-                    accept="image/png,image/jpeg,image/webp"
-                    aria-label="Upload device type image">
-            </label>
-            <span id="type-upload-name"></span>
-            <img
-                id="type-upload-preview"
-                alt="Device type image preview"
-                hidden>
-            <label
-                class="enable-field"
-                id="type-remove-image">
-                <input
-                    type="checkbox"
-                    name="remove_image"
-                    value="1"
-                    <?= empty($typeValues['remove_image']) ? '' : 'checked' ?>>Remove saved image
-            </label>
-        </section>
-        <section
-            class="type-visibility"
-            aria-label="Topology visibility">
-            <h3>Visibility</h3>
-            <div class="form-grid">
-                <?php foreach (
-                    ['network' => 'Network Topology', 'rack' => 'Rack View'] as $view => $label
-                ): ?>
-                    <label class="field">
-                        <span
-                            class="field-label"
-                            data-field-help="Choose how this device type appears in <?= icct_nms_h($label) ?>: None, its selected icon, or its uploaded image."><?= $label ?></span>
-                        <span class="select-wrap">
-                        <select name="display_<?= $view ?>">
-                            <option value="">Select display type</option>
-                            <?php foreach (
-                                ['none' => 'None', 'icon' => 'Icon', 'image' => 'Image'] as $mode => $text
-                            ): ?>
-                                <option
-                                    value="<?= $mode ?>"
-                                    <?= ($typeValues['display_' . $view] ?? '') === $mode ? 'selected' : '' ?>><?= $text ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        </span>
-                    </label>
-                <?php endforeach; ?>
-            </div>
-        </section>
+        <section data-type-panel id="type-panel-2" hidden>
+            <h3>SNMP</h3>
+            <?php if ($canManageSnmpPresets): ?>
+                <?php icct_nms_select('SNMP Options', 'snmp_id', [0 => 'Unassigned'] + $snmpGroups, $typeValues['snmp_id'] ?? 0); ?>
+                <button type="button" class="button" id="refresh-type-snmp">Refresh option sets</button>
+                <span id="type-snmp-status" role="status"></span>
+                <p><a id="type-snmp-link" href="../../automation_snmp.php" target="_blank" rel="noopener">Open Cacti SNMP presets</a></p>
+                <iframe id="type-snmp-editor" title="Cacti SNMP presets" data-url="<?= icct_nms_h($config['url_path'] . 'automation_snmp.php') ?>"></iframe>
+            <?php else: ?>
+                <p>Managing SNMP presets requires the Cacti Automation permission.</p>
+            <?php endif; ?>
         </section>
         <div class="form-footer type-editor-actions">
             <button type="button" class="button previous" id="type-previous" disabled>Previous ←</button>

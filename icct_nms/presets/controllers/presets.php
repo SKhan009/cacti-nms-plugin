@@ -156,6 +156,16 @@ try {
     $segments = db_fetch_assoc(
         'SELECT id,name FROM plugin_icct_nms_categories ORDER BY sort_order,name,id',
     );
+    $canManageSnmpPresets = $management && $activePreset === 'device-type' && is_realm_allowed(23);
+    $snmpGroups = $canManageSnmpPresets
+        ? array_column(db_fetch_assoc('SELECT id,name FROM automation_snmp ORDER BY name,id'), 'name', 'id')
+        : [];
+    if ($canManageSnmpPresets && ($_GET['options'] ?? '') === 'snmp') {
+        header('Content-Type: application/json');
+        header('Cache-Control: no-store');
+        echo json_encode((object) $snmpGroups, JSON_THROW_ON_ERROR);
+        exit;
+    }
     $typeRacks = $management && $activePreset === 'device-type'
         ? db_fetch_assoc('SELECT id,name FROM plugin_icct_nms_racks ORDER BY name,id')
         : [];

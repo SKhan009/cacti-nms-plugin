@@ -48,37 +48,77 @@ let typeStep = 0;
 
 function showTypeStep(step) {
     typeStep = step;
+    if (step === 2) updateSnmpEditor();
     typeEditor.querySelectorAll('[data-type-panel]').forEach((panel, index) => {
         panel.hidden = index !== step;
     });
     typeEditor.querySelectorAll('.steps li').forEach((item, index) => {
         item.classList.toggle('current', index === step);
-        if (index === step) item.setAttribute('aria-current', 'step');
-        else item.removeAttribute('aria-current');
+        const button = item.querySelector('button');
+        if (index === step) button.setAttribute('aria-current', 'step');
+        else button.removeAttribute('aria-current');
     });
     document.querySelector('#type-previous').disabled = step === 0;
-    document.querySelector('#type-next').hidden = step === 1;
-    typeSaveButton.hidden = step === 0;
+    document.querySelector('#type-next').hidden = step === 2;
+    typeSaveButton.hidden = step !== 2;
     typeList.hidden = true;
     typeAdd.hidden = true;
 }
 
+function updateSnmpEditor() {
+    const frame = document.querySelector('#type-snmp-editor');
+    if (!frame) return;
+    const url = new URL(frame.dataset.url, document.baseURI);
+    const id = typeEditor.elements.snmp_id.value;
+    if (Number(id) > 0) {
+        url.searchParams.set('action', 'edit');
+        url.searchParams.set('id', id);
+    }
+    document.querySelector('#type-snmp-link').href = url.href;
+    if (frame.src !== url.href) frame.src = url.href;
+}
+
+document.querySelector('#refresh-type-snmp')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    const select = typeEditor.elements.snmp_id;
+    const status = document.querySelector('#type-snmp-status');
+    button.disabled = true;
+    try {
+        const response = await fetch('presets/controllers/presets.php?tab=device-type&options=snmp');
+        if (!response.ok) throw new Error();
+        const groups = await response.json();
+        const selected = select.value;
+        select.replaceChildren(new Option('Unassigned', '0'));
+        for (const [id, name] of Object.entries(groups)) select.add(new Option(name, id));
+        select.value = Object.hasOwn(groups, selected) ? selected : '0';
+        updateSnmpEditor();
+        status.textContent = 'Option sets refreshed.';
+    } catch {
+        status.textContent = 'Could not refresh SNMP option sets.';
+    } finally {
+        button.disabled = false;
+    }
+});
+
+typeEditor?.elements.snmp_id?.addEventListener('change', updateSnmpEditor);
+typeEditor?.querySelectorAll('[data-type-step]').forEach((button) => {
+    button.addEventListener('click', () => showTypeStep(Number(button.dataset.typeStep)));
+});
 function nextTypeStep() {
-    const panel = typeEditor.querySelector('[data-type-panel]');
+    const panel = typeEditor.querySelectorAll('[data-type-panel]')[typeStep];
     for (const input of panel.querySelectorAll('input, select, textarea')) {
         if (!input.reportValidity()) return;
     }
-    showTypeStep(1);
-    typeEditor.querySelector('input[name="shape"]:checked')?.focus();
+    showTypeStep(typeStep + 1);
 }
-
 document.querySelector('#type-next')?.addEventListener('click', nextTypeStep);
-document.querySelector('#type-previous')?.addEventListener('click', () => {
-    showTypeStep(0);
-    typeEditor.elements.type_name.focus();
-});
+document.querySelector('#type-previous')?.addEventListener('click', () => showTypeStep(typeStep - 1));
+typeEditor?.addEventListener('invalid', (event) => {
+    const panel = event.target.closest('[data-type-panel]');
+    if (panel?.hidden) showTypeStep(Number(panel.id.slice(-1)));
+}, true);
 typeEditor?.addEventListener('submit', (event) => {
-    if (typeStep === 0) {
+    if (typeStep < 2) {
         event.preventDefault();
         nextTypeStep();
     }
@@ -97,9 +137,7 @@ function updateTypeIcon() {
     iconGrid
         .querySelectorAll('[data-icon]')
         .forEach((button) => button.setAttribute('aria-selected', String(button === option)));
-    typeSaveButton.disabled =
-        !typeEditor.elements.type_name.value.trim() ||
-        !typeEditor.elements.physical_ports.validity.valid;
+
 }
 function closeIconPicker() {
     if (iconGrid) {
@@ -109,6 +147,9 @@ function closeIconPicker() {
 }
 function openTypeEditor(type = {}) {
     typeEditor.reset();
+    document.querySelector('#type-snmp-editor')?.removeAttribute('src');
+    const status = document.querySelector('#type-snmp-status');
+    if (status) status.textContent = '';
     const fields = {
         type_id: type.type_id ?? '',
         type_name: type.name ?? '',
@@ -120,6 +161,7 @@ function openTypeEditor(type = {}) {
         icon: type.icon ?? '',
         shape: type.shape ?? (type.icon === 'switch' ? 'wide' : 'rectangle'),
     };
+    if (typeEditor.elements.snmp_id) typeEditor.elements.snmp_id.value = type.snmp_id ?? 0;
     for (const view of ['network', 'rack'])
         fields[`display_${view}`] = type.display_modes?.[view] ?? (type.type_id ? 'icon' : '');
     for (const [name, value] of Object.entries(fields)) typeEditor.elements[name].value = value;
@@ -142,7 +184,7 @@ function openTypeEditor(type = {}) {
     document.querySelector('#type-upload-name').textContent = '';
     closeIconPicker();
     updateTypeIcon();
-    typeEditor.elements.type_name.focus();
+    typeEditor.querySelector('[data-type-step]').focus();
 }
 document.querySelector('#add-device-type')?.addEventListener('click', () => openTypeEditor());
 document.querySelector('#cancel-device-type')?.addEventListener('click', () => {
