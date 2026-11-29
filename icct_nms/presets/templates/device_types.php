@@ -37,7 +37,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
         <h2 id="type-editor-title"><?= empty($typeValues['type_id']) ? 'Add Device Type' : 'Edit Device Type' ?></h2>
         <nav class="steps" aria-label="Device type configuration">
             <ol>
-                <?php foreach (['Appearance & Basic Information', 'Protocol'] as $index => $stepName): ?>
+                <?php foreach (['Basic Information & Appearance', 'Protocol'] as $index => $stepName): ?>
                     <li class="<?= $index === 0 ? 'current' : '' ?>">
                         <button type="button" data-type-step="<?= $index ?>" aria-controls="type-panel-<?= $index ?>">
                             <span class="step-marker" aria-hidden="true"></span>
@@ -48,85 +48,6 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             </ol>
         </nav>
         <section data-type-panel id="type-panel-0">
-        <section class="type-shape-section">
-            <h3 data-field-help="Shape used to represent devices of this type in the topology view.">Device Shape</h3>
-            <fieldset class="type-shape-options">
-                <legend class="sr-only">Device Shape</legend>
-                <?php foreach (
-                    icct_nms_type_shapes() as $shape => $label
-                ): ?>
-                    <label class="type-shape-choice">
-                        <input
-                            type="radio"
-                            name="shape"
-                            value="<?= $shape ?>"
-                            <?= ($typeValues['shape'] ?? 'rectangle') === $shape ? 'checked' : '' ?>>
-                        <span
-                            class="device-shape-symbol shape-<?= $shape ?>"
-                            aria-hidden="true"></span>
-                        <span><?= $label ?></span>
-                    </label>
-                <?php endforeach; ?>
-            </fieldset>
-        </section>
-        <section class="type-image-upload">
-            <h3>Device Type Image <span
-                    class="field-info section-help"
-                    tabindex="0"
-                    role="img"
-                    aria-label="Maximum file size: 500 KB. Supported formats: .jpg, .png, .webp."
-                    data-tooltip="Maximum file size: 500 KB. Supported formats: .jpg, .png, .webp.">ⓘ</span>
-            </h3>
-            <label class="button primary type-upload-button">Upload <span aria-hidden="true">+</span>
-                <input
-                    type="file"
-                    name="device_image"
-                    accept="image/png,image/jpeg,image/webp"
-                    aria-label="Upload device type image">
-            </label>
-            <span id="type-upload-name"></span>
-            <img
-                id="type-upload-preview"
-                alt="Device type image preview"
-                hidden>
-            <label
-                class="enable-field"
-                id="type-remove-image">
-                <input
-                    type="checkbox"
-                    name="remove_image"
-                    value="1"
-                    <?= empty($typeValues['remove_image']) ? '' : 'checked' ?>>Remove saved image
-            </label>
-        </section>
-        <section
-            class="type-visibility"
-            aria-label="Topology visibility">
-            <h3>Visibility</h3>
-            <div class="form-grid">
-                <?php foreach (
-                    ['network' => 'Network Topology', 'rack' => 'Rack View'] as $view => $label
-                ): ?>
-                    <label class="field">
-                        <span
-                            class="field-label"
-                            data-field-help="Choose how this device type appears in <?= icct_nms_h($label) ?>: None, its selected icon, or its uploaded image."><?= $label ?></span>
-                        <span class="select-wrap">
-                        <select name="display_<?= $view ?>">
-                            <option value="">Select display type</option>
-                            <?php foreach (
-                                ['none' => 'None', 'icon' => 'Icon', 'image' => 'Image'] as $mode => $text
-                            ): ?>
-                                <option
-                                    value="<?= $mode ?>"
-                                    <?= ($typeValues['display_' . $view] ?? '') === $mode ? 'selected' : '' ?>><?= $text ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        </span>
-                    </label>
-                <?php endforeach; ?>
-            </div>
-        </section>
         <h3>Basic Information</h3>
         <div class="form-grid">
             <label class="field">
@@ -231,6 +152,77 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             <span class="field-label">Notes/Description</span>
             <textarea name="notes" maxlength="148"><?= icct_nms_h($typeValues['notes'] ?? '') ?></textarea>
         </label>
+        <section
+            class="type-visibility"
+            aria-label="Topology visibility">
+            <h3>Visibility</h3>
+            <div class="form-grid">
+                <?php foreach (
+                    ['network' => 'Network Topology', 'rack' => 'Rack View'] as $view => $label
+                ): ?>
+                    <label class="field">
+                        <span
+                            class="field-label"
+                            data-field-help="Choose how this device type appears in <?= icct_nms_h($label) ?>: None, its selected icon, or its uploaded image."><?= $label ?></span>
+                        <span class="select-wrap">
+                        <select name="display_<?= $view ?>">
+                            <option value="">Select display type</option>
+                            <?php foreach (
+                                ['none' => 'None', 'icon' => 'Icon', 'image' => 'Image'] as $mode => $text
+                            ): ?>
+                                <option
+                                    value="<?= $mode ?>"
+                                    <?= ($typeValues['display_' . $view] ?? '') === $mode ? 'selected' : '' ?>><?= $text ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        </span>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+        </section>
+        <section class="type-shape-section">
+            <h3 data-field-help="Shape used to represent devices of this type in the topology view.">Device Shape</h3>
+            <fieldset class="type-shape-options">
+                <legend class="sr-only">Device Shape</legend>
+                <?php foreach (
+                    icct_nms_type_shapes() as $shape => $label
+                ): ?>
+                    <label class="type-shape-choice">
+                        <input
+                            type="radio"
+                            name="shape"
+                            value="<?= $shape ?>"
+                            <?= ($typeValues['shape'] ?? 'rectangle') === $shape ? 'checked' : '' ?>>
+                        <span
+                            class="device-shape-symbol shape-<?= $shape ?>"
+                            aria-hidden="true"></span>
+                        <span><?= $label ?></span>
+                    </label>
+                <?php endforeach; ?>
+            </fieldset>
+        </section>
+        <section class="type-image-upload">
+            <h3>Device Type Image <span
+                    class="field-info section-help"
+                    tabindex="0"
+                    role="img"
+                    aria-label="Maximum file size: 500 KB. Supported formats: .jpg, .png, .webp."
+                    data-tooltip="Maximum file size: 500 KB. Supported formats: .jpg, .png, .webp.">ⓘ</span>
+            </h3>
+            <label class="button primary type-upload-button">Upload <span aria-hidden="true">+</span>
+                <input
+                    type="file"
+                    name="device_image"
+                    accept="image/png,image/jpeg,image/webp"
+                    aria-label="Upload device type image">
+            </label>
+            <span id="type-upload-name"></span>
+            <input type="hidden" name="remove_image" value="<?= empty($typeValues['remove_image']) ? '0' : '1' ?>">
+            <div class="type-image-preview">
+                <img id="type-upload-preview" alt="Device type image preview" hidden>
+                <button type="button" id="type-remove-image" aria-label="Remove device type image" title="Remove device type image" hidden>×</button>
+            </div>
+        </section>
         </section>
         <section data-type-panel id="type-panel-1" hidden>
             <?php $selectedProtocols = $typeValues['type_protocols'] ?? []; ?>

@@ -204,7 +204,10 @@ function closeIconPicker() {
     }
 }
 function openTypeEditor(type = {}) {
+    clearTypeImagePreview();
     typeEditor.reset();
+    typeEditor.elements.remove_image.value = '0';
+    typeEditor.elements.device_image.setCustomValidity('');
     selectTypeProtocols(type.protocols ?? (Number(type.snmp_id) > 0 ? ['snmp'] : []));
     for (const section of protocolSections) section.open = false;
     const status = document.querySelector('#type-snmp-status');
@@ -281,17 +284,37 @@ document.addEventListener('click', (event) => {
     if (iconGrid && !event.target.closest('.icon-picker')) closeIconPicker();
 });
 typeEditor?.addEventListener('input', updateTypeIcon);
+const typeImagePreview = document.querySelector('#type-upload-preview');
+const removeTypeImage = document.querySelector('#type-remove-image');
+
+function clearTypeImagePreview() {
+    if (typeImagePreview.src.startsWith('blob:')) URL.revokeObjectURL(typeImagePreview.src);
+    typeImagePreview.removeAttribute('src');
+    typeImagePreview.hidden = true;
+}
+
+removeTypeImage?.addEventListener('click', () => {
+    const upload = typeEditor.elements.device_image;
+    upload.value = '';
+    upload.setCustomValidity('');
+    typeEditor.elements.remove_image.value = '1';
+    clearTypeImagePreview();
+    removeTypeImage.hidden = true;
+    document.querySelector('#type-upload-name').textContent = '';
+    upload.focus();
+});
 typeEditor?.elements.device_image.addEventListener('change', () => {
-    const file = typeEditor.elements.device_image.files[0];
+    const upload = typeEditor.elements.device_image;
+    const file = upload.files[0];
     if (!file) return;
-    typeEditor.elements.device_image.setCustomValidity(
-        file.size > 512000 ? 'Use an image up to 500 KB.' : '',
-    );
+    const oversized = file.size > 512000;
+    upload.setCustomValidity(oversized ? 'Use an image up to 500 KB.' : '');
     document.querySelector('#type-upload-name').textContent = file.name;
-    const preview = document.querySelector('#type-upload-preview');
-    if (file.size <= 512000) {
-        preview.src = URL.createObjectURL(file);
-        preview.hidden = false;
+    clearTypeImagePreview();
+    removeTypeImage.hidden = false;
+    if (!oversized) {
+        typeImagePreview.src = URL.createObjectURL(file);
+        typeImagePreview.hidden = false;
     }
 });
 if (typeEditor && !typeEditor.hidden) {

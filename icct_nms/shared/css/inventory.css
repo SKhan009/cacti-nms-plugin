@@ -3153,6 +3153,25 @@ body.icct-inventory:has(.protocol-form) {
     margin-left: 12px;
     font-size: 13px;
 }
+.type-image-preview {
+    position: relative;
+    width: fit-content;
+    min-width: 24px;
+}
+#type-remove-image {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid #8d8d8d;
+    border-radius: 50%;
+    background: white;
+    color: #161616;
+    font: 18px/1 sans-serif;
+    cursor: pointer;
+}
 #type-upload-preview {
     width: 120px;
     height: 80px;
