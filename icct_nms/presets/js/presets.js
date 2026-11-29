@@ -44,12 +44,12 @@ const iconToggle = document.querySelector('#icon-picker-toggle');
 const typeSaveButton = document.querySelector('#save-device-type');
 const typeList = document.querySelector('.device-types-list');
 const typeAdd = document.querySelector('#add-device-type');
+const typeShell = document.querySelector('#device-type-shell');
 let typeStep = 0;
 
 function showTypeStep(step) {
     typeStep = step;
-    if (step === 1) updateSnmpEditor();
-    typeEditor.querySelectorAll('[data-type-panel]').forEach((panel, index) => {
+    typeShell.querySelectorAll('[data-type-panel]').forEach((panel, index) => {
         panel.hidden = index !== step;
     });
     typeEditor.querySelectorAll('.steps li').forEach((item, index) => {
@@ -65,105 +65,55 @@ function showTypeStep(step) {
     typeAdd.hidden = true;
 }
 
-const typePicker = document.querySelector('#type-picker');
-const protocolSections = [...document.querySelectorAll('[data-type-protocol]')];
-let typeSnmpItems = JSON.parse(document.querySelector('#type-snmp-data')?.textContent || '{}');
-
+const typeProtocolPanel = document.querySelector('#type-panel-1');
+const protocolSections = [...document.querySelectorAll('#type-panel-1 details.protocol-item')];
+const retrySections = JSON.parse(document.querySelector('#type-protocol-retry')?.textContent || '[]');
+const protocolForms = [...(typeProtocolPanel?.querySelectorAll('form') || [])]
+    .filter(form => form.elements.preset_protocol);
+const changedForms = new Set(protocolForms.filter(form => retrySections.includes(form.elements.preset_protocol.value)));
+const formSnapshot = form => JSON.stringify([...new FormData(form)]);
+const initialValues = new Map(protocolForms.map(form => [form, formSnapshot(form)]));
 function selectTypeProtocols(keys) {
     for (const section of protocolSections) {
-        const selected = keys.includes(section.dataset.typeProtocol);
-        section.hidden = !selected;
-        section.querySelector('[name="type_protocols[]"]').disabled = !selected;
-        if (!selected) section.open = false;
+        section.hidden = !keys.includes(section.id.slice('protocol-'.length));
+        section.open = false;
     }
 }
-document.querySelector('#type-add-protocol')?.addEventListener('click', () => {
-    for (const option of typePicker.querySelectorAll('[data-type-choice]')) {
-        option.checked = protocolSections.some(section =>
-            section.dataset.typeProtocol === option.dataset.typeChoice && !section.hidden);
-    }
-    typePicker.showModal();
-});
-document.querySelector('#type-confirm-protocols')?.addEventListener('click', () => {
-    const choices = [...typePicker.querySelectorAll(':checked')].map(option => option.dataset.typeChoice);
-    const added = protocolSections.find(section => section.hidden && choices.includes(section.dataset.typeProtocol));
-    selectTypeProtocols(choices);
-    if (added) added.open = true;
-    typePicker.close();
-});
-for (const section of protocolSections) {
-    section.querySelector('[data-remove-type-protocol]').addEventListener('click', () => {
-        selectTypeProtocols(protocolSections.filter(item => item !== section && !item.hidden)
-            .map(item => item.dataset.typeProtocol));
-    });
+function markTypeProtocol(event) {
+    const form = event.target.closest('form');
+    if (form?.elements.preset_protocol) changedForms.add(form);
 }
-function updateSnmpEditor() {
-    const link = document.querySelector('#type-snmp-link');
-    if (!link) return;
-    const id = typeEditor.elements.snmp_id.value;
-    const url = new URL(link.dataset.url, document.baseURI);
-    if (Number(id) > 0) {
-        url.searchParams.set('action', 'edit');
-        url.searchParams.set('id', id);
+typeProtocolPanel?.addEventListener('input', markTypeProtocol);
+typeProtocolPanel?.addEventListener('change', markTypeProtocol);
+typeProtocolPanel?.addEventListener('submit', event => {
+    event.preventDefault();
+    if (event.target.elements.preset_protocol) {
+        changedForms.add(event.target);
+        typeEditor.requestSubmit(typeSaveButton);
     }
-    link.href = url.href;
-    const container = document.querySelector('#type-snmp-items');
-    container.replaceChildren();
-    for (const item of typeSnmpItems[id] || []) {
-        const heading = document.createElement('h4');
-        heading.textContent = 'SNMP option ' + item.sequence;
-        const grid = document.createElement('div');
-        grid.className = 'protocol-grid cols-4';
-        const labels = {snmp_version:'SNMP Version', snmp_port:'SNMP Port', snmp_timeout:'SNMP Timeout (ms)',
-            snmp_retries:'SNMP Retries', max_oids:'Maximum OIDs Per Get Request'};
-        if (Number(item.snmp_version) === 3) Object.assign(labels, {
-            snmp_auth_protocol:'SNMP Auth Protocol (V3)', snmp_priv_protocol:'SNMP Privacy Protocol (V3)',
-            snmp_context:'SNMP Context', snmp_engine_id:'SNMP Engine ID'
-        });
-        for (const [key, label] of Object.entries(labels)) {
-            const field = document.createElement('label');
-            field.className = 'field';
-            const caption = document.createElement('span');
-            caption.className = 'field-label';
-            caption.textContent = label;
-            const input = document.createElement('input');
-            input.readOnly = true;
-            input.value = item[key] ?? '';
-            field.append(caption, input);
-            grid.append(field);
+});
+typeEditor?.addEventListener('formdata', event => {
+    for (const section of protocolSections.filter(item => !item.hidden)) {
+        const key = section.id.slice('protocol-'.length);
+        event.formData.append('type_protocols[]', key);
+        for (const form of section.querySelectorAll('form')) {
+            if (!initialValues.has(form) || (!changedForms.has(form) && formSnapshot(form) === initialValues.get(form))) continue;
+            const sectionKey = form.elements.preset_protocol.value;
+            for (const [name, value] of new FormData(form)) {
+                if (typeof value === 'string' && !['action', 'preset_protocol', '__csrf_magic', 'snmp_community'].includes(name) && form.elements.namedItem(name)?.type !== 'password') {
+                    event.formData.append(`type_settings[${sectionKey}][${name}]`, value);
+                }
+            }
         }
-        container.append(heading, grid);
-    }
-}
-document.querySelector('#refresh-type-snmp')?.addEventListener('click', async (event) => {
-    const button = event.currentTarget;
-    const select = typeEditor.elements.snmp_id;
-    const status = document.querySelector('#type-snmp-status');
-    button.disabled = true;
-    try {
-        const response = await fetch('presets/controllers/presets.php?tab=device-type&options=snmp');
-        if (!response.ok) throw new Error();
-        const {groups, items} = await response.json();
-        typeSnmpItems = items;
-        const selected = select.value;
-        select.replaceChildren(new Option('Unassigned', '0'));
-        for (const [id, name] of Object.entries(groups)) select.add(new Option(name, id));
-        select.value = Object.hasOwn(groups, selected) ? selected : '0';
-        updateSnmpEditor();
-        status.textContent = 'Option sets refreshed.';
-    } catch {
-        status.textContent = 'Could not refresh SNMP option sets.';
-    } finally {
-        button.disabled = false;
     }
 });
-
-typeEditor?.elements.snmp_id?.addEventListener('change', updateSnmpEditor);
+const pendingProtocol = document.querySelector('#type-panel-1 [data-protocol-target="tacacs"]');
+if (pendingProtocol) pendingProtocol.disabled = true;
 typeEditor?.querySelectorAll('[data-type-step]').forEach((button) => {
     button.addEventListener('click', () => showTypeStep(Number(button.dataset.typeStep)));
 });
 function nextTypeStep() {
-    const panel = typeEditor.querySelectorAll('[data-type-panel]')[typeStep];
+    const panel = typeShell.querySelectorAll('[data-type-panel]')[typeStep];
     for (const input of panel.querySelectorAll('input, select, textarea')) {
         if (!input.reportValidity()) return;
     }
@@ -210,8 +160,6 @@ function openTypeEditor(type = {}) {
     typeEditor.elements.device_image.setCustomValidity('');
     selectTypeProtocols(type.protocols ?? (Number(type.snmp_id) > 0 ? ['snmp'] : []));
     for (const section of protocolSections) section.open = false;
-    const status = document.querySelector('#type-snmp-status');
-    if (status) status.textContent = '';
     const fields = {
         type_id: type.type_id ?? '',
         type_name: type.name ?? '',
@@ -223,7 +171,6 @@ function openTypeEditor(type = {}) {
         icon: type.icon ?? '',
         shape: type.shape ?? (type.icon === 'switch' ? 'wide' : 'rectangle'),
     };
-    if (typeEditor.elements.snmp_id) typeEditor.elements.snmp_id.value = type.snmp_id ?? 0;
     for (const view of ['network', 'rack'])
         fields[`display_${view}`] = type.display_modes?.[view] ?? (type.type_id ? 'icon' : '');
     for (const [name, value] of Object.entries(fields)) typeEditor.elements[name].value = value;
@@ -231,7 +178,7 @@ function openTypeEditor(type = {}) {
         ? 'Edit Device Type'
         : 'Add Device Type';
     typeSaveButton.textContent = type.type_id ? 'Save' : 'Add';
-    typeEditor.hidden = false;
+    typeShell.hidden = false;
     showTypeStep(0);
     const preview = document.querySelector('#type-upload-preview');
     const validImage = /^(?:uploads\/[a-f0-9]{32}\.(?:png|jpg|webp)|defaults\/[a-z0-9][a-z0-9_-]*\.svg)$/.test(type.image ?? '');
@@ -248,14 +195,14 @@ function openTypeEditor(type = {}) {
     updateTypeIcon();
     typeEditor.querySelector('[data-type-step]').focus();
 }
-document.querySelector('#add-device-type')?.addEventListener('click', () => openTypeEditor());
-document.querySelector('#cancel-device-type')?.addEventListener('click', () => {
-    typeEditor.hidden = true;
-    typeList.hidden = false;
-    typeAdd.hidden = false;
-    typeAdd.focus();
-    closeIconPicker();
-});
+function navigateTypeEditor(id) {
+    const url = new URL(location.href);
+    if (id === null) url.searchParams.delete('edit_type');
+    else url.searchParams.set('edit_type', id);
+    location.assign(url);
+}
+typeAdd?.addEventListener('click', () => navigateTypeEditor('new'));
+document.querySelector('#cancel-device-type')?.addEventListener('click', () => navigateTypeEditor(null));
 iconToggle?.addEventListener('click', () => {
     iconGrid.hidden = !iconGrid.hidden;
     iconToggle.setAttribute('aria-expanded', String(!iconGrid.hidden));
@@ -317,14 +264,17 @@ typeEditor?.elements.device_image.addEventListener('change', () => {
         typeImagePreview.hidden = false;
     }
 });
-if (typeEditor && !typeEditor.hidden) {
+const initialType = document.querySelector('#initial-device-type');
+if (initialType) openTypeEditor(JSON.parse(initialType.textContent));
+else if (typeShell && !typeShell.hidden) {
+    selectTypeProtocols(JSON.parse(typeProtocolPanel.dataset.selected || '[]'));
     showTypeStep(0);
     updateTypeIcon();
 }
 document
     .querySelectorAll('[data-edit-type]')
     .forEach((button) =>
-        button.addEventListener('click', () => openTypeEditor(JSON.parse(button.dataset.editType))),
+        button.addEventListener('click', () => navigateTypeEditor(JSON.parse(button.dataset.editType).type_id)),
     );
 document.querySelectorAll('[data-delete-type]').forEach((form) =>
     form.addEventListener('submit', async (event) => {

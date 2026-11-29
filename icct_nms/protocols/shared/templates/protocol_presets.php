@@ -3,6 +3,11 @@ $presetMode = true;
 $wizard = true;
 $id = 0;
 $protocolPresets = icct_nms_protocol_presets();
+if (!empty($typeProtocolEditor)) {
+    foreach ($typeProtocolSettings as $section => $settings) {
+        $protocolPresets[$section] = array_replace($protocolPresets[$section] ?? [], $settings);
+    }
+}
 $failedProtocol = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $error) {
     $key = $_POST['preset_protocol'] ?? '';
@@ -27,7 +32,7 @@ $serial = [];
 $connections = []; ?>
 <section
     id="protocol-defaults"
-    class="protocol-defaults">
+    class="<?= empty($typeProtocolEditor) ? 'protocol-defaults' : 'type-protocol-defaults' ?>">
     <?php require __DIR__ . '/protocol.php'; ?>
 </section>
 <script

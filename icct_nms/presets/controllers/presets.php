@@ -79,6 +79,9 @@ try {
             ($_POST['action'] ?? '') !== 'delete_connection';
         try {
             icct_nms_post();
+            if ($requestedTab === 'device-type' && $activePreset === 'protocols') {
+                throw new InvalidArgumentException('Save protocol changes in the Device Type editor.');
+            }
             if (!in_array($_POST['action'] ?? '', array_keys($actionTabs), true)) {
                 throw new InvalidArgumentException('Choose a valid preset action.');
             }
@@ -156,25 +159,6 @@ try {
     $segments = db_fetch_assoc(
         'SELECT id,name FROM plugin_icct_nms_categories ORDER BY sort_order,name,id',
     );
-    $canManageSnmpPresets = $management && $activePreset === 'device-type' && is_realm_allowed(23);
-    $snmpGroups = $canManageSnmpPresets
-        ? array_column(db_fetch_assoc('SELECT id,name FROM automation_snmp ORDER BY name,id'), 'name', 'id')
-        : [];
-    $snmpItems = [];
-    if ($canManageSnmpPresets) {
-        $items = db_fetch_assoc('SELECT snmp_id,sequence,snmp_version,snmp_port,snmp_timeout,snmp_retries,max_oids,
-            snmp_auth_protocol,snmp_priv_protocol,snmp_context,snmp_engine_id
-            FROM automation_snmp_items ORDER BY snmp_id,sequence,id');
-        foreach ($items as $item) {
-            $snmpItems[$item['snmp_id']][] = $item;
-        }
-    }
-    if ($canManageSnmpPresets && ($_GET['options'] ?? '') === 'snmp') {
-        header('Content-Type: application/json');
-        header('Cache-Control: no-store');
-        echo json_encode(['groups' => (object) $snmpGroups, 'items' => (object) $snmpItems], JSON_THROW_ON_ERROR);
-        exit;
-    }
     $typeRacks = $management && $activePreset === 'device-type'
         ? db_fetch_assoc('SELECT id,name FROM plugin_icct_nms_racks ORDER BY name,id')
         : [];

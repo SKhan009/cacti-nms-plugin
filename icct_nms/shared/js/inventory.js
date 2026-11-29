@@ -475,7 +475,7 @@ document.querySelectorAll('.delete-protocol').forEach((button) => {
             accept: 'Remove',
         });
         if (!accepted) return;
-        if (document.querySelector('#device-wizard') || item.dataset.saved !== '1') {
+        if (item.closest('#type-panel-1, #device-wizard') || item.dataset.saved !== '1') {
             item.hidden = true;
             return;
         }

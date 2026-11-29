@@ -359,6 +359,22 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                     $snmpId = 0;
                 }
             }
+            $sections = $protocols;
+            if (in_array('snmp', $protocols, true)) {
+                $sections[] = 'snmp_discovery';
+                $sections[] = 'snmp_notifications';
+            }
+            $protocolSettings = array_intersect_key($old['protocol_settings'] ?? [], array_flip($sections));
+            $submittedSettings = $input['type_settings'] ?? [];
+            if (!is_array($submittedSettings)) {
+                throw new InvalidArgumentException('Invalid device type protocol settings.');
+            }
+            foreach ($submittedSettings as $section => $settings) {
+                if (!in_array($section, $sections, true) || !is_array($settings)) {
+                    throw new InvalidArgumentException('Choose a supported protocol before saving settings.');
+                }
+                $protocolSettings[$section] = icct_nms_protocol_preset_validate($section, $settings);
+            }
             $rackId = icct_backend_topology_integer($input['rack_id'] ?? $old['rack_id'] ?? 0, 0, 2147483647, 'Rack Name');
             if ($rackId && !db_fetch_cell_prepared('SELECT id FROM plugin_icct_nms_racks WHERE id=?', [$rackId])) {
                 throw new InvalidArgumentException('Select a saved rack.');
@@ -402,6 +418,7 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 'rack_id' => $rackId,
                 'snmp_id' => $snmpId,
                 'protocols' => array_values($protocols),
+                'protocol_settings' => $protocolSettings,
                 'cross_launch_url' => $url,
                 'notes' => $notes,
                 'image' => $savedImage,

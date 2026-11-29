@@ -19,12 +19,20 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
     '&page=' .
     $n; ?>
 <?php if ($management): ?>
+    <?php
+    $editorId = $typeValues['type_id'] ?? ($_GET['edit_type'] ?? '');
+    $editorId = is_string($editorId) ? $editorId : '';
+    $editingType = $deviceTypes[$editorId] ?? [];
+    $openType = $typeEditing || $editorId === 'new' || $editingType;
+    $selectedProtocols = $typeEditing ? ($typeValues['type_protocols'] ?? []) :
+        ($editingType['protocols'] ?? (!empty($editingType['snmp_id']) ? ['snmp'] : []));
+    $selectedProtocols = is_array($selectedProtocols) ? $selectedProtocols : [];
+    ?>
+    <div class="device-type-editor" id="device-type-shell" <?= $openType ? '' : 'hidden' ?>>
     <form
         method="post"
         enctype="multipart/form-data"
-        class="device-type-editor"
-        id="device-type-editor"
-        <?= $typeEditing ? '' : 'hidden' ?>>
+        id="device-type-editor">
         <?php icct_nms_token(); ?>
         <input
             type="hidden"
@@ -224,49 +232,32 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             </div>
         </section>
         </section>
-        <section data-type-panel id="type-panel-1" hidden>
-            <?php $selectedProtocols = $typeValues['type_protocols'] ?? []; ?>
-            <input type="hidden" name="type_protocol_picker" value="1">
-            <button class="add-protocol" type="button" id="type-add-protocol" aria-haspopup="dialog" aria-controls="type-picker">+ Add Protocol</button>
-            <dialog id="type-picker" class="protocol-picker" aria-label="Select protocols">
-                <div id="protocol-options">
-                    <?php foreach (icct_nms_protocol_choices() as $key => $label): ?>
-                        <label class="check-row">
-                            <input type="checkbox" data-type-choice="<?= $key ?>" <?= $key === 'tacacs' ? 'disabled' : '' ?>>
-                            <span><?= icct_nms_h($label) ?><?= $key === 'tacacs' ? ' (unavailable)' : '' ?></span>
-                        </label>
-                    <?php endforeach; ?>
-                </div>
-                <button type="button" class="button" id="type-confirm-protocols">Add</button>
-            </dialog>
-            <?php foreach (icct_nms_protocol_choices() as $key => $label):
-                if ($key === 'tacacs') continue;
-                $selected = is_array($selectedProtocols) && in_array($key, $selectedProtocols, true);
-            ?>
-                <details class="protocol-item" data-type-protocol="<?= $key ?>" <?= $selected ? '' : 'hidden' ?>>
-                    <summary><span class="accordion-chevron" aria-hidden="true"></span><?= icct_nms_h($label) ?></summary>
-                    <div class="protocol-content">
-                        <input type="hidden" name="type_protocols[]" value="<?= $key ?>" <?= $selected ? '' : 'disabled' ?>>
-                        <?php if ($key === 'snmp' && $canManageSnmpPresets): ?>
-                            <div class="protocol-grid cols-4">
-                                <?php icct_nms_select('SNMP Options', 'snmp_id', [0 => 'Unassigned'] + $snmpGroups, $typeValues['snmp_id'] ?? 0); ?>
-                            </div>
-                            <div id="type-snmp-items"></div>
-                            <script type="application/json" id="type-snmp-data"><?= json_encode((object) $snmpItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR) ?></script>
-                            <button type="button" class="button" id="refresh-type-snmp">Refresh option sets</button>
-                            <span id="type-snmp-status" role="status"></span>
-                            <a id="type-snmp-link" href="../../automation_snmp.php" data-url="<?= icct_nms_h($config['url_path'] . 'automation_snmp.php') ?>" target="_blank" rel="noopener">Manage Cacti SNMP presets</a>
-                        <?php elseif ($key === 'snmp'): ?>
-                            <p>Managing SNMP presets requires the Cacti Automation permission.</p>
-                        <?php else: ?>
-                            <a href="presets/controllers/presets.php?tab=protocols" target="_blank" rel="noopener">View protocol defaults</a>
-                        <?php endif; ?>
-                        <button type="button" class="button" data-remove-type-protocol="<?= $key ?>">Remove</button>
-                    </div>
-                </details>
-            <?php endforeach; ?>
+        <input type="hidden" name="type_protocol_picker" value="1">
+    </form>
+        <section data-type-panel id="type-panel-1" data-selected="<?= icct_nms_h(json_encode($selectedProtocols)) ?>" hidden>
+            <?php if ($openType):
+                $typeProtocolSettings = $editingType['protocol_settings'] ?? [];
+                $retrySections = [];
+                foreach ((array) ($typeValues['type_settings'] ?? []) as $section => $submitted) {
+                    $parent = in_array($section, ['snmp_notifications', 'snmp_discovery'], true) ? 'snmp' : $section;
+                    if (!isset(icct_nms_protocol_choices()[$parent]) || $parent === 'tacacs' ||
+                        !in_array($parent, $selectedProtocols, true) || !is_array($submitted)) continue;
+                    $fields = icct_nms_protocol_preset_fields($section);
+                    if ($section === 'ntp') $fields = array_merge($fields, icct_nms_ntp_optional_fields(), ['ntp_method']);
+                    if ($section === 'syslog') $fields[] = 'console_refresh_seconds';
+                    $draft = array_intersect_key(array_filter($submitted, 'is_scalar'), array_flip($fields));
+                    if (isset($draft['ntp_method'])) $draft['method'] = $draft['ntp_method'];
+                    $typeProtocolSettings[$section] = $draft + ($typeProtocolSettings[$section] ?? []);
+                    $retrySections[] = $section;
+                }
+                $typeProtocolEditor = true;
+                require __DIR__ . '/../../protocols/shared/templates/protocol_presets.php';
+                ?>
+                <script type="application/json" id="type-protocol-retry"><?= json_encode($retrySections, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?></script>
+                <?php
+            endif; ?>
         </section>
-        <div class="form-footer type-editor-actions">
+        <div class="form-footer wizard-footer type-editor-actions">
             <button type="button" class="button previous" id="type-previous" disabled>Previous ←</button>
             <button type="button" class="button" id="type-next">Next →</button>
             <button
@@ -276,11 +267,14 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             <button
                 type="submit"
                 class="button primary"
-                hidden id="save-device-type"><?= empty($typeValues['type_id']) ? 'Add' : 'Save' ?></button>
+                form="device-type-editor" hidden id="save-device-type"><?= empty($typeValues['type_id']) ? 'Add' : 'Save' ?></button>
         </div>
-    </form>
+    </div>
+<?php if ($openType && !$typeEditing): ?>
+<script id="initial-device-type" type="application/json"><?= json_encode(['type_id' => $editorId === 'new' ? '' : $editorId] + $editingType, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?></script>
 <?php endif; ?>
-<div class="device-types-list" <?= $typeEditing ? 'hidden' : '' ?>>
+<?php endif; ?>
+<div class="device-types-list" <?= !empty($openType) ? 'hidden' : '' ?>>
     <table class="action-table device-types-table">
         <thead>
             <tr>
