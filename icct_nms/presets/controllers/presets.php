@@ -160,10 +160,19 @@ try {
     $snmpGroups = $canManageSnmpPresets
         ? array_column(db_fetch_assoc('SELECT id,name FROM automation_snmp ORDER BY name,id'), 'name', 'id')
         : [];
+    $snmpItems = [];
+    if ($canManageSnmpPresets) {
+        $items = db_fetch_assoc('SELECT snmp_id,sequence,snmp_version,snmp_port,snmp_timeout,snmp_retries,max_oids,
+            snmp_auth_protocol,snmp_priv_protocol,snmp_context,snmp_engine_id
+            FROM automation_snmp_items ORDER BY snmp_id,sequence,id');
+        foreach ($items as $item) {
+            $snmpItems[$item['snmp_id']][] = $item;
+        }
+    }
     if ($canManageSnmpPresets && ($_GET['options'] ?? '') === 'snmp') {
         header('Content-Type: application/json');
         header('Cache-Control: no-store');
-        echo json_encode((object) $snmpGroups, JSON_THROW_ON_ERROR);
+        echo json_encode(['groups' => (object) $snmpGroups, 'items' => (object) $snmpItems], JSON_THROW_ON_ERROR);
         exit;
     }
     $typeRacks = $management && $activePreset === 'device-type'

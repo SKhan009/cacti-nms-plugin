@@ -233,16 +233,46 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
         </label>
         </section>
         <section data-type-panel id="type-panel-1" hidden>
-            <h3>SNMP</h3>
-            <?php if ($canManageSnmpPresets): ?>
-                <?php icct_nms_select('SNMP Options', 'snmp_id', [0 => 'Unassigned'] + $snmpGroups, $typeValues['snmp_id'] ?? 0); ?>
-                <button type="button" class="button" id="refresh-type-snmp">Refresh option sets</button>
-                <span id="type-snmp-status" role="status"></span>
-                <p><a id="type-snmp-link" href="../../automation_snmp.php" target="_blank" rel="noopener">Open Cacti SNMP presets</a></p>
-                <iframe id="type-snmp-editor" title="Cacti SNMP presets" data-url="<?= icct_nms_h($config['url_path'] . 'automation_snmp.php') ?>"></iframe>
-            <?php else: ?>
-                <p>Managing SNMP presets requires the Cacti Automation permission.</p>
-            <?php endif; ?>
+            <?php $selectedProtocols = $typeValues['type_protocols'] ?? []; ?>
+            <input type="hidden" name="type_protocol_picker" value="1">
+            <button class="add-protocol" type="button" id="type-add-protocol" aria-haspopup="dialog" aria-controls="type-picker">+ Add Protocol</button>
+            <dialog id="type-picker" class="protocol-picker" aria-label="Select protocols">
+                <div id="protocol-options">
+                    <?php foreach (icct_nms_protocol_choices() as $key => $label): ?>
+                        <label class="check-row">
+                            <input type="checkbox" data-type-choice="<?= $key ?>" <?= $key === 'tacacs' ? 'disabled' : '' ?>>
+                            <span><?= icct_nms_h($label) ?><?= $key === 'tacacs' ? ' (unavailable)' : '' ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+                <button type="button" class="button" id="type-confirm-protocols">Add</button>
+            </dialog>
+            <?php foreach (icct_nms_protocol_choices() as $key => $label):
+                if ($key === 'tacacs') continue;
+                $selected = is_array($selectedProtocols) && in_array($key, $selectedProtocols, true);
+            ?>
+                <details class="protocol-item" data-type-protocol="<?= $key ?>" <?= $selected ? '' : 'hidden' ?>>
+                    <summary><span class="accordion-chevron" aria-hidden="true"></span><?= icct_nms_h($label) ?></summary>
+                    <div class="protocol-content">
+                        <input type="hidden" name="type_protocols[]" value="<?= $key ?>" <?= $selected ? '' : 'disabled' ?>>
+                        <?php if ($key === 'snmp' && $canManageSnmpPresets): ?>
+                            <div class="protocol-grid cols-4">
+                                <?php icct_nms_select('SNMP Options', 'snmp_id', [0 => 'Unassigned'] + $snmpGroups, $typeValues['snmp_id'] ?? 0); ?>
+                            </div>
+                            <div id="type-snmp-items"></div>
+                            <script type="application/json" id="type-snmp-data"><?= json_encode((object) $snmpItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR) ?></script>
+                            <button type="button" class="button" id="refresh-type-snmp">Refresh option sets</button>
+                            <span id="type-snmp-status" role="status"></span>
+                            <a id="type-snmp-link" href="../../automation_snmp.php" data-url="<?= icct_nms_h($config['url_path'] . 'automation_snmp.php') ?>" target="_blank" rel="noopener">Manage Cacti SNMP presets</a>
+                        <?php elseif ($key === 'snmp'): ?>
+                            <p>Managing SNMP presets requires the Cacti Automation permission.</p>
+                        <?php else: ?>
+                            <a href="presets/controllers/presets.php?tab=protocols" target="_blank" rel="noopener">View protocol defaults</a>
+                        <?php endif; ?>
+                        <button type="button" class="button" data-remove-type-protocol="<?= $key ?>">Remove</button>
+                    </div>
+                </details>
+            <?php endforeach; ?>
         </section>
         <div class="form-footer type-editor-actions">
             <button type="button" class="button previous" id="type-previous" disabled>Previous ←</button>

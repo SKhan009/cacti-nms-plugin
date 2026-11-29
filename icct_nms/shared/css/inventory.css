@@ -9378,8 +9378,3 @@ h6 {
     text-align: start;
     cursor: pointer;
 }
-#type-snmp-editor {
-    width: 100%;
-    height: 65vh;
-    border: 0;
-}

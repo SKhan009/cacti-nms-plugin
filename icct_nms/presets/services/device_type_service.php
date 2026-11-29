@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../protocols/shared/services/protocol_choices.php';
+
 /** Topology appearance uses local assets and the NMS network/rack/map visibility model. */
 function icct_nms_type_shapes()
 {
@@ -337,6 +339,26 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                     throw new InvalidArgumentException('Choose an existing Cacti SNMP option set.');
                 }
             }
+            $protocols = $old['protocols'] ?? ($snmpId ? ['snmp'] : []);
+            if (isset($input['type_protocol_picker'])) {
+                $protocols = $input['type_protocols'] ?? [];
+                if (!is_array($protocols)) {
+                    throw new InvalidArgumentException('Choose supported protocols.');
+                }
+                $choices = icct_nms_protocol_choices();
+                foreach ($protocols as $protocol) {
+                    if (!is_string($protocol) || !isset($choices[$protocol]) || $protocol === 'tacacs') {
+                        throw new InvalidArgumentException('Choose supported protocols.');
+                    }
+                }
+                $protocols = array_values(array_unique($protocols));
+                if (!is_realm_allowed(23) && !empty($old['snmp_id'])) {
+                    $protocols = array_unique(array_merge($protocols, ['snmp']));
+                }
+                if (!in_array('snmp', $protocols, true)) {
+                    $snmpId = 0;
+                }
+            }
             $rackId = icct_backend_topology_integer($input['rack_id'] ?? $old['rack_id'] ?? 0, 0, 2147483647, 'Rack Name');
             if ($rackId && !db_fetch_cell_prepared('SELECT id FROM plugin_icct_nms_racks WHERE id=?', [$rackId])) {
                 throw new InvalidArgumentException('Select a saved rack.');
@@ -379,6 +401,7 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 'physical_ports' => $ports,
                 'rack_id' => $rackId,
                 'snmp_id' => $snmpId,
+                'protocols' => array_values($protocols),
                 'cross_launch_url' => $url,
                 'notes' => $notes,
                 'image' => $savedImage,

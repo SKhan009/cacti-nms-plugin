@@ -2,6 +2,7 @@
 /**
  * Separate native POST forms for discovery, SNMP, SSH, serial assignments and diagnostics.
  */
+require_once __DIR__ . '/../services/protocol_choices.php';
 $presetMode = $presetMode ?? false;
 $protocolDraft = $protocolDraft ?? [];
 $failedProtocol = $failedProtocol ?? '';
@@ -184,17 +185,7 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
             aria-label="Select protocols">
             <div id="protocol-options">
                 <?php foreach (
-                    [
-                        'cdp' => 'CDP (Cisco Discovery Protocol)',
-                        'lldp' => 'LLDP (Link Layer Discovery Protocol)',
-                        'snmp' => 'SNMP',
-                        'ssh' => 'SSH',
-                        'serial' => 'Serial Communication',
-                        'syslog' => 'Syslog',
-                        'netflow' => 'Netflow',
-                        'ntp' => 'NTP',
-                        'tacacs' => 'TACACS+',
-                    ] as $key => $label
+                    icct_nms_protocol_choices() as $key => $label
                 ): ?>
                     <label class="check-row">
                         <input
