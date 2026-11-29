@@ -42,7 +42,13 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             type="hidden"
             name="type_id"
             value="<?= icct_nms_h($typeValues['type_id'] ?? '') ?>">
-        <h2 id="type-editor-title"><?= empty($typeValues['type_id']) ? 'Add Device Type' : 'Edit Device Type' ?></h2>
+        <div class="titlebar">
+            <h2 id="type-editor-title"><?= empty($typeValues['type_id']) ? 'Add Device Type' : 'Edit Device Type' ?></h2>
+            <div class="title-actions">
+                <button type="button" class="button" id="cancel-device-type">Cancel</button>
+                <button type="submit" class="button primary" id="save-device-type">Save</button>
+            </div>
+        </div>
         <nav class="steps" aria-label="Device type configuration">
             <ol>
                 <?php foreach (['Basic Information & Appearance', 'Protocol'] as $index => $stepName): ?>
@@ -260,14 +266,6 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
         <div class="form-footer wizard-footer type-editor-actions">
             <button type="button" class="button previous" id="type-previous" disabled>Previous ←</button>
             <button type="button" class="button" id="type-next">Next →</button>
-            <button
-                type="button"
-                class="button"
-                id="cancel-device-type">Cancel</button>
-            <button
-                type="submit"
-                class="button primary"
-                form="device-type-editor" hidden id="save-device-type"><?= empty($typeValues['type_id']) ? 'Add' : 'Save' ?></button>
         </div>
     </div>
 <?php if ($openType && !$typeEditing): ?>

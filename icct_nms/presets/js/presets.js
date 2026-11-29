@@ -60,7 +60,6 @@ function showTypeStep(step) {
     });
     document.querySelector('#type-previous').disabled = step === 0;
     document.querySelector('#type-next').hidden = step === 1;
-    typeSaveButton.hidden = step !== 1;
     typeList.hidden = true;
     typeAdd.hidden = true;
 }
@@ -125,13 +124,6 @@ typeEditor?.addEventListener('invalid', (event) => {
     const panel = event.target.closest('[data-type-panel]');
     if (panel?.hidden) showTypeStep(Number(panel.id.slice(-1)));
 }, true);
-typeEditor?.addEventListener('submit', (event) => {
-    if (typeStep < 1) {
-        event.preventDefault();
-        nextTypeStep();
-    }
-});
-
 function updateTypeIcon() {
     if (!typeEditor) return;
     const option = [...iconGrid.querySelectorAll('[data-icon]')].find(
@@ -177,7 +169,6 @@ function openTypeEditor(type = {}) {
     document.querySelector('#type-editor-title').textContent = type.type_id
         ? 'Edit Device Type'
         : 'Add Device Type';
-    typeSaveButton.textContent = type.type_id ? 'Save' : 'Add';
     typeShell.hidden = false;
     showTypeStep(0);
     const preview = document.querySelector('#type-upload-preview');
