@@ -359,9 +359,8 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                     $snmpId = 0;
                 }
             }
-            $sections = $protocols;
+            $sections = array_diff($protocols, ['snmp']);
             if (in_array('snmp', $protocols, true)) {
-                $sections[] = 'snmp_discovery';
                 $sections[] = 'snmp_notifications';
             }
             $protocolSettings = array_intersect_key($old['protocol_settings'] ?? [], array_flip($sections));

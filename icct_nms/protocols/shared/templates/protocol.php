@@ -330,6 +330,9 @@ endforeach;
                 <?php if ($showSnmpNotifications): ?>
                     <h3>SNMP polling</h3>
                 <?php endif; ?>
+                <?php if (!empty($typeProtocolEditor)): ?>
+                    <?php require __DIR__ . '/../../../presets/templates/type_snmp_preset.php'; ?>
+                <?php else: ?>
                 <form method="post">
                     <?php icct_nms_token();
 $values = $host;
@@ -408,6 +411,7 @@ $readonly = false; ?>
                         <button class="button primary">Save</button>
                     </div>
                 </form>
+                <?php endif; ?>
             </div>
             <?php if ($showSnmpNotifications): ?>
                 <?php require __DIR__ . '/../../snmp/traps/templates/settings.php'; ?>

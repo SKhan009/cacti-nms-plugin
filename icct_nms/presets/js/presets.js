@@ -65,6 +65,12 @@ function showTypeStep(step) {
 }
 
 const typeProtocolPanel = document.querySelector('#type-panel-1');
+const coreSnmpPreset = document.querySelector('#type-core-snmp-preset');
+coreSnmpPreset?.addEventListener('change', () => {
+    typeProtocolPanel.querySelectorAll('[data-snmp-preset]').forEach(group => {
+        group.hidden = group.dataset.snmpPreset !== coreSnmpPreset.value;
+    });
+});
 const protocolSections = [...document.querySelectorAll('#type-panel-1 details.protocol-item')];
 const retrySections = JSON.parse(document.querySelector('#type-protocol-retry')?.textContent || '[]');
 const protocolForms = [...(typeProtocolPanel?.querySelectorAll('form') || [])]
