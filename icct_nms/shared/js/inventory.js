@@ -728,15 +728,43 @@ document.querySelectorAll('input[type="password"]').forEach((input) => {
         '7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" ' +
         'd="m3 3 18 18"/></svg>';
     toggle.setAttribute('aria-pressed', 'false');
-    toggle.setAttribute('aria-label', `Show ${input.name.replaceAll('_', ' ')}`);
-    toggle.addEventListener('click', () => {
+    const secretLabel = (input.dataset.coreSecret || input.name).replaceAll('_', ' ');
+    toggle.setAttribute('aria-label', `Show ${secretLabel}`);
+    toggle.addEventListener('click', async () => {
         if (input.disabled) return;
         const show = input.type === 'password';
+        if (show && input.dataset.coreSecret && !input.value && !input.dataset.edited) {
+            const section = input.closest('[data-snmp-preset]');
+            const owner = document.querySelector('#device-type-editor');
+            toggle.disabled = true;
+            try {
+                const response = await fetch('presets/controllers/presets.php?tab=device-type', {
+                    method: 'POST',
+                    body: new URLSearchParams({
+                        action: 'reveal_type_snmp_secret',
+                        __csrf_magic: owner.elements.__csrf_magic.value,
+                        field: input.dataset.coreSecret,
+                        preset: section.dataset.snmpPreset,
+                        item: section.dataset.coreItem,
+                        version: section.dataset.snmpVersion
+                    })
+                });
+                if (!response.ok) throw new Error();
+                const result = await response.json();
+                if (section.hidden || !input.isConnected || input.dataset.edited) return;
+                input.value = result.value;
+            } catch {
+                await icctShowMessage({title: 'SNMP credential', text: 'Could not load the selected credential.'});
+                return;
+            } finally {
+                toggle.disabled = false;
+            }
+        }
         input.type = show ? 'text' : 'password';
         toggle.setAttribute('aria-pressed', String(show));
         toggle.setAttribute(
             'aria-label',
-            `${show ? 'Hide' : 'Show'} ${input.name.replaceAll('_', ' ')}`,
+            `${show ? 'Hide' : 'Show'} ${secretLabel}`,
         );
         toggle.dataset.tooltip = toggle.getAttribute('aria-label');
     });
@@ -1461,6 +1489,7 @@ if (protocolDefaultEditor) {
             'input[type=password], input[type=file], [name=connection_id], [name=device_address]',
         )
         .forEach((field) => {
+            if (field.hasAttribute('data-core-secret')) return;
             field.disabled = true;
             field.closest('.field, .ssh-private-key, .upload-zone')?.setAttribute('hidden', '');
         });

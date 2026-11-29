@@ -9406,3 +9406,8 @@ h6 {
 #type-panel-1 .protocol-actions button:not([type]) {
     display: none;
 }
+
+[data-preset-versions] label:has(input:disabled) {
+    color: #8d8d8d;
+    cursor: not-allowed;
+}

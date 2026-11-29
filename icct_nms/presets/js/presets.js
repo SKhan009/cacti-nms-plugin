@@ -93,7 +93,34 @@ function selectTypeProtocols(keys) {
         section.open = false;
     }
 }
+function updateCoreSecurity(field) {
+    const panel = field.closest('[data-core-item]');
+    if (!panel || panel.dataset.snmpVersion !== '3') return;
+    const level = panel.querySelector('[data-core-field="snmp_security_level"]');
+    const auth = panel.querySelector('[data-core-field="snmp_auth_protocol"]');
+    const privacy = panel.querySelector('[data-core-field="snmp_priv_protocol"]');
+    function set(control, value) {
+        if (control.value !== value) {
+            control.value = value;
+            control.dataset.edited = '1';
+        }
+    }
+    if (field === level) {
+        if (level.value === 'noAuthNoPriv') set(auth, '[None]');
+        else if (auth.value === '[None]') set(auth, 'SHA');
+        if (level.value !== 'authPriv') set(privacy, '[None]');
+        else if (privacy.value === '[None]') set(privacy, 'AES');
+    } else if (field === auth || field === privacy) {
+        if (field === privacy && privacy.value !== '[None]' && auth.value === '[None]') set(auth, 'SHA');
+        if (auth.value === '[None]') set(privacy, '[None]');
+        level.value = auth.value === '[None]' ? 'noAuthNoPriv' : (privacy.value === '[None]' ? 'authNoPriv' : 'authPriv');
+    }
+}
 function markTypeProtocol(event) {
+    if (event.target.hasAttribute('data-core-field')) {
+        event.target.dataset.edited = '1';
+        if (event.type === 'change') updateCoreSecurity(event.target);
+    }
     const form = event.target.closest('form');
     if (form?.elements.preset_protocol) changedForms.add(form);
 }
@@ -110,6 +137,15 @@ typeEditor?.addEventListener('formdata', event => {
     for (const section of protocolSections.filter(item => !item.hidden)) {
         const key = section.id.slice('protocol-'.length);
         event.formData.append('type_protocols[]', key);
+        if (key === 'snmp' && coreSnmpPreset) {
+            for (const panel of section.querySelectorAll('[data-core-item]')) {
+                if (panel.dataset.snmpPreset !== coreSnmpPreset.value) continue;
+                for (const field of panel.querySelectorAll('[data-core-field][data-edited]')) {
+                    if (field.dataset.coreField === 'snmp_security_level') continue;
+                    event.formData.append(`core_options[${panel.dataset.coreItem}][${field.dataset.coreField}]`, field.value);
+                }
+            }
+        }
         for (const form of section.querySelectorAll('form')) {
             if (!initialValues.has(form) || (!changedForms.has(form) && formSnapshot(form) === initialValues.get(form))) continue;
             const sectionKey = form.elements.preset_protocol.value;

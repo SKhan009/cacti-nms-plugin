@@ -242,6 +242,48 @@ function icct_nms_type_image_upload($file)
     }
     return $relative;
 }
+/** Save field-level changes to the displayed (first in sequence) core options. */
+function icct_nms_update_type_snmp_options(int $preset, $changes): void
+{
+    global $fields_snmp_item_with_retry;
+    icct_backend_require_management(23);
+    if (!$preset || !is_array($changes)) throw new InvalidArgumentException('Choose a valid SNMP preset.');
+    $items = db_fetch_assoc_prepared('SELECT id,snmp_version FROM automation_snmp_items
+        WHERE snmp_id=? ORDER BY sequence,id FOR UPDATE', [$preset]);
+    $versions = [];
+    foreach ($items as $item) {
+        $versions[(int) $item['snmp_version']] ??= (int) $item['id'];
+    }
+    foreach ($changes as $id => $fields) {
+        $version = array_search($id, $versions, true);
+        if (!$version || !is_array($fields)) throw new InvalidArgumentException('The SNMP preset changed. Reload its options.');
+        $allowed = ['snmp_port', 'snmp_timeout', 'snmp_retries', 'max_oids'];
+        if ($version > 1) $allowed[] = 'bulk_walk_size';
+        $allowed = array_merge($allowed, $version === 3
+            ? ['snmp_auth_protocol','snmp_username','snmp_password','snmp_priv_protocol','snmp_priv_passphrase','snmp_context','snmp_engine_id']
+            : ['snmp_community']);
+        $columns = [];
+        $values = [];
+        $ranges = icct_nms_native_ranges() + ['snmp_retries' => [0, 255]];
+        foreach ($fields as $key => $raw) {
+            if (!in_array($key, $allowed, true) || !isset($fields_snmp_item_with_retry[$key])) {
+                throw new InvalidArgumentException('Invalid SNMP preset field.');
+            }
+            $value = icct_backend_core_field_value($key, $fields_snmp_item_with_retry[$key], $raw);
+            if (isset($ranges[$key])) {
+                $value = icct_backend_topology_integer($value, $ranges[$key][0], $ranges[$key][1], $key);
+            }
+            $columns[] = "$key=?";
+            $values[] = $value;
+        }
+        if ($columns) {
+            $values[] = $id;
+            $values[] = $preset;
+            icct_backend_category_execute('UPDATE automation_snmp_items SET ' . implode(',', $columns) .
+                ' WHERE id=? AND snmp_id=?', $values);
+        }
+    }
+}
 function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
 {
     $lock = icct_nms_type_catalogue_lock();
@@ -434,6 +476,9 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
         if ($ownTransaction) {
             icct_backend_category_execute('START TRANSACTION');
             $transaction = true;
+        }
+        if (isset($input['core_options']) && ($input['action'] ?? '') === 'save_type') {
+            icct_nms_update_type_snmp_options($snmpId, $input['core_options']);
         }
         if ($reclassify) {
             icct_backend_category_execute(

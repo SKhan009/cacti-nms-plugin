@@ -15,6 +15,30 @@ require_once dirname(__DIR__, 2) . '/inventory/services/device_service.php';
 require_once dirname(__DIR__, 2) . '/protocols/shared/services/protocol_service.php';
 require_once dirname(__DIR__, 2) . '/protocols/serial/services/serial_service.php';
 require_once dirname(__DIR__, 2) . '/protocols/shared/services/protocol_preset_service.php';
+if (($_POST['action'] ?? '') === 'reveal_type_snmp_secret') {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    try {
+        icct_nms_backend();
+        icct_nms_post();
+        icct_backend_require_management(23);
+        $column = $_POST['field'] ?? '';
+        $version = (int) ($_POST['version'] ?? 0);
+        $allowed = $version === 3 ? ['snmp_password', 'snmp_priv_passphrase'] : ['snmp_community'];
+        if (!in_array($version, [1, 2, 3], true) || !in_array($column, $allowed, true)) {
+            throw new InvalidArgumentException('Invalid credential field.');
+        }
+        $row = db_fetch_row_prepared("SELECT id,$column AS credential FROM automation_snmp_items
+            WHERE snmp_id=? AND snmp_version=? ORDER BY sequence,id LIMIT 1",
+            [(int) ($_POST['preset'] ?? 0), $version]);
+        if (!$row || (int) $row['id'] !== (int) ($_POST['item'] ?? 0)) throw new InvalidArgumentException('Preset option unavailable.');
+        echo json_encode(['value' => (string) $row['credential']], JSON_THROW_ON_ERROR);
+    } catch (Throwable $failure) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Could not read the selected credential.']);
+    }
+    exit;
+}
 $presetTabs = [
     'rack-config' => 'Rack Config',
     'protocols' => 'Protocols',
