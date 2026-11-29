@@ -4,6 +4,10 @@
 
 `icct_nms` is an independent Cacti 1.2.31 plugin implementing the shared responsive Device Mgmt designs. It works with the NMS plugin disabled or uninstalled. Runtime requests and collectors use only Cacti core tables and this plugin's `plugin_icct_nms_*` tables. There is no other-plugin database lookup or fallback.
 
+## Version 1.4.36
+
+Fullscreen topology now expands its inner surface and canvas to the available viewport height. Editing actions and the toolbar retain their space, and the alarm legend stays at the bottom. Normal dashboard sizing and saved device positions are unchanged. Verified in the live browser in fullscreen view/edit modes and after exiting fullscreen.
+
 ## Version 1.4.35
 
 MIB services explicitly load their owner and device-type helpers when used outside the web controller. This prevents missing-include fatal errors in CLI validation from triggering Cacti's automatic plugin disable handler. The standalone regression uses the real helpers. The installed, read-only `installation/cli/check_mib_runtime.php` checks parsing, offline imports, repository comparison and unchanged enabled status, and reports test failures without uncaught exceptions. Cacti's native plugin failure protection remains enabled.

@@ -2634,9 +2634,23 @@
 .dashboard-grid .icct-map-panel:fullscreen #icct-panel-topology {
     min-height: 0;
 }
+.dashboard-grid .icct-map-panel:fullscreen #topologySurface {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+}
+.dashboard-grid .icct-map-panel:fullscreen .icct-map-toolbar,
+.dashboard-grid .icct-map-panel:fullscreen .topology-actions,
+.dashboard-grid .icct-map-panel:fullscreen #topologyMessage {
+    flex: none;
+}
 .dashboard-grid .icct-map-panel:fullscreen .topology-layout {
     flex: 1 1 0;
     height: auto;
+    min-height: 0;
+}
+.dashboard-grid .icct-map-panel:fullscreen .topology-stage {
     min-height: 0;
 }
 .dashboard-grid .icct-map-panel:fullscreen #topologyCanvas {
