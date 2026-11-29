@@ -1,5 +1,8 @@
 <?php
 
+// These services are also called by CLI checks, outside the page controller.
+require_once __DIR__ . '/../../../../shared/services/backend/functions.php';
+require_once __DIR__ . '/../../../../presets/services/device_type_service.php';
 require_once __DIR__ . '/mib_repository_duplicates_service.php';
 require_once __DIR__ . '/mib_fault_presets_service.php';
 require_once __DIR__ . '/mib_graph_items_service.php';

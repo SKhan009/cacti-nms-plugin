@@ -2,7 +2,8 @@
 if (PHP_SAPI !== 'cli') exit(1);
 set_error_handler(static function($n,$m,$f,$l){throw new ErrorException($m,0,$n,$f,$l);});
 function db_fetch_assoc($sql){return [];}
-function icct_backend_current_user_id(){return 1;}
+function db_fetch_cell_prepared($sql,$args){return '';}
+$_SESSION=['sess_user_id'=>17];
 require __DIR__.'/../../protocols/snmp/mibs/services/mib_repository_service.php';
 function checkMib($ok,$message){if(!$ok)throw new RuntimeException($message);}
 function rejectedMib($fn,$message){try{$fn();}catch(Throwable $e){checkMib(str_contains($e->getMessage(),$message),$e->getMessage());return;}throw new RuntimeException('Expected rejection: '.$message);}
@@ -20,6 +21,8 @@ alarm TRAP-TYPE ENTERPRISE ups DESCRIPTION "alarm" ::= 2
 END
 MIB;
 $p=parseMibFiles(['vendor UPS.txt'=>$legacy]);
+checkMib($p['owner']===17,'Standalone service loads the real owner helper');
+checkMib(isset(icct_mib_device_types()['__mib_unassigned__']),'Standalone service loads the device type provider');
 checkMib(count($p['records'])===2,'Legacy dependencies must resolve offline without adding their objects');
 checkMib($p['records'][0]['base_oid']==='1.3.6.1.4.1.55555.1','Exact legacy OID');
 $dep='DEP DEFINITIONS ::= BEGIN IMPORTS enterprises FROM RFC1155-SMI; root OBJECT IDENTIFIER ::= { enterprises 55556 } other OBJECT-TYPE SYNTAX INTEGER ACCESS read-only STATUS mandatory ::= { root 2 } END';
