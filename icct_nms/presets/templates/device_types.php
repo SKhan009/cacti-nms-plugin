@@ -37,11 +37,11 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
         <h2 id="type-editor-title"><?= empty($typeValues['type_id']) ? 'Add Device Type' : 'Edit Device Type' ?></h2>
         <nav class="steps" aria-label="Device type configuration">
             <ol>
-                <?php foreach (['Appearance & Visibility', 'Basic Information', 'Protocol'] as $index => $stepName): ?>
+                <?php foreach (['Appearance & Basic Information', 'Protocol'] as $index => $stepName): ?>
                     <li class="<?= $index === 0 ? 'current' : '' ?>">
                         <button type="button" data-type-step="<?= $index ?>" aria-controls="type-panel-<?= $index ?>">
                             <span class="step-marker" aria-hidden="true"></span>
-                            <span><?= icct_nms_h($stepName) ?><small><?= $index + 1 ?>/3</small></span>
+                            <span><?= icct_nms_h($stepName) ?><small><?= $index + 1 ?>/2</small></span>
                         </button>
                     </li>
                 <?php endforeach; ?>
@@ -127,8 +127,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                 <?php endforeach; ?>
             </div>
         </section>
-        </section>
-        <section data-type-panel id="type-panel-1" hidden>
+        <h3>Basic Information</h3>
         <div class="form-grid">
             <label class="field">
                 <span
@@ -233,7 +232,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             <textarea name="notes" maxlength="148"><?= icct_nms_h($typeValues['notes'] ?? '') ?></textarea>
         </label>
         </section>
-        <section data-type-panel id="type-panel-2" hidden>
+        <section data-type-panel id="type-panel-1" hidden>
             <h3>SNMP</h3>
             <?php if ($canManageSnmpPresets): ?>
                 <?php icct_nms_select('SNMP Options', 'snmp_id', [0 => 'Unassigned'] + $snmpGroups, $typeValues['snmp_id'] ?? 0); ?>

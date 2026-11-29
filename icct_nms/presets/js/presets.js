@@ -48,7 +48,7 @@ let typeStep = 0;
 
 function showTypeStep(step) {
     typeStep = step;
-    if (step === 2) updateSnmpEditor();
+    if (step === 1) updateSnmpEditor();
     typeEditor.querySelectorAll('[data-type-panel]').forEach((panel, index) => {
         panel.hidden = index !== step;
     });
@@ -59,8 +59,8 @@ function showTypeStep(step) {
         else button.removeAttribute('aria-current');
     });
     document.querySelector('#type-previous').disabled = step === 0;
-    document.querySelector('#type-next').hidden = step === 2;
-    typeSaveButton.hidden = step !== 2;
+    document.querySelector('#type-next').hidden = step === 1;
+    typeSaveButton.hidden = step !== 1;
     typeList.hidden = true;
     typeAdd.hidden = true;
 }
@@ -118,7 +118,7 @@ typeEditor?.addEventListener('invalid', (event) => {
     if (panel?.hidden) showTypeStep(Number(panel.id.slice(-1)));
 }, true);
 typeEditor?.addEventListener('submit', (event) => {
-    if (typeStep < 2) {
+    if (typeStep < 1) {
         event.preventDefault();
         nextTypeStep();
     }
