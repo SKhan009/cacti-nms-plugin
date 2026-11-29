@@ -2631,7 +2631,11 @@
     padding: 12px;
     overflow: hidden;
 }
-.dashboard-grid .icct-map-panel:fullscreen #icct-panel-topology {
+.dashboard-grid .icct-map-panel:fullscreen #icct-panel-topology:not([hidden]),
+.dashboard-grid .icct-map-panel:fullscreen #icct-panel-image:not([hidden]),
+.dashboard-grid .icct-map-panel:fullscreen #icct-panel-rack:not([hidden]) {
+    display: flex;
+    flex-direction: column;
     min-height: 0;
 }
 .dashboard-grid .icct-map-panel:fullscreen #topologySurface {
@@ -2654,6 +2658,53 @@
     min-height: 0;
 }
 .dashboard-grid .icct-map-panel:fullscreen #topologyCanvas {
+    min-height: 0;
+}
+.dashboard-grid .icct-map-panel:fullscreen #icctSiteMap {
+    min-height: 0;
+}
+/* Fit cabinets to the available panel, retaining zoom and scrollable overflow. */
+.dashboard-grid .icct-map-panel:fullscreen #rackEditActions,
+.dashboard-grid .icct-map-panel:fullscreen #rackViewMessage,
+.dashboard-grid .icct-map-panel:fullscreen #rackAlarms {
+    flex: none;
+}
+.dashboard-grid .icct-map-panel:fullscreen .rack-layout {
+    flex: 1 1 0;
+    min-height: 0;
+    align-items: stretch;
+}
+.dashboard-grid .icct-map-panel:fullscreen .rack-stage {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 0;
+    overflow: auto;
+}
+.dashboard-grid .icct-map-panel:fullscreen #rackDevicePool {
+    overflow: auto;
+}
+.dashboard-grid .icct-map-panel:fullscreen .rack-layout > .rack-controls {
+    align-self: flex-start;
+}
+.dashboard-grid .icct-map-panel:fullscreen #rackCabinets {
+    height: calc(100% * var(--rack-scale));
+    min-height: 360px;
+}
+.dashboard-grid .icct-map-panel:fullscreen .rack-cabinet,
+.dashboard-grid .icct-map-panel:fullscreen .rack-frame {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.dashboard-grid .icct-map-panel:fullscreen .rack-cabinet header {
+    flex: none;
+}
+.dashboard-grid .icct-map-panel:fullscreen .rack-frame,
+.dashboard-grid .icct-map-panel:fullscreen .rack-slots {
+    flex: 1 1 0;
+}
+.dashboard-grid .icct-map-panel:fullscreen .rack-slots {
+    height: auto;
     min-height: 0;
 }
 

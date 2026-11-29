@@ -4,6 +4,10 @@
 
 `icct_nms` is an independent Cacti 1.2.31 plugin implementing the shared responsive Device Mgmt designs. It works with the NMS plugin disabled or uninstalled. Runtime requests and collectors use only Cacti core tables and this plugin's `plugin_icct_nms_*` tables. There is no other-plugin database lookup or fallback.
 
+## Version 1.4.37
+
+Fullscreen Image View now gives the shared topology surface the full remaining panel height. Rack View fits cabinets to the available height, retains zoom with scrollable overflow, and keeps editing controls and the alarm legend visible. Map View retains its existing resize/fit behavior and can shrink below its normal minimum height in fullscreen. Hidden views remain hidden. Live browser checks covered image zoom/fit/edit, rack zoom/fit/edit, map zoom/reset, switching views while fullscreen, and return to normal layouts; no saved placements were changed.
+
 ## Version 1.4.36
 
 Fullscreen topology now expands its inner surface and canvas to the available viewport height. Editing actions and the toolbar retain their space, and the alarm legend stays at the bottom. Normal dashboard sizing and saved device positions are unchanged. Verified in the live browser in fullscreen view/edit modes and after exiting fullscreen.
