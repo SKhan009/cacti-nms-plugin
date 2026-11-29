@@ -216,6 +216,9 @@ function icct_nms_schema_install()
     icct_nms_schema_execute(
         "REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES('icct_nms_ntp_monitor_schema_version','1',NOW())",
     );
+    icct_nms_schema_execute(
+        "INSERT IGNORE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES('ssh_schema_version','1',NOW())",
+    );
     if (
         !db_execute_prepared(
             'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON ' .

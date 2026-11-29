@@ -7,6 +7,7 @@ import pathlib
 import pwd
 import grp
 import shutil
+import stat
 import subprocess
 import sys
 import re
@@ -329,7 +330,24 @@ def main():
     write_managed("/etc/systemd/system/icct-nms-ssh.service", unit)
     # This proof contains hashes only. Never copy credentials into an installer receipt.
     write_managed(prefix / "icct-verified.json", json.dumps(native_manifest, indent=2) + "\n")
-    subprocess.run(["setfacl", "-m", "u:" + a.service_user + ":rw", result["log_path"]], check=True)
+    # Cacti can be enabled before its first log write. Keep existing log data
+    # and ownership, and apply the ACL to the file we actually opened.
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        log_fd = os.open(result["log_path"], flags | os.O_CREAT | os.O_EXCL, 0o640)
+        created = True
+    except FileExistsError:
+        log_fd = os.open(result["log_path"], flags)
+        created = False
+    try:
+        if not stat.S_ISREG(os.fstat(log_fd).st_mode):
+            raise ValueError("Cacti log must be a regular file.")
+        if created:
+            os.fchown(log_fd, pwd.getpwnam(a.web_user).pw_uid, group.gr_gid)
+        subprocess.run(["setfacl", "-m", "u:" + a.service_user + ":rw", f"/proc/self/fd/{log_fd}"],
+                       pass_fds=(log_fd,), check=True)
+    finally:
+        os.close(log_fd)
     subprocess.run(
         [
             "systemd-analyze",

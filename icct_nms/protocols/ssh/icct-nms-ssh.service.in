@@ -1,6 +1,6 @@
 [Unit]
 Description=ICCT NMS SSH credential broker and collection scheduler
-After=network-online.target icct-nms-guacd.service
+After=network-online.target mariadb.service mysql.service icct-nms-guacd.service
 Wants=network-online.target
 Requires=icct-nms-guacd.service
 
