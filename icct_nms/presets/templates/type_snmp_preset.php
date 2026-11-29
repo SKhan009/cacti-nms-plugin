@@ -9,13 +9,13 @@
         (snmp_priv_passphrase <> '') AS snmp_priv_passphrase FROM automation_snmp_items ORDER BY snmp_id,sequence,id");
     $versionsByPreset = [];
     foreach ($items as $option) {
-        $versionsByPreset[(int) $option['snmp_id']][(int) $option['snmp_version']] = true;
+        $versionsByPreset[(int) $option['snmp_id']][(int) $option['snmp_version']] ??= $option;
     }
     $selectedId = (int) ($typeValues['snmp_id'] ?? $editingType['snmp_id'] ?? 0);
     ?>
     <div class="protocol-grid cols-4">
         <label class="field">
-            <span class="field-label" data-field-help="Select an SNMP option set from Cacti. Its polling options are shown in the order configured in the preset.">Cacti SNMP preset</span>
+            <span class="field-label" data-field-help="Select an SNMP option set from Cacti. Select a version to preview its first polling option in the configured sequence.">Cacti SNMP preset</span>
             <select id="type-core-snmp-preset" name="snmp_id" form="device-type-editor">
                 <option value="0">Unassigned</option>
                 <?php foreach ($groups as $group): ?>
@@ -34,9 +34,7 @@
                 </label>
             <?php endforeach; ?>
         </fieldset>
-    <?php endforeach; ?>
-    <?php foreach ($items as $item):
-        $version = (int) $item['snmp_version'];
+    <?php foreach ($versions as $version => $item):
         if ($version === 3) {
             // Cacti derives the displayed security level from the saved protocols.
             $item['snmp_security_level'] = $item['snmp_auth_protocol'] === '[None]'
@@ -49,8 +47,7 @@
             if ($version === 1) unset($item['bulk_walk_size']);
         }
         ?>
-        <section data-snmp-version="<?= $version ?>" data-snmp-preset="<?= (int) $item['snmp_id'] ?>" <?= $selectedId === (int) $item['snmp_id'] && $version === array_key_first($versionsByPreset[$selectedId]) ? '' : 'hidden' ?>>
-            <h4>SNMP option <?= (int) $item['sequence'] ?></h4>
+        <section data-snmp-version="<?= $version ?>" data-snmp-preset="<?= $presetId ?>" <?= $selectedId === $presetId && $version === array_key_first($versions) ? '' : 'hidden' ?>>
             <div class="protocol-grid cols-4">
                 <?php foreach ($fields_snmp_item_with_retry as $key => $field):
                     if ($key === 'snmp_version' || !array_key_exists($key, $item)) continue;
@@ -73,5 +70,6 @@
                 <?php endforeach; ?>
             </div>
         </section>
+    <?php endforeach; ?>
     <?php endforeach; ?>
 <?php endif; ?>
