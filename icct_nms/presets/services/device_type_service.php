@@ -329,6 +329,19 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 $portInput === ''
                     ? null
                     : icct_backend_topology_integer($portInput, 0, 65535, 'Number of ports');
+            $rackId = icct_backend_topology_integer($input['rack_id'] ?? $old['rack_id'] ?? 0, 0, 2147483647, 'Rack Name');
+            if ($rackId && !db_fetch_cell_prepared('SELECT id FROM plugin_icct_nms_racks WHERE id=?', [$rackId])) {
+                throw new InvalidArgumentException('Select a saved rack.');
+            }
+            $url = icct_backend_config_text($input['cross_launch_url'] ?? $old['cross_launch_url'] ?? '', 2048, 'Cross Launch URL', false);
+            if ($url !== '' && (!filter_var($url, FILTER_VALIDATE_URL) ||
+                !in_array(strtolower(parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true))) {
+                throw new InvalidArgumentException('Cross Launch URL must use HTTP or HTTPS.');
+            }
+            $notes = $input['notes'] ?? $old['notes'] ?? '';
+            if (!is_string($notes) || mb_strlen($notes) > 148) {
+                throw new InvalidArgumentException('Notes/Description must be at most 148 characters.');
+            }
             $image = icct_nms_type_image_upload($file);
             $savedImage = $image ?: (empty($input['remove_image']) ? $old['image'] ?? '' : '');
             $modes = [];
@@ -356,6 +369,9 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 'icon' => $icon,
                 'shape' => $shape,
                 'physical_ports' => $ports,
+                'rack_id' => $rackId,
+                'cross_launch_url' => $url,
+                'notes' => $notes,
                 'image' => $savedImage,
                 'display_modes' => $modes,
             ];

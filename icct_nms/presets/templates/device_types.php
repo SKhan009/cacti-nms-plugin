@@ -35,6 +35,13 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             name="type_id"
             value="<?= icct_nms_h($typeValues['type_id'] ?? '') ?>">
         <h2 id="type-editor-title"><?= empty($typeValues['type_id']) ? 'Add Device Type' : 'Edit Device Type' ?></h2>
+        <nav class="steps" aria-label="Device type configuration">
+            <ol>
+                <li class="current" aria-current="step"><span class="step-marker"></span><span>Basic Information <small>1/2</small></span></li>
+                <li><span class="step-marker"></span><span>Appearance &amp; Visibility <small>2/2</small></span></li>
+            </ol>
+        </nav>
+        <section data-type-panel>
         <div class="form-grid">
             <label class="field">
                 <span
@@ -124,6 +131,22 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                     value="<?= icct_nms_h($typeValues['physical_ports'] ?? '') ?>">
             </label>
         </div>
+        <div class="form-grid">
+            <?php
+            $rackOptions = [0 => 'Unassigned'];
+            foreach (($typeRacks ?? []) as $rack) {
+                $rackOptions[$rack['id']] = $rack['name'];
+            }
+            icct_nms_select('Rack Name', 'rack_id', $rackOptions, $typeValues['rack_id'] ?? 0);
+            icct_nms_input('Cross Launch URL', 'cross_launch_url', $typeValues['cross_launch_url'] ?? '', 'url', 'maxlength="2048" placeholder="https://device-hostname"');
+            ?>
+        </div>
+        <label class="field notes">
+            <span class="field-label">Notes/Description</span>
+            <textarea name="notes" maxlength="148"><?= icct_nms_h($typeValues['notes'] ?? '') ?></textarea>
+        </label>
+        </section>
+        <section data-type-panel hidden>
         <section class="type-shape-section">
             <h3 data-field-help="Shape used to represent devices of this type in the topology view.">Device Shape</h3>
             <fieldset class="type-shape-options">
@@ -203,7 +226,10 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                 <?php endforeach; ?>
             </div>
         </section>
-        <div class="type-editor-actions">
+        </section>
+        <div class="form-footer type-editor-actions">
+            <button type="button" class="button previous" id="type-previous" disabled>Previous ←</button>
+            <button type="button" class="button" id="type-next">Next →</button>
             <button
                 type="button"
                 class="button"
@@ -211,11 +237,11 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             <button
                 type="submit"
                 class="button primary"
-                id="save-device-type"><?= empty($typeValues['type_id']) ? 'Add' : 'Save' ?></button>
+                hidden id="save-device-type"><?= empty($typeValues['type_id']) ? 'Add' : 'Save' ?></button>
         </div>
     </form>
 <?php endif; ?>
-<div class="device-types-list">
+<div class="device-types-list" <?= $typeEditing ? 'hidden' : '' ?>>
     <table class="action-table device-types-table">
         <thead>
             <tr>

@@ -42,6 +42,48 @@ const iconPreview = document.querySelector('#device-type-icon-preview');
 const iconGrid = document.querySelector('#icon-picker-grid');
 const iconToggle = document.querySelector('#icon-picker-toggle');
 const typeSaveButton = document.querySelector('#save-device-type');
+const typeList = document.querySelector('.device-types-list');
+const typeAdd = document.querySelector('#add-device-type');
+let typeStep = 0;
+
+function showTypeStep(step) {
+    typeStep = step;
+    typeEditor.querySelectorAll('[data-type-panel]').forEach((panel, index) => {
+        panel.hidden = index !== step;
+    });
+    typeEditor.querySelectorAll('.steps li').forEach((item, index) => {
+        item.classList.toggle('current', index === step);
+        if (index === step) item.setAttribute('aria-current', 'step');
+        else item.removeAttribute('aria-current');
+    });
+    document.querySelector('#type-previous').disabled = step === 0;
+    document.querySelector('#type-next').hidden = step === 1;
+    typeSaveButton.hidden = step === 0;
+    typeList.hidden = true;
+    typeAdd.hidden = true;
+}
+
+function nextTypeStep() {
+    const panel = typeEditor.querySelector('[data-type-panel]');
+    for (const input of panel.querySelectorAll('input, select, textarea')) {
+        if (!input.reportValidity()) return;
+    }
+    showTypeStep(1);
+    typeEditor.querySelector('input[name="shape"]:checked')?.focus();
+}
+
+document.querySelector('#type-next')?.addEventListener('click', nextTypeStep);
+document.querySelector('#type-previous')?.addEventListener('click', () => {
+    showTypeStep(0);
+    typeEditor.elements.type_name.focus();
+});
+typeEditor?.addEventListener('submit', (event) => {
+    if (typeStep === 0) {
+        event.preventDefault();
+        nextTypeStep();
+    }
+});
+
 function updateTypeIcon() {
     if (!typeEditor) return;
     const option = [...iconGrid.querySelectorAll('[data-icon]')].find(
@@ -70,6 +112,9 @@ function openTypeEditor(type = {}) {
     const fields = {
         type_id: type.type_id ?? '',
         type_name: type.name ?? '',
+        rack_id: type.rack_id ?? 0,
+        cross_launch_url: type.cross_launch_url ?? '',
+        notes: type.notes ?? '',
         category_id: type.category_id ?? 0,
         physical_ports: type.physical_ports ?? '',
         icon: type.icon ?? '',
@@ -83,6 +128,7 @@ function openTypeEditor(type = {}) {
         : 'Add Device Type';
     typeSaveButton.textContent = type.type_id ? 'Save' : 'Add';
     typeEditor.hidden = false;
+    showTypeStep(0);
     const preview = document.querySelector('#type-upload-preview');
     const validImage = /^(?:uploads\/[a-f0-9]{32}\.(?:png|jpg|webp)|defaults\/[a-z0-9][a-z0-9_-]*\.svg)$/.test(type.image ?? '');
     preview.hidden = !validImage;
@@ -101,6 +147,9 @@ function openTypeEditor(type = {}) {
 document.querySelector('#add-device-type')?.addEventListener('click', () => openTypeEditor());
 document.querySelector('#cancel-device-type')?.addEventListener('click', () => {
     typeEditor.hidden = true;
+    typeList.hidden = false;
+    typeAdd.hidden = false;
+    typeAdd.focus();
     closeIconPicker();
 });
 iconToggle?.addEventListener('click', () => {
@@ -144,7 +193,10 @@ typeEditor?.elements.device_image.addEventListener('change', () => {
         preview.hidden = false;
     }
 });
-if (typeEditor && !typeEditor.hidden) updateTypeIcon();
+if (typeEditor && !typeEditor.hidden) {
+    showTypeStep(0);
+    updateTypeIcon();
+}
 document
     .querySelectorAll('[data-edit-type]')
     .forEach((button) =>

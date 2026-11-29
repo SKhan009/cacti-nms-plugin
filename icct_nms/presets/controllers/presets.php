@@ -156,6 +156,9 @@ try {
     $segments = db_fetch_assoc(
         'SELECT id,name FROM plugin_icct_nms_categories ORDER BY sort_order,name,id',
     );
+    $typeRacks = $management && $activePreset === 'device-type'
+        ? db_fetch_assoc('SELECT id,name FROM plugin_icct_nms_racks ORDER BY name,id')
+        : [];
     $deviceTypes = icct_nms_device_types();
     $connections = icct_nms_connections();
     $sites = db_fetch_assoc(
