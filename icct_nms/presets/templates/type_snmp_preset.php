@@ -7,6 +7,10 @@
         max_oids,bulk_walk_size,snmp_username,snmp_auth_protocol,snmp_priv_protocol,snmp_context,snmp_engine_id,
         (snmp_community <> '') AS snmp_community, (snmp_password <> '') AS snmp_password,
         (snmp_priv_passphrase <> '') AS snmp_priv_passphrase FROM automation_snmp_items ORDER BY snmp_id,sequence,id");
+    $versionsByPreset = [];
+    foreach ($items as $option) {
+        $versionsByPreset[(int) $option['snmp_id']][(int) $option['snmp_version']] = true;
+    }
     $selectedId = (int) ($typeValues['snmp_id'] ?? $editingType['snmp_id'] ?? 0);
     ?>
     <div class="protocol-grid cols-4">
@@ -20,6 +24,17 @@
             </select>
         </label>
     </div>
+    <?php foreach ($versionsByPreset as $presetId => $versions): ?>
+        <fieldset class="radio-group" data-preset-versions="<?= $presetId ?>" <?= $selectedId === $presetId ? '' : 'hidden' ?>>
+            <legend data-field-help="<?= icct_nms_h($fields_snmp_item_with_retry['snmp_version']['description']) ?>">Select SNMP Version</legend>
+            <?php foreach (array_keys($versions) as $version): ?>
+                <label>
+                    <input type="radio" name="preview_version_<?= $presetId ?>" value="<?= $version ?>"
+                        <?= $version === array_key_first($versions) ? 'checked' : '' ?>>SNMP V<?= $version ?>
+                </label>
+            <?php endforeach; ?>
+        </fieldset>
+    <?php endforeach; ?>
     <?php foreach ($items as $item):
         $version = (int) $item['snmp_version'];
         if ($version === 3) {
@@ -34,11 +49,11 @@
             if ($version === 1) unset($item['bulk_walk_size']);
         }
         ?>
-        <section data-snmp-preset="<?= (int) $item['snmp_id'] ?>" <?= $selectedId === (int) $item['snmp_id'] ? '' : 'hidden' ?>>
+        <section data-snmp-version="<?= $version ?>" data-snmp-preset="<?= (int) $item['snmp_id'] ?>" <?= $selectedId === (int) $item['snmp_id'] && $version === array_key_first($versionsByPreset[$selectedId]) ? '' : 'hidden' ?>>
             <h4>SNMP option <?= (int) $item['sequence'] ?></h4>
             <div class="protocol-grid cols-4">
                 <?php foreach ($fields_snmp_item_with_retry as $key => $field):
-                    if (!array_key_exists($key, $item)) continue;
+                    if ($key === 'snmp_version' || !array_key_exists($key, $item)) continue;
                     $raw = $item[$key] ?? '';
                     $value = $field['array'][$raw] ?? $raw;
                     if (in_array($key, ['snmp_community', 'snmp_password', 'snmp_priv_passphrase'], true)) {
@@ -47,7 +62,13 @@
                     ?>
                     <label class="field">
                         <span class="field-label" data-field-help="<?= icct_nms_h(strip_tags($field['description'])) ?>"><?= icct_nms_h($field['friendly_name']) ?></span>
-                        <input readonly value="<?= icct_nms_h($value ?? '') ?>">
+                        <?php if ($field['method'] === 'drop_array'): ?>
+                            <select disabled>
+                                <option selected><?= icct_nms_h($value) ?></option>
+                            </select>
+                        <?php else: ?>
+                            <input readonly value="<?= icct_nms_h($value) ?>">
+                        <?php endif; ?>
                     </label>
                 <?php endforeach; ?>
             </div>

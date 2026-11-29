@@ -66,11 +66,20 @@ function showTypeStep(step) {
 
 const typeProtocolPanel = document.querySelector('#type-panel-1');
 const coreSnmpPreset = document.querySelector('#type-core-snmp-preset');
-coreSnmpPreset?.addEventListener('change', () => {
-    typeProtocolPanel.querySelectorAll('[data-snmp-preset]').forEach(group => {
-        group.hidden = group.dataset.snmpPreset !== coreSnmpPreset.value;
-    });
-});
+function showPresetVersion() {
+    let version;
+    for (const choices of typeProtocolPanel.querySelectorAll('[data-preset-versions]')) {
+        choices.hidden = choices.dataset.presetVersions !== coreSnmpPreset.value;
+        if (!choices.hidden) version = choices.querySelector(':checked')?.value;
+    }
+    for (const option of typeProtocolPanel.querySelectorAll('[data-snmp-preset]')) {
+        option.hidden = option.dataset.snmpPreset !== coreSnmpPreset.value || option.dataset.snmpVersion !== version;
+    }
+}
+coreSnmpPreset?.addEventListener('change', showPresetVersion);
+typeProtocolPanel?.querySelectorAll('[data-preset-versions]').forEach(choices =>
+    choices.addEventListener('change', showPresetVersion)
+);
 const protocolSections = [...document.querySelectorAll('#type-panel-1 details.protocol-item')];
 const retrySections = JSON.parse(document.querySelector('#type-protocol-retry')?.textContent || '[]');
 const protocolForms = [...(typeProtocolPanel?.querySelectorAll('form') || [])]
