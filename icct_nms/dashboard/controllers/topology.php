@@ -47,6 +47,12 @@ try {
         }
         exit();
     }
+    if (isset($_GET['peer_configuration'])) {
+        $query = ['tab' => 'map'];
+        if (isset($_GET['gnss'])) $query['gnss'] = (int) $_GET['gnss'];
+        header('Location: ../topology/controllers/topology_configuration.php?' . http_build_query($query), 307);
+        exit();
+    }
     if (isset($_GET['map_tile'])) {
         icct_nms_map_tile();
         exit();

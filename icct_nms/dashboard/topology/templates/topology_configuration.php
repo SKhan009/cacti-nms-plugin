@@ -80,26 +80,19 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
 ?>
 <section class="topology-configuration">
     <div class="titlebar">
-        <h1>Topology Configuration</h1>
-        <a
-            class="button"
-            href="dashboard/controllers/topology.php">View Topology</a>
+        <h1><?= icct_nms_h($title) ?></h1>
+        <?php if ($tab === 'connections'): ?>
+            <a class="button" href="dashboard/controllers/topology.php">View Topology</a>
+        <?php endif; ?>
     </div>
-    <nav
-        class="presets-tabs"
-        aria-label="Topology configuration sections">
-        <?php foreach (
-            [
-                'connections' => 'Device Connections',
-                'networks' => 'Networks',
-                'discovered' => 'Discovered Devices'
-            ] as $key => $label
-        ): ?>
-            <a
-                href="<?= icct_nms_h(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)) ?>?tab=<?= $key ?>"
-                <?= $tab === $key ? 'aria-current="page"' : '' ?>><?= $label ?></a>
-        <?php endforeach; ?>
-    </nav>
+    <?php if ($tab === 'connections' || $tab === 'map'): ?>
+        <nav class="presets-tabs" aria-label="Topology configuration">
+            <a href="dashboard/topology/controllers/topology_configuration.php?tab=connections" <?= $tab === 'connections' ? 'aria-current="page"' : '' ?>>Network Topology</a>
+            <?php if ($management): ?>
+                <a href="dashboard/topology/controllers/topology_configuration.php?tab=map" <?= $tab === 'map' ? 'aria-current="page"' : '' ?>>Map Topology</a>
+            <?php endif; ?>
+        </nav>
+    <?php endif; ?>
     <?php if ($tab === 'connections'): ?>
         <h2>Manual device connections</h2>
         <?php if ($management): ?>
@@ -401,6 +394,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 </button>
             </div>
         </nav>
+    <?php elseif ($tab === 'map'): ?>
+        <?php require dirname(__DIR__, 3) . '/configuration/templates/lnms_peers.php'; ?>
     <?php elseif ($tab === 'networks'): ?>
         <?php if (!$automation): ?>
             <p>Your account does not have Cacti Automation permission.</p>

@@ -132,6 +132,11 @@
                 <div
                     id="icctSiteMap"
                     aria-label="Map of configured devices"></div>
+                <aside class="lnms-view-peers" data-lnms-view-peers aria-label="Paired LNMS servers" hidden>
+                    <strong>Paired LNMS servers</strong>
+                    <p>Location unavailable</p>
+                    <ul></ul>
+                </aside>
                 <div
                     id="lnmsLocationNotice"
                     class="lnms-location-notice"
@@ -190,6 +195,10 @@
                         <?php require __DIR__ . '/../../rack-view/templates/rack_view.php'; ?>
                     <?php elseif ($view === 'topology'):
                         require __DIR__ . '/../../topology/templates/topology_view.php'; ?>
+                        <aside class="lnms-view-peers" data-lnms-view-peers aria-label="Paired LNMS servers" hidden>
+                            <strong>Paired LNMS servers</strong>
+                            <ul></ul>
+                        </aside>
                     <?php else:
                         ?>
                         <!-- The shared topology surface moves here when Image View is selected. -->
@@ -314,20 +323,11 @@
                         $key === 'birds'
                     ): ?>
                         <div class="birds-content">
-                            <?php if (is_realm_allowed(3)): ?>
-                                <button type="button" id="birdsDiscover">Discover Cacti Servers</button>
-                            <?php endif; ?>
-                            <p id="birdsDiscoveryStatus" role="status"></p>
-                            <ul id="birdsPeers" aria-label="Cacti peers"></ul>
-                            <p
-                                id="birdsLnmsStatus"
-                                class="lnms-radar-status"
-                                role="status"></p>
                             <svg
                                 id="birdsRadar"
                                 viewBox="0 0 320 320"
                                 role="group"
-                                aria-label="Birds Eye View centered on the Cacti server"></svg>
+                                aria-label="Birds Eye View within 10 meters of your location"></svg>
                         </div>
                     <?php elseif (
                         $key === 'problematic'

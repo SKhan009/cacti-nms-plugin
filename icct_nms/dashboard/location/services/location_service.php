@@ -225,6 +225,8 @@ function icct_nms_gnss_probe($v, $poller)
         }
     }
     if ($v['transport'] === 'file') {
+        // The receiver can replace its file between iterations of this worker.
+        clearstatcache(true);
         $path = realpath($v['path']);
         $base = realpath('/var/lib/icct-nms/gnss');
         if (

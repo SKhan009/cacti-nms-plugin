@@ -222,6 +222,10 @@ function icct_nms_dashboard_readings($mapData, $includeNtp = false, $includeNetf
     $severities = array_fill_keys(['Critical', 'Major', 'Minor', 'Warning', 'Information'], 0);
     $segments = [];
     $devices = $mapData['unlocated'];
+    $peerLocations = [];
+    foreach ($devices as $device) {
+        $peerLocations[$device['address']] = null;
+    }
     $sites = [];
     $frequent = [];
     $recent = [];
@@ -229,6 +233,18 @@ function icct_nms_dashboard_readings($mapData, $includeNtp = false, $includeNetf
     $problematic = [];
     foreach ($mapData['sites'] as $site) {
         $devices = array_merge($devices, $site['devices']);
+        foreach ($site['devices'] as $device) {
+            $address = $device['address'];
+            if (!filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+                continue;
+            }
+            // A shared address with conflicting site assignments has no unique location.
+            if (array_key_exists($address, $peerLocations) && $peerLocations[$address] !== $site['coordinates']) {
+                $peerLocations[$address] = null;
+            } else {
+                $peerLocations[$address] = $site['coordinates'];
+            }
+        }
         $summary = icct_nms_map_site_summary($site);
         $sites[] = [
             'id' => $site['id'],
@@ -334,6 +350,7 @@ function icct_nms_dashboard_readings($mapData, $includeNtp = false, $includeNetf
         'ack' => $workflow['ack'],
         'escalation' => $workflow['escalation'],
         'sites' => $sites,
+        'peer_locations' => (object) array_filter($peerLocations),
         'severity' => $severities,
         'segments' => $segments,
         'total' => array_sum($severities),

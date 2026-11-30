@@ -779,123 +779,88 @@
         if (e.key === 'Escape') endCardDrag(false);
     });
     window.addEventListener('blur', () => endCardDrag(false));
-    const peerStorageKey = 'icct-nms:birds-peers:' + location.pathname;
-    const peerList = document.querySelector('#birdsPeers');
-    const discoverButton = document.querySelector('#birdsDiscover');
-    const discoveryStatus = document.querySelector('#birdsDiscoveryStatus');
-    const discoveredPeers = new Set();
-    const pairedPeers = new Set();
-    const isPeerAddress = (value) =>
-        typeof value === 'string' && /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(value) &&
-        value.split('.').every((part) => Number(part) <= 255);
+    const peerStorageKey = 'icct-nms:birds-peers:' +
+        new URL('dashboard/controllers/topology.php', document.baseURI).pathname;
 
-    try {
-        const saved = JSON.parse(localStorage.getItem(peerStorageKey) || '[]');
-        if (Array.isArray(saved)) saved.filter(isPeerAddress).forEach((ip) => pairedPeers.add(ip));
-    } catch {
-        discoveryStatus.textContent = 'Saved peer preferences are unavailable.';
-    }
-
-    function renderPeers() {
-        peerList.replaceChildren();
-        for (const address of new Set([...pairedPeers, ...discoveredPeers])) {
-            const paired = pairedPeers.has(address);
-            const item = document.createElement('li');
-            const status = discoveredPeers.has(address) ? 'Discovered on local network' : 'Saved peer';
-            item.append(address + ' · ' + status + ' ');
-            if (discoverButton) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.textContent = paired ? 'Unpair' : 'Pair';
-                button.setAttribute('aria-label', button.textContent + ' Cacti server ' + address);
-                button.addEventListener('click', () => {
-                    if (paired) pairedPeers.delete(address);
-                    else pairedPeers.add(address);
-                    try {
-                        localStorage.setItem(peerStorageKey, JSON.stringify([...pairedPeers]));
-                    } catch {
-                        discoveryStatus.textContent = 'Peer changes are saved for this page only.';
-                    }
-                    renderPeers();
-                    radar();
-                    const replacement = [...peerList.querySelectorAll('button')].find(
-                        (candidate) => candidate.getAttribute('aria-label').endsWith(' ' + address),
-                    );
-                    (replacement || discoverButton).focus();
-                });
-                item.append(button);
-            }
-            peerList.append(item);
-        }
-    }
-
-    discoverButton?.addEventListener('click', async () => {
-        discoverButton.disabled = true;
-        discoveryStatus.textContent = 'Looking for Cacti servers on the local network…';
+    function savedPeerAddresses() {
         try {
-            const response = await fetch('dashboard/controllers/topology.php?discover_cacti_peers=1', {
-                credentials: 'same-origin',
-                cache: 'no-store',
-                signal: AbortSignal.timeout(10000),
-            });
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error || 'Discovery failed.');
-            const addresses = result.peers.map((peer) => peer.address).filter(isPeerAddress);
-            discoveredPeers.clear();
-            addresses.forEach((address) => discoveredPeers.add(address));
-            discoveryStatus.textContent = addresses.length
-                ? `Found ${addresses.length} Cacti server${addresses.length === 1 ? '' : 's'}.`
-                : 'No Cacti servers advertised on the local network.';
-            renderPeers();
-            radar();
-        } catch (error) {
-            discoveryStatus.textContent = error.message || 'Discovery failed.';
-        } finally {
-            discoverButton.disabled = false;
+            const saved = JSON.parse(localStorage.getItem(peerStorageKey) || '[]');
+            return Array.isArray(saved) ? saved.filter((address) => typeof address === 'string') : [];
+        } catch {
+            return [];
         }
+    }
+
+    window.addEventListener('storage', (event) => {
+        if (event.key?.startsWith(peerStorageKey) || event.key === null) radar();
     });
-    renderPeers();
+
+    function mapPeers() {
+        const native = new Set((readings.lnms?.nodes || []).map(node => node.address));
+        return savedPeerAddresses().filter(address => !native.has(address)).map(address => ({
+            address, coordinates: readings.peer_locations?.[address] ?? null,
+        }));
+    }
+    function publishMapPeers(peers) {
+        document.dispatchEvent(new CustomEvent('icct:map-peers', { detail: peers }));
+    }
+    document.addEventListener('icct:request-map-peers', () => publishMapPeers(mapPeers()));
+
+    function renderViewPeers(mapUnknown, topologyPeers) {
+        document.querySelectorAll('[data-lnms-view-peers]').forEach((panel) => {
+            const addresses = panel.closest('#icct-panel-map') ? mapUnknown : topologyPeers;
+            const items = addresses.map((address) => {
+                const item = document.createElement('li');
+                item.textContent = address;
+                return item;
+            });
+            panel.querySelector('ul').replaceChildren(...items);
+            panel.hidden = items.length === 0;
+        });
+    }
+
+    let viewerFix = null;
+    if (document.querySelector('#birdsRadar') && navigator.geolocation) {
+        let expiry;
+        function resetLocation() {
+            clearTimeout(expiry);
+            viewerFix = null;
+            radar();
+        }
+        let hasReceivedFix = false;
+        const options = { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 };
+        function updateLocation(position) {
+            if (viewerFix && position.timestamp < viewerFix.timestamp) return;
+            hasReceivedFix = true;
+            viewerFix = position;
+            clearTimeout(expiry);
+            expiry = setTimeout(resetLocation, Math.max(0, position.timestamp + 60000 - Date.now()));
+            radar();
+        }
+        navigator.geolocation.watchPosition(updateLocation, resetLocation, options);
+        // A stationary viewer may receive no watch callbacks until they move again.
+        setInterval(() => {
+            if (!document.hidden && hasReceivedFix && (!viewerFix || Date.now() - viewerFix.timestamp >= 25000)) {
+                navigator.geolocation.getCurrentPosition(updateLocation, () => {}, options);
+            }
+        }, 25000);
+    }
 
     function radar() {
-        const radar = document.querySelector('#birdsRadar'),
-            lnms = readings.lnms || { nodes: [], center: null },
-            origin = lnms.center || {
-                name: 'Local poller unavailable',
-                status: 'Unknown',
-                coordinates: null,
-            },
-            sites = lnms.nodes.filter((node) => Number(node.id) !== Number(origin.id));
-        const nativeAddresses = new Set(lnms.nodes.map((node) => node.address));
-        for (const address of pairedPeers) {
-            if (!nativeAddresses.has(address)) {
-                sites.push({
-                    id: 'peer:' + address,
-                    name: address,
-                    address,
-                    status: discoveredPeers.has(address) ? 'Discovered peer' : 'Saved peer',
-                    coordinates: null,
-                });
-            }
+        const radar = document.querySelector('#birdsRadar');
+        const lnms = readings.lnms || { nodes: [] };
+        const sites = [...lnms.nodes];
+        const peers = mapPeers();
+        publishMapPeers(peers);
+        renderViewPeers(peers.filter(peer => !peer.coordinates).map(peer => peer.address),
+            peers.map(peer => peer.address));
+        if (!radar) return;
+        for (const { address, coordinates } of peers) {
+            sites.push({ id: 'peer:' + address, name: address, address, status: 'Saved peer', coordinates });
         }
         radar.replaceChildren();
-        const note = document.querySelector('#birdsLnmsStatus');
-        if (note) {
-            note.textContent = '';
-            note.hidden = true;
-        }
-        const cx = 160,
-            cy = 160,
-            r = 115,
-            geographic = Array.isArray(origin.coordinates);
-        radar.append(
-            svg(
-                'title',
-                {},
-                geographic
-                    ? 'Server bearings from the local poller'
-                    : 'Cacti servers and collectors at logical positions',
-            ),
-        );
+        const cx = 160, cy = 160, r = 115;
+        radar.append(svg('title', {}, 'Servers within 10 m of your location'));
         for (let i = 1; i <= 9; i++)
             radar.append(
                 svg('circle', {
@@ -936,14 +901,10 @@
                     ),
                 );
         }
-        const points = sites.map((site, index) => {
-            if (!geographic || !Array.isArray(site.coordinates))
-                return {
-                    site,
-                    distance: null,
-                    angle: ((-60 + (index * 360) / Math.max(1, sites.length)) * Math.PI) / 180,
-                };
-            const [a, b] = origin.coordinates.map((v) => (v * Math.PI) / 180),
+        const fix = viewerFix && Date.now() - viewerFix.timestamp < 60000 ? viewerFix.coords : null;
+        const points = sites.filter((site) => fix && Array.isArray(site.coordinates) &&
+            site.coordinates.length === 2 && site.coordinates.every(Number.isFinite)).map((site) => {
+            const [a, b] = [fix.latitude, fix.longitude].map((v) => v * Math.PI / 180),
                 [c, d] = site.coordinates.map((v) => (v * Math.PI) / 180),
                 delta = d - b,
                 hav =
@@ -952,7 +913,7 @@
             return {
                 site,
                 distance:
-                    6371 *
+                    6371000 *
                     2 *
                     Math.atan2(Math.sqrt(Math.min(1, hav)), Math.sqrt(Math.max(0, 1 - hav))),
                 angle: Math.atan2(
@@ -960,8 +921,7 @@
                     Math.cos(a) * Math.sin(c) - Math.sin(a) * Math.cos(c) * Math.cos(delta),
                 ),
             };
-        });
-        const max = Math.max(1, ...points.map((p) => p.distance || 0));
+        }).filter((point) => point.distance + fix.accuracy <= 10);
         function dot(site, x, y, isCenter, distance) {
             const group = svg('g', {
                 ...(typeof site.id === 'number' ? { tabindex: 0, role: 'button' } : { role: 'img' }),
@@ -976,11 +936,7 @@
                         (site.address || '') +
                         ' · ' +
                         site.status +
-                        (distance === null
-                            ? ' · Logical position'
-                            : distance === undefined
-                              ? ''
-                              : ' · ' + distance.toFixed(1) + ' km from Cacti server'),
+                        (distance === undefined ? '' : ' · ' + distance.toFixed(1) + ' m from you'),
                 ),
             );
             group.append(
@@ -1050,9 +1006,9 @@
             }
             radar.append(group);
         }
-        const positions = new Map([[Number(origin.id), [cx, cy]]]);
+        const positions = new Map();
         points.forEach(({ site, distance, angle }) => {
-            const radius = distance !== null ? (distance / max) * r * 0.72 : r * 0.58;
+            const radius = distance / 10 * r;
             positions.set(site.id, [
                 cx + Math.sin(angle) * radius,
                 cy - Math.cos(angle) * radius,
@@ -1078,7 +1034,7 @@
             const [x, y] = positions.get(site.id);
             dot(site, x, y, false, distance);
         });
-        dot(origin, cx, cy, true);
+        if (fix) dot({ name: 'You', status: 'Current location' }, cx, cy, true);
     }
     function alarms() {
         const chart = document.querySelector('#alarmDonut'),

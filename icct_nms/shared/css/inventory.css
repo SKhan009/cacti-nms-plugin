@@ -1429,7 +1429,7 @@ a.button {
     width: 18px;
     height: 18px;
 }
-/* Navigation is disclosed by hover or keyboard focus, without a click toggle. */
+/* The navigation button controls the panel visibility. */
 .header-menu {
     position: relative;
 }
@@ -1444,8 +1444,7 @@ a.button {
     border: 1px solid var(--line);
     box-shadow: 0 4px 14px #0003;
 }
-.header-menu:hover .header-menu-panel,
-.header-menu:focus-within .header-menu-panel {
+.header-menu > [aria-expanded="true"] + .header-menu-panel {
     display: block;
 }
 .header-menu-panel a {

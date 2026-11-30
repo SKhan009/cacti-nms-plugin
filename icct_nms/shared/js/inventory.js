@@ -838,23 +838,6 @@ document.addEventListener(
     true,
 );
 
-// Hover and focus disclose navigation; clicking the icon has no navigation action.
-const headerMenu = document.querySelector('.header-menu');
-if (headerMenu) {
-    const trigger = headerMenu.querySelector('button');
-    const update = () => {
-        const open = headerMenu.matches(':hover') || headerMenu.contains(document.activeElement);
-        trigger.setAttribute('aria-expanded', String(open));
-        document.body.classList.toggle('navigation-menu-open', open);
-    };
-    ['mouseenter', 'mouseleave', 'focusin'].forEach((event) =>
-        headerMenu.addEventListener(event, update),
-    );
-    // Focus moves after focusout fires; read the final focused element.
-    headerMenu.addEventListener('focusout', () => Promise.resolve().then(update));
-    update();
-}
-
 // Auto-generate while the user has not supplied a manual short name.
 const deviceName = document.querySelector('#device-form [name="description"]');
 const shortType = document.querySelector('#device-form [name="device_type"]');
