@@ -142,6 +142,8 @@ On the server running discovery, install the Avahi browser tools (`avahi-tools` 
 
 Allow local mDNS (UDP 5353) on the intended LAN interfaces. In Birds Eye View, open **Discover Cacti Servers** with collector administration access. Select **Pair** beside the IPv4 address. The peer appears at a logical radar position, and the pairing stays in this browser. **Unpair** removes it. Use **Discover Cacti Servers** again to refresh the list of announcements.
 
+If you know the peer’s IPv4 address, open **Add Cacti server by IP**, enter the address, and select **Pair**. This works without Avahi or an announcement on the peer.
+
 An announcement indicates discovery on the local network. It does not verify identity, measure distance, or report poller health. Pairing is a dashboard preference and does not grant access to either server. Use the address you expect before pairing. The servers keep their own Cacti databases and pollers.
 
 

@@ -316,6 +316,15 @@
                         <div class="birds-content">
                             <?php if (is_realm_allowed(3)): ?>
                                 <button type="button" id="birdsDiscover">Discover Cacti Servers</button>
+                                <details>
+                                    <summary>Add Cacti server by IP</summary>
+                                    <form id="birdsPairByIp">
+                                        <label for="birdsPeerAddress">Cacti server IPv4 address</label>
+                                        <input id="birdsPeerAddress" type="text" inputmode="decimal"
+                                            placeholder="192.0.2.10" maxlength="15" required>
+                                        <button type="submit">Pair</button>
+                                    </form>
+                                </details>
                             <?php endif; ?>
                             <p id="birdsDiscoveryStatus" role="status"></p>
                             <ul id="birdsPeers" aria-label="Cacti peers"></ul>

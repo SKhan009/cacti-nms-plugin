@@ -783,11 +783,13 @@
     const peerList = document.querySelector('#birdsPeers');
     const discoverButton = document.querySelector('#birdsDiscover');
     const discoveryStatus = document.querySelector('#birdsDiscoveryStatus');
+    const peerForm = document.querySelector('#birdsPairByIp');
+    const peerAddress = document.querySelector('#birdsPeerAddress');
     const discoveredPeers = new Set();
     const pairedPeers = new Set();
     const isPeerAddress = (value) =>
         typeof value === 'string' && /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(value) &&
-        value.split('.').every((part) => Number(part) <= 255);
+        value.split('.').every((part) => Number(part) <= 255 && String(Number(part)) === part);
 
     try {
         const saved = JSON.parse(localStorage.getItem(peerStorageKey) || '[]');
@@ -809,15 +811,7 @@
                 button.textContent = paired ? 'Unpair' : 'Pair';
                 button.setAttribute('aria-label', button.textContent + ' Cacti server ' + address);
                 button.addEventListener('click', () => {
-                    if (paired) pairedPeers.delete(address);
-                    else pairedPeers.add(address);
-                    try {
-                        localStorage.setItem(peerStorageKey, JSON.stringify([...pairedPeers]));
-                    } catch {
-                        discoveryStatus.textContent = 'Peer changes are saved for this page only.';
-                    }
-                    renderPeers();
-                    radar();
+                    setPeerPairing(address, !paired);
                     const replacement = [...peerList.querySelectorAll('button')].find(
                         (candidate) => candidate.getAttribute('aria-label').endsWith(' ' + address),
                     );
@@ -828,6 +822,33 @@
             peerList.append(item);
         }
     }
+
+    function setPeerPairing(address, paired) {
+        if (paired) pairedPeers.add(address);
+        else pairedPeers.delete(address);
+        discoveryStatus.textContent = paired ? 'Paired ' + address + '.' : 'Unpaired ' + address + '.';
+        try {
+            localStorage.setItem(peerStorageKey, JSON.stringify([...pairedPeers]));
+        } catch {
+            discoveryStatus.textContent = 'Peer changes are saved for this page only.';
+        }
+        renderPeers();
+        radar();
+    }
+
+    peerForm?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const address = peerAddress.value.trim();
+        const nativeNodes = readings.lnms?.nodes || [];
+        if (!isPeerAddress(address)) {
+            discoveryStatus.textContent = 'Enter a valid IPv4 address.';
+        } else if (address === location.hostname || nativeNodes.some((node) => node.address === address)) {
+            discoveryStatus.textContent = 'This address is already shown as a Cacti collector.';
+        } else {
+            setPeerPairing(address, true);
+            peerForm.reset();
+        }
+    });
 
     discoverButton?.addEventListener('click', async () => {
         discoverButton.disabled = true;
