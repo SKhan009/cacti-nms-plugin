@@ -795,6 +795,18 @@
         if (event.key === peerStorageKey || event.key === null) radar();
     });
 
+    function renderViewPeers(addresses) {
+        document.querySelectorAll('[data-lnms-view-peers]').forEach((panel) => {
+            const items = addresses.map((address) => {
+                const item = document.createElement('li');
+                item.textContent = address;
+                return item;
+            });
+            panel.querySelector('ul').replaceChildren(...items);
+            panel.hidden = items.length === 0;
+        });
+    }
+
     function radar() {
         const radar = document.querySelector('#birdsRadar'),
             lnms = readings.lnms || { nodes: [], center: null },
@@ -805,16 +817,16 @@
             },
             sites = lnms.nodes.filter((node) => Number(node.id) !== Number(origin.id));
         const nativeAddresses = new Set(lnms.nodes.map((node) => node.address));
-        for (const address of savedPeerAddresses()) {
-            if (!nativeAddresses.has(address)) {
-                sites.push({
-                    id: 'peer:' + address,
-                    name: address,
-                    address,
-                    status: 'Saved peer',
-                    coordinates: null,
-                });
-            }
+        const peers = savedPeerAddresses().filter((address) => !nativeAddresses.has(address));
+        renderViewPeers(peers);
+        for (const address of peers) {
+            sites.push({
+                id: 'peer:' + address,
+                name: address,
+                address,
+                status: 'Saved peer',
+                coordinates: null,
+            });
         }
         radar.replaceChildren();
         const note = document.querySelector('#birdsLnmsStatus');

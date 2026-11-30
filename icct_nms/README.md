@@ -140,7 +140,7 @@ On the server running discovery, install the Avahi browser tools (`avahi-tools` 
 </service-group>
 ```
 
-Allow local mDNS (UDP 5353) on the intended LAN interfaces. With collector administration access, open **Configuration → LNMS Peers → Discover Cacti Servers**. Select **Pair** beside the IPv4 address. The peer appears at a logical radar position, and the pairing stays in this browser. **Unpair** removes it. Use **Discover Cacti Servers** again to refresh the list of announcements.
+Allow local mDNS (UDP 5353) on the intended LAN interfaces. With collector administration access, open **Configuration → LNMS Peers → Discover Cacti Servers**. Select **Pair** beside the IPv4 address. The peer appears at a logical radar position and in the paired server lists in Map View and Topology. The pairing stays in this browser. **Unpair** removes it. Use **Discover Cacti Servers** again to refresh the list of announcements.
 
 If you know the peer’s IPv4 address, open **Configuration → LNMS Peers**, enter the address, and select **Pair**. This works without Avahi or an announcement on the peer.
 

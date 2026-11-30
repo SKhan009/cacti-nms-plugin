@@ -132,6 +132,11 @@
                 <div
                     id="icctSiteMap"
                     aria-label="Map of configured devices"></div>
+                <aside class="lnms-view-peers" data-lnms-view-peers aria-label="Paired LNMS servers" hidden>
+                    <strong>Paired LNMS servers</strong>
+                    <p>Location unavailable</p>
+                    <ul></ul>
+                </aside>
                 <div
                     id="lnmsLocationNotice"
                     class="lnms-location-notice"
@@ -190,6 +195,10 @@
                         <?php require __DIR__ . '/../../rack-view/templates/rack_view.php'; ?>
                     <?php elseif ($view === 'topology'):
                         require __DIR__ . '/../../topology/templates/topology_view.php'; ?>
+                        <aside class="lnms-view-peers" data-lnms-view-peers aria-label="Paired LNMS servers" hidden>
+                            <strong>Paired LNMS servers</strong>
+                            <ul></ul>
+                        </aside>
                     <?php else:
                         ?>
                         <!-- The shared topology surface moves here when Image View is selected. -->

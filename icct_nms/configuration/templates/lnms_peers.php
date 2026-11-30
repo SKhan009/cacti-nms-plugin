@@ -1,5 +1,5 @@
 <h1>LNMS Peers</h1>
-<p>Save peer addresses in this browser to display them in Birds Eye View.</p>
+<p>Save peer addresses in this browser to display them in Birds Eye View, Map View, and Topology.</p>
 <form id="birdsPairByIp">
     <div class="field">
         <label for="birdsPeerAddress">Cacti server IPv4 address</label>
