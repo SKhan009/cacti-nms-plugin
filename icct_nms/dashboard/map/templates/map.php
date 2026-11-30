@@ -314,6 +314,11 @@
                         $key === 'birds'
                     ): ?>
                         <div class="birds-content">
+                            <?php if (is_realm_allowed(3)): ?>
+                                <button type="button" id="birdsDiscover">Discover Cacti Servers</button>
+                            <?php endif; ?>
+                            <p id="birdsDiscoveryStatus" role="status"></p>
+                            <ul id="birdsPeers" aria-label="Cacti peers"></ul>
                             <p
                                 id="birdsLnmsStatus"
                                 class="lnms-radar-status"

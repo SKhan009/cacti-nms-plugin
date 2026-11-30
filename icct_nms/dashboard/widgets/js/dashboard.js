@@ -779,15 +779,104 @@
         if (e.key === 'Escape') endCardDrag(false);
     });
     window.addEventListener('blur', () => endCardDrag(false));
+    const peerStorageKey = 'icct-nms:birds-peers:' + location.pathname;
+    const peerList = document.querySelector('#birdsPeers');
+    const discoverButton = document.querySelector('#birdsDiscover');
+    const discoveryStatus = document.querySelector('#birdsDiscoveryStatus');
+    const discoveredPeers = new Set();
+    const pairedPeers = new Set();
+    const isPeerAddress = (value) =>
+        typeof value === 'string' && /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(value) &&
+        value.split('.').every((part) => Number(part) <= 255);
+
+    try {
+        const saved = JSON.parse(localStorage.getItem(peerStorageKey) || '[]');
+        if (Array.isArray(saved)) saved.filter(isPeerAddress).forEach((ip) => pairedPeers.add(ip));
+    } catch {
+        discoveryStatus.textContent = 'Saved peer preferences are unavailable.';
+    }
+
+    function renderPeers() {
+        peerList.replaceChildren();
+        for (const address of new Set([...pairedPeers, ...discoveredPeers])) {
+            const paired = pairedPeers.has(address);
+            const item = document.createElement('li');
+            const status = discoveredPeers.has(address) ? 'Discovered on local network' : 'Saved peer';
+            item.append(address + ' · ' + status + ' ');
+            if (discoverButton) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = paired ? 'Unpair' : 'Pair';
+                button.setAttribute('aria-label', button.textContent + ' Cacti server ' + address);
+                button.addEventListener('click', () => {
+                    if (paired) pairedPeers.delete(address);
+                    else pairedPeers.add(address);
+                    try {
+                        localStorage.setItem(peerStorageKey, JSON.stringify([...pairedPeers]));
+                    } catch {
+                        discoveryStatus.textContent = 'Peer changes are saved for this page only.';
+                    }
+                    renderPeers();
+                    radar();
+                    const replacement = [...peerList.querySelectorAll('button')].find(
+                        (candidate) => candidate.getAttribute('aria-label').endsWith(' ' + address),
+                    );
+                    (replacement || discoverButton).focus();
+                });
+                item.append(button);
+            }
+            peerList.append(item);
+        }
+    }
+
+    discoverButton?.addEventListener('click', async () => {
+        discoverButton.disabled = true;
+        discoveryStatus.textContent = 'Looking for Cacti servers on the local network…';
+        try {
+            const response = await fetch('dashboard/controllers/topology.php?discover_cacti_peers=1', {
+                credentials: 'same-origin',
+                cache: 'no-store',
+                signal: AbortSignal.timeout(10000),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Discovery failed.');
+            const addresses = result.peers.map((peer) => peer.address).filter(isPeerAddress);
+            discoveredPeers.clear();
+            addresses.forEach((address) => discoveredPeers.add(address));
+            discoveryStatus.textContent = addresses.length
+                ? `Found ${addresses.length} Cacti server${addresses.length === 1 ? '' : 's'}.`
+                : 'No Cacti servers advertised on the local network.';
+            renderPeers();
+            radar();
+        } catch (error) {
+            discoveryStatus.textContent = error.message || 'Discovery failed.';
+        } finally {
+            discoverButton.disabled = false;
+        }
+    });
+    renderPeers();
+
     function radar() {
         const radar = document.querySelector('#birdsRadar'),
             lnms = readings.lnms || { nodes: [], center: null },
             origin = lnms.center || {
-                name: 'Device not configured',
+                name: 'Local poller unavailable',
                 status: 'Unknown',
                 coordinates: null,
             },
             sites = lnms.nodes.filter((node) => Number(node.id) !== Number(origin.id));
+        const nativeAddresses = new Set(lnms.nodes.map((node) => node.address));
+        for (const address of pairedPeers) {
+            if (!nativeAddresses.has(address)) {
+                sites.push({
+                    id: 'peer:' + address,
+                    name: address,
+                    address,
+                    status: discoveredPeers.has(address) ? 'Discovered peer' : 'Saved peer',
+                    coordinates: null,
+                });
+            }
+        }
         radar.replaceChildren();
         const note = document.querySelector('#birdsLnmsStatus');
         if (note) {
@@ -803,8 +892,8 @@
                 'title',
                 {},
                 geographic
-                    ? 'Device bearings from the local server'
-                    : 'Configured devices — logical positions, not physical distance',
+                    ? 'Server bearings from the local poller'
+                    : 'Cacti servers and collectors at logical positions',
             ),
         );
         for (let i = 1; i <= 9; i++)
@@ -875,8 +964,7 @@
         const max = Math.max(1, ...points.map((p) => p.distance || 0));
         function dot(site, x, y, isCenter, distance) {
             const group = svg('g', {
-                tabindex: 0,
-                role: 'button',
+                ...(typeof site.id === 'number' ? { tabindex: 0, role: 'button' } : { role: 'img' }),
                 'aria-label': site.name + ' · ' + site.status,
             });
             group.append(
@@ -948,7 +1036,7 @@
                     label,
                 ),
             );
-            if (site.id) {
+            if (typeof site.id === 'number') {
                 function open() {
                     document.dispatchEvent(new CustomEvent('icct:show-lnms', { detail: site.id }));
                 }
@@ -965,7 +1053,7 @@
         const positions = new Map([[Number(origin.id), [cx, cy]]]);
         points.forEach(({ site, distance, angle }) => {
             const radius = distance !== null ? (distance / max) * r * 0.72 : r * 0.58;
-            positions.set(Number(site.id), [
+            positions.set(site.id, [
                 cx + Math.sin(angle) * radius,
                 cy - Math.cos(angle) * radius,
             ]);
@@ -987,7 +1075,7 @@
             radar.append(line);
         });
         points.forEach(({ site, distance }) => {
-            const [x, y] = positions.get(Number(site.id));
+            const [x, y] = positions.get(site.id);
             dot(site, x, y, false, distance);
         });
         dot(origin, cx, cy, true);
