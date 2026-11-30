@@ -779,103 +779,21 @@
         if (e.key === 'Escape') endCardDrag(false);
     });
     window.addEventListener('blur', () => endCardDrag(false));
-    const peerStorageKey = 'icct-nms:birds-peers:' + location.pathname;
-    const peerList = document.querySelector('#birdsPeers');
-    const discoverButton = document.querySelector('#birdsDiscover');
-    const discoveryStatus = document.querySelector('#birdsDiscoveryStatus');
-    const peerForm = document.querySelector('#birdsPairByIp');
-    const peerAddress = document.querySelector('#birdsPeerAddress');
-    const discoveredPeers = new Set();
-    const pairedPeers = new Set();
-    const isPeerAddress = (value) =>
-        typeof value === 'string' && /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(value) &&
-        value.split('.').every((part) => Number(part) <= 255 && String(Number(part)) === part);
+    const peerStorageKey = 'icct-nms:birds-peers:' +
+        new URL('dashboard/controllers/topology.php', document.baseURI).pathname;
 
-    try {
-        const saved = JSON.parse(localStorage.getItem(peerStorageKey) || '[]');
-        if (Array.isArray(saved)) saved.filter(isPeerAddress).forEach((ip) => pairedPeers.add(ip));
-    } catch {
-        discoveryStatus.textContent = 'Saved peer preferences are unavailable.';
-    }
-
-    function renderPeers() {
-        peerList.replaceChildren();
-        for (const address of new Set([...pairedPeers, ...discoveredPeers])) {
-            const paired = pairedPeers.has(address);
-            const item = document.createElement('li');
-            const status = discoveredPeers.has(address) ? 'Discovered on local network' : 'Saved peer';
-            item.append(address + ' · ' + status + ' ');
-            if (discoverButton) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.textContent = paired ? 'Unpair' : 'Pair';
-                button.setAttribute('aria-label', button.textContent + ' Cacti server ' + address);
-                button.addEventListener('click', () => {
-                    setPeerPairing(address, !paired);
-                    const replacement = [...peerList.querySelectorAll('button')].find(
-                        (candidate) => candidate.getAttribute('aria-label').endsWith(' ' + address),
-                    );
-                    (replacement || discoverButton).focus();
-                });
-                item.append(button);
-            }
-            peerList.append(item);
-        }
-    }
-
-    function setPeerPairing(address, paired) {
-        if (paired) pairedPeers.add(address);
-        else pairedPeers.delete(address);
-        discoveryStatus.textContent = paired ? 'Paired ' + address + '.' : 'Unpaired ' + address + '.';
+    function savedPeerAddresses() {
         try {
-            localStorage.setItem(peerStorageKey, JSON.stringify([...pairedPeers]));
+            const saved = JSON.parse(localStorage.getItem(peerStorageKey) || '[]');
+            return Array.isArray(saved) ? saved.filter((address) => typeof address === 'string') : [];
         } catch {
-            discoveryStatus.textContent = 'Peer changes are saved for this page only.';
+            return [];
         }
-        renderPeers();
-        radar();
     }
 
-    peerForm?.addEventListener('submit', (event) => {
-        event.preventDefault();
-        const address = peerAddress.value.trim();
-        const nativeNodes = readings.lnms?.nodes || [];
-        if (!isPeerAddress(address)) {
-            discoveryStatus.textContent = 'Enter a valid IPv4 address.';
-        } else if (address === location.hostname || nativeNodes.some((node) => node.address === address)) {
-            discoveryStatus.textContent = 'This address is already shown as a Cacti collector.';
-        } else {
-            setPeerPairing(address, true);
-            peerForm.reset();
-        }
+    window.addEventListener('storage', (event) => {
+        if (event.key === peerStorageKey || event.key === null) radar();
     });
-
-    discoverButton?.addEventListener('click', async () => {
-        discoverButton.disabled = true;
-        discoveryStatus.textContent = 'Looking for Cacti servers on the local network…';
-        try {
-            const response = await fetch('dashboard/controllers/topology.php?discover_cacti_peers=1', {
-                credentials: 'same-origin',
-                cache: 'no-store',
-                signal: AbortSignal.timeout(10000),
-            });
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error || 'Discovery failed.');
-            const addresses = result.peers.map((peer) => peer.address).filter(isPeerAddress);
-            discoveredPeers.clear();
-            addresses.forEach((address) => discoveredPeers.add(address));
-            discoveryStatus.textContent = addresses.length
-                ? `Found ${addresses.length} Cacti server${addresses.length === 1 ? '' : 's'}.`
-                : 'No Cacti servers advertised on the local network.';
-            renderPeers();
-            radar();
-        } catch (error) {
-            discoveryStatus.textContent = error.message || 'Discovery failed.';
-        } finally {
-            discoverButton.disabled = false;
-        }
-    });
-    renderPeers();
 
     function radar() {
         const radar = document.querySelector('#birdsRadar'),
@@ -887,13 +805,13 @@
             },
             sites = lnms.nodes.filter((node) => Number(node.id) !== Number(origin.id));
         const nativeAddresses = new Set(lnms.nodes.map((node) => node.address));
-        for (const address of pairedPeers) {
+        for (const address of savedPeerAddresses()) {
             if (!nativeAddresses.has(address)) {
                 sites.push({
                     id: 'peer:' + address,
                     name: address,
                     address,
-                    status: discoveredPeers.has(address) ? 'Discovered peer' : 'Saved peer',
+                    status: 'Saved peer',
                     coordinates: null,
                 });
             }

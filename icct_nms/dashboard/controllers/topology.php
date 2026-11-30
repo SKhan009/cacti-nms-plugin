@@ -47,6 +47,18 @@ try {
         }
         exit();
     }
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['peer_configuration'])) {
+        if (!is_realm_allowed(3)) {
+            http_response_code(403);
+            exit('Collector administration access is required.');
+        }
+        $title = 'LNMS Peers';
+        $peerCollectorAddresses = array_column(db_fetch_assoc('SELECT hostname FROM poller'), 'hostname');
+        require dirname(__DIR__, 2) . '/shared/templates/header.php';
+        require dirname(__DIR__, 2) . '/configuration/templates/lnms_peers.php';
+        require dirname(__DIR__, 2) . '/shared/templates/footer.php';
+        exit();
+    }
     if (isset($_GET['map_tile'])) {
         icct_nms_map_tile();
         exit();

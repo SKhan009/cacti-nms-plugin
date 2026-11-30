@@ -87,6 +87,9 @@ $collector = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [
                         <div class="settings-submenu" id="configuration-submenu" hidden>
                             <a href="dashboard/controllers/topology.php?configure=1">Widget Configuration</a>
                             <a href="dashboard/topology/controllers/topology_configuration.php">Topology Configuration</a>
+                            <?php if (is_realm_allowed(3)): ?>
+                                <a href="dashboard/controllers/topology.php?peer_configuration=1">LNMS Peers</a>
+                            <?php endif; ?>
                         </div>
                     </div>
                     <a href="presets/controllers/presets.php#segment">Presets</a>
