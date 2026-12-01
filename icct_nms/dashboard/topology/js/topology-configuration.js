@@ -216,8 +216,7 @@
         };
         const filter = () => {
             page = 1;
-            const protocols = protocolFilter.value.split('|');
-        filtered = rows.filter(
+            filtered = rows.filter(
                 (row) =>
                     (!origin.value || row.dataset.origin === origin.value) &&
                     row.textContent
