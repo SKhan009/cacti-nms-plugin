@@ -83,6 +83,10 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
         <h1><?= icct_nms_h($title) ?></h1>
         <?php if ($tab === 'connections'): ?>
             <a class="button" href="dashboard/controllers/topology.php">View Topology</a>
+        <?php elseif ($tab === 'discovered' && $automation): ?>
+            <a class="button" href="dashboard/topology/controllers/topology_configuration.php?tab=networks">
+                <span aria-hidden="true">←</span>&nbsp;Networks
+            </a>
         <?php endif; ?>
     </div>
     <?php if ($tab === 'connections' || $tab === 'map'): ?>
