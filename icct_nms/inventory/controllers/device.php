@@ -198,6 +198,23 @@ try {
         $values = array_replace($values, $old, $prefill);
         $shortNameAuto = true;
     }
+    if (!$id && !$cloneId && !$discoveryResult && isset($_GET['automation_device'])) {
+        icct_backend_require_management(23);
+        $native = db_fetch_row_prepared(
+            "SELECT d.ip,d.sysName,d.hostname,n.poller_id,n.site_id FROM automation_devices d
+             JOIN automation_networks n ON n.id=d.network_id
+             WHERE d.id=? AND d.known=0 AND NOT EXISTS
+             (SELECT 1 FROM host h WHERE h.deleted='' AND h.poller_id=n.poller_id AND h.hostname=d.ip)",
+            [icct_nms_id($_GET['automation_device'])],
+        );
+        if (!$native || !filter_var($native['ip'], FILTER_VALIDATE_IP)) {
+            throw new InvalidArgumentException('This discovery entry is unavailable for manual addition.');
+        }
+        $values['hostname'] = $native['ip'];
+        $values['description'] = $native['sysName'] ?: ($native['hostname'] ?: $native['ip']);
+        $values['poller_id'] = $native['poller_id'];
+        $values['site_id'] = $native['site_id'];
+    }
     if ($shortNameAuto && $values['description'] !== '') {
         $values['short_name'] = icct_backend_short_name_generate(
             $values['description'],

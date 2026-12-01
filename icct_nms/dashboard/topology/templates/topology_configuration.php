@@ -637,7 +637,14 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             data-source="cacti"
                             data-method="Cacti Network"
                             data-network="<?= (int) $d['network_id'] ?>">
-                            <?php if ($management): ?><td></td><?php endif; ?>
+                            <?php if ($management): ?>
+                                <td class="manual-device-choice">
+                                    <?php if (!$d['known'] && !$d['host_id'] && filter_var($d['ip'], FILTER_VALIDATE_IP)): ?>
+                                        <input type="checkbox" form="manual-device-form" name="automation_device"
+                                            value="<?= (int) $d['id'] ?>" aria-label="Select <?= icct_nms_h($d['ip']) ?> for manual addition">
+                                    <?php endif; ?>
+                                </td>
+                            <?php endif; ?>
                             <td><?= icct_nms_h($d['sysName'] ?: ($d['hostname'] ?: 'Not detected')) ?></td>
                             <td><?= icct_nms_h($d['ip']) ?></td>
                             <td>—</td>
