@@ -216,7 +216,8 @@
         };
         const filter = () => {
             page = 1;
-            filtered = rows.filter(
+            const protocols = protocolFilter.value.split('|');
+        filtered = rows.filter(
                 (row) =>
                     (!origin.value || row.dataset.origin === origin.value) &&
                     row.textContent
@@ -297,7 +298,8 @@
     }
     const search = document.querySelector('#discoveredSearch');
     if (!search) return;
-    const statusFilter = document.querySelector('#discoveredStatus'),
+    const protocolFilter = document.querySelector('#discoveredProtocol'),
+        statusFilter = document.querySelector('#discoveredStatus'),
         network = document.querySelector('#discoveredNetwork'),
         size = document.querySelector('#discoveredSize'),
         previous = document.querySelector('#discoveredPrevious'),
@@ -353,8 +355,10 @@
     }
     function filter() {
         page = 1;
+        const protocols = protocolFilter.value.split('|');
         filtered = rows.filter(
             (row) =>
+                (!protocolFilter.value || row.dataset.protocols.split('|').some(protocol => protocols.includes(protocol))) &&
                 (!statusFilter.value || statuses.get(row).includes(statusFilter.value)) &&
                 (!network.value || row.dataset.network === network.value) &&
                 row.textContent.toLowerCase().includes(search.value.trim().toLowerCase()),
@@ -362,7 +366,7 @@
         render();
     }
     search.addEventListener('input', filter);
-    [statusFilter, network, size].forEach((control) => control.addEventListener('change', filter));
+    [protocolFilter, statusFilter, network, size].forEach((control) => control.addEventListener('change', filter));
     previous.addEventListener('click', () => {
         page--;
         render();

@@ -546,6 +546,17 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                     value="<?= icct_nms_h(is_string($_GET['mac'] ?? null) ? $_GET['mac'] : '') ?>">
             </div>
             <div class="field">
+                <label for="discoveredProtocol">Protocol</label>
+                <select id="discoveredProtocol">
+                    <option value="">All protocols</option>
+                    <option value="SNMP">SNMP</option>
+                    <option value="ICMP">ICMP</option>
+                    <option value="TCP">TCP</option>
+                    <option value="LLDP|CDP">LLDP / CDP</option>
+                    <option value="ARP|FDB">ARP / FDB</option>
+                </select>
+            </div>
+            <div class="field">
                 <label for="discoveredStatus">Status</label>
                 <select id="discoveredStatus">
                     <option value="">All statuses</option>
@@ -599,6 +610,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             : ($protocols ? 'Configured: ' . implode(' / ', $protocols) : 'Unknown');
                         ?>
                         <tr
+                            data-protocols="<?= icct_nms_h(implode('|', $d['confirmed_protocols'])) ?>"
                             data-network="<?= (int) $d['network_id'] ?>">
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
@@ -634,6 +646,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         }
                         ?>
                         <tr
+                            data-protocols="<?= icct_nms_h(implode('|', $protocols)) ?>"
                             data-network="<?= (int) $d['network_id'] ?>">
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
@@ -674,7 +687,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             }
                         } ?>
                         <tr
-                            data-source="observation"
+                            data-protocols="<?= icct_nms_h($fdbMatches ? 'ARP|FDB' : $d['protocol']) ?>"
                             data-network="">
                             <?php if ($management): ?><td></td><?php endif; ?>
                             <td><?= icct_nms_h($d['name']) ?></td>
