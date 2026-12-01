@@ -233,7 +233,7 @@ systemctl enable --now icct-nms-syslog-retention.timer
 # RHEL receiver install, including installs with no package media.
 if [[ -f /etc/redhat-release && "${ICCT_DEFER_RUNNER_TO_FULL_INSTALLER:-0}" != 1 ]]; then
     runner_media=(--syslog-only)
-    if [[ -f "$PLUGIN/installation/bundles/media/packages/bundle.json" ]]; then
+    if [[ "${ICCT_SKIP_PACKAGE_MEDIA:-0}" != 1 && -f "$PLUGIN/installation/bundles/media/packages/bundle.json" ]]; then
         runner_media=(--media "$PLUGIN/installation/bundles/media")
     fi
     /usr/bin/python3 "$PLUGIN/installation/cli/package_runner.py" provision \

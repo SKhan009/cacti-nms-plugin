@@ -1,0 +1,87 @@
+<?php
+
+/** Validate the bounded, page-scoped selection before loading or saving any result. */
+function icct_nms_discovery_selection_ids($input)
+{
+    if (!is_array($input) || !$input || count($input) > 100) {
+        throw new InvalidArgumentException('Select between 1 and 100 devices.');
+    }
+    $ids = [];
+    foreach ($input as $id) {
+        if (!is_scalar($id) || !ctype_digit((string) $id) || (int) $id < 1 || (int) $id > 4294967295) {
+            throw new InvalidArgumentException('Invalid discovery selection.');
+        }
+        $ids[] = (int) $id;
+    }
+    return array_values(array_unique($ids));
+}
+
+/** Use each result's own collector, site and network defaults; never a neighbour's settings. */
+function icct_nms_discovery_selection_values($id)
+{
+    $values = array_replace(icct_nms_defaults(), [
+        'short_name' => '', 'serial_number' => '', 'mac_address' => '', 'chassis_id' => '',
+        'category_id' => 0, 'device_type' => '', 'rack_id' => 0, 'rack_position' => '',
+        'cross_launch_url' => '', 'notes' => '', 'enabled' => '1',
+        // Syslog requires the per-device protocol configuration flow.
+        'onboard_syslog' => '0',
+    ], icct_nms_scan_wizard_values($id));
+    $values['discovery_result'] = $id;
+    if (trim((string) $values['description']) === '') $values['description'] = $values['hostname'];
+    return $values;
+}
+
+/** Public discovery fields only: never render credential records or raw evidence JSON. */
+function icct_nms_discovery_selection_details(array $result, array $job, array $values): array
+{
+    require_once __DIR__ . '/../../../shared/services/discovery_presentation.php';
+    $e = $result['evidence'];
+    $config = json_decode($job['config_json'] ?? '{}', true) ?: [];
+    $text = static function ($value) {
+        $value = is_scalar($value) ? trim((string) $value) : '';
+        return in_array(strtolower($value), ['', '-', '—', 'unknown', 'not detected'], true) ? '-' : $value;
+    };
+    $lookup = static function ($table, $id) use ($text) {
+        static $cache = [];
+        if (!(int) $id) return '-';
+        $queries = [
+            'template' => 'SELECT name FROM host_template WHERE id=?',
+            'network' => 'SELECT name FROM automation_networks WHERE id=?',
+            'collector' => 'SELECT name FROM poller WHERE id=?',
+            'site' => 'SELECT name FROM sites WHERE id=?',
+        ];
+        $key = $table . ':' . (int) $id;
+        return $cache[$key] ?? ($cache[$key] = $text(db_fetch_cell_prepared($queries[$table], [(int) $id])));
+    };
+    $protocols = [];
+    if (!empty($e['icmp'])) $protocols[] = 'ICMP';
+    if (!empty($e['snmp'])) $protocols[] = 'SNMP';
+    if (!empty($e['ports']['open'])) $protocols[] = 'TCP';
+    foreach (['lldp', 'cdp'] as $protocol) {
+        if (!empty($e['neighbors'][$protocol])) $protocols[] = strtoupper($protocol);
+    }
+    $requested = array_map(static fn($v) => $v === 'ports' ? 'TCP' : strtoupper((string) $v), $config['methods'] ?? []);
+    return [
+        'Discovery protocols' => $protocols ? implode(' / ', $protocols) : '-',
+        'Device template' => $lookup('template', $values['host_template_id'] ?? 0),
+        'Operating system' => $text(icct_nms_discovery_operating_system(['sysDescr' => $e['sysDescr'] ?? ''])),
+        'Network' => $lookup('network', $job['network_id'] ?? 0),
+        'Collector' => $lookup('collector', $values['poller_id'] ?? 0),
+        'Site' => $lookup('site', $values['site_id'] ?? 0),
+        'Scan' => $text($job['name'] ?? ''),
+        'Requested methods' => $text(implode(' / ', $requested)),
+        'Last observed' => $text(icct_nms_display_time($result['observed_at'] ?? '')),
+        'SNMP system name' => $text($e['sysName'] ?? ''),
+        'System description' => $text($e['sysDescr'] ?? ''),
+        'System object ID' => $text($e['sysObjectID'] ?? ''),
+        'System location' => $text($e['sysLocation'] ?? ''),
+        'System contact' => $text($e['sysContact'] ?? ''),
+        'System uptime (ticks)' => $text($e['sysUptime'] ?? ''),
+        'Open TCP ports' => $text(implode(', ', $e['ports']['open'] ?? [])),
+        'LLDP neighbours' => (string) count($e['neighbors']['lldp'] ?? []),
+        'CDP neighbours' => (string) count($e['neighbors']['cdp'] ?? []),
+        'Discovery notes' => $text(implode(' ', array_filter(array_merge(
+            [$result['error'] ?? ''], array_values($e['method_errors'] ?? []),
+        ), 'is_scalar'))),
+    ];
+}

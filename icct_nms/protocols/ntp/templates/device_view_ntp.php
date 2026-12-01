@@ -35,7 +35,7 @@ $ntpHistory = $ntpFilters = [];
 $ntpHistoryError = '';
 $ntpTotal = 0;
 $ntpPage = 1;
-$ntpPageSize = 25;
+$ntpPageSize = 10;
 if ($ntpAssignment) {
     try {
         $ntpFilter = icct_nms_ntp_history_filter((int) $id, $_GET);

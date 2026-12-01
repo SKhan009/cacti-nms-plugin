@@ -184,6 +184,7 @@
     }));
     document.querySelector('#device-type-editor').addEventListener('formdata', event => {
         event.formData.set('graph_rule', JSON.stringify({...draft, choice:choice.value}));
+        event.formData.set('graph_rule_edits', JSON.stringify(Object.fromEntries([...drafts].filter(([id,value]) => id !== 'new' && value.edited).map(([id,value]) => [id,{...value,choice:id}]))));
     });
     if (data.draft?.choice) drafts.set(String(data.draft.choice), data.draft);
     choice.value = data.draft?.choice ?? data.selected;

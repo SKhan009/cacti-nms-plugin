@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/discovery_reuse.php';
 require_once __DIR__ . '/automation_onboarding.php';
+require_once __DIR__ . '/../../../shared/services/discovery_presentation.php';
 
 /** Unified discovery orchestration. Native Cacti owns ranges, credentials and monitored devices. */
 function icct_nms_scan_methods()
@@ -383,7 +384,7 @@ function icct_nms_scan_wizard_values($resultId)
     }
     return $defaults + [
         'hostname' => $r['address'],
-        'description' => $e['sysName'] ?? $r['address'],
+        'description' => icct_nms_discovery_device_name($e, (string) $r['address']),
         'host_template_id' => (int) $r['suggested_template'],
         'site_id' => (int) $job['site_id'],
         'poller_id' => (int) $job['poller_id'],
@@ -453,6 +454,7 @@ function icct_nms_scan_wizard_save($input)
         'Discovery result',
     );
     $prefill = icct_nms_scan_wizard_values($resultId);
+    $input['description'] = $prefill['description'];
     if (($input['hostname'] ?? '') !== $prefill['hostname']) {
         throw new InvalidArgumentException(
             'Use the discovered address for this result, or add a different device from Device Mgmt.',

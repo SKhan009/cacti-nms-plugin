@@ -164,6 +164,11 @@ $networkField('monthly_day', 'Days of Week', 'multi', 'Choose the weekdays to us
         type="hidden"
         name="scan_methods_present"
         value="1">
+    <input type="hidden" name="neighbor_protocols_shared" value="1">
+    <?php $networkDiscoveryMethods = array_values(array_unique(array_merge(
+        $networkEdit['scan_methods'] ?? ['icmp', 'snmp'],
+        array_intersect($networkEdit['onboard_protocols'] ?? [], ['cdp', 'lldp'])
+    ))); ?>
     <div class="network-toggle-grid">
         <?php foreach (icct_nms_scan_methods() as $key => $label): ?>
             <label class="network-check">
@@ -171,7 +176,7 @@ $networkField('monthly_day', 'Days of Week', 'multi', 'Choose the weekdays to us
                     type="checkbox"
                     name="scan_methods[]"
                     value="<?= $key ?>"
-                    <?= in_array($key, $networkEdit['scan_methods'] ?? ['icmp', 'snmp'], true) ? 'checked' : '' ?>> <?= icct_nms_h($label) ?>
+                    <?= in_array($key, $networkDiscoveryMethods, true) ? 'checked' : '' ?>> <?= icct_nms_h($label) ?>
             </label>
         <?php endforeach; ?>
     </div>
@@ -189,7 +194,8 @@ $networkField('scan_timeout', 'Probe Timeout (ms)', 'number', '100–10000 ms pe
     <div class="form-grid">
         <div class="field">
             <label for="network-onboard-type" data-field-help="Devices added from this network inherit the selected type’s protocols. Select extra protocols below to include them as well.">Device type preset</label>
-            <select id="network-onboard-type" name="onboard_type">
+            <span class="select-wrap">
+            <select id="network-onboard-type" name="onboard_type" data-searchable-template="Device type preset">
                 <option value="">Unassigned</option>
                 <?php $segments = array_column(db_fetch_assoc('SELECT id,name FROM plugin_icct_nms_categories'), 'name', 'id');
                 $types = icct_nms_device_types();
@@ -202,11 +208,11 @@ $networkField('scan_timeout', 'Probe Timeout (ms)', 'number', '100–10000 ms pe
                     </option>
                 <?php endforeach; ?>
             </select>
+            </span>
         </div>
     </div>
-    <p>Device type protocols are selected automatically. Select any additional protocols for this network.</p>
     <div class="network-toggle-grid">
-        <?php foreach (icct_nms_network_device_protocols() as $key => $label):
+        <?php foreach (array_diff_key(icct_nms_network_device_protocols(), ['cdp'=>true, 'lldp'=>true]) as $key => $label):
             $fromType = in_array($key, $inherited, true);
             $extra = in_array($key, $extras, true); ?>
             <label class="network-check">

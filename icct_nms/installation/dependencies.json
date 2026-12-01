@@ -11,6 +11,9 @@
             "php-xml",
             "php-snmp",
             "php-process",
+            "avahi",
+            "avahi-tools",
+            "coreutils",
             "net-snmp-utils",
             "net-snmp",
             "rrdtool",
@@ -203,6 +206,16 @@
                 "net-snmp-utils"
             ],
             "detail": "Reads remote device neighbor tables through SNMP using the bundled plugin collector and Net-SNMP tools.",
+            "category": "Plugin protocols and diagnostics"
+        },
+        "peer-discovery": {
+            "label": "Cacti server discovery",
+            "packages": [
+                "avahi",
+                "avahi-tools",
+                "coreutils"
+            ],
+            "detail": "Provides Avahi service discovery and bounded discovery commands for peer Cacti servers.",
             "category": "Plugin protocols and diagnostics"
         },
         "path-diagnostics": {

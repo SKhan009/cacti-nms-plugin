@@ -67,6 +67,9 @@ $collector = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [
                 rel="stylesheet"
                 href="dashboard/widgets/css/cards.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../../dashboard/widgets/css/cards.css'), 0, 12) ?>">
         <?php endif; ?>
+        <link
+            rel="stylesheet"
+            href="shared/css/tables.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../css/tables.css'), 0, 12) ?>">
     </head>
     <body class="icct-inventory">
         <header class="topbar">

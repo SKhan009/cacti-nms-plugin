@@ -181,6 +181,10 @@
         src="presets/js/presets.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../presets/js/presets.js'), 0, 12) ?>"
         defer></script>
     <script src="presets/js/type_graph_rule.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../presets/js/type_graph_rule.js'), 0, 12) ?>" defer></script>
+    <link rel="stylesheet" href="presets/css/type_protocol_config.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../../presets/css/type_protocol_config.css'), 0, 12) ?>">
+    <link rel="stylesheet" href="presets/css/type_multiselect.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../../presets/css/type_multiselect.css'), 0, 12) ?>">
+    <script src="presets/js/type_rule_picker.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../presets/js/type_rule_picker.js'), 0, 12) ?>" defer></script>
+    <script src="presets/js/type_multiselect.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../presets/js/type_multiselect.js'), 0, 12) ?>" defer></script>
 <?php endif; ?>
 <?php if (!empty($mapPage)): ?>
     <script

@@ -57,6 +57,13 @@ function icct_nms_poller_bottom()
     }
 
     try {
+        require_once __DIR__ . '/../../presets/services/device_type_service.php';
+        icct_nms_type_refresh_snmp_bundles();
+    } catch (Throwable $error) {
+        cacti_log('ICCT SNMP preset refresh: ' . $error->getMessage(), false, 'ICCT NMS');
+    }
+
+    try {
         require_once __DIR__ . '/../../inventory/discovery/services/discovery_workflow.php';
         icct_nms_scan_dispatch();
     } catch (Throwable $error) {

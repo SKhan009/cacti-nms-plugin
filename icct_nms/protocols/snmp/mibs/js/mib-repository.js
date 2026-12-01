@@ -9,7 +9,7 @@
     function renderObjects() {
         if (!pager) return;
         const size = pager.querySelector('[data-mib-size]').value,
-            limit = size === 'all' ? Math.max(1, matches.length) : Number(size),
+            limit = [10, 25, 50, 100].includes(Number(size)) ? Number(size) : 10,
             pages = Math.max(1, Math.ceil(matches.length / limit));
         objectPage = Math.max(1, Math.min(objectPage, pages));
         objects.forEach((object) => (object.hidden = true));

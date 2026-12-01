@@ -310,21 +310,49 @@
     ]));
     const addDevice = document.querySelector('#manual-device-add');
     const choices = document.querySelectorAll('input[form="manual-device-form"]');
+    const selectAll = document.querySelector('#discoveredSelectAll');
+    const selectionForm = document.querySelector('#manual-device-form');
+    const eligibleChoices = () => Array.from(choices).filter(choice =>
+        !choice.disabled && !choice.closest('tr').hidden);
     function updateSelection() {
-        if (addDevice) addDevice.disabled = !Array.from(choices).some(choice => choice.checked);
+        const eligible = eligibleChoices();
+        const selected = eligible.filter(choice => choice.checked).length;
+        const nativeSelected = eligible.some(choice => choice.checked && choice.name === 'automation_device');
+        if (selectionForm) selectionForm.action = nativeSelected
+            ? 'inventory/controllers/device.php' : 'inventory/controllers/discovery_selection.php';
+        if (addDevice) {
+            addDevice.disabled = selected === 0;
+            addDevice.textContent = selected > 1 ? `Add Devices (${selected})` : 'Add Device';
+        }
+        if (selectAll) {
+            const bulk = eligible.filter(choice => choice.name !== 'automation_device');
+            const bulkSelected = bulk.filter(choice => choice.checked).length;
+            selectAll.disabled = bulk.length === 0;
+            selectAll.setAttribute('aria-pressed', bulkSelected === 0 ? 'false' :
+                bulkSelected === bulk.length ? 'true' : 'mixed');
+        }
     }
-    for (const choice of choices) {
-        choice.addEventListener('change', () => {
-            if (choice.checked) {
-                for (const other of choices) other.checked = other === choice;
+    for (const choice of choices) choice.addEventListener('change', () => {
+        if (choice.checked) {
+            for (const other of choices) {
+                if (other !== choice && (choice.name === 'automation_device' || other.name === 'automation_device')) {
+                    other.checked = false;
+                }
             }
-            updateSelection();
-        });
-    }
+        }
+        updateSelection();
+    });
+    if (selectAll) selectAll.addEventListener('click', () => {
+        const eligible = eligibleChoices().filter(choice => choice.name !== 'automation_device');
+        for (const choice of choices) if (choice.name === 'automation_device') choice.checked = false;
+        const checked = !eligible.every(choice => choice.checked);
+        for (const choice of eligible) choice.checked = checked;
+        updateSelection();
+    });
     let page = 1,
         filtered = [];
     function render() {
-        const limit = size.value === 'all' ? Math.max(1, filtered.length) : Number(size.value),
+        const limit = [5, 10, 25, 50, 100].includes(Number(size.value)) ? Number(size.value) : 10,
             pages = Math.max(1, Math.ceil(filtered.length / limit));
         page = Math.max(1, Math.min(page, pages));
         rows.forEach((row) => (row.hidden = true));

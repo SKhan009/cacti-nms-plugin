@@ -144,11 +144,17 @@ function icct_nms_netflow_assignment($id)
     $raw = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', [
         'netflow_config_' . (int) $id,
     ]);
-    $extra = $raw ? json_decode($raw, true, 32, JSON_THROW_ON_ERROR) : [];
-    if (!is_array($extra)) {
-        throw new RuntimeException(
-            'Invalid saved NetFlow configuration. Review and save this device.',
-        );
+    $configurationError = [];
+    try {
+        $extra = $raw ? json_decode($raw, true, 32, JSON_THROW_ON_ERROR) : [];
+        if (!is_array($extra)) {
+            throw new UnexpectedValueException('Expected NetFlow settings.');
+        }
+    } catch (JsonException | UnexpectedValueException $error) {
+        // Keep the editor accessible for repair, but never collect with guessed settings.
+        $extra = [];
+        $configurationError = ['configuration_error' =>
+            'Invalid saved NetFlow configuration. Review the displayed defaults and save this device before collection can resume.'];
     }
 
     $alarmSettings = json_decode((string) db_fetch_cell_prepared(
@@ -160,6 +166,7 @@ function icct_nms_netflow_assignment($id)
         $row,
         $extra,
         array_intersect_key(is_array($alarmSettings) ? $alarmSettings : [], icct_nms_netflow_alarm_ranges()),
+        $configurationError,
     );
 }
 function icct_nms_netflow_save($id, $host, $input)
@@ -499,9 +506,9 @@ function icct_nms_netflow_read($id, $input)
     $filter = icct_nms_netflow_filter($id, $input);
     $where = $filter['where'];
     $args = $filter['args'];
-    $size = (int) ($input['size'] ?? 25);
+    $size = (int) ($input['size'] ?? 10);
     if (!in_array($size, [10, 25, 50, 100], true)) {
-        $size = 25;
+        $size = 10;
     }
     $totals = db_fetch_row_prepared(
         'SELECT COUNT(*) AS flows,COALESCE(SUM(bytes),0) AS bytes,COALESCE(SUM(packets),0) AS ' .

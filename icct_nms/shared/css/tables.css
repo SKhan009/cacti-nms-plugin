@@ -1,0 +1,111 @@
+/* Tables use the document's scroll and their existing pagination controls.
+ * Load after page styles so every plugin table follows the same sizing rules.
+ */
+body.icct-inventory:has(table) {
+    height: auto;
+    min-height: 100dvh;
+}
+
+.icct-inventory :is(.workspace, .device-panel, .protocol-form, #device-form,
+    #protocol-workspace, #device-graphs, .device-fields, .mib-saved-list,
+    .dashboard-card):has(table) {
+    height: auto !important;
+    max-height: none !important;
+    min-width: 0;
+    overflow: visible;
+}
+
+/* Include dynamically inserted tables, without changing map canvases,
+ * dropdowns, terminals or the outer scroll of a dialog.
+ */
+.icct-inventory :is(div, section, article, form):has(> table),
+.icct-inventory :is(.table-scroll, .topology-table-scroll, .site-table-wrap,
+    .table-wrap, .alarm-table-wrap, .alarm-history-scroll,
+    .alarm-escalate-history-wrap, .device-port-table-wrap,
+    .installation-table-wrap, .diagnostic-summary-table,
+    .mib-readonly-table, .mib-graph-table-scroll, .discovered-list) {
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible !important;
+    flex: 0 0 auto;
+}
+
+.icct-inventory table {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    table-layout: fixed !important;
+}
+
+.icct-inventory table :is(th, td, col) {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal;
+}
+
+.icct-inventory table :is(th, td) :is(a, span, small, strong, label, code, pre, button) {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.icct-inventory table :is(th, td) pre {
+    white-space: pre-wrap;
+}
+
+.icct-inventory table :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.icct-inventory table :is(.row-actions, .topology-row-actions, .protocol-actions) {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.icct-inventory table .manual-device-choice {
+    width: 4.5rem !important;
+}
+
+/* A sticky header inside a former scrolling frame would overlap page content. */
+.icct-inventory table thead th {
+    position: static;
+}
+
+.icct-inventory :is(.inventory-pagination, .alarm-history-pagination) {
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    position: static;
+}
+
+@media (max-width: 700px) {
+    .icct-inventory table :is(th, td) {
+        padding: 8px 4px;
+    }
+}
+
+/* Text-only table selection action; row checkboxes remain unchanged. */
+#discoveredSelectAll {
+    appearance: none;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    min-width: 0;
+    min-height: 0;
+    width: auto;
+    height: auto;
+    font: inherit;
+    color: #0f62fe;
+    cursor: pointer;
+}
+#discoveredSelectAll:hover { text-decoration: underline; }
+#discoveredSelectAll:focus-visible { outline: 2px solid #0f62fe; outline-offset: 3px; }
+#discoveredSelectAll:disabled { color: #6f6f6f; cursor: default; text-decoration: none; }

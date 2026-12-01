@@ -102,7 +102,7 @@ foreach ($queries as [$sql, $args]) {
 }
 assert(str_contains($html, '&lt;script&gt;'));
 assert(!str_contains($html, 'Diagnostic readings'));
-assert(str_contains($html, 'Page 3 of 3'));
+assert(str_contains($html, 'Page 6 of 6'));
 $html = captureRecords('diagnostics');
 assert(str_contains($html, '&lt;img'));
 assert(str_contains($html, 'data-log-status="complete"'));
@@ -124,6 +124,7 @@ foreach ($queries as [$sql, $args]) {
         ($args[1] ?? '') === 'configuration_history_2_'
     ) {
         assert(str_contains($sql, 'OFFSET 50'));
+        assert(str_contains($sql, 'LIMIT 10'));
     }
     if (str_contains($sql, 'result_json')) {
         assert(str_contains($sql, 'OFFSET 25'));

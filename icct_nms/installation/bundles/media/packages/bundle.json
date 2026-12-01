@@ -14,6 +14,9 @@
     "php-xml",
     "php-snmp",
     "php-process",
+    "avahi",
+    "avahi-tools",
+    "coreutils",
     "net-snmp-utils",
     "net-snmp",
     "rrdtool",
@@ -349,6 +352,10 @@
     "util-linux-core-2.37.4-25.el9.aarch64.rpm": "de7ad826dd42b383d93f6dc6b720a26d4cd4815d00c0f093c2e28037a8881424",
     "xml-common-0.6.3-58.el9.noarch.rpm": "2278e3b1ce7ddd4ff394064e5dc5404ac2799e51f9441a056b334d518bb51af4",
     "xz-libs-5.2.5-8.el9_0.aarch64.rpm": "06931afb372ed4a6893e51558beaa6b0eab7adda0af93456fd99a081a8b80779",
-    "zlib-1.2.11-40.el9.aarch64.rpm": "2e7f193e67235130c10f5579c2d2ec92e22e4098b6d12fb2855d93b1540c60f7"
+    "zlib-1.2.11-40.el9.aarch64.rpm": "2e7f193e67235130c10f5579c2d2ec92e22e4098b6d12fb2855d93b1540c60f7",
+    "avahi-0.8-23.el9.aarch64.rpm": "cd4cf3dc7df0b2e4ca5e63faab9e93f899cb4707ee95cb7805c0cd925a98bf7a",
+    "avahi-libs-0.8-23.el9.aarch64.rpm": "0ac1f101600bb6689221654c1367ae6af8b1b30a20d1726c006e7d9d2bc31850",
+    "libdaemon-0.14-23.el9.aarch64.rpm": "bbb78d49f28b2b6645c5a36f437fba6571bd0b94a95468a770880ca64f0244b3",
+    "avahi-tools-0.8-23.el9.aarch64.rpm": "d10085fabcffa22641d779c04311645fc740b02ee21d978fb69fee88f77a657b"
   }
 }

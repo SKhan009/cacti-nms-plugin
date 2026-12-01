@@ -13,14 +13,13 @@
         <label class="field">
             <span
                 class="field-label"
-                data-field-help="Maximum graphs displayed on each page. All displays every matching graph.">Graphs per page</span>
+                data-field-help="Maximum graphs displayed on each page. Defaults to 10.">Graphs per page</span>
             <select id="device-graph-limit">
                 <?php foreach (
                     [10, 25, 50, 100] as $size
                 ): ?>
                     <option value="<?= $size ?>"><?= $size ?></option>
                 <?php endforeach; ?>
-                <option value="0">All</option>
             </select>
         </label>
         <label class="field">

@@ -335,6 +335,13 @@ function icct_nms_network_save($input)
             'run_limit' => min(14400, $save['run_limit']),
         ]);
     }
+    if ($extended !== null && !empty($input['neighbor_protocols_shared'])) {
+        // CDP/LLDP have one control for discovery and added-device defaults.
+        $protocols = array_values(array_unique(array_merge(
+            array_diff($protocols, ['cdp', 'lldp']),
+            array_intersect($extended['methods'], ['cdp', 'lldp'])
+        )));
+    }
     $result = sql_save($save, 'automation_networks');
     if (!$result) {
         throw new RuntimeException('Unable to save network.');

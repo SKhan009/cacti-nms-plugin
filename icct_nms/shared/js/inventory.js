@@ -469,7 +469,7 @@ document.querySelectorAll('.delete-protocol').forEach((button) => {
         const name = item.querySelector('summary > span:nth-child(2)').textContent.trim();
         const accepted = await icctShowMessage({
             title: 'Remove protocol',
-            text: `Remove ${name} from this device?`,
+            text: `Remove ${name} from this ${item.closest('#type-panel-1') ? 'device type' : 'device'}?`,
             confirm: true,
             danger: true,
             accept: 'Remove',
@@ -545,7 +545,7 @@ if (picker) {
             .forEach((option) => {
                 const target = document.querySelector(`#protocol-${option.dataset.protocolTarget}`);
                 target.hidden = false;
-                target.open = true;
+                target.open = !target.closest('#type-panel-1');
             });
         picker.close();
     });
@@ -1720,7 +1720,7 @@ document.addEventListener('click', (event) => {
         const matches = graphs.filter((g) =>
             g.querySelector('figcaption').textContent.toLowerCase().includes(query),
         );
-        const size = Number(field('limit').value) || Math.max(1, matches.length),
+        const size = Number(field('limit').value) || 10,
             pages = Math.max(1, Math.ceil(matches.length / size));
         page = Math.max(1, Math.min(page, pages));
         graphs.forEach((g) => (g.hidden = true));

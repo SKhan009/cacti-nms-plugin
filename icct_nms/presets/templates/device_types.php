@@ -25,8 +25,9 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
     $editingType = $deviceTypes[$editorId] ?? [];
     $openType = $typeEditing || $editorId === 'new' || $editingType;
     $selectedProtocols = $typeEditing ? ($typeValues['type_protocols'] ?? []) :
-        ($editingType['protocols'] ?? (!empty($editingType['snmp_id']) ? ['snmp'] : []));
+        ($editingType['configured_protocols'] ?? $editingType['protocols'] ?? (!empty($editingType['snmp_id']) ? ['snmp'] : []));
     $selectedProtocols = is_array($selectedProtocols) ? $selectedProtocols : [];
+    $enabledProtocols = $typeEditing ? array_values(array_diff($selectedProtocols, (array) ($typeValues['type_disabled_protocols'] ?? []))) : ($editingType['protocols'] ?? $selectedProtocols);
     ?>
     <div class="device-type-editor" id="device-type-shell" <?= $openType ? '' : 'hidden' ?>>
     <form
@@ -51,7 +52,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
         </div>
         <nav class="steps" aria-label="Device type configuration">
             <ol>
-                <?php foreach (['Basic Information & Appearance', 'Protocol & Diagnostics', 'Device Rule', 'Graph Rule', 'Port Config', 'Alarm'] as $index => $stepName): ?>
+                <?php foreach (['Basic Information', 'Protocol Config', 'Device Rule', 'Graph Rule', 'Port Config', 'Alarms'] as $index => $stepName): ?>
                     <li class="<?= $index === 0 ? 'current' : '' ?>">
                         <button type="button" data-type-step="<?= $index ?>" aria-controls="type-panel-<?= $index ?>">
                             <span class="step-marker" aria-hidden="true"></span>
@@ -240,7 +241,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
         </section>
         <input type="hidden" name="type_protocol_picker" value="1">
     </form>
-        <section data-type-panel id="type-panel-1" data-selected="<?= icct_nms_h(json_encode($selectedProtocols)) ?>" hidden>
+        <section data-type-panel id="type-panel-1" data-selected="<?= icct_nms_h(json_encode($selectedProtocols)) ?>" data-enabled="<?= icct_nms_h(json_encode($enabledProtocols)) ?>" hidden>
             <?php if ($openType):
                 $typeProtocolSettings = $editingType['protocol_settings'] ?? [];
                 $retrySections = [];
@@ -259,7 +260,8 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                 $typeProtocolEditor = true;
                 require __DIR__ . '/../../protocols/shared/templates/protocol_presets.php';
                 ?>
-                <section class="type-diagnostics" aria-label="Diagnostics">
+                <details class="type-diagnostics" aria-label="Diagnostics">
+                    <summary>Diagnostics</summary>
                     <button type="button" class="add-protocol" id="add-diagnostics" aria-haspopup="dialog"
                         aria-controls="diagnostics-picker" aria-expanded="false">+ Add Diagnostics</button>
                     <dialog id="diagnostics-picker" class="protocol-picker" aria-label="Select diagnostics">
@@ -276,7 +278,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                         require __DIR__ . '/../../protocols/shared/templates/diagnostic_fields.php';
                         ?>
                     </form>
-                </section>
+                </details>
                 <script type="application/json" id="type-protocol-retry"><?= json_encode($retrySections, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?></script>
                 <?php
             endif; ?>

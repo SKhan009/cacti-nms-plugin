@@ -401,6 +401,12 @@ def configure_selinux_writable(paths):
         run([restorecon, "-RF", path])
 
 
+def configure_peer_discovery(target):
+    """Persist Avahi startup and its dedicated HTTPD SELinux permission on RHEL."""
+    if target["family"] == "rhel":
+        run(["bash", PLUGIN / "shared/deployment/configure_peer_discovery_rhel.sh"])
+
+
 def writable_paths(root):
     """Resolve the packaged Cacti resource link and validate plugin-owned children."""
     resource = root / "resource"
@@ -486,11 +492,13 @@ def services(root, user, group):
         )
 
 
-def receiver_services(root, user, group, target, authorization=None, listener=None):
+def receiver_services(root, user, group, target, authorization=None, listener=None, no_packages=False):
     """Start receivers before unrelated collectors; preserve the collector's authorization."""
     php = shutil.which("php")
     env = dict(os.environ, WEB_USER=user, WEB_GROUP=group, PHP_BINARY=php,
                ICCT_WEB_USER=user, ICCT_WEB_GROUP=group)
+    if no_packages:
+        env['ICCT_SKIP_PACKAGE_MEDIA'] = '1'
     run(["bash", PLUGIN / "protocols/syslog/rhel/install_syslog_rhel.sh", root], env=env)
     saved_auth = Path("/etc/icct-nms/traps/authorized-senders")
     saved_listener = Path("/etc/icct-nms/traps/listener")
@@ -817,7 +825,7 @@ def main():
                 group,
             ]
         )
-    receiver_services(root, user, group, target, trap_auth, args.trap_listener)
+    receiver_services(root, user, group, target, trap_auth, args.trap_listener, args.no_packages)
     # Full releases provision the runner before unrelated collectors can fail.
     if target["family"] == "rhel" and os.environ.get("ICCT_DEFER_RUNNER_TO_FULL_INSTALLER") == "1":
         runner = [sys.executable, PLUGIN / "installation/cli/package_runner.py", "provision",
@@ -829,6 +837,7 @@ def main():
     if target["family"] == "rhel":
         # Only the collector account gets this fixed read command; no daemon or clock edits.
         run([sys.executable, PLUGIN / "installation/cli/ntp_access.py", "install", "--user", user])
+    configure_peer_discovery(target)
     services(root, user, group)
     if args.ssh_origin:
         configure_ssh(

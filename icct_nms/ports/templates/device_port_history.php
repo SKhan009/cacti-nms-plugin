@@ -10,7 +10,7 @@ if (!is_realm_allowed(3)): ?>
         throw new RuntimeException('Unable to count port alarm history.');
     }
     $portEventsTotal = (int) $portEventsCount;
-    $portEventsPage = min($recordPage('port_events_page'), max(1, (int) ceil($portEventsTotal / 25)));
+    $portEventsPage = min($recordPage('port_events_page'), max(1, (int) ceil($portEventsTotal / 10)));
     // Compare hash bytes across the legacy port-table and shared journal collations.
     $portEvents = db_fetch_assoc_prepared(
         'SELECT e.*,last_event.details_json AS incident_details,ack.event AS ack_event,ack.actor_id AS ack_actor_id,ack.created_at AS ack_time,u.username AS ack_username ' .
@@ -21,7 +21,7 @@ if (!is_realm_allowed(3)): ?>
         'SELECT MAX(a.id) FROM plugin_icct_nms_alarm_history a WHERE a.alarm_key=BINARY e.alarm_key ' .
         "AND a.event IN ('Acknowledged','Automatically acknowledged') AND JSON_VALID(a.snapshot_json) " .
         "AND CAST(JSON_UNQUOTE(JSON_EXTRACT(a.snapshot_json,'$.occurrences')) AS UNSIGNED)=e.alarm_occurrence) " .
-        'LEFT JOIN user_auth u ON u.id=ack.actor_id WHERE e.host_id=? ORDER BY e.id DESC LIMIT 25 OFFSET ' . ($portEventsPage - 1) * 25,
+        'LEFT JOIN user_auth u ON u.id=ack.actor_id WHERE e.host_id=? ORDER BY e.id DESC LIMIT 10 OFFSET ' . ($portEventsPage - 1) * 10,
         [(int) $id]);
     if ($portEvents === false) {
         throw new RuntimeException('Unable to read port alarm history.');

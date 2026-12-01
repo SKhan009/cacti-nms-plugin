@@ -42,12 +42,12 @@ for (const [file, start, end, control, counter] of [
 }
 for (const [file, start, end, name, sizeName, pageName] of [
     ['shared/js/inventory.js', 'const diagnosticPager =', null, 'diagnosticPager', 'diagnostics_size', 'diagnostics_page'],
-    ['presets/js/presets.js', 'const typePager =', null, 'typePager', 'per_page', 'page'],
+    ['presets/js/presets.js', 'const typePager =', 'const ruleChoice =', 'typePager', 'per_page', 'page'],
 ]) {
     const pager = new Control(); pager.elements = { [pageName]: { value: '6' } };
     let submits = 0; pager.requestSubmit = () => submits++;
     const context = { document: { querySelector: () => pager, getElementById: () => pager } };
-    vm.runInNewContext(read(file).slice(read(file).indexOf(start)), context);
+    vm.runInNewContext(end ? between(file, start, end) : read(file).slice(read(file).indexOf(start)), context);
     pager.fire('change', { name: sizeName });
     assert.equal(pager.elements[pageName].value, '1', name + ': size resets page');
     assert.equal(submits, 1, name + ': one submission on change');

@@ -112,7 +112,8 @@
             </label>
         </div>
         <div class="form-grid">
-            <?php icct_nms_input('Device Name', 'description', $values['description'], 'text', 'required');
+            <?php icct_nms_input('Device Name', 'description', $values['description'], 'text',
+                !empty($discoveryResult) ? 'required readonly title="Uses the discovered hostname, or the IP address when no hostname is available."' : 'required');
 icct_nms_input(
     'Short Name',
     'short_name',

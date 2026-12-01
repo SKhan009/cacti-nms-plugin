@@ -11,7 +11,7 @@
 <div class="type-rule-grid">
     <label class="field">
         <span class="field-label" data-field-help="Select a shared Cacti Automation device rule or create one. Saving edits updates the rule in Cacti.">Device Rule</span>
-        <select name="rule_choice" id="type-rule-choice" form="device-type-editor">
+        <select name="rule_choice" id="type-rule-choice" data-multi-key="automation_rule_ids" data-multi-label="Device Rules" data-multi-selected="<?= icct_nms_h(json_encode(isset($typeValues['automation_rule_ids_present']) ? ($typeValues['automation_rule_ids'] ?? []) : icct_nms_type_selected_ids($editingType, 'automation_rule_ids', 'automation_rule_id'))) ?>" form="device-type-editor">
             <option value="">None</option>
             <option value="new" <?= $selectedRule === 'new' ? 'selected' : '' ?>>Create device rule</option>
             <?php foreach ($rules as $rule): ?>
@@ -32,11 +32,13 @@
             <label class="field">
                 <span class="field-label" data-field-help="<?= icct_nms_h($help) ?>"><?= icct_nms_h($label) ?></span>
                 <?php if (is_array($choices)): ?>
-                    <select name="device_rule[<?= $field ?>]" form="device-type-editor" data-rule-field="<?= $field ?>" disabled>
+                    <span class="select-wrap">
+                    <select name="device_rule[<?= $field ?>]" form="device-type-editor" data-rule-field="<?= $field ?>" <?= $field === 'host_template' ? 'data-searchable-template="Device Template"' : '' ?> disabled>
                         <?php foreach ($choices as $key => $name): ?>
                             <option value="<?= (int) $key ?>"><?= icct_nms_h($name) ?></option>
                         <?php endforeach; ?>
                     </select>
+                    </span>
                 <?php else: ?>
                     <input name="device_rule[<?= $field ?>]" form="device-type-editor" data-rule-field="<?= $field ?>" maxlength="<?= $choices ?>" disabled>
                 <?php endif; ?>

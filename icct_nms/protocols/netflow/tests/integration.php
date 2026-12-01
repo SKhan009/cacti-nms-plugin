@@ -70,6 +70,12 @@ try {
             'Version save failed',
         );
     }
+    foreach (['null', '{broken'] as $invalid) {
+        db_execute_prepared('UPDATE plugin_icct_nms_meta SET meta_value=? WHERE meta_key=?', [$invalid, 'netflow_config_' . $id]);
+        nfAssert(!empty(icct_nms_netflow_assignment($id)['configuration_error']), 'Corrupt configuration must leave the editor accessible');
+        icct_nms_netflow_save($id, $host, $nfSettings);
+        nfAssert(empty(icct_nms_netflow_assignment($id)['configuration_error']), 'Explicit save must repair configuration');
+    }
     try {
         icct_nms_netflow_save($id, $host, array_replace($nfSettings, ['version' => 8]));
         throw new LogicException('Bad version accepted');

@@ -92,8 +92,8 @@ function icct_nms_package_status($root)
         $status['next_step'] = 'Reprovision the runner using the account that serves Cacti’s PHP requests. The command uses the current PHP service account and discovered Python executable.';
         $status['command'] = $provision;
     } elseif (!empty($status['syslog_only'])) {
-        $status['available'] = false;
         $status['message'] = $status['media_error'] ?? 'Matching offline media has not been provisioned. The runner automatically verifies administrator-owned bundled media; use the complete installer to deploy its private media snapshot.';
+        $status['next_step'] = 'Install needs verified media for this collector’s OS release and CPU architecture. Inventory and eligible uninstall reviews remain available. RPMs installed manually are managed outside this runner.';
     } else {
         $status['message'] = '';
     }

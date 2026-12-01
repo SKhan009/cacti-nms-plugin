@@ -572,6 +572,9 @@ $netflow = array_replace(
                 </button>
             </summary>
             <div class="protocol-content">
+                <?php if (!empty($netflow['configuration_error'])): ?>
+                    <p class="error" role="alert"><?= icct_nms_h($netflow['configuration_error']) ?></p>
+                <?php endif; ?>
                 <form method="post">
                     <?php icct_nms_token(); ?>
                     <input

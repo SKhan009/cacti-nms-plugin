@@ -221,8 +221,8 @@
                     <label>Items per page:
                         <span class="select-wrap">
                             <select id="netflow-size">
-                                <option>10</option>
-                                <option selected>25</option>
+                                <option selected>10</option>
+                                <option>25</option>
                                 <option>50</option>
                                 <option>100</option>
                             </select>
