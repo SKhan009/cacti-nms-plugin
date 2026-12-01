@@ -110,9 +110,9 @@ console.log('PASS: seven client pagers, two server pagers, alarm filters, NetFlo
 }
 {
     const controls = Array.from({ length: 3 }, () => new Control()); let filters = 0;
-    const [method, network, size] = controls;
-    vm.runInNewContext(between('dashboard/topology/js/topology-configuration.js', '    [method, network, size].forEach', "    previous.addEventListener('click'"),
-        { method, network, size, filter: () => filters++ });
+    const [statusFilter, network, size] = controls;
+    vm.runInNewContext(between('dashboard/topology/js/topology-configuration.js', '    [statusFilter, network, size].forEach', "    previous.addEventListener('click'"),
+        { statusFilter, network, size, filter: () => filters++ });
     controls.forEach(c => c.fire('change'));
     assert.equal(filters, 3, 'Discovery filters and page size all react to native change');
 }

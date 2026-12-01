@@ -297,13 +297,16 @@
     }
     const search = document.querySelector('#discoveredSearch');
     if (!search) return;
-    const method = document.querySelector('#discoveredProtocol'),
+    const statusFilter = document.querySelector('#discoveredStatus'),
         network = document.querySelector('#discoveredNetwork'),
         size = document.querySelector('#discoveredSize'),
         previous = document.querySelector('#discoveredPrevious'),
         next = document.querySelector('#discoveredNext'),
         pageNumber = document.querySelector('#discoveredPageNumber'),
-        rows = [...document.querySelectorAll('#discoveredTable tr[data-method]')];
+        rows = [...document.querySelectorAll('#discoveredTable tbody tr[data-network]')];
+    const statuses = new Map(rows.map(row => [
+        row, Array.from(row.querySelectorAll('.device-status'), badge => badge.textContent.trim()),
+    ]));
     const addDevice = document.querySelector('#manual-device-add');
     const choices = document.querySelectorAll('input[form="manual-device-form"]');
     function updateSelection() {
@@ -352,14 +355,14 @@
         page = 1;
         filtered = rows.filter(
             (row) =>
-                (!method.value || row.dataset.method.split('|').includes(method.value)) &&
+                (!statusFilter.value || statuses.get(row).includes(statusFilter.value)) &&
                 (!network.value || row.dataset.network === network.value) &&
                 row.textContent.toLowerCase().includes(search.value.trim().toLowerCase()),
         );
         render();
     }
     search.addEventListener('input', filter);
-    [method, network, size].forEach((control) => control.addEventListener('change', filter));
+    [statusFilter, network, size].forEach((control) => control.addEventListener('change', filter));
     previous.addEventListener('click', () => {
         page--;
         render();

@@ -546,11 +546,11 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                     value="<?= icct_nms_h(is_string($_GET['mac'] ?? null) ? $_GET['mac'] : '') ?>">
             </div>
             <div class="field">
-                <label for="discoveredProtocol">Discovery protocol / method</label>
-                <select id="discoveredProtocol">
-                    <option value="">All protocols and methods</option>
-                    <?php foreach (['ICMP', 'SNMP', 'TCP', 'UDP', 'LLDP', 'CDP', 'ARP', 'FDB', 'Unknown'] as $method): ?>
-                        <option><?= $method ?></option>
+                <label for="discoveredStatus">Status</label>
+                <select id="discoveredStatus">
+                    <option value="">All statuses</option>
+                    <?php foreach (['Detected', 'No response', 'Up', 'Down', 'Fresh observation', 'Stale observation'] as $statusLabel): ?>
+                        <option><?= $statusLabel ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -599,7 +599,6 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             : ($protocols ? 'Configured: ' . implode(' / ', $protocols) : 'Unknown');
                         ?>
                         <tr
-                            data-method="<?= icct_nms_h(implode('|', $protocols) ?: 'Unknown') ?>"
                             data-network="<?= (int) $d['network_id'] ?>">
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
@@ -631,12 +630,10 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         $protocols = $d['snmp'] ? ['SNMP'] : [];
                         $labels = $protocols;
                         if ($ping && !in_array($ping, $protocols, true)) {
-                            $protocols[] = $ping;
                             $labels[] = 'Configured: ' . $ping;
                         }
                         ?>
                         <tr
-                            data-method="<?= icct_nms_h(implode('|', $protocols) ?: 'Unknown') ?>"
                             data-network="<?= (int) $d['network_id'] ?>">
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
@@ -678,7 +675,6 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         } ?>
                         <tr
                             data-source="observation"
-                            data-method="<?= icct_nms_h($fdbMatches ? 'ARP|FDB' : $d['protocol']) ?>"
                             data-network="">
                             <?php if ($management): ?><td></td><?php endif; ?>
                             <td><?= icct_nms_h($d['name']) ?></td>
