@@ -50,6 +50,58 @@ def source_files(root):
     return files
 
 
+def build_dependencies_archive(root, output, media=None):
+    """Publish a package-only installer; no application or receiver configuration."""
+    import packages_only
+
+    root, output = Path(root).resolve(), Path(output).resolve()
+    if root in output.parents or output.exists():
+        raise ValueError('Use a new archive filename outside the plugin directory.')
+    files = [(root / name, 'icct_nms/' + name) for name in (
+        'installation/dependencies.json', 'installation/cli/setup.py',
+        'installation/cli/offline_rpm.py', 'installation/cli/packages_only.py')]
+    files.append((root.parent / 'install-packages.py', 'install-packages.py'))
+    target = None
+    if media:
+        media = Path(media).resolve()
+        target = json.loads((media / 'packages/bundle.json').read_text())['target']
+        packages_only.verified_packages(media, target, packages_only.profiles())
+        for profile in packages_only.profiles():
+            component = None if profile == 'base' else profile
+            directory = media / ('packages' if component is None else 'components/' + component)
+            for path in setup.verify_bundle(directory, target, component) + [directory / 'bundle.json']:
+                files.append((path, MEDIA_PREFIX + path.relative_to(media).as_posix()))
+    manifest = {'format': 1, 'packages_only': True, 'target': target,
+                'complete_package_media': media is not None, 'files': {}}
+    instructions = (
+        'Standalone ICCT package installer\n\n'
+        'Extract the entire ZIP outside the web root. Run from the extracted directory.\n'
+        'List profiles: /usr/bin/python3 install-packages.py list\n'
+        'Preview all: /usr/bin/python3 install-packages.py plan\n'
+        'Install all: sudo /usr/bin/python3 install-packages.py install\n'
+        'Select profiles by repeating --profile, for example --profile base --profile pathchar.\n'
+        'The default is all profiles. Existing RPMs are reused; repositories are never contacted.\n'
+        'No Cacti deployment, database, device IP, listener, sender or receiver configuration is performed.\n'
+        'Distribution RPM installation scriptlets retain their normal package behavior.\n'
+        'Media must match the destination OS release and CPU architecture exactly.\n'
+    )
+    instructions += ('Included media target: ' + json.dumps(target) + '\n' if media else
+                     'TOOLS ONLY: this archive contains no RPMs. Supply --media /path/to/matching/media '
+                     'for plan/install. RHEL 9.4 x86_64 media must be obtained separately.\n')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with zipfile.ZipFile(output, 'x', compression=zipfile.ZIP_DEFLATED) as archive:
+            for path, name in files:
+                archive.write(path, name)
+                manifest['files'][name] = hashlib.sha256(path.read_bytes()).hexdigest()
+            archive.writestr('INSTALL-PACKAGES.txt', instructions)
+            archive.writestr('packages-release.json', json.dumps(manifest, indent=2) + '\n')
+    except BaseException:
+        output.unlink(missing_ok=True)
+        raise
+    return manifest
+
+
 def build_archive(root, output, bundle=None, native_bundles=None, component_bundles=None, media=None, allow_partial=False):
     setup.check_python_runtime()
     root, output = Path(root).resolve(), Path(output).resolve()
@@ -173,9 +225,19 @@ def main():
     parser.add_argument("--media", help="Build a complete installer from packages/, components/ and native/")
     parser.add_argument("--allow-partial-media", action="store_true", help="Include available verified profiles; never ignore invalid bundles.")
     parser.add_argument("--source-only", action="store_true", help="Explicitly omit all offline media.")
+    parser.add_argument("--packages-only", action="store_true", help="Build a standalone RPM installer without application integration.")
     parser.add_argument("--component-bundle", action="append", default=[])
     parser.add_argument("--native-bundle", action="append", default=[])
     args = parser.parse_args()
+    if args.packages_only:
+        if args.bundle or args.component_bundle or args.native_bundle or args.allow_partial_media:
+            parser.error('--packages-only accepts complete --media or --source-only.')
+        if args.source_only == bool(args.media):
+            parser.error('With --packages-only select exactly one of --media or --source-only.')
+        result = build_dependencies_archive(ROOT, args.output, args.media)
+        print(json.dumps({'archive': str(Path(args.output).resolve()), 'target': result['target'],
+                          'complete_package_media': result['complete_package_media']}, indent=2))
+        return
     if args.source_only and (args.media or args.bundle or args.component_bundle or args.native_bundle or args.allow_partial_media):
         parser.error('--source-only cannot be combined with media options.')
     if not args.source_only and not (args.media or args.bundle or args.component_bundle or args.native_bundle):
