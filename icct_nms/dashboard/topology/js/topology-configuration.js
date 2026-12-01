@@ -297,8 +297,7 @@
     }
     const search = document.querySelector('#discoveredSearch');
     if (!search) return;
-    const source = document.querySelector('#discoveredSource'),
-        method = document.querySelector('#discoveredProtocol'),
+    const method = document.querySelector('#discoveredProtocol'),
         network = document.querySelector('#discoveredNetwork'),
         size = document.querySelector('#discoveredSize'),
         previous = document.querySelector('#discoveredPrevious'),
@@ -353,7 +352,6 @@
         page = 1;
         filtered = rows.filter(
             (row) =>
-                (!source.value || row.dataset.source === source.value) &&
                 (!method.value || row.dataset.method.split('|').includes(method.value)) &&
                 (!network.value || row.dataset.network === network.value) &&
                 row.textContent.toLowerCase().includes(search.value.trim().toLowerCase()),
@@ -361,7 +359,7 @@
         render();
     }
     search.addEventListener('input', filter);
-    [source, method, network, size].forEach((control) => control.addEventListener('change', filter));
+    [method, network, size].forEach((control) => control.addEventListener('change', filter));
     previous.addEventListener('click', () => {
         page--;
         render();

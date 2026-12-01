@@ -308,7 +308,7 @@ function icct_nms_scan_rows($allowedHosts)
     $seen = [];
     foreach (
         db_fetch_assoc(
-            'SELECT r.*,j.network_id,j.name AS scan_name,j.poller_id,p.name AS collector,h.id AS linked_host FROM ' .
+            'SELECT r.*,j.network_id,j.name AS scan_name,j.config_json AS scan_config,j.poller_id,p.name AS collector,h.id AS linked_host FROM ' .
                 'plugin_icct_nms_scan_results r JOIN plugin_icct_nms_scan_jobs j ON j.id=r.job_id LEFT ' .
                 'JOIN poller p ON p.id=j.poller_id LEFT JOIN host h ON h.id=r.host_id AND h.deleted=\'\' WHERE r.state<>\'pending\' ORDER BY r.observed_at ' .
                 'DESC,r.id DESC',
@@ -345,6 +345,10 @@ function icct_nms_scan_rows($allowedHosts)
             : (trim((string) ($e['sysName'] ?? '')) ?:
             (trim((string) ($e['hostname'] ?? '')) ?:
             $r['address']));
+        $selected = json_decode($r['scan_config'] ?? '{}', true)['methods'] ?? [];
+        $protocolNames = ['icmp'=>'ICMP', 'snmp'=>'SNMP', 'ports'=>'TCP', 'lldp'=>'LLDP', 'cdp'=>'CDP'];
+        $r['configured_protocols'] = array_values(array_intersect_key($protocolNames, array_flip($selected)));
+        $r['confirmed_protocols'] = $methods;
         $r['method'] = $methods ? implode(' / ', $methods) : 'IP scan';
         $r['reachable'] = !empty($e['reachable']);
         $r['detail'] = 'Device observation; physical link unconfirmed';

@@ -546,19 +546,10 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                     value="<?= icct_nms_h(is_string($_GET['mac'] ?? null) ? $_GET['mac'] : '') ?>">
             </div>
             <div class="field">
-                <label for="discoveredSource">Source</label>
-                <select id="discoveredSource">
-                    <option value="">All sources</option>
-                    <option value="cacti">Cacti discovery</option>
-                    <option value="scan">Discovery scan</option>
-                    <option value="observation">Neighbour observation</option>
-                </select>
-            </div>
-            <div class="field">
-                <label for="discoveredProtocol">Method</label>
+                <label for="discoveredProtocol">Discovery protocol / method</label>
                 <select id="discoveredProtocol">
-                    <option value="">All methods</option>
-                    <?php foreach (['Cacti Network', 'IP scan', 'LLDP', 'CDP', 'ARP', 'FDB'] as $method): ?>
+                    <option value="">All protocols and methods</option>
+                    <?php foreach (['ICMP', 'SNMP', 'TCP', 'UDP', 'LLDP', 'CDP', 'ARP', 'FDB', 'Unknown'] as $method): ?>
                         <option><?= $method ?></option>
                     <?php endforeach; ?>
                 </select>
@@ -594,7 +585,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         <th>Address</th>
                         <th>MAC Address</th>
                         <th>Network / Reporting Device</th>
-                        <th>Source / Method</th>
+                        <th>Discovery protocol / method</th>
                         <th>Local / Remote Port</th>
                         <th>Status</th>
                         <th>Last Check</th>
@@ -602,10 +593,13 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($scanResults as $d): ?>
+                    <?php foreach ($scanResults as $d):
+                        $protocols = $d['confirmed_protocols'] ?: $d['configured_protocols'];
+                        $label = $d['confirmed_protocols'] ? implode(' / ', $protocols)
+                            : ($protocols ? 'Configured: ' . implode(' / ', $protocols) : 'Unknown');
+                        ?>
                         <tr
-                            data-source="scan"
-                            data-method="IP scan"
+                            data-method="<?= icct_nms_h(implode('|', $protocols) ?: 'Unknown') ?>"
                             data-network="<?= (int) $d['network_id'] ?>">
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
@@ -619,7 +613,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             <td><?= icct_nms_h($d['address']) ?></td>
                             <td>—</td>
                             <td><?= icct_nms_h($d['scan_name'] . ' / ' . $d['collector']) ?></td>
-                            <td>Discovery scan / <?= icct_nms_h($d['method']) ?></td>
+                            <td><?= icct_nms_h($label) ?></td>
                             <td>—</td>
                             <td>
                                 <span class="device-status <?= $d['reachable'] ? 'online' : 'other' ?>"><?= $d['reachable'] ? 'Detected' : 'No response' ?></span>
@@ -632,10 +626,17 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         </tr>
                     <?php endforeach; ?>
                     <?php foreach ($coreDevices as $d):
-                        $status = $d['up'] ? 'Up' : 'Down'; ?>
+                        $status = $d['up'] ? 'Up' : 'Down';
+                        $ping = [PING_ICMP=>'ICMP', PING_TCP=>'TCP', PING_TCP_CLOSED=>'TCP', PING_UDP=>'UDP', PING_SNMP=>'SNMP'][(int) $d['ping_method']] ?? null;
+                        $protocols = $d['snmp'] ? ['SNMP'] : [];
+                        $labels = $protocols;
+                        if ($ping && !in_array($ping, $protocols, true)) {
+                            $protocols[] = $ping;
+                            $labels[] = 'Configured: ' . $ping;
+                        }
+                        ?>
                         <tr
-                            data-source="cacti"
-                            data-method="Cacti Network"
+                            data-method="<?= icct_nms_h(implode('|', $protocols) ?: 'Unknown') ?>"
                             data-network="<?= (int) $d['network_id'] ?>">
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
@@ -649,7 +650,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             <td><?= icct_nms_h($d['ip']) ?></td>
                             <td>—</td>
                             <td><?= icct_nms_h($d['network']) ?></td>
-                            <td>Cacti discovery</td>
+                            <td><?= icct_nms_h(implode(' / ', $labels) ?: 'Unknown') ?></td>
                             <td>—</td>
                             <td>
                                 <span class="device-status <?= icct_nms_status_class($status) ?>"><?= $status ?></span>
@@ -688,7 +689,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                                     <span class="observation-value"><?= icct_nms_h(($sourceLabels[$i] ?? '') . $source['reporter']) ?></span>
                                 <?php endforeach; ?>
                             </td>
-                            <td>Neighbour observation / <?= icct_nms_h($fdbMatches ? 'ARP + FDB' : $d['protocol']) ?></td>
+                            <td><?= icct_nms_h($fdbMatches ? 'ARP + FDB' : $d['protocol']) ?></td>
                             <td>
                                 <?php foreach ($sources as $i => $source):
                                     $port = ($source['learned_port'] ?? '') ?: $source['port'];

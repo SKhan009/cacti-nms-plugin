@@ -109,12 +109,12 @@ console.log('PASS: seven client pagers, two server pagers, alarm filters, NetFlo
     console.log('PASS: SNMP trap payload and severity dropdown changes synchronize the saved rule draft.');
 }
 {
-    const controls = Array.from({ length: 4 }, () => new Control()); let filters = 0;
-    const [source, method, network, size] = controls;
-    vm.runInNewContext(between('dashboard/topology/js/topology-configuration.js', '    [source, method, network, size].forEach', "    previous.addEventListener('click'"),
-        { source, method, network, size, filter: () => filters++ });
+    const controls = Array.from({ length: 3 }, () => new Control()); let filters = 0;
+    const [method, network, size] = controls;
+    vm.runInNewContext(between('dashboard/topology/js/topology-configuration.js', '    [method, network, size].forEach', "    previous.addEventListener('click'"),
+        { method, network, size, filter: () => filters++ });
     controls.forEach(c => c.fire('change'));
-    assert.equal(filters, 4, 'Discovery filters and page size all react to native change');
+    assert.equal(filters, 3, 'Discovery filters and page size all react to native change');
 }
 {
     const panel = new Control(); let submits = 0;
