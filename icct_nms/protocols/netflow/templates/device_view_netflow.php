@@ -18,6 +18,7 @@
         </div>
     </div>
     <p id="netflow-configuration"></p>
+    <p id="netflow-last-report" role="status">Last report date and time: —</p>
     <p
         id="netflow-feedback"
         role="alert"></p>
@@ -192,23 +193,7 @@
                     id="netflow-rankings"></div>
             <?php elseif ($key === 'records'): ?>
                 <h3 data-field-help="Each row shows one stored flow. The Application column indicates how the application was identified when that information is available.">Traffic Records</h3>
-                <div class="site-table-wrap">
-                    <table class="site-table netflow-table">
-                        <thead>
-                            <tr>
-                                <th>First / Last Seen (IST)</th>
-                                <th>Version</th>
-                                <th>Source</th>
-                                <th>Destination</th>
-                                <th>Protocol</th>
-                                <th>Bytes / Packets</th>
-                                <th>Application</th>
-                                <th>LAN / WAN</th>
-                            </tr>
-                        </thead>
-                        <tbody id="netflow-records"></tbody>
-                    </table>
-                </div>
+                <div class="device-record-list" id="netflow-records"></div>
                 <footer class="inventory-pagination">
                     <label>Items per page:
                         <span class="select-wrap">

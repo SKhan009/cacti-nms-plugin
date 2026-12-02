@@ -3,7 +3,7 @@
     const section = document.querySelector('#view-netflow');
     if (!section) return;
     const feedback = section.querySelector('#netflow-feedback'),
-        tabs = [...section.querySelectorAll('[role="tab"]')],
+        tabs = [...section.querySelectorAll('.fcaps-tabs > [role="tab"]')],
         forms = [...section.querySelectorAll('[data-netflow-view]')],
         applied = new Map(
             forms.map((form) => [
@@ -12,6 +12,8 @@
             ]),
         );
     const refreshInterval = 30000;
+    const graphPanel = document.querySelector('#view-graphs');
+    let graphReport = null;
     let page = 1,
         busy = false,
         pending = false,
@@ -195,6 +197,13 @@
             (data.last_data_epoch ? ' · Last received ' + date(data.last_data_epoch) : '');
         document.querySelector('#netflow-health').className =
             'netflow-health ' + (data.health === 'Receiving' ? 'online' : '');
+        const report = data.live_readings?.observed_epoch;
+        if (graphPanel && !graphPanel.hidden && report && graphReport !== report) {
+            graphReport = report;
+            document.dispatchEvent(new CustomEvent('icct-netflow-graphs-updated'));
+        }
+        section.querySelector('#netflow-last-report').textContent = 'Last report date and time: ' +
+            (report ? date(report) + ' ' + (section.dataset.timezone || 'UTC') : 'Not reported');
         const a = data.assignment;
         document.querySelector('#netflow-configuration').textContent = a
             ? (data.loopback_exporter ? 'Local loopback exporter ' : 'Exporter ') +
@@ -290,31 +299,75 @@
     }
     function renderRecords(data) {
         const records = document.querySelector('#netflow-records');
+        const open = new Set([...records.querySelectorAll('details[open]')].map((item) => item.dataset.recordId));
+        const rawSelected = new Set([...records.querySelectorAll('[data-raw-tab][aria-selected="true"]')].map((tab) => tab.dataset.rawTab));
         records.replaceChildren();
         for (const r of data.rows) {
-            const tr = make('tr');
-            tr.append(
-                timeCell(r.first_epoch, r.last_epoch),
-                cell(Number(r.version) === 10 ? 'IPFIX' : 'v' + r.version),
-                cell(r.src_addr, String(r.src_port)),
-                cell(r.dst_addr, String(r.dst_port)),
-                cell(proto(r.protocol)),
-                cell(
-                    bytes(r.bytes),
-                    number(r.packets) + ' packets' + (Number(r.sampled) ? ' · sampled' : ''),
-                ),
-                cell(r.application, r.application_basis),
-                cell(r.traffic_scope === 'Unknown' ? 'Unclassified' : r.traffic_scope),
-            );
-            records.append(tr);
+            const id = String(r.id), item = make('details', '', 'device-record-item');
+            item.dataset.recordId = id;
+            item.name = 'netflow-history-records';
+            item.open = open.has(id);
+            const heading = make('summary');
+            for (const [label, value] of [
+                ['Report date and time', date(r.received_epoch)],
+                ['Source', r.src_addr + ':' + r.src_port],
+                ['Destination', r.dst_addr + ':' + r.dst_port],
+                ['Traffic', bytes(r.bytes)],
+            ]) {
+                const field = make('span');
+                field.append(make('small', label), make('span', value));
+                heading.append(field);
+            }
+            const body = make('div', '', 'device-record-body'), reading = make('div', '', 'diagnostic-reading');
+            body.append(make('h4', 'NetFlow report'), reading);
+            const tabs = make('div', '', 'device-view-tabs diagnostic-reading-tabs');
+            tabs.setAttribute('role', 'tablist');
+            tabs.setAttribute('aria-label', 'NetFlow report');
+            reading.append(tabs);
+            for (const kind of ['summary', 'raw']) {
+                const selected = rawSelected.has(id) ? kind === 'raw' : kind === 'summary';
+                const key = 'netflow-report-' + id + '-' + kind;
+                const tab = make('button', kind === 'summary' ? 'Summary' : 'Raw data');
+                tab.type = 'button'; tab.id = key + '-tab'; tab.tabIndex = selected ? 0 : -1;
+                tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(selected));
+                tab.setAttribute('aria-controls', key);
+                if (kind === 'raw') tab.dataset.rawTab = id;
+                tabs.append(tab);
+                const panel = make('div', '', 'diagnostic-reading-panel');
+                panel.id = key; panel.hidden = !selected; panel.setAttribute('role', 'tabpanel');
+                panel.setAttribute('aria-labelledby', tab.id);
+                if (kind === 'raw') {
+                    const raw = make('pre', JSON.stringify(r, null, 2), 'device-record-output');
+                    raw.tabIndex = 0; panel.append(raw);
+                } else {
+                    const group = make('section', '', 'diagnostic-summary-section');
+                    group.append(make('h5', 'Traffic details'));
+                    const fields = make('dl', '', 'diagnostic-summary-grid');
+                    for (const [label, value] of [
+                        ['Report date and time', date(r.received_epoch)],
+                        ['First seen', date(r.first_epoch)], ['Last seen', date(r.last_epoch)],
+                        ['Exporter', data.assignment?.exporter_address || '—'],
+                        ['Collector', data.assignment ? data.assignment.collector + ':' + data.assignment.port : '—'],
+                        ['Version', Number(r.version) === 10 ? 'IPFIX' : 'NetFlow v' + r.version],
+                        ['Source IP', r.src_addr], ['Source port', r.src_port],
+                        ['Destination IP', r.dst_addr], ['Destination port', r.dst_port],
+                        ['Protocol', proto(r.protocol)], ['Traffic', bytes(r.bytes)],
+                        ['Packets', number(r.packets)], ['Application', r.application || '—'],
+                        ['Application identification', r.application_basis || '—'],
+                        ['LAN / WAN', r.traffic_scope === 'Unknown' ? 'Unclassified' : r.traffic_scope],
+                        ['Input interface', r.input_if], ['Output interface', r.output_if],
+                        ['TCP flags', r.tcp_flags || '—'], ['Sampled', Number(r.sampled) ? 'Yes' : 'No'],
+                    ]) {
+                        const field = make('div'); field.append(make('dt', label), make('dd', String(value ?? '—'))); fields.append(field);
+                    }
+                    group.append(fields); panel.append(group);
+                }
+                reading.append(panel);
+            }
+            item.append(heading, body); records.append(item);
         }
-        if (!records.children.length) {
-            const tr = make('tr'),
-                td = cell('No flow records match the selected filters.');
-            td.colSpan = 8;
-            tr.append(td);
-            records.append(tr);
-        }
+        if (!records.children.length) records.append(make('p', 'No flow records match the selected filters.', 'device-record-empty'));
+        document.dispatchEvent(new Event('device-readings-replaced'));
         page = data.page;
         const picker = document.querySelector('#netflow-page');
         picker.replaceChildren();
@@ -409,7 +462,7 @@
             (view !== 'records' || (page === requestedPage &&
                 document.querySelector('#netflow-size').value === requestedSize));
         const query = filterQuery(filters);
-        if (view === 'overview') query.set('live', '1');
+        query.set('live', '1');
         if (view === 'records') {
             query.set('page', String(requestedPage));
             query.set('size', requestedSize);
@@ -430,7 +483,7 @@
         } catch (e) {
             if (isCurrent()) {
                 feedback.textContent = e.message;
-                if (view === 'overview') showLiveChartError('Live bandwidth trend unavailable. ' + e.message);
+                if (view === 'overview') section.querySelector('#netflow-live-status').textContent = 'Unable to refresh readings. ' + e.message;
             }
         } finally {
             busy = false;
@@ -541,12 +594,10 @@
     });
     document.querySelector('#netflow-refresh').addEventListener('click', load);
     const refreshVisible = () => {
-        if (!section.hidden && !document.hidden && !busy) load();
+        if ((!section.hidden || (graphPanel && !graphPanel.hidden)) && !document.hidden && !busy) load();
     };
-    window.addEventListener('hashchange', () => {
-        if (location.hash === '#view-netflow' && !document.hidden) load();
-    });
+    window.addEventListener('hashchange', refreshVisible);
     document.addEventListener('visibilitychange', refreshVisible);
     setInterval(refreshVisible, refreshInterval);
-    if (location.hash === '#view-netflow') load();
+    if (['#view-netflow', '#view-graphs'].includes(location.hash)) load();
 })();
