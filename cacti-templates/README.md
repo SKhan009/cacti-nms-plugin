@@ -23,6 +23,70 @@ The exports contain no device addresses, credentials, device assignments, alarm 
 
 The latest report timestamps, automatic refresh, diagnostic-style history, and device type onboarding fixes are plugin code changes. Install the current plugin alongside these exports; those behaviors are not encoded in Cacti template XML. The regenerated XML content is unchanged because the template definitions and stable hashes have not changed.
 
+## Collection script paths on another Cacti server
+
+Install the complete `icct_nms` plugin under the destination Cacti root. Do not put these scripts in Cacti's `scripts/` directory or copy only the two PHP files: they require the plugin services, database schema and device assignments.
+
+| Protocol | Path relative to the Cacti root |
+| --- | --- |
+| NTP | `plugins/icct_nms/protocols/ntp/metrics.php` |
+| NetFlow | `plugins/icct_nms/protocols/netflow/metrics.php` |
+
+For Cacti installed at `/var/www/html/cacti`, the exact paths are:
+
+```text
+/var/www/html/cacti/plugins/icct_nms/protocols/ntp/metrics.php
+/var/www/html/cacti/plugins/icct_nms/protocols/netflow/metrics.php
+```
+
+For Cacti installed at `/usr/share/cacti`, replace `/var/www/html/cacti` with `/usr/share/cacti` in all paths and commands below.
+
+## Install and configure collection
+
+1. Download and extract the latest repository, then enter its `icct_nms` directory. Preview installation before running it:
+
+   ```sh
+   python3 install.py --cacti-root /var/www/html/cacti --plan
+   sudo python3 install.py --cacti-root /var/www/html/cacti
+   ```
+
+   Supply matching offline dependency media where required. See [the installation guide](../INSTALL.md) for media selection, supported platforms and explicit online installation options. The installer installs/enables the plugin, provisions supported collector services and installs the native templates on both fresh installations and upgrades.
+
+2. If the XML was already imported, the plugin uses the same stable template hashes. Do not create duplicate data input methods manually. Review locally customized templates before updating them.
+
+3. Under Cacti **Data Input Methods**, verify the commands below. Keep the angle-bracket placeholders: Cacti substitutes its PHP path, installation root and device ID.
+
+   **NTP**
+
+   ```text
+   <path_php_binary> -q <path_cacti>/plugins/icct_nms/protocols/ntp/metrics.php <host_id>
+   ```
+
+   **NetFlow**
+
+   ```text
+   <path_php_binary> -q <path_cacti>/plugins/icct_nms/protocols/netflow/metrics.php <host_id>
+   ```
+
+4. Configure each device in ICCT NMS, or select a configured device type when adding it manually or through network automation:
+
+   - **NTP:** enable the protocol and configure direct NTP, local chrony or SSH collection. Local chrony measures the collector's clock; use a suitable remote collection method for a different target device.
+   - **NetFlow:** enable the protocol, configure the collector address/port and configure the exporter to send flows there. The receiver/importer must be running and the configured network path must permit that traffic.
+   - **Graphs and alarms:** use the selected device type's settings and alarm rules, or configure thresholds through the shared graph-data-source alarm picker. NTP creates graphs supported by the selected method; NetFlow provisions one shared data source and ten graphs.
+
+5. Verify the installed template chain and NetFlow service:
+
+   ```sh
+   sudo php /var/www/html/cacti/plugins/icct_nms/installation/cli/check_protocol_templates.php
+   sudo systemctl status icct-nms-netflow.service
+   ```
+
+   The read-only template check must report the NTP input, data template, 17 graph templates and poller mappings verified, followed by the corresponding NetFlow check with 10 graph templates. These are installed template counts, not a guarantee that every metric applies to every device. The installer also runs this check and fails if a template chain is incomplete.
+
+6. After the configured data source polling interval, check device readings, the latest report date/time, graph updates and applicable alarm rules. A passing template check verifies installation; actual readings still require working protocol configuration, credentials where applicable and incoming NetFlow traffic.
+
+No separate cron entry is needed for either `metrics.php`: Cacti's existing poller invokes these data input methods. NetFlow's receiver/importer runs separately to ingest exported flows. Importing XML alone does not install that service or enable automatic device provisioning and alarms.
+
 ## Regenerate
 
 From the repository root, using PHP 8 or newer:
