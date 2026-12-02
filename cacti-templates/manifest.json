@@ -1,0 +1,20 @@
+{
+  "ntp": {
+    "file": "icct_nms_ntp_templates.xml",
+    "sha256": "70e79ef641a751b48bb87437316ab8ad066b29b8bef18d78ae35aa45c69563a8",
+    "graph_templates": 17,
+    "sources": {
+      "icct_nms/protocols/ntp/services/ntp_templates.php": "f9c22f1490d8ee03a771c64db5b02a79bc5a322453a7a9d7fdf8502cb610da05",
+      "icct_nms/protocols/ntp/services/ntp_metrics.php": "f07a1494016e4ea6a3ce98c3ef99b3629a2c198b25c207e047ff965887914dce"
+    }
+  },
+  "netflow": {
+    "file": "icct_nms_netflow_templates.xml",
+    "sha256": "a27ea5897a4f0eb3a9bfc5209012245c8bd67d1b526118baf71fb5d252ce52ff",
+    "graph_templates": 10,
+    "sources": {
+      "icct_nms/protocols/netflow/services/netflow_templates.php": "30dc935520eb001f6d0adb3049b6e0708759e724238985ec9bfe37ffaf88dd8a",
+      "icct_nms/protocols/netflow/services/netflow_metrics.php": "d185cd43c915190d7b647056931461d91c5ab429903d1d86157d39b7a04bf6dd"
+    }
+  }
+}
