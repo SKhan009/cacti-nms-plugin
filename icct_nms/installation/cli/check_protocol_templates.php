@@ -1,0 +1,36 @@
+#!/usr/bin/env php
+<?php
+/** Read-only post-install check; failures must not be reported as a successful upgrade. */
+if (PHP_SAPI !== 'cli') exit(1);
+try {
+    require dirname(__DIR__, 4) . '/include/cli_check.php';
+    if ((int) db_fetch_cell("SELECT status FROM plugin_config WHERE directory='icct_nms'") !== 1) {
+        throw new RuntimeException('ICCT NMS is not enabled. Review the Cacti installation log.');
+    }
+    foreach (['ntp', 'netflow'] as $protocol) {
+        require_once dirname(__DIR__, 2) . '/protocols/' . $protocol . '/services/' . $protocol . '_templates.php';
+        $hash = 'icct_nms_' . $protocol . '_template_hash';
+        $metrics = 'icct_nms_' . $protocol . '_metrics';
+        $ids = [];
+        foreach (['data_input'=>'input', 'data_template'=>'data', 'host_template'=>'device'] as $table=>$key) {
+            $rows = db_fetch_assoc_prepared('SELECT id FROM ' . $table . ' WHERE hash=?', [$hash($key)]);
+            if (count($rows) !== 1) throw new RuntimeException($protocol . ': missing or duplicate ' . $table);
+            $ids[$key] = (int) $rows[0]['id'];
+        }
+        $command = db_fetch_cell_prepared('SELECT input_string FROM data_input WHERE id=?', [$ids['input']]);
+        if ($command !== '<path_php_binary> -q <path_cacti>/plugins/icct_nms/protocols/' . $protocol . '/metrics.php <host_id>') {
+            throw new RuntimeException($protocol . ': data input command does not match the installed collector');
+        }
+        foreach (array_keys($metrics()) as $metric) {
+            $graph = (int) db_fetch_cell_prepared('SELECT id FROM graph_templates WHERE hash=?', [$hash('graph:' . $metric)]);
+            $output = (int) db_fetch_cell_prepared("SELECT COUNT(*) FROM data_template_rrd r JOIN data_input_fields f ON f.id=r.data_input_field_id WHERE r.data_template_id=? AND r.local_data_id=0 AND r.data_source_name=? AND f.data_input_id=? AND f.data_name=?", [$ids['data'], $metric, $ids['input'], $metric]);
+            $linked = $graph && db_fetch_cell_prepared('SELECT graph_template_id FROM host_template_graph WHERE host_template_id=? AND graph_template_id=?', [$ids['device'], $graph]);
+            $mapping = db_fetch_cell_prepared('SELECT data_name FROM poller_data_template_field_mappings WHERE data_template_id=? AND data_name=?', [$ids['data'], $metric]);
+            if (!$linked || $output !== 1 || !$mapping) throw new RuntimeException($protocol . ': incomplete graph/output/poller mapping for ' . $metric);
+        }
+        echo strtoupper($protocol) . ': native input, shared data template, ' . count($metrics()) . " graphs and poller mappings verified.\n";
+    }
+} catch (Throwable $error) {
+    fwrite(STDERR, $error->getMessage() . PHP_EOL);
+    exit(1);
+}

@@ -13,6 +13,22 @@ spec.loader.exec_module(setup)
 
 
 class BundleSafety(unittest.TestCase):
+    def test_application_install_checks_protocol_templates_after_enable(self):
+        commands = []
+        def command(args, **kwargs):
+            commands.append([str(part) for part in args])
+        with (patch.object(setup.sys, 'argv', ['setup.py', 'install', '--application-only']),
+              patch.object(setup.os, 'geteuid', return_value=0),
+              patch.object(setup, 'os_info', return_value=dict(family='rhel', id='rhel', version='9.8', arch='aarch64')),
+              patch.object(setup, 'validate_root', return_value=Path('/cacti')),
+              patch.object(setup, 'check_cacti_lifecycle'),
+              patch.object(setup, 'preflight', return_value='/usr/bin/php'),
+              patch.object(setup, 'run', side_effect=command)):
+            setup.main()
+        self.assertEqual(commands[-3][-1], '--install')
+        self.assertEqual(commands[-2][-1], '--enable')
+        self.assertTrue(commands[-1][-1].endswith('/installation/cli/check_protocol_templates.php'))
+
     def test_rhel_peer_discovery_is_provisioned_with_required_packages(self):
         with patch.object(setup, 'run') as run:
             setup.configure_peer_discovery({'family': 'rhel'})

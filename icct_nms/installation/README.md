@@ -411,3 +411,15 @@ authorized fields become editable as soon as its status is fresh, and recover wi
 reload after temporary unavailability. Entered port values are preserved during refreshes.
 Cacti management/installation permissions and the allowlisted privileged request path remain
 required. Ordinary page requests do not install services or obtain administrator privileges.
+
+### Native NTP and NetFlow template verification
+
+Fresh installs and upgrades install templates through Cacti's plugin lifecycle. Before reporting success, setup verifies the NTP and NetFlow input commands, shared data templates, all 17 NTP and 10 NetFlow graph templates, device-template links, and native poller output mappings. A missing component stops setup with an error. This check also runs with `--application-only`.
+
+Per-device data sources and graphs are created when the protocol is saved or network automation applies a configured device type. NTP creates the graphs supported by its collection method. Alarm rules come from the selected device type; alarm events appear only when measurements meet their thresholds. Template import alone does not create monitored devices or start exporters.
+
+Read-only verification after installation:
+
+```sh
+php /path/to/cacti/plugins/icct_nms/installation/cli/check_protocol_templates.php
+```
