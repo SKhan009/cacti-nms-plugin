@@ -13,6 +13,18 @@ spec.loader.exec_module(setup)
 
 
 class BundleSafety(unittest.TestCase):
+    def test_rhel_peer_discovery_is_provisioned_with_required_packages(self):
+        with patch.object(setup, 'run') as run:
+            setup.configure_peer_discovery({'family': 'rhel'})
+            run.assert_called_once_with([
+                'bash', setup.PLUGIN / 'shared/deployment/configure_peer_discovery_rhel.sh'
+            ])
+        with patch.object(setup, 'run') as run:
+            setup.configure_peer_discovery({'family': 'debian'})
+            run.assert_not_called()
+        self.assertTrue({'avahi', 'avahi-tools', 'coreutils'}.issubset(
+            setup.component_packages({'family': 'rhel'})))
+
     def test_receivers_start_before_the_trap_worker_and_reuse_authorization(self):
         with tempfile.TemporaryDirectory() as directory:
             authorization = Path(directory) / 'senders'
@@ -27,6 +39,11 @@ class BundleSafety(unittest.TestCase):
                     self.assertIn('syslog', str(commands[0][1]))
                     self.assertIn('traps', str(commands[1][1]))
                     self.assertEqual(commands[1][-2:], [authorization, listener])
+
+    def test_no_packages_receiver_does_not_require_embedded_media(self):
+        with patch.object(setup, 'run') as run:
+            setup.receiver_services(Path('/cacti'), 'worker', 'worker', {'family': 'rhel'}, no_packages=True)
+            self.assertEqual(run.call_args_list[0].kwargs['env']['ICCT_SKIP_PACKAGE_MEDIA'], '1')
 
     def test_receiver_upgrade_discovers_saved_trap_configuration(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -47,6 +64,8 @@ class BundleSafety(unittest.TestCase):
         def command(args, **kwargs):
             if any(str(part).endswith('package_runner.py') for part in args):
                 events.append('runner')
+            if any(str(part).endswith('configure_peer_discovery_rhel.sh') for part in args):
+                events.append('peer discovery')
         def unrelated(*args):
             events.append('other collectors')
             raise ValueError('unrelated collector failed')
@@ -62,7 +81,7 @@ class BundleSafety(unittest.TestCase):
               patch.object(setup, 'services', side_effect=unrelated)):
             with self.assertRaisesRegex(ValueError, 'unrelated collector failed'):
                 setup.main()
-        self.assertEqual(events, ['receivers', 'runner', 'other collectors'])
+        self.assertEqual(events, ['receivers', 'runner', 'peer discovery', 'other collectors'])
 
     def test_syslog_socket_check_rejects_an_unrelated_listener(self):
         helper = setup.PLUGIN / 'protocols/syslog/rhel/syslog_port.sh'

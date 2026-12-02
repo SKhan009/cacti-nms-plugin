@@ -258,21 +258,64 @@
             ping = document.querySelector('#network_ping_method'),
             notify = document.querySelector('#network_notification_enabled');
         const type = editor.querySelector('#network-onboard-type');
-        const choices = editor.querySelectorAll('input[type="checkbox"][name="onboard_protocols[]"]');
+        const choices = editor.querySelectorAll('input[data-type-protocol]');
         function selectTypeProtocols() {
             const inherited = new Set(JSON.parse(type.selectedOptions[0]?.dataset.protocols || '[]'));
+            const configured = new Set(JSON.parse(type.selectedOptions[0]?.dataset.configuredProtocols || '[]'));
             for (const choice of choices) {
-                choice.disabled = inherited.has(choice.value);
-                choice.checked = choice.disabled || choice.dataset.extra === '1';
-                choice.closest('label').querySelector('[data-protocol-extra]').disabled =
-                    !(choice.disabled && choice.dataset.extra === '1');
+                choice.disabled = true;
+                choice.checked = inherited.has(choice.value);
+                const row = choice.closest('label');
+                row.hidden = !configured.has(choice.value) && !choice.checked;
+                const origin = row.querySelector('.from-type');
+                origin.textContent = choice.checked ? 'Device type' : 'Disabled in device type';
+                origin.style.display = 'inline-block';
+                choice.setAttribute('aria-description', choice.checked
+                    ? 'Enabled by the selected device type.'
+                    : 'Disabled in the selected device type.');
             }
         }
-        for (const choice of choices) {
-            choice.addEventListener('change', () => { choice.dataset.extra = choice.checked ? '1' : '0'; });
+        let refreshingTypeStates = false;
+        async function refreshTypeProtocols() {
+            if (refreshingTypeStates || document.hidden) return;
+            refreshingTypeStates = true;
+            const status = editor.querySelector('#network-type-state-status');
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 10000);
+            try {
+                const url = new URL(location.href);
+                url.search = '?tab=networks&type_protocol_states=1';
+                url.hash = '';
+                const response = await fetch(url, {
+                    headers: { Accept: 'application/json' }, cache: 'no-store',
+                    credentials: 'same-origin', signal: controller.signal,
+                });
+                if (!response.ok) throw new Error();
+                const payload = await response.json();
+                if (!payload.types || typeof payload.types !== 'object') throw new Error();
+                for (const option of type.options) {
+                    if (!option.value) continue;
+                    const state = payload.types[option.value];
+                    if (!state || !Array.isArray(state.protocols) || !Array.isArray(state.configured)) continue;
+                    option.dataset.protocols = JSON.stringify(state.protocols);
+                    option.dataset.configuredProtocols = JSON.stringify(state.configured);
+                }
+                status.hidden = true;
+                selectTypeProtocols();
+            } catch (_) {
+                status.textContent = 'Could not refresh device type protocols. Reload to check the latest saved settings.';
+                status.hidden = false;
+            } finally {
+                clearTimeout(timeout);
+                refreshingTypeStates = false;
+            }
         }
-        type.addEventListener('change', selectTypeProtocols);
+        type.addEventListener('change', () => { selectTypeProtocols(); refreshTypeProtocols(); });
+        window.addEventListener('focus', refreshTypeProtocols);
+        window.addEventListener('pageshow', refreshTypeProtocols);
+        document.addEventListener('visibilitychange', refreshTypeProtocols);
         selectTypeProtocols();
+        refreshTypeProtocols();
         function visibility() {
             editor
                 .querySelectorAll('[data-network-schedules]')
@@ -307,21 +350,33 @@
         rows = [...document.querySelectorAll('#discoveredTable tr[data-method]')];
     const addDevice = document.querySelector('#manual-device-add');
     const choices = document.querySelectorAll('input[form="manual-device-form"]');
+    const selectAll = document.querySelector('#discoveredSelectAll');
+    const eligibleChoices = () => Array.from(choices).filter(choice =>
+        !choice.disabled && !choice.closest('tr').hidden);
     function updateSelection() {
-        if (addDevice) addDevice.disabled = !Array.from(choices).some(choice => choice.checked);
+        const eligible = eligibleChoices();
+        const selected = eligible.filter(choice => choice.checked).length;
+        if (addDevice) {
+            addDevice.disabled = selected === 0;
+            addDevice.textContent = selected > 1 ? `Add Devices (${selected})` : 'Add Device';
+        }
+        if (selectAll) {
+            selectAll.disabled = eligible.length === 0;
+            selectAll.setAttribute('aria-pressed', selected === 0 ? 'false' :
+                selected === eligible.length ? 'true' : 'mixed');
+        }
     }
-    for (const choice of choices) {
-        choice.addEventListener('change', () => {
-            if (choice.checked) {
-                for (const other of choices) other.checked = other === choice;
-            }
-            updateSelection();
-        });
-    }
+    for (const choice of choices) choice.addEventListener('change', updateSelection);
+    if (selectAll) selectAll.addEventListener('click', () => {
+        const eligible = eligibleChoices();
+        const checked = !eligible.every(choice => choice.checked);
+        for (const choice of eligible) choice.checked = checked;
+        updateSelection();
+    });
     let page = 1,
         filtered = [];
     function render() {
-        const limit = size.value === 'all' ? Math.max(1, filtered.length) : Number(size.value),
+        const limit = [5, 10, 25, 50, 100].includes(Number(size.value)) ? Number(size.value) : 10,
             pages = Math.max(1, Math.ceil(filtered.length / limit));
         page = Math.max(1, Math.min(page, pages));
         rows.forEach((row) => (row.hidden = true));

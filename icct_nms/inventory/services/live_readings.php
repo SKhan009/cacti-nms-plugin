@@ -41,6 +41,7 @@ function icct_nms_device_live_readings($host)
     }
     $ntp = icct_nms_ntp_assignment($id) ? icct_nms_ntp_current($id) : null;
     if ($ntp !== null) {
+        $ntp['readings'] = icct_nms_ntp_reading_values($ntp);
         $ntp['last_success_display'] = icct_nms_display_time($ntp['last_success']);
         $ntp['last_attempt_display'] = icct_nms_display_time($ntp['last_attempt']);
         $sample = $ntp['sample'] ?? [];
@@ -48,32 +49,31 @@ function icct_nms_device_live_readings($host)
             'source' => 'NTP', 'name' => 'Collection status', 'units' => '—',
             'reading' => $ntp['status'], 'alarm_enabled' => '—',
         ];
-        foreach ([
-            'offset_ms' => 'Clock offset',
-            'jitter_ms' => 'Jitter',
-            'peer_delay_ms' => 'Peer delay',
-        ] as $field => $label) {
+        foreach (icct_nms_ntp_reading_parameters(icct_nms_ntp_effective_method(icct_nms_ntp_assignment($id))) as $field => [$label, $units]) {
+            $parameter = $field === 'collection_ok' ? 'collection_available' : $field;
+            $enabledRule = array_filter($rules, static fn($rule) => ($rule['source'] ?? '') === 'ntp' && ($rule['parameter'] ?? '') === $parameter && !empty($rule['enabled']));
+            $value = $ntp['readings'][$field] ?? null;
             $rows[] = [
-                'source' => 'NTP', 'name' => $label, 'units' => 'ms',
-                'reading' => isset($sample[$field]) && is_numeric($sample[$field])
-                    ? number_format((float) $sample[$field], 3, '.', '')
+                'source' => 'NTP', 'name' => $label, 'units' => $units,
+                'reading' => is_numeric($value)
+                    ? number_format((float) $value, 3, '.', '')
                     : '—',
-                'alarm_enabled' => '—',
+                'alarm_enabled' => $enabledRule ? 'Yes' : 'No',
             ];
         }
     }
     if (icct_nms_netflow_assignment($id)) {
         $enabled = $host['disabled'] === '' && icct_backend_protocol_enabled($id, 'netflow');
-        $live = $enabled ? icct_nms_netflow_live_readings($id) : null;
+        $live = $enabled ? icct_nms_netflow_native_current($id) : null;
         $rows[] = [
             'source' => 'NetFlow / IPFIX', 'name' => 'Flow collection', 'units' => '—',
             'reading' => !$enabled ? 'Disabled' : ($live['flows']
                 ? $live['flows'] . ' flows in the last 5 minutes; latest ' .
-                    icct_nms_display_time((int) $live['latest_epoch']) . ' IST'
-                : 'No flows in the last 5 minutes'),
+                    icct_nms_display_time((int) $live['latest_epoch'])
+                : ($live['health'] ?? 'Not collected')),
             'alarm_enabled' => '—',
         ];
-        foreach (icct_nms_netflow_rule_metrics() as $metric => [$label, $unit]) {
+        foreach (icct_nms_netflow_metrics() as $metric => [$label, $unit]) {
             $value = $live['values'][$metric] ?? null;
             $rows[] = [
                 'source' => 'NetFlow / IPFIX', 'name' => $label, 'units' => $unit,

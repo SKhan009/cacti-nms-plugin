@@ -1,0 +1,20 @@
+--- a/lib/api_poller.php
++++ b/lib/api_poller.php
+@@ -69,6 +69,17 @@
+ 			$host['hostname'] = 'None';
+ 
+ 			$hosts[0] = $host;
++		}
++
++		// Legacy non-SNMP devices may contain NULL credentials. The poller cache
++		// requires strings even for Script/Command inputs; leave the saved host intact.
++		foreach (array('snmp_community', 'snmp_username', 'snmp_password',
++			'snmp_auth_protocol', 'snmp_priv_passphrase', 'snmp_priv_protocol',
++			'snmp_context', 'snmp_engine_id') as $field) {
++			$host[$field] = $host[$field] ?? '';
++		}
++		foreach (array('snmp_version', 'snmp_timeout', 'snmp_port') as $field) {
++			$host[$field] = $host[$field] ?? 0;
+ 		}
+ 
+ 		/* the $host_field_override array can be used to override certain host fields in the poller cache */

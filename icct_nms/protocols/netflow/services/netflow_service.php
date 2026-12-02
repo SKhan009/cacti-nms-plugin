@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/netflow_rules.php';
+require_once __DIR__ . '/netflow_metrics.php';
 
 function icct_nms_netflow_is_loopback($address)
 {
@@ -144,11 +145,17 @@ function icct_nms_netflow_assignment($id)
     $raw = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', [
         'netflow_config_' . (int) $id,
     ]);
-    $extra = $raw ? json_decode($raw, true, 32, JSON_THROW_ON_ERROR) : [];
-    if (!is_array($extra)) {
-        throw new RuntimeException(
-            'Invalid saved NetFlow configuration. Review and save this device.',
-        );
+    $configurationError = [];
+    try {
+        $extra = $raw ? json_decode($raw, true, 32, JSON_THROW_ON_ERROR) : [];
+        if (!is_array($extra)) {
+            throw new UnexpectedValueException('Expected NetFlow settings.');
+        }
+    } catch (JsonException | UnexpectedValueException $error) {
+        // Keep the editor accessible for repair, but never collect with guessed settings.
+        $extra = [];
+        $configurationError = ['configuration_error' =>
+            'Invalid saved NetFlow configuration. Review the displayed defaults and save this device before collection can resume.'];
     }
 
     $alarmSettings = json_decode((string) db_fetch_cell_prepared(
@@ -160,6 +167,7 @@ function icct_nms_netflow_assignment($id)
         $row,
         $extra,
         array_intersect_key(is_array($alarmSettings) ? $alarmSettings : [], icct_nms_netflow_alarm_ranges()),
+        $configurationError,
     );
 }
 function icct_nms_netflow_save($id, $host, $input)
@@ -172,9 +180,7 @@ function icct_nms_netflow_save($id, $host, $input)
 function icct_nms_netflow_store_assignment($id, $host, $input)
 {
     $saved = icct_nms_netflow_assignment($id);
-    $preset = function_exists('icct_nms_netflow_profiles')
-        ? (icct_nms_netflow_profiles()[(int) ($input['version'] ?? 0)] ?? icct_nms_protocol_presets()['netflow'] ?? [])
-        : [];
+    $preset = function_exists('icct_nms_protocol_presets') ? (icct_nms_protocol_presets()['netflow'] ?? []) : [];
     $v = icct_nms_netflow_validate($input + array_intersect_key($saved + $preset, icct_nms_netflow_alarm_ranges()));
     $source = trim((string) ($input['exporter_address'] ?? ''));
     if ($source === '') {
@@ -226,6 +232,8 @@ function icct_nms_netflow_store_assignment($id, $host, $input)
                 'DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
             ['netflow_config_' . (int) $id, json_encode($v, JSON_THROW_ON_ERROR)],
         );
+        require_once __DIR__ . '/netflow_native.php';
+        icct_nms_netflow_native_bind((int) $id);
         icct_backend_category_execute('COMMIT', []);
     } catch (Throwable $e) {
         icct_backend_category_execute('ROLLBACK', []);
@@ -499,9 +507,9 @@ function icct_nms_netflow_read($id, $input)
     $filter = icct_nms_netflow_filter($id, $input);
     $where = $filter['where'];
     $args = $filter['args'];
-    $size = (int) ($input['size'] ?? 25);
+    $size = (int) ($input['size'] ?? 10);
     if (!in_array($size, [10, 25, 50, 100], true)) {
-        $size = 25;
+        $size = 10;
     }
     $totals = db_fetch_row_prepared(
         'SELECT COUNT(*) AS flows,COALESCE(SUM(bytes),0) AS bytes,COALESCE(SUM(packets),0) AS ' .
@@ -526,21 +534,6 @@ function icct_nms_netflow_read($id, $input)
     $chartInterval = max(300, (int) ceil(($filter['end'] - $filter['start']) / 300 / 300) * 300);
     $chart = icct_nms_netflow_chart($where, $args, $chartInterval);
     $live = ($input['live'] ?? '') === '1';
-    $liveChart = null;
-    if ($live) {
-        $interval = 30;
-        $end = intdiv(time(), $interval) * $interval;
-        $start = $end - 300;
-        $liveChart = [
-            'rows' => icct_nms_netflow_chart(
-                'host_id=? AND last_seen>=FROM_UNIXTIME(?) AND last_seen<FROM_UNIXTIME(?)',
-                [(int) $id, $start, $end],
-                $interval,
-            ),
-            'interval' => $interval,
-            'range' => [$start, $end - $interval],
-        ];
-    }
     $eventWhere = ['e.host_id=?'];
     $eventArgs = [(int) $id];
     $eventWhere[] = 'e.updated_at BETWEEN ? AND ?';
@@ -575,9 +568,7 @@ function icct_nms_netflow_read($id, $input)
     $reception = icct_nms_netflow_reception($id);
     return [
         'totals' => $totals,
-        'live_readings' => $live ? icct_nms_netflow_live_readings($id) : null,
-        'historical_readings' => $live ? icct_nms_netflow_last_readings($id) : null,
-        'live_chart' => $liveChart,
+        'live_readings' => $live ? icct_nms_netflow_native_current($id) : null,
         'rankings' => $rankings,
         'chart' => $chart,
         'chart_interval' => $chartInterval,
@@ -629,8 +620,8 @@ function icct_nms_netflow_reception($id, bool $details = false): array
             array_map('intval', $worker['failed_ports'] ?? []),
             true,
         );
-    $noFlowTimeout = (int) ($assignment['no_flow_timeout'] ?? 0)
-        ?: max(180, 2 * (int) ($assignment['active_timeout'] ?? 0) + 120);
+    $noFlowTimeout = max(2 * icct_nms_netflow_sample_interval((int) $id) + 30,
+        2 * (int) ($assignment['active_timeout'] ?? 60) + 120);
     $lastData = (int) ($state['last_data_epoch'] ?? 0);
     $health = !$assignment
         ? 'Not configured'
@@ -705,4 +696,39 @@ function icct_nms_netflow_last_readings($id)
     );
     return $latest > 0 && $latest < time() - 300
         ? icct_nms_netflow_live_readings($id, $latest) : null;
+}
+
+/** Current UI values are the same physical sample returned to the native Cacti data source. */
+function icct_nms_netflow_sample_hash(array $assignment): string
+{
+    return hash('sha256', json_encode(array_intersect_key($assignment, array_flip([
+        'exporter_address','version','sampling_rate','collector','port','lan_cidrs','wan_interfaces'
+    ])), JSON_THROW_ON_ERROR));
+}
+function icct_nms_netflow_native_current(int $id): array
+{
+    $empty = ['values'=>[], 'flows'=>0, 'latest_epoch'=>0, 'observed_epoch'=>null, 'health'=>'Not collected'];
+    $host = db_fetch_row_prepared("SELECT disabled,deleted FROM host WHERE id=?", [$id]);
+    $assignment = icct_nms_netflow_assignment($id);
+    if (!$host || $host['disabled'] !== '' || $host['deleted'] !== '' || !$assignment || !$assignment['enabled'] ||
+        !icct_backend_protocol_enabled($id, 'netflow')) return array_replace($empty, ['health'=>'Disabled']);
+    $raw = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['netflow_sample_' . $id]);
+    if (!$raw) return $empty;
+    $sample = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
+    if (($sample['configuration'] ?? '') !== icct_nms_netflow_sample_hash($assignment)) return array_replace($empty, ['health'=>'Settings changed']);
+    $step = icct_nms_netflow_sample_interval($id);
+    $age = time() - (int) ($sample['observed_epoch'] ?? 0);
+    if ($age < 0 || $age > 2 * $step + 30) return array_replace($empty, ['health'=>'Stale', 'observed_epoch'=>$sample['observed_epoch'] ?? null]);
+    $sample['values']['distributed_syn_rate'] = $sample['values']['distributed_syn'] ?? null;
+    if (empty($sample['values']['collector_ok'])) $sample['flows'] = 0;
+    unset($sample['configuration']);
+    return $sample;
+}
+
+function icct_nms_netflow_sample_interval(int $id): int
+{
+    $binding = json_decode((string) db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['netflow_native_' . $id]), true);
+    $step = (int) db_fetch_cell_prepared('SELECT rrd_step FROM data_template_data WHERE local_data_id=?', [(int) ($binding['local_data_id'] ?? 0)]);
+    $step = $step > 0 ? $step : max(1, (int) read_config_option('poller_interval'));
+    return $step;
 }

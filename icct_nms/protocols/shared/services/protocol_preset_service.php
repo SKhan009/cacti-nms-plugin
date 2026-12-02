@@ -85,21 +85,6 @@ function icct_nms_protocol_presets()
     }
     return $values;
 }
-/** Version profiles are separate from the active defaults inherited by new devices. */
-function icct_nms_netflow_profiles()
-{
-    $json = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', [
-        'protocol_netflow_versions',
-    ]);
-    if (!$json) {
-        return [];
-    }
-    $profiles = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
-    if (!is_array($profiles)) {
-        throw new RuntimeException('Invalid NetFlow version presets.');
-    }
-    return array_intersect_key($profiles, array_flip([5, 7, 9, 10]));
-}
 function icct_nms_protocol_variants()
 {
     return [
@@ -242,7 +227,9 @@ function icct_nms_protocol_preset_validate($protocol, $input)
         }
         $out['monitoring'] = !empty($input['monitoring']) ? '1' : '0';
     } elseif ($protocol === 'ntp') {
+        require_once __DIR__ . '/../../ntp/services/ntp_presets.php';
         $out = icct_nms_ntp_validate($out + array_intersect_key($input, array_flip(icct_nms_ntp_optional_fields())));
+        $out += icct_nms_ntp_options($input);
     } elseif ($protocol === 'netflow') {
         $out = icct_nms_netflow_validate($out);
     } elseif ($protocol === 'syslog') {
@@ -287,13 +274,8 @@ function icct_nms_save_protocol_preset($input)
     }
     try {
         $presets = icct_nms_protocol_presets();
-        $profiles =
-            $protocol === 'netflow'
-                ? icct_nms_netflow_profiles()
-                : ($variant
-                    ? icct_nms_protocol_profiles()
-                    : []);
-        $profileField = $protocol === 'netflow' ? 'version' : $variant['field'] ?? null;
+        $profiles = $variant ? icct_nms_protocol_profiles() : [];
+        $profileField = $variant['field'] ?? null;
         $profile = $profileField ? (string) $values[$profileField] : 'default';
         $previous = $presets[$protocol] ?? [];
         if ($profileField) {
@@ -307,21 +289,13 @@ function icct_nms_save_protocol_preset($input)
         $baseline = icct_nms_protocol_inheritance_baseline();
         $priorBaseline = $baseline;
         foreach (array_intersect_key($previous, $values) as $field => $value) {
-            if ($field !== $profileField && $field !== 'console_refresh_seconds' && (string) $value !== (string) $values[$field]) {
+            if ($field !== $profileField && $field !== 'console_refresh_seconds' && is_scalar($value) && is_scalar($values[$field]) && (string) $value !== (string) $values[$field]) {
                 $baseline[$protocol][$profile][$field] ??= $value;
             }
         }
         $presets[$protocol] = $values;
         icct_backend_category_execute('START TRANSACTION', []);
         try {
-            if ($protocol === 'netflow') {
-                $profiles[(int) $values['version']] = $values;
-                icct_backend_category_execute(
-                    'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON ' .
-                        'DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
-                    ['protocol_netflow_versions', json_encode($profiles, JSON_THROW_ON_ERROR)],
-                );
-            }
             if ($variant) {
                 $profiles[$protocol][(string) $values[$variant['field']]] = $values;
                 icct_backend_category_execute(
@@ -417,9 +391,6 @@ function icct_nms_protocol_record_overrides($id, $action, $input)
         return;
     }
     $defaults = icct_nms_protocol_presets()[$protocol] ?? [];
-    if ($protocol === 'netflow') {
-        $defaults = icct_nms_netflow_profiles()[(int) ($input['version'] ?? 0)] ?? $defaults;
-    }
     $variant = icct_nms_protocol_variants()[$protocol] ?? null;
     if ($variant) {
         $defaults =

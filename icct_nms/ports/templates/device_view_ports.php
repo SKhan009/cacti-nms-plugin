@@ -103,7 +103,9 @@ if (!isset($profile)) {
         }
     }
 }
-$slots = icct_nms_port_slots($portView['ports'], $profile['physical_ports'] ?? null);
+require_once __DIR__ . '/../../inventory/discovery/services/onboarding_snapshot.php';
+$savedType = icct_nms_onboarding_type((int) $id, ['category_id'=>$profile['category_id'] ?? 0, 'device_type'=>$profile['name'] ?? '']);
+$slots = icct_nms_port_slots($portView['ports'], ($savedType ?? $profile)['physical_ports'] ?? null);
 $physicalPorts = array_values(
     array_filter($slots['chassis'], static fn ($port) => empty($port['placeholder'])),
 );

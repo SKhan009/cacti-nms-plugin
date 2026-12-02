@@ -183,7 +183,8 @@
         ]) {
             const span = document.createElement('span');
             span.className = key;
-            span.textContent = label + ': ' + (counts[key] || 0);
+            const saved = activeView === 'map' && key === 'total' ? savedPeerCount : 0;
+            span.textContent = label + ': ' + ((counts[key] || 0) + saved);
             target.append(span);
         }
     }
@@ -201,6 +202,22 @@
             }
         });
     }
+    const pairedLayer = L.layerGroup().addTo(map);
+    let pairedPoints = [];
+    let savedPeerCount = 0;
+    document.addEventListener('icct:map-peers', ({ detail }) => {
+        savedPeerCount = detail.length;
+        statusTotals();
+        pairedPoints = detail.filter(peer => Array.isArray(peer.coordinates));
+        pairedLayer.clearLayers();
+        for (const peer of pairedPoints) {
+            const label = document.createElement('span');
+            label.textContent = peer.address;
+            L.circleMarker(peer.coordinates, { radius: 5, weight: 2, color: '#805500' })
+                .addTo(pairedLayer).bindTooltip(label, { permanent: true, direction: 'top' });
+        }
+    });
+    document.dispatchEvent(new Event('icct:request-map-peers'));
     function drawLnms() {
         Object.values(markers).forEach((marker) => marker.remove());
         Object.keys(markers).forEach((key) => delete markers[key]);
@@ -238,6 +255,11 @@
                 node.name + ' · ' + node.address + ' · ' + node.status,
             );
         });
+        const missing = lnms.nodes.filter(node => !node.coordinates);
+        if (missing.length) {
+            notice.textContent = 'Location unavailable: ' + missing.map(node => node.name).join(', ');
+            notice.hidden = false;
+        }
         const byId = Object.fromEntries(lnms.nodes.map((node) => [node.id, node]));
         (lnms.links || []).forEach((link) => {
             const a = byId[link.source],
@@ -272,7 +294,7 @@
             countryView = true;
             return;
         }
-        const points = lnms.nodes
+        const points = lnms.nodes.concat(pairedPoints)
             .filter((node) => node.coordinates)
             .map((node) => node.coordinates);
         if (points.length && !points.every((point) => indiaBounds.contains(point))) {

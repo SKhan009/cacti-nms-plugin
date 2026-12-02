@@ -4,6 +4,102 @@
 
 `icct_nms` is an independent Cacti 1.2.31 plugin implementing the shared responsive Device Mgmt designs. It works with the NMS plugin disabled or uninstalled. Runtime requests and collectors use only Cacti core tables and this plugin's `plugin_icct_nms_*` tables. There is no other-plugin database lookup or fallback.
 
+## Version 1.4.55
+
+The shared alarm editor has one Protocol / alarm source selector. Protocol metrics
+use graph data sources; SNMP retains OID/MIB and Trap/Inform routes. Syslog is
+excluded. Saved legacy rules and their histories remain unchanged.
+
+## Version 1.4.54
+
+NTP collection choices are Direct NTP, Local chrony and verified SSH. The Automatic
+choice and new-device default checkbox are removed. Existing Automatic assignments
+continue polling unchanged; their editors display the effective method. Legacy
+Automatic presets/types resolve to Direct NTP when selected in a new draft.
+
+## Version 1.4.53
+
+NTP forms hide collection timing, UDP port, retention, alarm limits and notification
+controls. Saved values continue automatically; alarm edits use the shared
+graph-template/data-source workflow. Collection method and Static/DHCP remain.
+
+## Version 1.4.52
+
+Restored the shared Collection method dropdown in Add/Edit Device as well as
+Protocol Presets and Device Types: Automatic, Direct NTP, Local collector chrony,
+and Device chrony over verified SSH. New devices default to Automatic; saved
+methods and failed-save drafts keep their selection. Static/DHCP, automatic graph
+selection, and the graph/data-source alarm workflow remain unchanged.
+
+## Version 1.4.51
+
+Devices with existing NTP reading alarms now open the Alarms editor on Protocol
+NTP and native Data sources when NTP graphs are associated. New alarms use the
+same graph-template/data-source/threshold controls and RRD evaluation as SNMP.
+Existing direct-reading rules and alarm identities remain available and unchanged.
+
+## Version 1.4.50
+
+NTP forms automatically enable all graph groups and no longer show graph-group
+checkboxes. Saving loads every graph supported by the collection method even
+when the selected preset or device type previously selected a subset. Existing
+shared data sources, alarm rules and measurement history are preserved.
+
+## Version 1.4.49
+
+NTP settings use the original flat form with NTP source addressing, Static and
+DHCP radio labels. The inner Advanced settings accordion and explanatory
+paragraphs are removed. Collection defaults, alarm handling and saved values
+remain unchanged.
+
+## Version 1.4.48
+
+Add/Edit Device loads NTP collection settings automatically and uses the existing
+Alarms protocol/type dropdowns for NTP parameters, readings and alarm rules.
+The duplicate named-preset, collection-method and alarm-limit controls are removed
+from the device NTP panel. Presets and Device Types retain their full editors;
+remaining advanced settings, saved collection methods and alarm policies are preserved.
+New unassigned devices start in Automatic mode; explicit Device Type settings still apply.
+
+## Version 1.4.47
+
+New-device protocol selection no longer treats suggested SNMP settings as an
+existing assignment. NTP-only saves skip removing an unconfigured SNMP panel.
+SNMP removal preserves credentials without validating inactive fields; v1/v2
+saves normalize empty unused v3 selectors while retaining v3 validation.
+
+## Version 1.4.46
+
+NTP settings now keep the preset, collection method and main alarm limits visible.
+Advanced settings contain collection timing, retention, graph selection, custom
+source/port and alarm replacement. Irrelevant UDP fields are hidden for chrony;
+preset and device-type loading update the same shared form without changing saved
+values. Opening a device does not reapply or overwrite its preset.
+
+## Version 1.4.45
+
+Installation saves four NTP method presets, a default preset for new NTP devices, and an NTP Server device-rule link to the native Cacti template chain. Protocol selection loads the saved preset; saving a device provisions all 17 graphs on one shared data source. Supported selected graphs appear in Device → Graphs. Existing devices retain settings, alarms and history. Protocol Presets can select which saved preset new NTP devices use.
+
+## Version 1.4.44
+
+NTP graphs now appear only in Device → Graphs, using the shared cards, search, pagination, time ranges, thumbnails and graph actions. The NTP panel retains readings, alarms and history. Existing NTP graph bookmarks redirect to Graphs; selected graph groups and Cacti graph permissions are respected. Automatic refresh uses the shared controls and preserves custom time ranges. Collection settings, native graphs and stored history are unchanged.
+
+## Version 1.4.43
+
+NTP uses the same collection, addressing and alarm-limit controls in Protocol Presets, Device Type and Add/Edit Device. Device type inheritance now carries graph selections and retention, and updates the address selector when loading a preset. The common server fields remain visible with irrelevant controls disabled for the selected method. Simple device alarm-limit edits update their corresponding FCAPS rules while retaining unrelated rules and metadata; custom or multiple matches remain in the full alarm editor. Existing device assignments remain independent of later preset changes.
+
+## Version 1.4.42
+
+NTP exposes 46 numeric readings and matching FCAPS alarm parameters, retaining the established 17-field native graph contract. Expanded peer details are stored with each observation. The graph-only tab now refreshes after a new reading. New alarm starters stay disabled until explicitly selected. Poll-slot scheduling prevents timing jitter from skipping samples, and upgrades retain blank alarm descriptions. The dependency catalogue now includes peer-discovery packages. See the [NTP guide](protocols/ntp/README.md).
+
+Validated on the RHEL VM with real chrony and verified SSH reads, the deployed broker, native Cacti PHP polling/RRD output, all NTP graph images and live Chrome refresh. Portable regressions pass (41 PHP/JavaScript suites; 72 Python tests passed, one environment-specific test skipped). Cacti 1.2.31 needed the included null-SNMP poller-cache compatibility patch; saved host settings and historical rows were verified against the pre-upgrade database backup.
+
+## Version 1.4.41
+
+NTP now uses named presets and a native Cacti Data Input Method, shared Data Template/Data Source, Graph Templates and Device Template. The old NTP poller-hook loop and SSH timer are removed. Migration retains device settings, current observations, history and FCAPS alarm identities/acknowledgements. New readings store expanded metrics and device/server/preset provenance; missing values remain unknown. See the [NTP configuration and upgrade guide](protocols/ntp/README.md).
+
+Validated with a disposable Cacti/MariaDB installation, real loopback UDP, native RRD updates and graph rendering, migration/recovery tests and concurrent CLI inputs. Live Linux chrony, the deployed SSH broker and target poller/Spine remain deployment checks. The portable regression run has an existing unrelated offline package-catalog failure; this source release is not a certified offline installer.
+
 ## Version 1.4.37
 
 Fullscreen Image View now gives the shared topology surface the full remaining panel height. Rack View fits cabinets to the available height, retains zoom with scrollable overflow, and keeps editing controls and the alarm legend visible. Map View retains its existing resize/fit behavior and can shrink below its normal minimum height in fullscreen. Hidden views remain hidden. Live browser checks covered image zoom/fit/edit, rack zoom/fit/edit, map zoom/reset, switching views while fullscreen, and return to normal layouts; no saved placements were changed.

@@ -85,6 +85,10 @@ function icct_nms_protocol_starters()
             'interval_seconds' => $ntpInterval,
             'stale_seconds' => 3 * $ntpInterval,
             'server_address' => '',
+            'server_port' => 123,
+            'expected_source' => '',
+            'retention_days' => 30,
+            'graphs' => array_keys(icct_nms_ntp_graph_groups()),
             'maximum_offset_ms' => $ntpFaultDefaults['absolute_offset_ms']['maximum'],
             'maximum_delay_ms' => $ntpFaultDefaults['peer_delay_ms']['maximum'],
             'alarm_unsynchronized' => $ntpFaultDefaults['synchronized']['enabled'] ? '1' : '0',
@@ -110,31 +114,13 @@ function icct_nms_seed_protocol_presets()
         foreach ($starters as $protocol => $starter) {
             $allowed = array_flip(icct_nms_protocol_preset_fields($protocol));
             if ($protocol === 'ntp') {
-                $allowed += array_flip(icct_nms_ntp_optional_fields());
+                $allowed += array_flip(icct_nms_ntp_setting_fields());
             } elseif ($protocol === 'syslog') {
                 $allowed['console_refresh_seconds'] = true;
             }
             $presets[$protocol] = array_replace(
                 $starter,
                 array_intersect_key($before[$protocol] ?? [], $allowed),
-            );
-        }
-        $oldProfiles = icct_nms_netflow_profiles();
-        $profiles = [];
-        foreach ([5, 7, 9, 10] as $version) {
-            $base = array_replace($starters['netflow'], [
-                'version' => $version,
-                'port' => $version === 10 ? 4739 : 2055,
-            ]);
-            $existing =
-                $oldProfiles[$version] ??
-                ((int) ($before['netflow']['version'] ?? 0) === $version
-                    ? $before['netflow'] ?? []
-                    : []);
-            $profiles[$version] = array_replace(
-                $base,
-                array_intersect_key($existing, array_flip(icct_nms_netflow_fields())),
-                ['version' => $version],
             );
         }
         $oldVersions = icct_nms_protocol_profiles();
@@ -166,7 +152,6 @@ function icct_nms_seed_protocol_presets()
             foreach (
                 [
                     'protocol_defaults' => [$before, $presets],
-                    'protocol_netflow_versions' => [$oldProfiles, $profiles],
                     'protocol_versions' => [$oldVersions, $versions],
                 ]
                 as $key => [$old, $new]

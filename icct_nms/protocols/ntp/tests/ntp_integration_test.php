@@ -21,7 +21,9 @@ require_once $config['base_path'] . '/lib/auth.php';
 $_SESSION = ['sess_user_id' => 1];
 require_once __DIR__ . '/../../../shared/services/bootstrap.php';
 icct_nms_backend();
-require_once __DIR__ . '/../services/ntp_collector.php';
+require_once __DIR__ . '/../services/ntp_input.php';
+require_once __DIR__ . '/../services/ntp_migration.php';
+icct_nms_ntp_native_migrate();
 require_once __DIR__ . '/../../shared/services/protocol_seed.php';
 require_once __DIR__ . '/../../shared/services/protocol_service.php';
 function ntpIntegration($condition, $message)
@@ -78,7 +80,7 @@ ntpIntegration(
 
 // Protocol presets change drafts only. Alarm policy belongs to the shared FCAPS editor.
 $original = icct_nms_ntp_assignment($id);
-icct_nms_save_protocol_preset(array_replace($preset, ['preset_protocol' => 'ntp', 'timeout' => 6]));
+icct_nms_save_protocol_preset(array_replace($preset, ['preset_protocol' => 'ntp', 'timeout' => 6, 'ntp_preset_name' => 'Chrony integration preset']));
 ntpIntegration(
     icct_nms_ntp_assignment($id)['timeout'] === $original['timeout'],
     'Preset edited assignment.',
@@ -235,7 +237,7 @@ ntpIntegration(
 icct_backend_protocol_state_write($id, 'ntp', false);
 ntpIntegration(icct_nms_ntp_current($id)['status'] === 'Disabled', 'Disabled NTP still active.');
 ntpIntegration(
-    icct_nms_ntp_due('local', $config['poller_id']) === [],
+    icct_nms_ntp_native_input($id) === [],
     'Disabled device scheduled.',
 );
 icct_backend_protocol_state_write($id, 'ntp', true);

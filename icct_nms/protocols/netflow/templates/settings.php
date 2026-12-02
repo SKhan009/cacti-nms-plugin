@@ -58,13 +58,13 @@ $nfRanges = [
     'syn_pps_threshold' => [1, 100000000],
 ];
 $nfGroups = [
-    'Collection' => ['version', 'collector', 'port', 'no_flow_timeout'],
+    'Collection' => ['version', 'collector', 'port'],
     'Exporter settings' => ['active_timeout', 'inactive_timeout', 'sampling_rate'],
     'Traffic classification' => ['lan_cidrs'],
 ];
 $nfInterfaces = [];
 $nfGroups['Traffic classification'][] = 'wan_interfaces';
-$nfGroups['Alarm thresholds'] = array_keys(icct_nms_netflow_alarm_ranges());
+
 if (!$presetMode) {
     $nfInterfaces = icct_nms_netflow_cached_interfaces($id);
 }
@@ -177,9 +177,7 @@ if (!$presetMode) {
         <p role="status" data-netflow-test-result hidden></p>
     </div>
 <?php endif; ?>
-<?php if (!$presetMode && $netflowSaved): ?>
-    <p>Alarm limits show the current device settings. Edit them in <a href="inventory/controllers/device.php?id=<?= (int) $id ?>#fcaps">FCAPS</a>.</p>
-<?php endif; ?>
+
 <div class="protocol-actions">
     <button
         class="button primary"

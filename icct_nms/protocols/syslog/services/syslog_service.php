@@ -115,7 +115,7 @@ function icct_nms_syslog_device_created($host)
                 [getmypid(), (int) $host['poller_id']]
             ) : 0;
             if (!$networkId) {
-                $networkId = (int) db_fetch_cell_prepared('SELECT network_id FROM automation_devices WHERE ip=?', [$host['hostname']]);
+                $networkId = (int) db_fetch_cell_prepared('SELECT d.network_id FROM automation_devices d JOIN automation_networks n ON n.id=d.network_id WHERE d.ip=? AND n.poller_id=? ORDER BY d.id DESC LIMIT 1', [$host['hostname'], (int) $host['poller_id']]);
             }
             icct_nms_automation_host_created($host, $networkId);
         } catch (Throwable $error) {

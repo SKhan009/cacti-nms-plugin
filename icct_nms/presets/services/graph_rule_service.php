@@ -95,7 +95,7 @@ function icct_nms_graph_preview(array $rule, string $group, int $page): array
     global $config;
     require_once $config['base_path'] . '/lib/api_automation.php';
     require_once $config['base_path'] . '/lib/data_query.php';
-    $pageSize = 25;
+    $pageSize = 10;
     $limit = ' LIMIT ' . ($pageSize + 1) . ' OFFSET ' . ((min($page, 100000000) - 1) * $pageSize);
     if ($group === 'hosts') {
         $columns = ['description'=>__('Description'), 'hostname'=>__('Hostname'), 'status'=>__('Status'),

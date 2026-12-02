@@ -42,6 +42,12 @@ const iconPreview = document.querySelector('#device-type-icon-preview');
 const iconGrid = document.querySelector('#icon-picker-grid');
 const iconToggle = document.querySelector('#icon-picker-toggle');
 const typeSaveButton = document.querySelector('#save-device-type');
+function updateTypeSaveState() {
+    if (!typeEditor || !typeSaveButton) return;
+    typeSaveButton.textContent = typeEditor.elements.type_id.value ? 'Save' : 'Add';
+    typeSaveButton.disabled = !typeEditor.elements.type_name.value.trim();
+}
+typeEditor?.elements.type_name.addEventListener('input', updateTypeSaveState);
 const typeList = document.querySelector('.device-types-list');
 const typeAdd = document.querySelector('#add-device-type');
 const typeShell = document.querySelector('#device-type-shell');
@@ -55,6 +61,7 @@ function showTypeStep(step) {
     });
     typeEditor.querySelectorAll('.steps li').forEach((item, index) => {
         item.classList.toggle('current', index === step);
+        item.classList.toggle('complete', index < step);
         const button = item.querySelector('button');
         if (index === step) button.setAttribute('aria-current', 'step');
         else button.removeAttribute('aria-current');
@@ -193,9 +200,28 @@ const protocolForms = [...(typeProtocolPanel?.querySelectorAll('form') || [])]
 const changedForms = new Set(protocolForms.filter(form => retrySections.includes(form.elements.preset_protocol.value)));
 const formSnapshot = form => JSON.stringify([...new FormData(form)]);
 const initialValues = new Map(protocolForms.map(form => [form, formSnapshot(form)]));
-function selectTypeProtocols(keys) {
+// A disabled protocol remains configured; removing it drops it from the preset.
+for (const section of protocolSections) {
+    const key = section.id.slice('protocol-'.length);
+    section.querySelector('.delete-protocol').setAttribute('aria-label', 'Remove ' + key.toUpperCase());
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.className = 'type-protocol-switch';
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-label', 'Enable ' + key.toUpperCase());
+    toggle.checked = true;
+    toggle.addEventListener('click', event => event.stopPropagation());
+    toggle.addEventListener('change', () => {
+        section.dataset.enabled = toggle.checked ? 'true' : 'false';
+    });
+    section.querySelector('summary').insertBefore(toggle, section.querySelector('.delete-protocol'));
+}
+function selectTypeProtocols(keys, enabled = keys) {
     for (const section of protocolSections) {
-        section.hidden = !keys.includes(section.id.slice('protocol-'.length));
+        const key = section.id.slice('protocol-'.length);
+        section.hidden = !keys.includes(key);
+        section.querySelector('.type-protocol-switch').checked = !keys.includes(key) || enabled.includes(key);
+        section.dataset.enabled = section.querySelector('.type-protocol-switch').checked ? 'true' : 'false';
         section.open = false;
     }
 }
@@ -249,6 +275,7 @@ typeEditor?.addEventListener('formdata', event => {
     for (const section of protocolSections.filter(item => !item.hidden)) {
         const key = section.id.slice('protocol-'.length);
         event.formData.append('type_protocols[]', key);
+        if (!section.querySelector('.type-protocol-switch').checked) event.formData.append('type_disabled_protocols[]', key);
         if (key === 'snmp' && coreSnmpPreset) {
             if (newSnmp && !newSnmp.hidden) {
                 event.formData.set('new_snmp[version]', newSnmpVersion.value);
@@ -260,10 +287,10 @@ typeEditor?.addEventListener('formdata', event => {
                 }
             }
             for (const panel of section.querySelectorAll('[data-core-item]')) {
-                if (panel.dataset.snmpPreset !== coreSnmpPreset.value) continue;
+                if (!/^[1-9]\d*$/.test(panel.dataset.snmpPreset)) continue;
                 for (const field of panel.querySelectorAll('[data-core-field][data-edited]')) {
                     if (field.dataset.coreField === 'snmp_security_level') continue;
-                    event.formData.append(`core_options[${panel.dataset.coreItem}][${field.dataset.coreField}]`, field.value);
+                    event.formData.append(`core_option_sets[${panel.dataset.snmpPreset}][${panel.dataset.coreItem}][${field.dataset.coreField}]`, field.value);
                 }
             }
         }
@@ -272,7 +299,9 @@ typeEditor?.addEventListener('formdata', event => {
             const sectionKey = form.elements.preset_protocol.value;
             for (const [name, value] of new FormData(form)) {
                 if (typeof value === 'string' && !['action', 'preset_protocol', '__csrf_magic', 'snmp_community'].includes(name) && form.elements.namedItem(name)?.type !== 'password') {
-                    event.formData.append(`type_settings[${sectionKey}][${name}]`, value);
+                    const arrayField = name.endsWith('[]');
+                    const fieldName = arrayField ? name.slice(0, -2) : name;
+                    event.formData.append(`type_settings[${sectionKey}][${fieldName}]${arrayField ? '[]' : ''}`, value);
                 }
             }
         }
@@ -322,7 +351,8 @@ function openTypeEditor(type = {}) {
     typeEditor.reset();
     typeEditor.elements.remove_image.value = '0';
     typeEditor.elements.device_image.setCustomValidity('');
-    selectTypeProtocols(type.protocols ?? (Number(type.snmp_id) > 0 ? ['snmp'] : []));
+    selectTypeProtocols(type.configured_protocols ?? type.protocols ?? (Number(type.snmp_id) > 0 ? ['snmp'] : []),
+        type.protocols ?? (Number(type.snmp_id) > 0 ? ['snmp'] : []));
     for (const section of protocolSections) section.open = false;
     const fields = {
         type_id: type.type_id ?? '',
@@ -338,6 +368,7 @@ function openTypeEditor(type = {}) {
     for (const view of ['network', 'rack'])
         fields[`display_${view}`] = type.display_modes?.[view] ?? (type.type_id ? 'icon' : '');
     for (const [name, value] of Object.entries(fields)) typeEditor.elements[name].value = value;
+    updateTypeSaveState();
     document.querySelector('#type-editor-title').textContent = type.type_id
         ? 'Edit Device Type'
         : 'Add Device Type';
@@ -427,10 +458,11 @@ typeEditor?.elements.device_image.addEventListener('change', () => {
         typeImagePreview.hidden = false;
     }
 });
+updateTypeSaveState();
 const initialType = document.querySelector('#initial-device-type');
 if (initialType) openTypeEditor(JSON.parse(initialType.textContent));
 else if (typeShell && !typeShell.hidden) {
-    selectTypeProtocols(JSON.parse(typeProtocolPanel.dataset.selected || '[]'));
+    selectTypeProtocols(JSON.parse(typeProtocolPanel.dataset.selected || '[]'), JSON.parse(typeProtocolPanel.dataset.enabled || '[]'));
     showTypeStep(0);
     updateTypeIcon();
 }
@@ -690,6 +722,7 @@ if (ruleChoice) {
             control.disabled = fields.hidden;
             const fallback = key === 'availability_method' ? data.availability : control.options?.[0]?.value;
             control.value = draft[key] ?? rule[key] ?? fallback ?? '';
+            if (key === 'host_template') control.dispatchEvent(new Event('change'));
         }
         document.querySelector('#type-rule-revision').value = revision ?? rule.revision ?? '';
     }
@@ -712,11 +745,24 @@ if (ruleChoice) {
         saveTypeItem(button, payload, ({rule}) => {
             const template = fields.querySelector('[data-rule-field="host_template"]');
             data.rules[rule.id] = rule;
-            ruleChoice.add(new Option(template.selectedOptions[0].text + ' (#' + rule.id + ')', rule.id));
+            ruleChoice.add(new Option(template.selectedOptions[0].text, rule.id));
             ruleChoice.value = String(rule.id);
             ruleChoice.dispatchEvent(new Event('change', {bubbles:true}));
             drafts.delete('new');
         });
+    });
+    typeEditor.addEventListener('formdata', event => {
+        const current = {};
+        for (const control of fields.querySelectorAll('[data-rule-field]')) current[control.dataset.ruleField] = control.value;
+        if (ruleChoice.value) drafts.set(ruleChoice.value, current);
+        const edits = {};
+        for (const [id, values] of drafts) {
+            if (!data.rules[id]) continue;
+            if (Object.keys(values).some(key => String(values[key]) !== String(data.rules[id][key] ?? ''))) {
+                edits[id] = {rule_choice:id, device_rule:values, rule_revision:data.rules[id].revision};
+            }
+        }
+        event.formData.set('device_rule_edits', JSON.stringify(edits));
     });
     displayRule(data.draft, data.revision);
 }
@@ -759,6 +805,7 @@ if (diagnosticsPicker) {
         }
         form.querySelector('.diagnostics-settings').dispatchEvent(new Event('change', {bubbles:true}));
         diagnosticsPicker.close();
+        if (!form.hidden) form.closest('.type-diagnostics').open = true;
     });
     form.addEventListener('change', refreshRows);
     refreshRows();

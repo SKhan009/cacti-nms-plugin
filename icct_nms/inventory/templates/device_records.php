@@ -20,12 +20,12 @@ require __DIR__ . '/device_record_pager.php'; ?>
             'SELECT COUNT(*) FROM plugin_icct_nms_meta WHERE ' . $changeFilter,
             [strlen($prefix), $prefix],
         );
-        $changesPage = min($recordPage('changes_page'), max(1, (int) ceil($totalChanges / 25)));
+        $changesPage = min($recordPage('changes_page'), max(1, (int) ceil($totalChanges / 10)));
         $changeRows = db_fetch_assoc_prepared(
             'SELECT meta_value FROM plugin_icct_nms_meta WHERE ' .
                 $changeFilter .
-                ' ORDER BY meta_key DESC LIMIT 25 OFFSET ' .
-                ($changesPage - 1) * 25,
+                ' ORDER BY meta_key DESC LIMIT 10 OFFSET ' .
+                ($changesPage - 1) * 10,
             [strlen($prefix), $prefix],
         );
         ?>
@@ -113,10 +113,10 @@ if (
         $sshTotal = (int) db_fetch_cell_prepared(
             'SELECT COUNT(*) FROM plugin_icct_nms_meta WHERE meta_key LIKE ?', $sshArgs,
         );
-        $sshPage = min($recordPage('ssh_changes_page'), max(1, (int) ceil($sshTotal / 25)));
+        $sshPage = min($recordPage('ssh_changes_page'), max(1, (int) ceil($sshTotal / 10)));
         $sshChanges = db_fetch_assoc_prepared(
             'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key LIKE ? ' .
-            'ORDER BY updated_at DESC,meta_key DESC LIMIT 25 OFFSET ' . (($sshPage - 1) * 25),
+            'ORDER BY updated_at DESC,meta_key DESC LIMIT 10 OFFSET ' . (($sshPage - 1) * 10),
             $sshArgs,
         );
         ?>

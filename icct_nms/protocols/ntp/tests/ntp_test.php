@@ -34,6 +34,10 @@ $values = [
     'stale_seconds' => 180,
 ];
 checkNtp(icct_nms_ntp_validate($values)['timeout'] === 5, 'Collection settings conversion failed.');
+checkNtp(icct_nms_ntp_validate(array_diff_key($values, ['stale_seconds' => true]))['stale_seconds'] === 125, 'Stale timing must be derived without a submitted setting.');
+checkNtp(icct_nms_ntp_validate($values + [])['stale_seconds'] === 125, 'Legacy stale override must be ignored.');
+checkNtp(icct_nms_ntp_stale_window(['interval_seconds'=>0, 'timeout'=>5], 300) === 605, 'Native 300 second data source cadence ignored.');
+checkNtp(icct_nms_ntp_stale_window(['interval_seconds'=>600, 'timeout'=>5], 300) === 1205, 'Slower collection interval must not go stale prematurely.');
 $perPoll = icct_nms_ntp_validate(array_replace($values, [
     'method' => 'auto', 'interval_seconds' => 0, 'server_address' => 'ntp.example.test', 'maximum_delay_ms' => '35',
 ]));
@@ -64,7 +68,6 @@ foreach (
         'method' => 'invalid',
         'timeout' => 0,
         'interval_seconds' => 61,
-        'stale_seconds' => 60,
     ]
     as $field => $invalid
 ) {
@@ -224,12 +227,15 @@ function icct_nms_h($value)
 {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
-$renderSettings = static function (bool $saved, bool $preset): string {
+function db_fetch_assoc($sql) { return []; }
+function db_fetch_cell_prepared($sql, $args) { return false; }
+$renderSettings = static function (bool $saved, bool $preset, string $method = 'udp', array $context = []): string {
     $id = 0;
     $presetMode = $preset;
     $ntpSaved = $saved;
     $ntpLimitMultiple = [];
-    $ntp = ['method' => 'udp', 'timeout' => 5, 'interval_seconds' => 300,
+    $ntpAssignment = $context;
+    $ntp = ['method' => $method, 'timeout' => 5, 'interval_seconds' => 300,
         'stale_seconds' => 900, 'maximum_offset_ms' => 125, 'maximum_delay_ms' => 75];
     $ntpPreset = $ntp;
     ob_start();
@@ -238,15 +244,40 @@ $renderSettings = static function (bool $saved, bool $preset): string {
 };
 $presetHtml = $renderSettings(false, true);
 $deviceHtml = $renderSettings(true, false);
-foreach (['NTP source addressing', 'Maximum clock offset (ms)', 'Maximum round-trip delay (ms)', 'Alarm when unsynchronized'] as $label) {
-    checkNtp(str_contains($presetHtml, $label) && str_contains($deviceHtml, $label),
-        'Preset and saved device must both show ' . $label);
+foreach (['NTP source addressing'] as $label) {
+    checkNtp(str_contains($presetHtml, $label), 'Preset must retain ' . $label);
 }
-checkNtp(str_contains($deviceHtml, 'data-ntp-load-preset=') &&
-    !str_contains($deviceHtml, 'name="maximum_offset_ms"') &&
-    !str_contains($deviceHtml, 'name="alarm_unsynchronized"') &&
-    str_contains($deviceHtml, 'readonly') && str_contains($deviceHtml, 'value="125"'),
-    'Saved device must display its FCAPS limit without posting a replacement.');
-checkNtp(str_contains($presetHtml, 'name="maximum_offset_ms"'),
-    'New-assignment alarm defaults must remain editable.');
-echo "PASS: Shared NTP forms show alarm limits and protect saved FCAPS rules.\n";
+foreach (['data-ntp-preset-picker', 'name="maximum_offset_ms"', 'name="maximum_delay_ms"',
+    'name="alarm_unsynchronized"', 'name="ntp_alarm_controls"', 'name="apply_ntp_alarm_preset"',
+    'data-ntp-source-summary'] as $control) {
+    checkNtp(!str_contains($deviceHtml, $control), 'Device must not duplicate preset/alarm controls: ' . $control);
+}
+checkNtp(str_contains($deviceHtml, 'value="udp" selected'), 'Saved collection method must be retained.');
+checkNtp(str_contains($renderSettings(false, false), 'value="udp" selected'), 'New device must use the explicit preset method.');
+checkNtp(str_contains($deviceHtml, 'name="timeout"') && str_contains($deviceHtml, 'name="ntp_graph_selection" value="all"'), 'Automatic values must be preserved.');
+echo "PASS: Automatic device NTP controls preserve presets and delegate alarms to Alarms.\n";
+
+foreach ([$presetHtml,$deviceHtml,$renderSettings(false,false)] as $html) {
+ checkNtp(substr_count($html,'name="ntp_method"')===1 && str_contains($html,'<select name="ntp_method" required>'),'Each form needs exactly one visible method selector');
+ foreach (array_diff_key(icct_nms_ntp_methods(), ['auto'=>true]) as $value=>$label) checkNtp(str_contains($html,'value="'.$value.'"') && str_contains($html,$label),'Missing method '.$value);
+}
+
+foreach ([$presetHtml, $deviceHtml, $renderSettings(false, false)] as $html) {
+    checkNtp(!str_contains($html, 'name="stale_seconds"'), 'Stale setting must not be submitted by any editor.');
+    foreach (['Alarm limits', 'Maximum clock offset (ms)', 'Maximum round-trip delay (ms)',
+        'Alarm when unsynchronized', 'Collection timeout (seconds)', 'Collection interval (seconds)',
+        'Stale after (seconds)', 'NTP server UDP port', 'History retention (days)',
+        'Alarm notifications', 'Alarm severity', 'Alarm email recipients', 'Enable alarm audio'] as $label) {
+        checkNtp(!str_contains($html, $label), 'Removed NTP control still visible: ' . $label);
+    }
+    foreach (['timeout', 'interval_seconds', 'server_port', 'retention_days'] as $field) {
+        checkNtp(str_contains($html, 'type="hidden" name="' . $field . '"'), 'Automatic value missing: ' . $field);
+    }
+}
+
+foreach ([$presetHtml, $deviceHtml] as $html) {
+    checkNtp(!str_contains($html, '<option value="auto"'), 'Automatic option must be removed.');
+    checkNtp(!str_contains($html, 'ntp_use_as_default'), 'Default checkbox must be removed.');
+}
+checkNtp(str_contains($renderSettings(true, false, 'auto', ['hostname'=>'127.0.0.1']), 'value="local" selected'), 'Legacy local Automatic device must display Local chrony.');
+checkNtp(str_contains($renderSettings(true, false, 'auto', ['hostname'=>'remote.example.test']), 'value="udp" selected'), 'Legacy remote Automatic device must display Direct NTP.');

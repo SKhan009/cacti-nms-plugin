@@ -61,6 +61,8 @@ function icct_nms_ntp_udp_sample($packet, $origin, $sent, $received, $host)
             $reference = icct_nms_ntp_timestamp_read($referenceBytes, $sent);
         }
     }
+    $rootDelay = unpack('N', substr($packet, 4, 4))[1];
+    if ($rootDelay >= 0x80000000) $rootDelay -= 0x100000000;
     return [
         'synchronized' => $synchronized,
         'local_reference' => false,
@@ -74,12 +76,23 @@ function icct_nms_ntp_udp_sample($packet, $origin, $sent, $received, $host)
         'rms_offset_ms' => null,
         'jitter_ms' => null,
         'peer_delay_ms' => $delay,
-        'root_delay_ms' => null,
+        'root_delay_ms' => $synchronized ? $rootDelay / 65536 * 1000 : null,
+        'root_dispersion_ms' => $synchronized ? unpack('N', substr($packet, 8, 4))[1] / 65536 * 1000 : null,
+        'ntp_version' => $version,
+        'leap_indicator' => $leap,
+        'poll_exponent' => unpack('c', $packet[2])[1],
+        'precision_exponent' => unpack('c', $packet[3])[1],
+        'request_sent_epoch' => $sent,
+        'response_received_epoch' => $received,
+        'server_received_epoch' => $serverReceived ?? null,
+        'server_sent_epoch' => $serverSent ?? null,
+        'response_time_ms' => isset($serverSent, $serverReceived) ? ($serverSent - $serverReceived) * 1000 : null,
     ];
 }
 
-function icct_nms_ntp_udp_read($host, $timeout)
+function icct_nms_ntp_udp_read($host, $timeout, int $port = 123)
 {
+    if ($port < 1 || $port > 65535) throw new InvalidArgumentException('Invalid NTP server port.');
     if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
         $endpoint = '[' . $host . ']';
     } elseif (
@@ -91,7 +104,7 @@ function icct_nms_ntp_udp_read($host, $timeout)
         throw new RuntimeException('Direct NTP requires a server IP address or hostname.');
     }
     $deadline = hrtime(true) + $timeout * 1000000000;
-    $socket = @stream_socket_client('udp://' . $endpoint . ':123', $errno, $error, $timeout);
+    $socket = @stream_socket_client('udp://' . $endpoint . ':' . $port, $errno, $error, $timeout);
     if ($socket === false) {
         throw new RuntimeException(
             'Could not open a direct NTP connection to the server.',
@@ -118,17 +131,17 @@ function icct_nms_ntp_udp_read($host, $timeout)
             ) !== 1
         ) {
             throw new RuntimeException(
-                'No direct NTP response. Check that the server serves NTP on UDP 123.',
+                'No direct NTP response. Check that the server serves NTP on UDP ' . $port . '.',
             );
         }
         $packet = @stream_socket_recvfrom($socket, 2048);
         $received = microtime(true);
         if ($packet === false || $packet === '' || hrtime(true) > $deadline) {
             throw new RuntimeException(
-                'No direct NTP response. Check that the server serves NTP on UDP 123.',
+                'No direct NTP response. Check that the server serves NTP on UDP ' . $port . '.',
             );
         }
-        return icct_nms_ntp_udp_sample($packet, $origin, $sent, $received, $host);
+        return icct_nms_ntp_udp_sample($packet, $origin, $sent, $received, $host) + ['server_port' => $port];
     } finally {
         fclose($socket);
     }

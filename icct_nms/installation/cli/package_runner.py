@@ -626,19 +626,19 @@ def work(target, inventory_only=False):
             LOGGER.warning("Could not read the Syslog port: %s", error)
             state["syslog_port"] = None
         state["syslog_only"] = media is None
+        state["media_available"] = media is not None
         actual = installed_packages(names)
         state["installed"] = actual
         state["external"] = external_installations(target, actual)
         state.pop("native", None)
-        if media is None:
-            state["versions"] = inventory_versions(grouped, actual)
-            state["removable"] = []
-            return
-        state["versions"] = package_versions(media, target, grouped, actual)
         state["removable"] = sorted(
             name for name, versions in actual.items()
             if name not in protected and versions == receipts.get(name)
         )
+        if media is None:
+            state["versions"] = inventory_versions(grouped, actual)
+            return
+        state["versions"] = package_versions(media, target, grouped, actual)
 
     if inventory_only:
         refresh()
@@ -681,8 +681,8 @@ def work(target, inventory_only=False):
             job["status"] = "complete"
             step(f"TCP, UDP and enabled local forwarding use Syslog port {selection}.")
             return
-        if media is None:
-            raise ValueError("Package operations require verified offline media.")
+        if media is None and job["action"] in ("verify", "install"):
+            raise ValueError(media_error or "Matching offline media has not been provisioned. Install requires verified media for this collector's OS release and CPU architecture.")
         if job["action"] == "verify":
             if selection != "media":
                 raise ValueError("Unknown media verification request.")

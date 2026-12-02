@@ -16,7 +16,16 @@
             value="<?= (int) $discoveryResult ?>">
     <?php endif; ?>
     <div class="titlebar">
-        <h1><?= icct_nms_h($title) ?></h1>
+        <div class="device-editor-heading">
+            <h1><?= icct_nms_h($title) ?></h1>
+            <?php if ($id && !$readonly): ?>
+                <p class="device-editor-identity">
+                    <span><?= icct_nms_h($old['description'] ?? '') ?></span>
+                    <span aria-hidden="true"> · </span>
+                    <span><?= icct_nms_h($old['hostname'] ?? '') ?></span>
+                </p>
+            <?php endif; ?>
+        </div>
         <div class="title-actions">
             <a
                 class="button"
@@ -85,7 +94,7 @@
                 </a>
             </li>
             <li>
-                <a href="#fcaps">FCAPS<small>7/7</small>
+                <a href="#fcaps">Alarms<small>7/7</small>
                 </a>
             </li>
         </ol>
@@ -112,7 +121,8 @@
             </label>
         </div>
         <div class="form-grid">
-            <?php icct_nms_input('Device Name', 'description', $values['description'], 'text', 'required');
+            <?php icct_nms_input('Device Name', 'description', $values['description'], 'text',
+                !empty($discoveryResult) ? 'required readonly title="Uses the discovered hostname, or the IP address when no hostname is available."' : 'required');
 icct_nms_input(
     'Short Name',
     'short_name',
@@ -131,6 +141,20 @@ foreach (
 }
 icct_nms_select('Segment', 'category_id', $categories, $values['category_id']);
 $typeProfiles = icct_nms_device_types();
+require_once __DIR__ . '/../discovery/services/onboarding_snapshot.php';
+$onboardingType = icct_nms_onboarding_type((int) $id, $values);
+if ($onboardingType) {
+    foreach ($typeProfiles as $key=>$profile) {
+        if ($profile['name'] === $onboardingType['name'] && (int) $profile['category_id'] === (int) $onboardingType['category_id']) unset($typeProfiles[$key]);
+    }
+    $typeProfiles[] = $onboardingType + ['onboarding_snapshot'=>true];
+}
+$removedProtocols = icct_nms_removed_protocols((int) $id);
+foreach ($typeProfiles as &$profile) {
+    $profile['protocols'] = array_values(array_diff($profile['protocols'] ?? (!empty($profile['snmp_id']) ? ['snmp'] : []), $removedProtocols));
+    $profile['configured_protocols'] = array_values(array_diff($profile['configured_protocols'] ?? $profile['protocols'], $removedProtocols));
+}
+unset($profile);
 $deviceRules = array_column(db_fetch_assoc('SELECT id,host_template,availability_method FROM automation_templates'), null, 'id');
 $snmpDefaults = [];
 if (is_realm_allowed(23)) {
@@ -155,14 +179,15 @@ icct_nms_select('Device Type', 'device_type', $typeChoices, $values['device_type
                         $settings = [];
                         foreach ($p['protocol_settings'] ?? [] as $section => $fields) {
                             $allowed = icct_nms_protocol_preset_fields($section);
-                            if ($section === 'ntp') $allowed = array_merge($allowed, icct_nms_ntp_optional_fields());
+                            if ($section === 'ntp') $allowed = icct_nms_ntp_setting_fields();
                             $settings[$section] = array_intersect_key($fields, array_flip($allowed));
                         }
-                        if (isset($snmpDefaults[$p['snmp_id'] ?? 0])) {
-                            $settings['snmp'] = $snmpDefaults[$p['snmp_id']];
+                        $snmpSource = ($p['snmp_id'] ?? 0) ?: ($p['snmp_ids'][0] ?? 0);
+                        if (empty($p['onboarding_snapshot']) && isset($snmpDefaults[$snmpSource])) {
+                            $settings['snmp'] = $snmpDefaults[$snmpSource];
                         }
                         $rule = $deviceRules[$p['automation_rule_id'] ?? 0] ?? [];
-                        if ($rule && in_array('snmp', $p['protocols'] ?? [], true)) {
+                        if (empty($p['onboarding_snapshot']) && $rule && in_array('snmp', $p['protocols'] ?? [], true)) {
                             $settings['snmp']['availability_method'] = $rule['availability_method'];
                         }
                         return [
@@ -174,6 +199,7 @@ icct_nms_select('Device Type', 'device_type', $typeChoices, $values['device_type
                             'rack_id' => $p['rack_id'] ?? 0,
                             'physical_ports' => $p['physical_ports'],
                             'protocols' => $p['protocols'] ?? (!empty($p['snmp_id']) ? ['snmp'] : []),
+                            'configured_protocols' => $p['configured_protocols'] ?? $p['protocols'] ?? (!empty($p['snmp_id']) ? ['snmp'] : []),
                             'protocol_settings' => $settings,
                             'diagnostics' => $p['diagnostics'] ?? [],
                             'shape' => icct_nms_type_shape($p),

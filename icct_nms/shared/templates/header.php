@@ -67,6 +67,9 @@ $collector = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [
                 rel="stylesheet"
                 href="dashboard/widgets/css/cards.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../../dashboard/widgets/css/cards.css'), 0, 12) ?>">
         <?php endif; ?>
+        <link
+            rel="stylesheet"
+            href="shared/css/tables.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../css/tables.css'), 0, 12) ?>">
     </head>
     <body class="icct-inventory">
         <header class="topbar">
@@ -82,6 +85,15 @@ $collector = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [
                     <a href="dashboard/controllers/topology.php">Dashboard</a>
                     <a href="inventory/controllers/inventory.php">Device Mgmt</a>
                     <a href="alarms/controllers/alarms.php">Alarms</a>
+                    <div class="installation-settings-menu">
+                        <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="automation-submenu">Automation</button>
+                        <div class="settings-submenu" id="automation-submenu" hidden>
+                            <?php if (is_realm_allowed(23)): ?>
+                                <a href="dashboard/topology/controllers/topology_configuration.php?tab=networks">Networks</a>
+                            <?php endif; ?>
+                            <a href="dashboard/topology/controllers/topology_configuration.php?tab=discovered">Discovered Devices</a>
+                        </div>
+                    </div>
                     <div class="installation-settings-menu">
                         <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="configuration-submenu">Configuration</button>
                         <div class="settings-submenu" id="configuration-submenu" hidden>

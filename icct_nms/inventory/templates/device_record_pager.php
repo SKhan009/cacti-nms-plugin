@@ -8,7 +8,7 @@ $recordPager = static function (
     $total,
     $anchor = 'view-records',
     $extra = [],
-    $pageSize = 25,
+    $pageSize = 10,
 ) use ($id) {
     $pages = max(1, (int) ceil($total / $pageSize));
     $url = static function ($target) use ($id, $key, $anchor, $extra) {

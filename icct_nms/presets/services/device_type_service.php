@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/graph_rule_service.php';
+require_once __DIR__ . '/type_selections.php';
 require_once __DIR__ . '/../../fcaps/services/fcaps_service.php';
 require_once __DIR__ . '/../../fcaps/services/passive_fault_service.php';
 require_once __DIR__ . '/../../protocols/netflow/services/netflow_service.php';
@@ -420,7 +421,8 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                     throw new InvalidArgumentException('Choose an existing Cacti SNMP option set.');
                 }
             }
-            $protocols = $old['protocols'] ?? ($snmpId ? ['snmp'] : []);
+            $protocols = $old['configured_protocols'] ?? $old['protocols'] ?? ($snmpId ? ['snmp'] : []);
+            $disabledProtocols = array_values(array_diff($protocols, $old['protocols'] ?? $protocols));
             if (isset($input['type_protocol_picker'])) {
                 $protocols = $input['type_protocols'] ?? [];
                 if (!is_array($protocols)) {
@@ -433,8 +435,17 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                     }
                 }
                 $protocols = array_values(array_unique($protocols));
+                $disabledProtocols = $input['type_disabled_protocols'] ?? [];
+                if (!is_array($disabledProtocols)) throw new InvalidArgumentException('Invalid protocol state.');
+                foreach ($disabledProtocols as $protocol) {
+                    if (!is_string($protocol) || !in_array($protocol, $protocols, true)) {
+                        throw new InvalidArgumentException('Choose a configured protocol before disabling it.');
+                    }
+                }
+                $disabledProtocols = array_values(array_unique($disabledProtocols));
                 if (!is_realm_allowed(23) && !empty($old['snmp_id'])) {
                     $protocols = array_unique(array_merge($protocols, ['snmp']));
+                    $disabledProtocols = array_diff($disabledProtocols, ['snmp']);
                 }
                 if (!in_array('snmp', $protocols, true)) {
                     $snmpId = 0;
@@ -443,6 +454,7 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
             $sections = array_diff($protocols, ['snmp']);
             if (in_array('snmp', $protocols, true)) {
                 $sections[] = 'snmp_notifications';
+                $sections[] = 'snmp_discovery';
             }
             $protocolSettings = array_intersect_key($old['protocol_settings'] ?? [], array_flip($sections));
             $submittedSettings = $input['type_settings'] ?? [];
@@ -497,7 +509,11 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 'physical_ports' => $ports,
                 'rack_id' => $rackId,
                 'snmp_id' => $snmpId,
-                'protocols' => array_values($protocols),
+                'snmp_ids' => icct_nms_type_selected_ids($old ?? [], 'snmp_ids', 'snmp_id'),
+                'automation_rule_ids' => icct_nms_type_selected_ids($old ?? [], 'automation_rule_ids', 'automation_rule_id'),
+                'graph_rule_ids' => icct_nms_type_selected_ids($old ?? [], 'graph_rule_ids', 'graph_rule_id'),
+                'protocols' => array_values(array_diff($protocols, $disabledProtocols)),
+                'configured_protocols' => array_values($protocols),
                 'protocol_settings' => $protocolSettings,
                 'graph_rule_id' => $old['graph_rule_id'] ?? 0,
                 'automation_rule_id' => $old['automation_rule_id'] ?? 0,
@@ -550,17 +566,33 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
             icct_backend_category_execute('START TRANSACTION');
             $transaction = true;
         }
-        if (isset($input['graph_rule']) && ($input['action'] ?? '') === 'save_type') {
+        if (isset($input['graph_rule']) && !isset($input['graph_rule_ids_present']) && ($input['action'] ?? '') === 'save_type') {
             $types[$id]['graph_rule_id'] = icct_nms_save_graph_rule($input['graph_rule']);
+            $types[$id]['graph_rule_ids'] = array_values(array_filter([$types[$id]['graph_rule_id']]));
         }
-        if (isset($input['rule_choice']) && ($input['action'] ?? '') === 'save_type') {
+        if (isset($input['rule_choice']) && !isset($input['automation_rule_ids_present']) && ($input['action'] ?? '') === 'save_type') {
             $types[$id]['automation_rule_id'] = icct_nms_save_type_rule($input);
+            $types[$id]['automation_rule_ids'] = array_values(array_filter([$types[$id]['automation_rule_id']]));
         }
         if (isset($input['new_snmp']) && ($input['action'] ?? '') === 'save_type') {
             if (!in_array('snmp', $protocols, true) || !is_array($input['new_snmp'])) {
                 throw new InvalidArgumentException('Select SNMP before adding a polling option.');
             }
             $types[$id]['snmp_id'] = icct_nms_add_type_snmp_option($snmpId, $input['new_snmp']);
+        }
+        if (($input['action'] ?? '') === 'save_type') {
+            if (isset($input['automation_rule_ids_present']) && ($input['rule_choice'] ?? '') === 'new') {
+                $input['automation_rule_ids'][] = icct_nms_save_type_rule($input);
+            }
+            if (isset($input['graph_rule_ids_present'], $input['graph_rule'])) {
+                $draft = json_decode($input['graph_rule'], true, 32, JSON_THROW_ON_ERROR);
+                if (($draft['choice'] ?? '') === 'new') $input['graph_rule_ids'][] = icct_nms_save_graph_rule($input['graph_rule']);
+            }
+            if (isset($input['snmp_ids_present'], $input['new_snmp'])) $input['snmp_ids'][] = $types[$id]['snmp_id'];
+            if (!isset($input['snmp_ids_present']) && isset($input['snmp_id'])) $types[$id]['snmp_ids'] = array_values(array_filter([$snmpId]));
+            $types[$id] = icct_nms_type_store_selections($types[$id], $input);
+            icct_nms_type_save_selected_edits($types[$id], $input);
+            $types[$id]['snmp_id'] = icct_nms_type_snmp_bundle($id, $types[$id]);
         }
         $json = json_encode($types, JSON_THROW_ON_ERROR);
         if (strlen($json) > ICCT_NMS_TYPE_CATALOGUE_MAX_BYTES) {

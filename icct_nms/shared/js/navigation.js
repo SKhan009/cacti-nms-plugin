@@ -20,46 +20,62 @@ document.addEventListener(
     true,
 );
 
-// Settings uses a side flyout, shared by pointer, keyboard and touch navigation.
 document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.installation-settings-menu').forEach(function (menu) {
-        const trigger = menu.querySelector('.settings-menu-trigger');
-        const panel = menu.querySelector('.settings-submenu');
-        const setOpen = function (open) {
+    const menu = document.querySelector('.header-menu');
+    if (!menu) return;
+
+    const button = menu.querySelector('.icon-button');
+    const sections = menu.querySelectorAll('.settings-menu-trigger');
+
+    function openSection(selected) {
+        sections.forEach(function (trigger) {
+            const open = trigger === selected;
             trigger.setAttribute('aria-expanded', String(open));
-            panel.hidden = !open;
-        };
-        menu.addEventListener('mouseenter', function () {
-            setOpen(true);
+            document.getElementById(trigger.getAttribute('aria-controls')).hidden = !open;
         });
-        menu.addEventListener('mouseleave', function () {
-            if (!menu.contains(document.activeElement)) setOpen(false);
-        });
-        menu.addEventListener('focusin', function () {
-            setOpen(true);
-        });
-        menu.addEventListener('focusout', function () {
-            Promise.resolve().then(function () {
-                if (!menu.contains(document.activeElement)) setOpen(false);
-            });
-        });
+    }
+
+    function openMenu(open) {
+        button.setAttribute('aria-expanded', String(open));
+        document.body.classList.toggle('navigation-menu-open', open);
+        if (!open) openSection(null);
+    }
+
+    button.addEventListener('click', function () {
+        openMenu(button.getAttribute('aria-expanded') !== 'true');
+    });
+
+    sections.forEach(function (trigger) {
         trigger.addEventListener('click', function () {
-            setOpen(true);
+            openSection(trigger.getAttribute('aria-expanded') === 'true' ? null : trigger);
         });
-        menu.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape') {
-                trigger.focus();
-                setOpen(false);
-                event.stopPropagation();
-            } else if (event.key === 'ArrowRight' && event.target === trigger) {
-                event.preventDefault();
-                setOpen(true);
-                panel.querySelector('a').focus();
-            } else if (event.key === 'ArrowLeft' && panel.contains(event.target)) {
-                event.preventDefault();
-                trigger.focus();
-                setOpen(false);
-            }
-        });
+    });
+
+    document.addEventListener('click', function (event) {
+        if (!menu.contains(event.target)) openMenu(false);
+    });
+
+    menu.addEventListener('focusout', function (event) {
+        if (event.relatedTarget && !menu.contains(event.relatedTarget)) openMenu(false);
+    });
+
+    menu.addEventListener('keydown', function (event) {
+        const section = event.target.closest('.installation-settings-menu');
+        const trigger = section?.querySelector('.settings-menu-trigger');
+        if (event.key === 'ArrowRight' && trigger && event.target === trigger) {
+            openSection(trigger);
+            section.querySelector('.settings-submenu a')?.focus();
+        } else if ((event.key === 'ArrowLeft' || event.key === 'Escape') &&
+                   trigger?.getAttribute('aria-expanded') === 'true') {
+            trigger.focus();
+            openSection(null);
+        } else if (event.key === 'Escape') {
+            openMenu(false);
+            button.focus();
+        } else {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
     });
 });

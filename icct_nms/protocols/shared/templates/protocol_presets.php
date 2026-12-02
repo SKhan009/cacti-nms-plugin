@@ -3,6 +3,8 @@ $presetMode = true;
 $wizard = true;
 $id = 0;
 $protocolPresets = icct_nms_protocol_presets();
+require_once __DIR__ . '/../../ntp/services/ntp_presets.php';
+$protocolPresets['ntp'] = array_replace($protocolPresets['ntp'] ?? [], icct_nms_ntp_new_device_defaults());
 if (!empty($typeProtocolEditor)) {
     foreach ($typeProtocolSettings as $section => $sectionSettings) {
         $protocolPresets[$section] = array_replace($protocolPresets[$section] ?? [], $sectionSettings);

@@ -36,8 +36,16 @@ def installation_source(setup, directory, arguments, offline=False):
     if media:
         print('Using matching offline media: ' + str(media), flush=True)
         return media, list(arguments)
+    manifests = sorted(Path(directory).rglob('packages/bundle.json'))
+    found = '; '.join(str(path) + ': ' + json.dumps(json.loads(path.read_text()).get('target'))
+                      for path in manifests)
     raise ValueError('No matching offline media for ' + json.dumps(target) +
-                     '. Supply the complete matching release or --media. '
+                     '. Searched: ' + str(Path(directory).absolute()) + '. ' +
+                     ('Found media: ' + found + '. ' if found else
+                      'No packages/bundle.json found. Loose RPMs alone are not a verified installer bundle. ') +
+                     'Supply matching media with --media /path/to/media. '
+                     'To update an already provisioned collector without installing RPMs, use --no-packages '
+                     '(without --offline); this never uses repositories. '
                      'Repository installation requires explicit --online.')
 
 

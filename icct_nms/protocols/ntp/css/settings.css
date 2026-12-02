@@ -1,0 +1,50 @@
+[data-ntp-addressing] {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+[data-ntp-addressing] legend {
+    margin: 0 0 7px;
+    padding: 0;
+}
+
+.ntp-addressing-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 18px;
+    min-height: 40px;
+}
+
+[data-ntp-settings] .ntp-section {
+    border: 0;
+    padding: 0;
+    margin: 20px 0;
+    min-width: 0;
+}
+
+[data-ntp-settings] .ntp-section > legend {
+    font-weight: 600;
+    padding: 0;
+}
+
+.ntp-options > fieldset:not(.radio-group) {
+    border: 0;
+    padding: 0;
+    margin: 20px 0;
+    min-width: 0;
+}
+
+.ntp-options > fieldset:not(.radio-group) label {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    margin: 8px 16px 8px 0;
+}
+
+.ntp-alarm-replace {
+    display: block;
+    margin-top: 20px;
+}

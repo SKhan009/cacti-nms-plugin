@@ -20,3 +20,8 @@
         <div
             id="port-rows"
             class="port-config-rows"></div>
+
+        <div id="port-empty-state" class="port-empty-state" role="status" hidden>
+            <img src="protocols/snmp/mibs/assets/mib-empty.svg" width="98" height="60" alt="">
+            <p id="port-empty-message">No ports discovered yet. Ports will appear here after discovery.</p>
+        </div>

@@ -31,14 +31,25 @@ try {
     }
     do {
         $assignments = icct_nms_netflow_assignments();
+        $configurationErrors = [];
+        $assignments = icct_nms_netflow_worker_assignments($assignments, $configurationErrors);
+        $errors = [];
+        foreach ($configurationErrors as $id => $message) {
+            $errors[] = 'Device ' . $id . ': ' . $message;
+            icct_backend_category_execute(
+                "INSERT INTO plugin_icct_nms_netflow_state(host_id,status,last_attempt,last_error,top_json,updated_at) " .
+                "VALUES(?,'error',NOW(),?,'{}',NOW()) ON DUPLICATE KEY UPDATE " .
+                "status='error',last_attempt=NOW(),last_error=VALUES(last_error),updated_at=NOW()",
+                [$id, substr($message, 0, 500)],
+            );
+        }
         $listeners = [];
         foreach ($assignments as $a) {
             $id = (int) $a['host_id'];
             if (!icct_backend_protocol_enabled($id, 'netflow')) {
                 continue;
             }
-            $cfg = icct_nms_netflow_assignment($id);
-            $port = (int) $cfg['port'];
+            $port = (int) $a['port'];
             $dir = $root . '/' . $port . '/host-' . $id;
             if (!is_dir($dir) && !mkdir($dir, 0700, true)) {
                 throw new RuntimeException('Cannot create device capture directory.');
@@ -125,11 +136,9 @@ try {
             }
         }
         $imported = 0;
-        $errors = [];
         foreach ($assignments as $a) {
             $id = (int) $a['host_id'];
-            $cfg = icct_nms_netflow_assignment($id);
-            $dir = $root . '/' . (int) $cfg['port'] . '/host-' . $id;
+            $dir = $root . '/' . (int) $a['port'] . '/host-' . $id;
             try {
                 $captureErrors = [];
                 foreach (glob($dir . '/nfcapd.20*') ?: [] as $file) {

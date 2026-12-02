@@ -120,6 +120,36 @@ class RuntimeInventory(unittest.TestCase):
             self.assertNotIn('stale', result['versions'])
             self.assertEqual(result['target'], target)
 
+    def test_missing_media_keeps_receipted_uninstall_review_available(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            (state / 'public').mkdir()
+            (state / 'requests').mkdir()
+            (state / 'config.json').write_text(json.dumps({'root': '/cacti', 'media': None, 'uid': 123}))
+            installed = {'iperf3': ['0:3.9-1.el9.x86_64:123']}
+            (state / 'receipts.json').write_text(json.dumps(installed))
+            request = dict(id='a' * 32, action='preview-uninstall', target='rpm:iperf3')
+            (state / 'requests/pending.json').write_text(json.dumps(request))
+            with (
+                patch.object(runner, 'STATE', state),
+                patch.object(runner, 'adopt_bundled_media', side_effect=ValueError('Wrong CPU media')),
+                patch.object(runner, 'package_scope', return_value=({'base': ['iperf3']}, {'iperf3': 'base'}, set())),
+                patch.object(runner, 'installed_packages', return_value=installed),
+                patch.object(runner, 'external_installations', return_value={}),
+                patch.object(runner, 'current_syslog_port', return_value=514),
+                patch.object(runner, 'read_request', return_value=request),
+                patch.object(runner, 'removal_usage', return_value=[]),
+                patch.object(runner, 'apply_transaction') as transaction,
+            ):
+                runner.work(dict(family='rhel', id='rhel', version='9.4', arch='x86_64'))
+            result = json.loads((state / 'public/status.json').read_text())
+            self.assertEqual(result['removable'], ['iperf3'])
+            self.assertEqual(result['job']['status'], 'complete')
+            self.assertEqual(result['job']['removal']['packages'], ['iperf3'])
+            self.assertFalse(result['media_available'])
+            self.assertIn('Wrong CPU', result['media_error'])
+            self.assertTrue(transaction.call_args.kwargs['preview'])
+
     def test_initial_readiness_does_not_consume_a_queued_operation(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)

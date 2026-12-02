@@ -22,12 +22,16 @@ $_SESSION = ['sess_user_id' => 1];
 require_once __DIR__ . '/../../../shared/services/bootstrap.php';
 icct_nms_backend();
 require_once __DIR__ . '/../../shared/services/protocol_preset_service.php';
+require_once __DIR__ . '/../services/ntp_input.php';
+require_once __DIR__ . '/../services/ntp_migration.php';
+icct_nms_ntp_native_migrate();
 $settings = array_replace(icct_nms_protocol_presets()['ntp'], [
     'method' => 'ssh',
 ]);
 icct_nms_ntp_save(2, $settings);
 function awaitNtp($status)
 {
+    icct_nms_ntp_native_input(2);
     $deadline = microtime(true) + 22;
     do {
         $state = icct_nms_ntp_current(2);
@@ -74,4 +78,4 @@ try {
         [$key],
     );
 }
-echo "PASS: scheduled NTP over real pinned SSH, actual chrony source, unchanged health-monitoring switch and changed-key failure without fallback.\n";
+echo "PASS: native NTP input over real pinned SSH, actual chrony source, unchanged health-monitoring switch and changed-key failure without fallback.\n";

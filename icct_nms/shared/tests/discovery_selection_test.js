@@ -1,0 +1,31 @@
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
+const source = fs.readFileSync(__dirname + '/../../dashboard/topology/js/topology-configuration.js', 'utf8');
+function choice(hidden = false, disabled = false) {
+    const row = {hidden};
+    return {checked: false, disabled, row, closest: () => row, addEventListener(event, fn) { this[event] = fn; }};
+}
+const choices = [choice(), choice(), choice(true), choice(false, true)];
+const add = {};
+const all = choice();
+all.setAttribute = (name, value) => { all[name] = value; };
+const document = {querySelector: s => s === '#manual-device-add' ? add : all, querySelectorAll: () => choices};
+vm.runInNewContext(source.slice(source.indexOf('    const addDevice ='), source.indexOf('    let page = 1,', source.indexOf('    const addDevice ='))) + '\nupdateSelection();', {document});
+assert.equal(add.disabled, true);
+choices[0].checked = true; choices[0].change();
+choices[1].checked = true; choices[1].change();
+assert.equal(choices[0].checked, true, 'Selecting another row retains the first');
+assert.equal(add.textContent, 'Add Devices (2)');
+assert.equal(all['aria-pressed'], 'true');
+choices[0].checked = false; choices[0].change();
+assert.equal(all['aria-pressed'], 'mixed');
+all.click();
+assert.equal(choices[0].checked, true);
+assert.equal(choices[2].checked, false, 'Hidden rows are excluded');
+assert.equal(choices[3].checked, false, 'Disabled rows are excluded');
+all.click();
+assert.equal(add.disabled, true);
+choices[0].row.hidden = true; choices[1].row.hidden = true; choices[1].change();
+assert.equal(all.disabled, true, 'No eligible visible rows disables select all');
+console.log('PASS: independent multiselect, select all/clear, mixed state, hidden and disabled rows.');

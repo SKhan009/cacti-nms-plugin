@@ -8,15 +8,38 @@ require_once __DIR__ . '/../../protocols/snmp/services/native_samples.php';
 require_once __DIR__ . '/../../ports/services/port_monitoring_service.php';
 require_once __DIR__ . '/ntp_fault_service.php';
 /** Device thresholds include template presets and explicit device overrides. */
+/** Classify the data input, never infer protocol from a graph title. */
+function icct_nms_fault_input_protocol(array $input): string
+{
+    if (in_array((int) ($input['input_type'] ?? 0), [2, 3], true)) return 'snmp';
+    $command = (string) ($input['input_string'] ?? '');
+    if (preg_match('~/plugins/(?:icct_nms/protocols|nms)/(ssh|serial|ntp|syslog|netflow|snmp|cdp|lldp)/~i', $command, $match)) return strtolower($match[1]);
+    // Custom Cacti methods may declare their protocol in the input method name.
+    if (preg_match('/\b(SNMP|SSH|Serial|NTP|Syslog|NetFlow|IPFIX|CDP|LLDP)\b/i', (string) ($input['data_input_name'] ?? ''), $match)) {
+        $protocol = strtolower($match[1]);
+        return $protocol === 'ipfix' ? 'netflow' : $protocol;
+    }
+    return 'other';
+}
 function icct_nms_fault_catalogue()
 {
-    return db_fetch_assoc(
+    $rows = db_fetch_assoc(
         'SELECT DISTINCT gt.id AS template_id,gt.name AS template_name,dtr.id AS ' .
-            'metric_id,dtr.data_template_id,dtr.data_source_name,dtr.rrd_minimum,dtr.rrd_maximum ' .
+            'metric_id,dtr.data_template_id,dtr.data_source_name,dtr.rrd_minimum,dtr.rrd_maximum,' .
+            'dt.name AS data_template_name,di.id AS data_input_id,di.name AS data_input_name,di.type_id AS input_type,di.input_string ' .
             'FROM graph_templates gt JOIN graph_templates_item gti ON gti.graph_template_id=gt.id ' .
-            'AND gti.local_graph_id=0 JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id WHERE ' .
+            'AND gti.local_graph_id=0 JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id ' .
+            'JOIN data_template dt ON dt.id=dtr.data_template_id ' .
+            'LEFT JOIN data_template_data dtd ON dtd.data_template_id=dtr.data_template_id AND dtd.local_data_id=0 ' .
+            'LEFT JOIN data_input di ON di.id=dtd.data_input_id WHERE ' .
             'dtr.local_data_id=0 ORDER BY gt.name,dtr.data_source_name',
     );
+    foreach ($rows as &$row) {
+        $row['protocol'] = icct_nms_fault_input_protocol($row);
+        unset($row['input_string'], $row['input_type']);
+    }
+    unset($row);
+    return $rows;
 }
 /** Convert only explicitly declared unit factors; never infer scaling from an alarm bound. */
 function icct_nms_fault_unit_scale($units)

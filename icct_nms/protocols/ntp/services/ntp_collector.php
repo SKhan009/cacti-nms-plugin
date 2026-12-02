@@ -10,6 +10,7 @@ function icct_nms_ntp_command($kind = 'tracking')
     // Pin the Unix socket explicitly; chronyc must never switch to loopback UDP.
     $prefix = ['/usr/bin/sudo', '-n', '-u', 'chrony', '--', '/usr/bin/chronyc', '-n'];
     $commands = [
+        'clock' => ['/usr/bin/date', '+%s'],
         'tracking' => array_merge($prefix, ['-c', '-h', '/run/chrony/chronyd.sock', 'tracking']),
         'jitter' => array_merge($prefix, ['-c', '-h', '/run/chrony/chronyd.sock', 'sourcestats']),
         'delay' => array_merge($prefix, ['-h', '/run/chrony/chronyd.sock', 'ntpdata']),
@@ -43,8 +44,10 @@ function icct_nms_ntp_parse($output)
         (int) $fields[2] > 16 ||
         (float) $fields[3] < 0 ||
         (float) $fields[6] < 0 ||
+        (float) $fields[9] < 0 ||
         (float) $fields[10] < 0 ||
         (float) $fields[11] < 0 ||
+        (float) $fields[12] < 0 ||
         !in_array(
             $fields[13],
             ['Normal', 'Insert second', 'Delete second', 'Not synchronised'],
@@ -53,7 +56,7 @@ function icct_nms_ntp_parse($output)
     ) {
         throw new RuntimeException('Invalid chrony synchronization state.');
     }
-    foreach ([5, 6, 10] as $index) {
+    foreach ([4, 5, 6, 10, 11] as $index) {
         if (!is_finite((float) $fields[$index] * 1000)) {
             throw new RuntimeException(
                 'Chrony measurement is outside the supported numeric range.',
@@ -75,12 +78,19 @@ function icct_nms_ntp_parse($output)
         'stratum' => (int) $fields[2],
         'reference_epoch' => (float) $fields[3],
         'leap_status' => $fields[13],
+        'leap_indicator' => array_search($fields[13], ['Normal', 'Insert second', 'Delete second', 'Not synchronised'], true),
         // Chrony CSV reports seconds. RMS offset is not jitter, and root delay is not a device ping.
         'offset_ms' => $synchronized && !$local ? (float) $fields[5] * 1000 : null,
         'rms_offset_ms' => $synchronized && !$local ? (float) $fields[6] * 1000 : null,
         'jitter_ms' => null,
         'peer_delay_ms' => null,
         'root_delay_ms' => $synchronized && !$local ? (float) $fields[10] * 1000 : null,
+        'system_offset_ms' => $synchronized && !$local ? (float) $fields[4] * 1000 : null,
+        'frequency_ppm' => $synchronized && !$local ? (float) $fields[7] : null,
+        'residual_freq_ppm' => $synchronized && !$local ? (float) $fields[8] : null,
+        'skew_ppm' => $synchronized && !$local ? (float) $fields[9] : null,
+        'root_dispersion_ms' => $synchronized && !$local ? (float) $fields[11] * 1000 : null,
+        'update_interval_s' => $synchronized && !$local ? (float) $fields[12] : null,
     ];
 }
 
@@ -104,7 +114,7 @@ function icct_nms_ntp_read($device)
     $collector = gethostname() ?: 'Assigned collector';
     if ($method === 'udp') {
         $server = ($device['server_address'] ?? '') ?: $device['hostname'];
-        return icct_nms_ntp_udp_read($server, (int) $device['timeout']) + [
+        return icct_nms_ntp_udp_read($server, (int) $device['timeout'], (int) ($device['server_port'] ?? 123)) + [
             'collection_method' => $method, 'measured_host' => $server, 'collector' => $collector,
         ];
     }
@@ -162,7 +172,26 @@ function icct_nms_ntp_read($device)
             }
             return $output;
         };
-        return icct_nms_ntp_observe($read) + [
+        $observation = icct_nms_ntp_observe($read);
+        // Optional clock evidence must not turn a valid chrony report into a failure.
+        try {
+            if ($method === 'local') {
+                $observation['target_clock_epoch'] = microtime(true);
+            } else {
+                $clock = trim($read('clock'));
+                if (preg_match('/^[0-9]{9,12}$/D', $clock)) $observation['target_clock_epoch'] = (float) $clock;
+            }
+            $remaining = $deadline - microtime(true);
+            if (!empty($observation['source_address']) && $remaining >= 0.2) {
+                $sourceClock = icct_nms_ntp_udp_read($observation['source_address'], min(1, $remaining));
+                $observation['source_clock_epoch'] = $sourceClock['server_sent_epoch'] ?? null;
+                $observation['source_clock_received_epoch'] = $sourceClock['response_received_epoch'];
+                if ($method === 'local') $observation['target_clock_epoch'] = $sourceClock['response_received_epoch'];
+            }
+        } catch (Throwable $clockError) {
+            $observation['clock_read_error'] = $clockError->getMessage();
+        }
+        return $observation + ['clock_evidence' => 'Clock snapshots captured during collection; source is the NTP transmit timestamp.'] + [
             'collection_method' => $method,
             'measured_host' => $method === 'local' ? $collector : $device['hostname'],
             'collector' => $collector,
@@ -174,32 +203,8 @@ function icct_nms_ntp_read($device)
     }
 }
 
-function icct_nms_ntp_due($method, $poller)
-{
-    if (!icct_nms_ntp_ready()) {
-        return [];
-    }
-    // A slightly earlier Cacti cycle should not defer collection for a whole extra cycle.
-    $methods = (array) $method;
-    $placeholders = implode(',', array_fill(0, count($methods), '?'));
-    $cycleTolerance = in_array('ssh', $methods, true) ? 0 : 5;
-    $cadence = max(1, (int) read_config_option('poller_interval'));
-    $limit = in_array('ssh', $methods, true) ? ' LIMIT 4' : '';
-    return db_fetch_assoc_prepared(
-        'SELECT d.host_id,d.method FROM plugin_icct_nms_ntp_monitors d JOIN host h ON h.id=d.host_id ' .
-            'LEFT JOIN plugin_icct_nms_ntp_monitor_state s ON s.host_id=d.host_id ' .
-            'WHERE h.deleted=\'\' AND h.disabled=\'\' AND h.poller_id=? AND d.method IN (' . $placeholders . ') ' .
-            'AND NOT EXISTS(SELECT 1 FROM plugin_icct_nms_meta m WHERE m.meta_key=CONCAT(\'protocol_disabled_ntp_\',d.host_id) AND m.meta_value=\'1\') ' .
-            'AND (s.last_attempt IS NULL OR s.last_attempt>NOW() OR ' .
-            '(d.interval_seconds=0 AND UNIX_TIMESTAMP(s.last_attempt) DIV ? < UNIX_TIMESTAMP(NOW()) DIV ?) OR ' .
-            '(d.interval_seconds>0 AND TIMESTAMPDIFF(SECOND,s.last_attempt,NOW())+?>=d.interval_seconds)) ' .
-            'ORDER BY s.last_attempt,d.host_id' . $limit,
-        [(int) $poller, ...$methods, $cadence, $cadence, $cycleTolerance],
-    );
-}
-
 /** Connection-local lock and a fresh configuration check prevent cross-poller or stale writes. */
-function icct_nms_ntp_collect($id, $method)
+function icct_nms_ntp_collect($id, $method, bool $native = false)
 {
     global $config;
     if (PHP_SAPI !== 'cli' || !api_plugin_is_enabled('icct_nms')) {
@@ -222,12 +227,25 @@ function icct_nms_ntp_collect($id, $method)
         ) {
             return;
         }
+        if ($native) {
+            require_once __DIR__ . '/ntp_input.php';
+            $previousAttempt = db_fetch_cell_prepared('SELECT UNIX_TIMESTAMP(last_attempt) FROM plugin_icct_nms_ntp_monitor_state WHERE host_id=?', [(int) $id]);
+            if (!icct_nms_ntp_attempt_due($previousAttempt ? (int) $previousAttempt : null,
+                (int) $device['interval_seconds'], max(1, (int) read_config_option('poller_interval')), time())) return;
+        }
         $sample = null;
         $hash = '';
         $started = time();
+        $clock = hrtime(true);
         try {
             $hash = icct_nms_ntp_hash($device);
             $sample = icct_nms_ntp_read($device);
+            $sample['schema_version'] = 3;
+            $sample['host_id'] = (int) $id;
+            $sample['poller_id'] = (int) $device['poller_id'];
+            $sample['device_address'] = $device['hostname'];
+            $sample['observed_epoch'] = microtime(true);
+            $sample['duration_ms'] = (hrtime(true) - $clock) / 1000000;
             [$status, $error] = icct_nms_ntp_evaluate($sample, $device);
         } catch (Throwable $failure) {
             $status = 'Unavailable';
@@ -263,13 +281,17 @@ function icct_nms_ntp_collect($id, $method)
                     'last_attempt=VALUES(last_attempt),last_success=IF(VALUES(sample_json) IS NOT NULL,NOW(),last_success)',
                 [(int) $id, $status, $error, $json, $hash, $started, $json],
             );
+            require_once __DIR__ . '/ntp_presets.php';
+            $binding = $native ? icct_nms_ntp_binding((int) $id) : [];
+            $context = icct_nms_ntp_observation_context($device, $binding, $started, (hrtime(true) - $clock) / 1000000);
             icct_backend_category_execute(
-                'INSERT INTO plugin_icct_nms_ntp_monitor_history(host_id,status,sample_json,error,observed_at) VALUES(?,?,?,?,NOW())',
-                [(int) $id, $status, $json, $error],
+                'INSERT INTO plugin_icct_nms_ntp_monitor_history(host_id,status,sample_json,error,observed_at,context_json) VALUES(?,?,?,?,NOW(),?)',
+                [(int) $id, $status, $json, $error, json_encode($context, JSON_THROW_ON_ERROR)],
             );
+            $retention = (int) ($binding['settings']['retention_days'] ?? 30);
             icct_backend_category_execute(
-                'DELETE FROM plugin_icct_nms_ntp_monitor_history WHERE host_id=? AND observed_at<DATE_SUB(NOW(),INTERVAL 30 DAY)',
-                [(int) $id],
+                'DELETE FROM plugin_icct_nms_ntp_monitor_history WHERE host_id=? AND observed_at<DATE_SUB(NOW(),INTERVAL ? DAY)',
+                [(int) $id, $retention],
             );
             icct_backend_category_execute('COMMIT');
         } catch (Throwable $failure) {
@@ -279,4 +301,15 @@ function icct_nms_ntp_collect($id, $method)
     } finally {
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
     }
+}
+
+function icct_nms_ntp_observation_context(array $device, array $binding, int $started, ?float $duration): array
+{
+    return ['schema_version' => 1, 'host_id' => (int) $device['host_id'], 'device_address' => $device['hostname'],
+        'poller_id' => (int) $device['poller_id'], 'collector' => gethostname() ?: null,
+        'method' => icct_nms_ntp_effective_method($device), 'server_address' => $device['server_address'] ?? '',
+        'server_port' => (int) ($device['server_port'] ?? 123),
+        'assignment_revision' => (int) $device['revision'], 'preset_id' => $binding['preset_id'] ?? null,
+        'preset_revision' => $binding['preset_revision'] ?? null, 'attempted_epoch' => $started,
+        'duration_ms' => $duration];
 }

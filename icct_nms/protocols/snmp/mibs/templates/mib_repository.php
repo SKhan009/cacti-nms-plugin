@@ -359,11 +359,10 @@ if (!empty($preview['dependencies'])): ?>
             class="inventory-pagination"
             data-mib-pagination>
             <label>Items per page: <select data-mib-size>
-                    <option>10</option>
-                    <option selected>25</option>
+                    <option selected>10</option>
+                    <option>25</option>
                     <option>50</option>
                     <option>100</option>
-                    <option value="all">All</option>
                 </select>
             </label>
             <span data-mib-range></span>

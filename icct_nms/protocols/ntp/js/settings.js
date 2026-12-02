@@ -4,6 +4,9 @@ document.querySelectorAll('[data-ntp-settings]').forEach((settings) => {
     const method = settings.querySelector('[name="ntp_method"]');
     const addressing = settings.querySelector('[data-ntp-addressing]');
     const feedback = method.form.querySelector('[data-ntp-ssh-error]');
+    const deviceAddress = document.querySelector('#device-form [name="hostname"]');
+    const detected = Array.from(settings.querySelectorAll('[data-ntp-detected]'));
+    const observed = new Map(detected.map(input => [input, input.value]));
     const sshPanel = document.getElementById('protocol-ssh');
     const updateSshFeedback = () => {
         if (!feedback) return;
@@ -31,26 +34,30 @@ document.querySelectorAll('[data-ntp-settings]').forEach((settings) => {
             group.hidden = !visible;
             for (const input of group.querySelectorAll('input, select')) input.disabled = !visible;
         }
+        if (staticSource && method.value === 'udp') {
+            const server = settings.querySelector('[name="server_address"]');
+            if (server && !server.value.trim()) server.value = settings.dataset.cactiAddress || '';
+        }
+        for (const input of detected) {
+            const address = deviceAddress ? deviceAddress.value.trim() : (settings.dataset.deviceAddress || '');
+            input.value = input.dataset.ntpDetected === 'udp' ? address
+                : input.dataset.ntpDetected === 'ssh' && address !== (settings.dataset.deviceAddress || '')
+                    ? '' : observed.get(input);
+            input.readOnly = true;
+        }
         updateSshFeedback();
     };
+    const syncAddressing = () => {
+        const source = settings.querySelector(['local', 'ssh'].includes(method.value)
+            ? '[name="expected_source"]' : '[name="server_address"]')?.value;
+        method.form.elements.namedItem('ntp_source_addressing').value = source ? 'static' : 'dhcp';
+        update();
+    };
+    method.form.addEventListener('ntp-settings-loaded', syncAddressing);
+    deviceAddress?.addEventListener('input', update);
+    deviceAddress?.addEventListener('change', update);
     method.addEventListener('change', update);
     addressing.addEventListener('change', update);
-    const loadPreset = method.form.querySelector('[data-ntp-load-preset]');
-    loadPreset?.addEventListener('click', () => {
-        const values = JSON.parse(loadPreset.dataset.ntpLoadPreset);
-        method.value = values.method;
-        for (const name of [
-            'timeout', 'interval_seconds', 'stale_seconds', 'server_address',
-            'maximum_offset_ms', 'maximum_delay_ms', 'alarm_unsynchronized', 'expected_source',
-        ]) {
-            const input = method.form.elements.namedItem(name);
-            if (input) input.value = values[name] ?? '';
-        }
-        method.form.elements.namedItem('ntp_source_addressing').value =
-            values.server_address || values.expected_source ? 'static' : 'dhcp';
-        update();
-        method.form.querySelector('[data-ntp-preset-status]').textContent = 'Preset loaded. Save to apply it to this device.';
-    });
     if (sshPanel && feedback) {
         sshPanel.addEventListener('change', updateSshFeedback);
         new MutationObserver(updateSshFeedback).observe(sshPanel, {attributeFilter: ['hidden']});

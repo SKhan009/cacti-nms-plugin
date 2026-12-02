@@ -1,11 +1,14 @@
 <?php
 require_once __DIR__ . '/../../../shared/services/presentation.php';
 require_once __DIR__ . '/../services/ntp_history.php';
+require_once __DIR__ . '/../services/ntp_presets.php';
 require __DIR__ . '/../../../inventory/templates/device_record_pager.php';
 /** The controller has already checked this device's native Cacti access policy. */
 $ntpAssignment = icct_nms_ntp_assignment($id);
 $ntpCurrent = icct_nms_ntp_current($id);
 $ntpSample = $ntpCurrent['sample'];
+$ntpReadings = icct_nms_ntp_reading_values($ntpCurrent);
+$ntpSummary = $ntpAssignment ? icct_nms_ntp_summary($ntpSample, $ntpCurrent, $ntpAssignment) : [];
 $ntpMetricHelp = [
     'source_address' => 'IP of the upstream time source selected by chrony. A direct NTP query does not report the server’s upstream IP.',
     'offset_ms' => 'Estimated difference between the clocks, in milliseconds. Values closer to zero indicate closer agreement.',
@@ -35,7 +38,7 @@ $ntpHistory = $ntpFilters = [];
 $ntpHistoryError = '';
 $ntpTotal = 0;
 $ntpPage = 1;
-$ntpPageSize = 25;
+$ntpPageSize = 10;
 if ($ntpAssignment) {
     try {
         $ntpFilter = icct_nms_ntp_history_filter((int) $id, $_GET);
@@ -77,8 +80,23 @@ $ntpNumber = static function ($value): string {
             <?php endforeach; ?>
         </nav>
         <?php if ($ntpTab === 'overview'): ?>
+            <p>Cacti collection interval: <?= max(1, (int) read_config_option('poller_interval')) * max(1, (int) ceil((int) $ntpAssignment['interval_seconds'] / max(1, (int) read_config_option('poller_interval')))) ?> seconds.</p>
             <p id="ntp-live-refresh-status" role="status">Checking for new readings every 30 seconds while this tab is open.</p>
             <p role="alert" data-ntp-live="error" <?= $ntpCurrent['error'] === '' ? 'hidden' : '' ?>><?= icct_nms_h($ntpCurrent['error']) ?></p>
+            <section class="syslog-detail-panel ntp-overview-card">
+                <h3>Time synchronization</h3>
+                <p data-ntp-summary="explanation"><?= icct_nms_h($ntpSummary['explanation']) ?></p>
+                <dl class="device-detail-grid">
+                    <?php foreach (['target'=>'Monitored device / server', 'source'=>'Time received from', 'target_time'=>'Device time at collection', 'source_time'=>'Source time at collection', 'reference_time'=>'Last clock update reported by NTP'] as $field=>$label): ?>
+                    <div><dt><?= icct_nms_h($label) ?></dt><dd data-ntp-summary="<?= $field ?>"><?= icct_nms_h($ntpSummary[$field]) ?></dd></div>
+                    <?php endforeach; ?>
+                    <div><dt>Last successful NTP report</dt><dd data-ntp-live="last_success"><?= icct_nms_h(icct_nms_display_time($ntpCurrent['last_success'])) ?></dd></div>
+                </dl>
+                <p data-ntp-summary="clock_note"><?= icct_nms_h($ntpSummary['clock_note']) ?></p>
+            </section>
+            <details class="syslog-detail-panel ntp-overview-card">
+                <summary>Clock accuracy and network delay</summary>
+                <p>Offset is the measured clock difference in milliseconds. Jitter describes how much those measurements vary. Peer delay is the round-trip network time. These measurements come from the same Cacti collection used by the graphs.</p>
             <section class="syslog-detail-panel ntp-overview-card">
                 <h3>Current readings</h3>
                 <dl class="device-detail-grid">
@@ -123,6 +141,7 @@ $ntpNumber = static function ($value): string {
                     </div>
                 </dl>
             </section>
+            </details>
             <details class="syslog-detail-panel ntp-overview-card ntp-technical-details">
                 <summary>Technical details</summary>
                 <dl class="device-detail-grid">
@@ -153,6 +172,13 @@ $ntpNumber = static function ($value): string {
                         <dt data-field-help="Estimated total round-trip delay through the chain of time servers to the reference clock.">Root delay (ms)</dt>
                         <dd data-ntp-live="root_delay_ms"><?= $ntpNumber($ntpSample['root_delay_ms'] ?? null) ?></dd>
                     </div>
+                    <?php foreach (icct_nms_ntp_reading_parameters(icct_nms_ntp_effective_method($ntpAssignment)) as $metric => [$label, $unit]):
+                        if (in_array($metric, ['offset_ms', 'jitter_ms', 'peer_delay_ms', 'rms_offset_ms', 'root_delay_ms', 'stratum'], true)) continue; ?>
+                        <div><dt><?= icct_nms_h($label . ($unit !== '' ? ' (' . $unit . ')' : '')) ?></dt><dd data-ntp-live="<?= $metric ?>" data-ntp-numeric><?= $ntpNumber($ntpReadings[$metric] ?? null) ?></dd></div>
+                    <?php endforeach; ?>
+                    <?php foreach (['server_address'=>'Queried server', 'server_port'=>'Server UDP port', 'source_address'=>'Selected source IP', 'peer_local_address'=>'Peer response local address', 'peer_remote_port'=>'Peer UDP port', 'peer_mode'=>'Peer mode', 'peer_reference_id'=>'Peer reference ID', 'peer_reference_time'=>'Peer reference time', 'ntp_tests'=>'NTP test results', 'tx_timestamping'=>'Transmit timestamp source', 'rx_timestamping'=>'Receive timestamp source'] as $key=>$label): ?>
+                        <div><dt><?= icct_nms_h($label) ?></dt><dd data-ntp-live="<?= $key ?>"><?= $display($ntpSample[$key] ?? null) ?></dd></div>
+                    <?php endforeach; ?>
                 </dl>
             </details>
         <?php elseif ($ntpTab === 'alarms'): ?>
@@ -234,48 +260,16 @@ $ntpNumber = static function ($value): string {
                     <?php endif; ?>
                 </div>
             </form>
-            <p id="ntp-history-refresh-status" role="status">New observations appear here automatically while this tab is open.</p>
             <div id="ntp-history-results" data-last-ntp-attempt="<?= (int) ($ntpCurrent['attempted_epoch'] ?? 0) ?>">
             <?php if ($ntpHistoryError !== ''): ?>
                 <p role="alert"><?= icct_nms_h($ntpHistoryError) ?></p>
             <?php endif; ?>
             <?php if ($ntpHistory): ?>
                 <?php require __DIR__ . '/history_trends.php'; ?>
-                <div class="site-table-wrap">
-                    <table class="site-table">
-                        <thead>
-                            <tr>
-                                <th>Observed at</th>
-                                <th>Status</th>
-                                <th>Measured host and method</th>
-                                <th>Observed source IP</th>
-                                <th>Offset (ms)</th>
-                                <th>Jitter (ms)</th>
-                                <th>Peer delay (ms)</th>
-                                <th>Collection detail</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($ntpHistory as $observation):
-                                $sample = $observation['sample']; ?>
-                                <tr>
-                                    <td><?= icct_nms_time_cell($observation['observed_at']) ?></td>
-                                    <td>
-                                        <span
-                                            class="device-status"
-                                            data-log-status="<?= icct_nms_h($observation['status']) ?>"><?= icct_nms_h($observation['status']) ?></span>
-                                    </td>
-                                    <td><?= $display(isset($sample['measured_host']) ? $sample['measured_host'] . ' · ' .
-                                        (icct_nms_ntp_methods()[$sample['collection_method'] ?? ''] ?? '') : null) ?></td>
-                                    <td><?= isset($sample['source_address']) ? $display($sample['source_address']) : (($sample['collection_method'] ?? '') === 'udp' ? 'Not measured by direct NTP' : 'Not reported') ?></td>
-                                    <td><?= $ntpNumber($sample['offset_ms'] ?? null) ?></td>
-                                    <td><?= isset($sample['jitter_ms']) ? $ntpNumber($sample['jitter_ms']) : (($sample['collection_method'] ?? '') === 'udp' ? 'Not measured by direct NTP' : 'Not reported') ?></td>
-                                    <td><?= isset($sample['peer_delay_ms']) ? $ntpNumber($sample['peer_delay_ms']) : 'Not reported' ?></td>
-                                    <td><?= $display($observation['error']) ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
+                <div class="device-record-list ntp-report-list">
+                    <?php foreach ($ntpHistory as $observation):
+                        require __DIR__ . '/history_report.php';
+                    endforeach; ?>
                 </div>
                 <?php $recordPager('ntp_page', $ntpPage, $ntpTotal, 'view-ntp', ['ntp_tab' => 'history'] + $ntpFilters, $ntpPageSize); ?>
             <?php elseif ($ntpHistoryError === ''): ?>

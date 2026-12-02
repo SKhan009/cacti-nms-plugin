@@ -14,7 +14,7 @@
 <div class="type-create-actions"><button class="button primary" type="button" data-create-rule="type-graph-choice">+ Add Graph Rule</button></div>
 <div class="type-rule-grid" id="type-graph-editor">
     <label class="field"><span class="field-label" data-field-help="Select or create a shared Cacti Automation graph rule. Save applies edits to the shared rule.">Graph Rule</span>
-        <select id="type-graph-choice"><option value="">None</option><option value="new">Create graph rule</option>
+        <select id="type-graph-choice" data-multi-key="graph_rule_ids" data-multi-label="Graph Rules" data-multi-selected="<?= icct_nms_h(json_encode(isset($typeValues['graph_rule_ids_present']) ? ($typeValues['graph_rule_ids'] ?? []) : icct_nms_type_selected_ids($editingType, 'graph_rule_ids', 'graph_rule_id'))) ?>"><option value="">None</option><option value="new">Create graph rule</option>
             <?php foreach ($graphRules as $rule): ?>
                 <option value="<?= (int) $rule['id'] ?>"><?= icct_nms_h($rule['name']) ?></option>
             <?php endforeach; ?>

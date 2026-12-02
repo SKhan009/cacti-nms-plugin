@@ -11,7 +11,7 @@ require_once dirname(__DIR__, 3) . '/configuration/services/network_configuratio
 require_once dirname(__DIR__, 3) . '/inventory/discovery/services/discovery_workflow.php';
 $error = '';
 $tab = $_GET['tab'] ?? 'connections';
-if (!in_array($tab, ['connections', 'networks', 'discovered'], true)) {
+if (!in_array($tab, ['connections', 'map', 'networks', 'discovered'], true)) {
     $tab = 'connections';
 }
 try {
@@ -21,6 +21,57 @@ try {
     }
     $management = is_realm_allowed(3);
     $automation = is_realm_allowed(23);
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['type_protocol_states'])) {
+        icct_backend_require_management(23);
+        $states = [];
+        foreach (icct_nms_device_types() as $key => $type) {
+            $states[$key] = [
+                'protocols' => array_values($type['protocols'] ?? []),
+                'configured' => array_values($type['configured_protocols'] ?? $type['protocols'] ?? []),
+            ];
+        }
+        header('Content-Type: application/json');
+        header('Cache-Control: no-store');
+        echo json_encode(['types' => $states], JSON_THROW_ON_ERROR);
+        exit();
+    }
+
+    if ($tab === 'map') {
+        if (!is_realm_allowed(3)) {
+            http_response_code(403);
+            exit('Collector administration access is required.');
+        }
+        require_once dirname(__DIR__, 3) . '/shared/services/forms.php';
+        require_once dirname(__DIR__, 3) . '/dashboard/location/services/location_service.php';
+        $title = 'Topology Configuration';
+        $peerCollectors = db_fetch_assoc('SELECT id,name,hostname FROM poller ORDER BY id');
+        $peerCollectorAddresses = array_column($peerCollectors, 'hostname');
+        $gnssPoller = (int) ($_GET['gnss'] ?? $config['poller_id'] ?? 1);
+        if (!in_array($gnssPoller, array_map('intval', array_column($peerCollectors, 'id')), true)) {
+            $gnssPoller = 0;
+        }
+        $gnssError = '';
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            icct_nms_post();
+            if (($_POST['action'] ?? '') !== 'save_gnss' || !$gnssPoller || (int) ($_POST['poller_id'] ?? 0) !== $gnssPoller) {
+                throw new InvalidArgumentException('Select a configured collector.');
+            }
+            try {
+                icct_nms_gnss_save($_POST);
+                header('Location: topology_configuration.php?tab=map&gnss=' . $gnssPoller . '&saved=1', true, 303);
+                exit();
+            } catch (InvalidArgumentException $e) {
+                $gnssError = $e->getMessage();
+            }
+        }
+        $gnssSource = db_fetch_row_prepared('SELECT enabled,config_json FROM plugin_icct_nms_gnss_sources WHERE poller_id=?', [$gnssPoller]);
+        $gnssReading = icct_nms_gnss_readings()[$gnssPoller] ?? null;
+        $topologyConfigurationPage = true;
+        require dirname(__DIR__, 3) . '/shared/templates/header.php';
+        require dirname(__DIR__, 3) . '/dashboard/topology/templates/topology_configuration.php';
+        require dirname(__DIR__, 3) . '/shared/templates/footer.php';
+        exit();
+    }
     $devices = icct_nms_inventory();
     $byId = array_column($devices, null, 'id');
     if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['interface_device'])) {
@@ -137,7 +188,7 @@ try {
         }
         $coreDevices = db_fetch_assoc(
             'SELECT ' .
-                'd.id,d.network_id,d.hostname,d.ip,d.sysName,d.sysLocation,d.os,d.snmp,d.known,d.up,FROM_UNIXTIME(d.time) ' .
+                'd.id,d.network_id,d.hostname,d.ip,d.sysName,d.sysLocation,d.sysDescr,d.os,d.snmp,d.known,d.up,FROM_UNIXTIME(d.time) ' .
                 'AS last_check,n.name AS network,h.host_id FROM automation_devices d LEFT JOIN automation_networks ' .
                 "n ON n.id=d.network_id LEFT JOIN (SELECT poller_id,hostname,MIN(id) AS host_id FROM host
                  WHERE deleted='' GROUP BY poller_id,hostname HAVING COUNT(*)=1) h
@@ -189,7 +240,8 @@ try {
 } catch (Throwable $failure) {
     icct_nms_failure($failure);
 }
-$title = 'Topology Configuration';
+$title = ['connections' => 'Topology Configuration', 'networks' => 'Automation / Networks',
+    'discovered' => 'Automation / Discovered Devices'][$tab];
 $notice = $_SESSION['icct_nms_notice'] ?? '';
 unset($_SESSION['icct_nms_notice']);
 $topologyConfigurationPage = true;

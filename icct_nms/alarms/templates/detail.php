@@ -183,7 +183,7 @@ unset($_SESSION['icct_nms_alarm_action_success']); ?>
                     </tr>
                 </thead>
                 <tbody id="alarm-detail-history">
-                    <?php foreach (array_slice($alarmDetail['occurrence_history'], 0, 100) as $event):
+                    <?php foreach (array_slice($alarmDetail['occurrence_history'], 0, 10) as $event):
                         $snapshot = $event['snapshot'];
                         $severity =
                             $snapshot['severity'] ?? (isset($severityColors[$event['note']]) ? $event['note'] : '');
@@ -226,15 +226,15 @@ unset($_SESSION['icct_nms_alarm_action_success']); ?>
             <label>Items per page: <select
                     id="alarm-history-size"
                     aria-label="Alarm history items per page">
-                    <option>10</option>
+                    <option selected>10</option>
                     <option>25</option>
                     <option>50</option>
-                    <option selected>100</option>
+                    <option>100</option>
                 </select>
             </label>
             <span id="alarm-history-range"><?= count($alarmDetail['occurrence_history'])
                 ? '1–' .
-                    min(100, count($alarmDetail['occurrence_history'])) .
+                    min(10, count($alarmDetail['occurrence_history'])) .
                     ' of ' .
                     count($alarmDetail['occurrence_history']) .
                     ' items'
@@ -245,7 +245,7 @@ unset($_SESSION['icct_nms_alarm_action_success']); ?>
                     aria-label="Alarm history page">
                     <option>1</option>
                 </select>
-                <span id="alarm-history-pages">of <?= max(1, (int) ceil(count($alarmDetail['occurrence_history']) / 100)) ?> pages</span>
+                <span id="alarm-history-pages">of <?= max(1, (int) ceil(count($alarmDetail['occurrence_history']) / 10)) ?> pages</span>
             <button
                 type="button"
                 id="alarm-history-prev"
@@ -264,7 +264,7 @@ unset($_SESSION['icct_nms_alarm_action_success']); ?>
                 type="button"
                 id="alarm-history-next"
                 aria-label="Next alarm history page"
-                <?= count($alarmDetail['occurrence_history']) <= 100 ? 'disabled' : '' ?>
+                <?= count($alarmDetail['occurrence_history']) <= 10 ? 'disabled' : '' ?>
 
                 class="pagination-control">
                 <svg

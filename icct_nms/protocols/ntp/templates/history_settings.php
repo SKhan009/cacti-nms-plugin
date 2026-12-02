@@ -5,7 +5,6 @@ $historySettings = [
     'Collection timeout' => (int) $ntpAssignment['timeout'] . ' seconds',
     'Collection interval' => (int) $ntpAssignment['interval_seconds']
         ? (int) $ntpAssignment['interval_seconds'] . ' seconds' : 'Every Cacti poll',
-    'Stale after' => (int) $ntpAssignment['stale_seconds'] . ' seconds',
 ];
 if (icct_nms_ntp_effective_method($ntpAssignment) === 'udp') {
     $historySettings['NTP server'] = $ntpAssignment['server_address']

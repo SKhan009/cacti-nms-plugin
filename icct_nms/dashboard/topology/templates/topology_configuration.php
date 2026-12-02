@@ -1,6 +1,19 @@
 <?php
 
 /** Topology settings and validation feedback are rendered from the controller view model. */
+require_once dirname(__DIR__, 3) . '/shared/services/discovery_presentation.php';
+$discoveryValue = static function ($value) {
+    $value = trim((string) $value);
+    return in_array(strtolower($value), ['', '—', 'unknown', 'unknown hostname', 'unnamed neighbour', 'not detected', 'not reported'], true)
+        ? '-' : $value;
+};
+$discoveredIdentity = static function ($name, $address) use ($discoveryValue) {
+    $name = $discoveryValue($name);
+    $address = $discoveryValue($address);
+    $hostname = $name !== $address ? $name : '-';
+    echo '<span class="discovered-hostname">' . icct_nms_h($hostname) . '</span>';
+    echo '<span class="discovered-address">' . icct_nms_h($address) . '</span>';
+};
 $connectionFieldHelp = static function ($label, $text) { ?>
     <span
         class="field-info"
@@ -79,27 +92,22 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
     };
 ?>
 <section class="topology-configuration">
+    <?php if ($tab !== 'discovered'): ?>
     <div class="titlebar">
-        <h1>Topology Configuration</h1>
-        <a
-            class="button"
-            href="dashboard/controllers/topology.php">View Topology</a>
+        <h1><?= icct_nms_h($title) ?></h1>
+        <?php if ($tab === 'connections'): ?>
+            <a class="button" href="dashboard/controllers/topology.php">View Topology</a>
+        <?php endif; ?>
     </div>
-    <nav
-        class="presets-tabs"
-        aria-label="Topology configuration sections">
-        <?php foreach (
-            [
-                'connections' => 'Device Connections',
-                'networks' => 'Networks',
-                'discovered' => 'Discovered Devices'
-            ] as $key => $label
-        ): ?>
-            <a
-                href="<?= icct_nms_h(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)) ?>?tab=<?= $key ?>"
-                <?= $tab === $key ? 'aria-current="page"' : '' ?>><?= $label ?></a>
-        <?php endforeach; ?>
-    </nav>
+    <?php endif; ?>
+    <?php if ($tab === 'connections' || $tab === 'map'): ?>
+        <nav class="presets-tabs" aria-label="Topology configuration">
+            <a href="dashboard/topology/controllers/topology_configuration.php?tab=connections" <?= $tab === 'connections' ? 'aria-current="page"' : '' ?>>Network Topology</a>
+            <?php if ($management): ?>
+                <a href="dashboard/topology/controllers/topology_configuration.php?tab=map" <?= $tab === 'map' ? 'aria-current="page"' : '' ?>>Map Topology</a>
+            <?php endif; ?>
+        </nav>
+    <?php endif; ?>
     <?php if ($tab === 'connections'): ?>
         <h2>Manual device connections</h2>
         <?php if ($management): ?>
@@ -359,8 +367,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
             class="inventory-pagination"
             aria-label="Connection results pages">
             <label>Items per page: <select id="connectionSize">
-                    <option>10</option>
-                    <option selected>25</option>
+                    <option selected>10</option>
+                    <option>25</option>
                     <option>50</option>
                 </select>
             </label>
@@ -401,6 +409,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 </button>
             </div>
         </nav>
+    <?php elseif ($tab === 'map'): ?>
+        <?php require dirname(__DIR__, 3) . '/configuration/templates/lnms_peers.php'; ?>
     <?php elseif ($tab === 'networks'): ?>
         <?php if (!$automation): ?>
             <p>Your account does not have Cacti Automation permission.</p>
@@ -513,7 +523,11 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
         <?php endif; endif; ?>
     <?php else: ?>
         <div class="titlebar">
-            <h2 class="discovery-heading">Discovered devices and neighbours <span
+            <h2 class="discovery-heading">
+                <?php if ($automation): ?>
+                    <a class="device-back" href="dashboard/topology/controllers/topology_configuration.php?tab=networks" aria-label="Back to Networks">←</a>
+                <?php endif; ?>
+                Discovered devices and neighbours <span
             class="field-info section-help"
             tabindex="0"
             role="img"
@@ -583,7 +597,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
         <div class="discovered-selection-bar">
             <p id="discoveredCount" aria-live="polite"></p>
             <?php if ($management): ?>
-                <form id="manual-device-form" action="inventory/controllers/device.php" method="get">
+                <form id="manual-device-form" action="inventory/controllers/discovery_selection.php" method="get">
                     <button class="button primary" id="manual-device-add" disabled>Add Device</button>
                 </form>
             <?php endif; ?>
@@ -594,9 +608,9 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 id="discoveredTable">
                 <thead>
                     <tr>
-                        <?php if ($management): ?><th class="manual-device-choice" scope="col">Select</th><?php endif; ?>
-                        <th>Device / Identity</th>
-                        <th>Address</th>
+                        <?php if ($management): ?><th class="manual-device-choice" scope="col"><button type="button" id="discoveredSelectAll" aria-label="Select all eligible devices on this page" aria-pressed="false">Select all</button></th><?php endif; ?>
+                        <th>Hostname / IP Address</th>
+                        <th>Operating System</th>
                         <th>MAC Address</th>
                         <th>Network / Reporting Device</th>
                         <th>Source / Method</th>
@@ -615,22 +629,22 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
                                     <?php if ($d['reachable'] && !$d['host_id'] && empty($d['ambiguous'])): ?>
-                                        <input type="checkbox" form="manual-device-form" name="discovery_result"
+                                        <input type="checkbox" form="manual-device-form" name="discovery_results[]"
                                             value="<?= (int) $d['id'] ?>" aria-label="Select <?= icct_nms_h($d['address']) ?> for manual addition">
                                     <?php endif; ?>
                                 </td>
                             <?php endif; ?>
-                            <td><?= icct_nms_h($d['name']) ?></td>
-                            <td><?= icct_nms_h($d['address']) ?></td>
-                            <td>—</td>
+                            <td><?php $discoveredIdentity($d['name'], $d['address']); ?></td>
+                            <td><?= icct_nms_h($discoveryValue(icct_nms_discovery_operating_system($d))) ?></td>
+                            <td>-</td>
                             <td><?= icct_nms_h($d['scan_name'] . ' / ' . $d['collector']) ?></td>
-                            <td>Discovery scan / <?= icct_nms_h($d['method']) ?></td>
-                            <td>—</td>
+                            <td>Discovery scan / <?= icct_nms_h($discoveryValue($d['method'])) ?></td>
+                            <td>-</td>
                             <td>
                                 <span class="device-status <?= $d['reachable'] ? 'online' : 'other' ?>"><?= $d['reachable'] ? 'Detected' : 'No response' ?></span>
                             </td>
-                            <td><?= icct_nms_h(icct_nms_display_time($d['observed_at'])) ?></td>
-                            <td><?= icct_nms_h($d['detail']) ?><div class="topology-row-actions">
+                            <td><?= icct_nms_h($discoveryValue(icct_nms_display_time($d['observed_at']))) ?></td>
+                            <td><?= icct_nms_h($discoveryValue($d['detail'])) ?><div class="topology-row-actions">
                                     <?php if ($d['host_id'] || !empty($d['ambiguous'])) $scanResultAction($d); ?>
                                 </div>
                             </td>
@@ -643,16 +657,16 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             data-method="Cacti Network"
                             data-network="<?= (int) $d['network_id'] ?>">
                             <?php if ($management): ?><td></td><?php endif; ?>
-                            <td><?= icct_nms_h($d['sysName'] ?: ($d['hostname'] ?: 'Not detected')) ?></td>
-                            <td><?= icct_nms_h($d['ip']) ?></td>
-                            <td>—</td>
-                            <td><?= icct_nms_h($d['network']) ?></td>
+                            <td><?php $discoveredIdentity($d['sysName'] ?: $d['hostname'], $d['ip']); ?></td>
+                            <td><?= icct_nms_h($discoveryValue(icct_nms_discovery_operating_system($d))) ?></td>
+                            <td>-</td>
+                            <td><?= icct_nms_h($discoveryValue($d['network'])) ?></td>
                             <td>Cacti discovery</td>
-                            <td>—</td>
+                            <td>-</td>
                             <td>
                                 <span class="device-status <?= icct_nms_status_class($status) ?>"><?= $status ?></span>
                             </td>
-                            <td><?= icct_nms_h($d['last_check']) ?></td>
+                            <td><?= icct_nms_h($discoveryValue($d['last_check'])) ?></td>
                             <td>
                                 <?php if (isset($byId[$d['host_id']])): ?>
                                     <a href="inventory/controllers/device.php?id=<?= (int) $d['host_id'] ?>">Open in Device Mgmt</a>
@@ -678,22 +692,22 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             data-method="<?= icct_nms_h($fdbMatches ? 'ARP|FDB' : $d['protocol']) ?>"
                             data-network="">
                             <?php if ($management): ?><td></td><?php endif; ?>
-                            <td><?= icct_nms_h($d['name']) ?></td>
-                            <td><?= icct_nms_h($d['address'] ?: '—') ?></td>
-                            <td><?= icct_nms_h(($d['mac'] ?? '') ?: '—') ?></td>
+                            <td><?php $discoveredIdentity($d['name'], $d['address']); ?></td>
+                            <td><?= icct_nms_h($discoveryValue(icct_nms_discovery_operating_system($d))) ?></td>
+                            <td><?= icct_nms_h($discoveryValue($d['mac'] ?? '')) ?></td>
                             <td>
                                 <?php foreach ($sources as $i => $source): ?>
-                                    <span class="observation-value"><?= icct_nms_h(($sourceLabels[$i] ?? '') . $source['reporter']) ?></span>
+                                    <span class="observation-value"><?= icct_nms_h(($sourceLabels[$i] ?? '') . $discoveryValue($source['reporter'])) ?></span>
                                 <?php endforeach; ?>
                             </td>
-                            <td>Neighbour observation / <?= icct_nms_h($fdbMatches ? 'ARP + FDB' : $d['protocol']) ?></td>
+                            <td>Neighbour observation / <?= icct_nms_h($discoveryValue($fdbMatches ? 'ARP + FDB' : $d['protocol'])) ?></td>
                             <td>
                                 <?php foreach ($sources as $i => $source):
                                     $port = ($source['learned_port'] ?? '') ?: $source['port'];
                                     if ($source['remote_port'] !== '') {
-                                        $port = ($port ?: '—') . ' / ' . $source['remote_port'];
+                                        $port = ($port ?: '-') . ' / ' . $source['remote_port'];
                                     } ?>
-                                    <span class="observation-value"><?= icct_nms_h(($sourceLabels[$i] ?? '') . ($port ?: '—')) ?></span>
+                                    <span class="observation-value"><?= icct_nms_h(($sourceLabels[$i] ?? '') . $discoveryValue($port)) ?></span>
                                 <?php endforeach; ?>
                             </td>
                             <td>
@@ -703,10 +717,10 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             </td>
                             <td>
                                 <?php foreach ($sources as $i => $source): ?>
-                                    <span class="observation-value"><?= icct_nms_h(($sourceLabels[$i] ?? '') . ($source['last_check'] ?: '—')) ?></span>
+                                    <span class="observation-value"><?= icct_nms_h(($sourceLabels[$i] ?? '') . $discoveryValue($source['last_check'])) ?></span>
                                 <?php endforeach; ?>
                             </td>
-                            <td><?= icct_nms_h($d['detail']) ?></td>
+                            <td><?= icct_nms_h($discoveryValue($d['detail'])) ?></td>
                         </tr>
                     <?php endforeach; ?>
                     <tr
@@ -722,10 +736,10 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
             aria-label="Discovery results pages">
             <label>Items per page: <select id="discoveredSize">
                     <option>5</option>
-                    <option>10</option>
+                    <option selected>10</option>
                     <option>25</option>
                     <option>50</option>
-                    <option value="all" selected>All</option>
+                    <option>100</option>
                 </select>
             </label>
             <span

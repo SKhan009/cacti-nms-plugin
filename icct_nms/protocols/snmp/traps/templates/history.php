@@ -10,7 +10,7 @@ if (is_string($trapAlarmKey) && preg_match('/^[a-f0-9]{64}$/D', $trapAlarmKey)) 
     $trapFilters['alarm_key'] = $trapAlarmKey;
 }
 $trapParams = array_filter(['trap_search' => $trapSearch, 'event_alarm' => $trapFilters['alarm_key'] ?? '']);
-$trapPageSize = 25;
+$trapPageSize = 10;
 $trapPage = $recordPage('trap_page');
 $trapTotal = 0;
 $readTraps = static function ($page) use ($id, $trapFilters, $trapPageSize, &$trapTotal) {

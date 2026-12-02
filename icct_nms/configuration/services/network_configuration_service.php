@@ -311,12 +311,8 @@ function icct_nms_network_save($input)
         if (!is_string($type) || ($type !== '' && !isset($types[$type]))) {
             throw new InvalidArgumentException('Choose a saved device type.');
         }
-        $protocols = $input['onboard_protocols'] ?? [];
-        if (!is_array($protocols) || array_filter($protocols, 'is_string') !== $protocols ||
-            array_diff($protocols, array_keys(icct_nms_network_device_protocols()))) {
-            throw new InvalidArgumentException('Choose supported device protocols.');
-        }
-        $protocols = array_values(array_unique($protocols));
+        // Device protocols belong to the preset; network-level overrides are not accepted.
+        $protocols = [];
     }
     $save['snmp_id'] = isset($types[$type])
         ? (int) ($types[$type]['snmp_id'] ?? 0)
@@ -334,6 +330,13 @@ function icct_nms_network_save($input)
             'timeout_ms' => $input['scan_timeout'] ?? 500,
             'run_limit' => min(14400, $save['run_limit']),
         ]);
+    }
+    if ($extended !== null && !empty($input['neighbor_protocols_shared'])) {
+        // CDP/LLDP have one control for discovery and added-device defaults.
+        $protocols = array_values(array_unique(array_merge(
+            array_diff($protocols, ['cdp', 'lldp']),
+            array_intersect($extended['methods'], ['cdp', 'lldp'])
+        )));
     }
     $result = sql_save($save, 'automation_networks');
     if (!$result) {

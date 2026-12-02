@@ -469,7 +469,7 @@ document.querySelectorAll('.delete-protocol').forEach((button) => {
         const name = item.querySelector('summary > span:nth-child(2)').textContent.trim();
         const accepted = await icctShowMessage({
             title: 'Remove protocol',
-            text: `Remove ${name} from this device?`,
+            text: `Remove ${name} from this ${item.closest('#type-panel-1') ? 'device type' : 'device'}?`,
             confirm: true,
             danger: true,
             accept: 'Remove',
@@ -545,7 +545,7 @@ if (picker) {
             .forEach((option) => {
                 const target = document.querySelector(`#protocol-${option.dataset.protocolTarget}`);
                 target.hidden = false;
-                target.open = true;
+                target.open = false;
             });
         picker.close();
     });
@@ -837,23 +837,6 @@ document.addEventListener(
     },
     true,
 );
-
-// Hover and focus disclose navigation; clicking the icon has no navigation action.
-const headerMenu = document.querySelector('.header-menu');
-if (headerMenu) {
-    const trigger = headerMenu.querySelector('button');
-    const update = () => {
-        const open = headerMenu.matches(':hover') || headerMenu.contains(document.activeElement);
-        trigger.setAttribute('aria-expanded', String(open));
-        document.body.classList.toggle('navigation-menu-open', open);
-    };
-    ['mouseenter', 'mouseleave', 'focusin'].forEach((event) =>
-        headerMenu.addEventListener(event, update),
-    );
-    // Focus moves after focusout fires; read the final focused element.
-    headerMenu.addEventListener('focusout', () => Promise.resolve().then(update));
-    update();
-}
 
 // Auto-generate while the user has not supplied a manual short name.
 const deviceName = document.querySelector('#device-form [name="description"]');
@@ -1187,10 +1170,15 @@ if (protocolStatesNode) {
         label.className = 'protocol-enable';
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
+        checkbox.className = 'switch-input';
+        checkbox.setAttribute('role', 'switch');
         checkbox.checked = enabled;
         checkbox.setAttribute('aria-label', `Enable ${protocol.toUpperCase()} protocol`);
         checkbox.dataset.tooltip = `Enable or disable ${protocol.toUpperCase()} for this device`;
-        label.append(checkbox);
+        const track = document.createElement('span');
+        track.className = 'switch-track';
+        track.setAttribute('aria-hidden', 'true');
+        label.append(checkbox, track);
         summary.insertBefore(label, summary.querySelector('.delete-protocol'));
         const content = section.querySelector('.protocol-content');
         const fields = document.createElement('fieldset');
@@ -1206,6 +1194,7 @@ if (protocolStatesNode) {
             if (document.querySelector('#device-wizard') || section.dataset.saved !== '1') {
                 fields.disabled = !next;
                 section.classList.toggle('protocol-disabled', !next);
+                section.dataset.enabled = next ? '1' : '0';
                 // Unsaved panels may be enabled locally, but cannot create a persisted disabled assignment.
                 return;
             }
@@ -1571,6 +1560,9 @@ if (protocolDefaultData) {
         }
     }
     const copyDefaults = (protocol, switching = false) => {
+        // NTP is loaded from its saved assignment/type snapshot or explicit named picker.
+        // The legacy default copier must not overwrite those values on page load.
+        if (protocol === 'ntp') return;
         const section = sectionFor(protocol);
         const form = formFor(protocol);
         if (!form || (!switching && copied.has(protocol)) || !defaults[protocol]) return;
@@ -1737,7 +1729,7 @@ document.addEventListener('click', (event) => {
         const matches = graphs.filter((g) =>
             g.querySelector('figcaption').textContent.toLowerCase().includes(query),
         );
-        const size = Number(field('limit').value) || Math.max(1, matches.length),
+        const size = Number(field('limit').value) || 10,
             pages = Math.max(1, Math.ceil(matches.length / size));
         page = Math.max(1, Math.min(page, pages));
         graphs.forEach((g) => (g.hidden = true));
@@ -1886,6 +1878,10 @@ document.addEventListener('click', (event) => {
         render();
     });
     document.addEventListener('icct-realtime-stopped', applyRange);
+    document.addEventListener('icct-ntp-graphs-updated', () => {
+        setPreset();
+        applyRange();
+    });
     render();
     applyRange();
 })();
@@ -2085,7 +2081,10 @@ document.addEventListener('click', (event) => {
     });
 })();
 
-document.querySelectorAll('.diagnostic-reading-tabs').forEach((tabList) => {
+function initDiagnosticReadingTabs(root = document) {
+root.querySelectorAll('.diagnostic-reading-tabs').forEach((tabList) => {
+    if (tabList.dataset.tabsBound) return;
+    tabList.dataset.tabsBound = '1';
     const tabs = [...tabList.querySelectorAll('[role="tab"]')];
     function selectTab(selected, focus = true) {
         tabs.forEach((tab) => {
@@ -2114,6 +2113,10 @@ document.querySelectorAll('.diagnostic-reading-tabs').forEach((tabList) => {
         });
     });
 });
+
+}
+initDiagnosticReadingTabs();
+document.addEventListener('device-readings-replaced', () => initDiagnosticReadingTabs());
 
 const diagnosticPager = document.querySelector('[data-diagnostic-pager]');
 diagnosticPager?.addEventListener('change', (event) => {

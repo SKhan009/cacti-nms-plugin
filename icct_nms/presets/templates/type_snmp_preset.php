@@ -2,7 +2,9 @@
     <p>Cacti Automation permission is required to select an SNMP preset.</p>
 <?php else:
     global $fields_snmp_item_with_retry;
-    $groups = db_fetch_assoc('SELECT id,name FROM automation_snmp ORDER BY name,id');
+    $groups = db_fetch_assoc("SELECT s.id,s.name FROM automation_snmp s WHERE NOT EXISTS
+        (SELECT 1 FROM plugin_icct_nms_meta m WHERE m.meta_key LIKE 'type_snmp_bundle_%'
+         AND JSON_VALUE(m.meta_value,'$.id')=s.id) ORDER BY s.name,s.id");
     $items = db_fetch_assoc("SELECT id,snmp_id,sequence,snmp_version,snmp_port,snmp_timeout,snmp_retries,
         max_oids,bulk_walk_size,snmp_username,snmp_auth_protocol,snmp_priv_protocol,snmp_context,snmp_engine_id,
         (snmp_community <> '') AS snmp_community, (snmp_password <> '') AS snmp_password,
@@ -12,12 +14,12 @@
     foreach ($items as $option) {
         $versionsByPreset[(int) $option['snmp_id']][(int) $option['snmp_version']][] = $option;
     }
-    $selectedId = (int) ($typeValues['snmp_id'] ?? $editingType['snmp_id'] ?? 0);
+    $selectedId = (int) ($typeValues['snmp_id'] ?? $editingType['snmp_ids'][0] ?? $editingType['snmp_id'] ?? 0);
     ?>
     <div class="protocol-grid cols-4">
         <label class="field">
             <span class="field-label" data-field-help="Select an SNMP option set from Cacti. Save updates the shared Cacti preset. Options are listed in polling sequence.">Cacti SNMP preset</span>
-            <select id="type-core-snmp-preset" name="snmp_id" form="device-type-editor">
+            <select id="type-core-snmp-preset" data-multi-key="snmp_ids" data-multi-label="SNMP Presets" data-multi-selected="<?= icct_nms_h(json_encode(isset($typeValues['snmp_ids_present']) ? ($typeValues['snmp_ids'] ?? []) : icct_nms_type_selected_ids(($editingType ?? []), 'snmp_ids', 'snmp_id'))) ?>" name="snmp_id" form="device-type-editor">
                 <option value="0">Unassigned</option>
                 <?php foreach ($groups as $group): ?>
                     <option value="<?= (int) $group['id'] ?>" <?= (int) $group['id'] === $selectedId ? 'selected' : '' ?>><?= icct_nms_h($group['name']) ?></option>

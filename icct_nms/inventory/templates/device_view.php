@@ -17,6 +17,8 @@ foreach (icct_nms_device_types() as $type) {
         break;
     }
 }
+require_once __DIR__ . '/../discovery/services/onboarding_snapshot.php';
+$profile = icct_nms_onboarding_type((int) $id, $values) ?? $profile;
 $discovery = icct_nms_discovery_assignment($id);
 $ssh = db_fetch_row_prepared(
     'SELECT p.username FROM plugin_icct_nms_ssh_devices d JOIN plugin_icct_nms_ssh_presets p ON p.id=d.preset_id WHERE d.host_id=?',
@@ -231,7 +233,7 @@ $display = static function ($value) {
                             (int) $old['snmp_version'] === 0 && in_array('Serial', $protocols, true)
                                 ? 'Serial Connection'
                                 : 'Interfaces/Ports',
-                'fcaps' => 'FCAPS',
+                'fcaps' => 'Alarms',
                 'syslog' => 'Syslog',
                 'traps' => 'SNMP Traps',
                 'netflow' => 'NetFlow / IPFIX',
@@ -352,10 +354,11 @@ $display = static function ($value) {
             id="device-view-graphs"
             data-columns="2">
             <?php
-            $viewGraphs = icct_nms_device_graphs($id);
+            require_once __DIR__ . '/../../protocols/ntp/services/ntp_graph_view.php';
+            $viewGraphs = icct_nms_ntp_filter_device_graphs((int) $id, icct_nms_device_graphs($id));
 foreach ($viewGraphs as $graph):
     $graphId = (int) $graph['local_graph_id']; ?>
-                <figure>
+                <figure<?= !empty($graph['ntp_graph']) ? ' data-ntp-graph' : '' ?>>
                     <figcaption><?= icct_nms_h($graph['title_cache']) ?></figcaption>
                     <div class="device-graph-body">
                         <a
@@ -417,7 +420,7 @@ if (!$viewGraphs): ?>
         id="view-fcaps"
         data-device-view-panel="fcaps"
         hidden>
-        <h2>FCAPS <span
+        <h2>Alarms <span
                 class="field-info section-help"
                 tabindex="0"
                 role="img"
@@ -452,7 +455,7 @@ if (!$viewGraphs): ?>
             }
         }
         ?>
-        <nav class="device-view-tabs" aria-label="Fault sections">
+        <nav class="device-view-tabs" aria-label="Alarm sections">
             <?php foreach (['settings' => 'Alarm Settings', 'triggered' => 'Triggered Alarms', 'readings' => 'Current Readings'] as $key => $label): ?>
                 <a href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1&amp;fault_tab=<?= $key ?>#view-fcaps" class="<?= $faultTab === $key ? 'current' : '' ?>" <?= $faultTab === $key ? 'aria-current="page"' : '' ?>><?= $label ?></a>
             <?php endforeach; ?>

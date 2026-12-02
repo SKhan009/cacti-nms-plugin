@@ -21,21 +21,7 @@ function icct_nms_poller_bottom()
     } catch (Throwable $error) {
         cacti_log('ICCT NMS collector: ' . $error->getMessage(), false, 'ICCT NMS');
     }
-    try {
-        require_once __DIR__ . '/../../protocols/ntp/services/ntp_collector.php';
-        $ntpDeadline = microtime(true) + max(1, (int) read_config_option('poller_interval')) / 2;
-        foreach (
-            icct_nms_ntp_due(['local', 'auto', 'udp'], (int) $config['poller_id'])
-            as $device
-        ) {
-            if (microtime(true) >= $ntpDeadline) {
-                break;
-            }
-            icct_nms_ntp_collect((int) $device['host_id'], $device['method']);
-        }
-    } catch (Throwable $error) {
-        cacti_log('ICCT NTP collector: ' . $error->getMessage(), false, 'ICCT NMS');
-    }
+    // NTP is collected by its native Cacti Data Input Method, before this alarm pass.
     try {
         icct_nms_backend();
         icct_nms_collect_alarms();
@@ -54,6 +40,13 @@ function icct_nms_poller_bottom()
         icct_nms_netflow_sync_faults();
     } catch (Throwable $error) {
         cacti_log('ICCT NMS NetFlow fault bridge: ' . $error->getMessage(), false, 'ICCT NMS');
+    }
+
+    try {
+        require_once __DIR__ . '/../../presets/services/device_type_service.php';
+        icct_nms_type_refresh_snmp_bundles();
+    } catch (Throwable $error) {
+        cacti_log('ICCT SNMP preset refresh: ' . $error->getMessage(), false, 'ICCT NMS');
     }
 
     try {

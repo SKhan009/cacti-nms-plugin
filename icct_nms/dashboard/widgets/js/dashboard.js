@@ -186,7 +186,7 @@
     function layout() {
         select.replaceChildren();
         preferences.dashboards.forEach((d, i) => {
-            const option = element('option', d.name || 'Dashboard #' + (i + 1));
+            const option = element('option', d.name || 'Untitled dashboard');
             option.value = i;
             select.append(option);
         });
@@ -284,7 +284,7 @@
             const row = element('tr');
             row.classList.toggle('is-current', index === editorDashboardIndex);
             const title = element('td');
-            title.append(element('strong', dashboard.name || `Dashboard #${index + 1}`));
+            title.append(element('strong', dashboard.name || 'Untitled dashboard'));
             if (index === preferences.selected) title.append(element('small', 'Currently displayed dashboard'));
             const viewNames = (dashboard.views || viewKeys).map((key) => names[key]);
             const viewsCell = element('td', viewNames.join(', '));
@@ -294,7 +294,7 @@
             action.className = 'dashboard-saved-actions';
             const buttons = element('div');
             buttons.className = 'dashboard-saved-action-buttons';
-            const displayName = dashboard.name || `Dashboard #${index + 1}`;
+            const displayName = dashboard.name || 'Untitled dashboard';
             const iconButton = (label, paths) => {
                 const button = element('button');
                 button.type = 'button';
@@ -320,7 +320,7 @@
             deleteButton.addEventListener('click', async () => {
                 if (deleteButton.disabled || !await icctShowMessage({
                     title: 'Delete dashboard',
-                    text: `Delete ${dashboard.name || `Dashboard #${index + 1}`}?`,
+                    text: `Delete ${dashboard.name || 'Untitled dashboard'}?`,
                     confirm: true,
                     danger: true,
                     accept: 'Delete',
@@ -779,10 +779,55 @@
         if (e.key === 'Escape') endCardDrag(false);
     });
     window.addEventListener('blur', () => endCardDrag(false));
+    const peerStorageKey = 'icct-nms:birds-peers:' +
+        new URL('dashboard/controllers/topology.php', document.baseURI).pathname;
+
+    function savedPeerAddresses() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(peerStorageKey) || '[]');
+            return Array.isArray(saved) ? saved.filter((address) => typeof address === 'string') : [];
+        } catch {
+            return [];
+        }
+    }
+
+    window.addEventListener('storage', (event) => {
+        if (event.key?.startsWith(peerStorageKey) || event.key === null) radar();
+    });
+
+    function mapPeers() {
+        const native = new Set((readings.lnms?.nodes || []).map(node => node.address));
+        return savedPeerAddresses().filter(address => !native.has(address)).map(address => ({
+            address, coordinates: readings.peer_locations?.[address] ?? null,
+        }));
+    }
+    function publishMapPeers(peers) {
+        document.dispatchEvent(new CustomEvent('icct:map-peers', { detail: peers }));
+    }
+    document.addEventListener('icct:request-map-peers', () => publishMapPeers(mapPeers()));
+
+    function renderViewPeers(mapUnknown, topologyPeers) {
+        document.querySelectorAll('[data-lnms-view-peers]').forEach((panel) => {
+            const addresses = panel.closest('#icct-panel-map') ? mapUnknown : topologyPeers;
+            const items = addresses.map((address) => {
+                const item = document.createElement('li');
+                item.textContent = address;
+                return item;
+            });
+            panel.querySelector('ul').replaceChildren(...items);
+            panel.hidden = items.length === 0;
+        });
+    }
+
     function radar() {
         const radar = document.querySelector('#birdsRadar');
         const lnms = readings.birds_lnms || readings.lnms || { nodes: [] };
         const sites = [...lnms.nodes];
+        const knownAddresses = new Set(lnms.nodes.map(site => site.address));
+        const peers = mapPeers().filter(peer => !knownAddresses.has(peer.address));
+        publishMapPeers(peers);
+        renderViewPeers(peers.filter(peer => !peer.coordinates).map(peer => peer.address),
+            peers.map(peer => peer.address));
         if (!radar) return;
         radar.replaceChildren();
         radar.setAttribute('data-refreshed-at', new Date().toISOString());

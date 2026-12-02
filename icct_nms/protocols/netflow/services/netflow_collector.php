@@ -1,5 +1,34 @@
 <?php
 
+/** Isolate invalid device settings so other exporters continue collecting. */
+function icct_nms_netflow_worker_assignments(array $assignments, array &$errors): array
+{
+    $ready = [];
+    foreach ($assignments as $assignment) {
+        $id = (int) $assignment['host_id'];
+        if (!icct_backend_protocol_enabled($id, 'netflow')) {
+            continue;
+        }
+        try {
+            $config = icct_nms_netflow_assignment($id);
+            if (!$config) {
+                throw new RuntimeException('NetFlow assignment is missing. Review and save this device.');
+            }
+            if (!empty($config['configuration_error'])) {
+                throw new RuntimeException($config['configuration_error']);
+            }
+            $config = array_replace($config, icct_nms_netflow_validate($config));
+            if (!filter_var($config['exporter_address'] ?? '', FILTER_VALIDATE_IP)) {
+                throw new RuntimeException('NetFlow exporter address must be an IPv4 or IPv6 address.');
+            }
+            $ready[] = array_replace($assignment, $config, ['host_id' => $id]);
+        } catch (Throwable $error) {
+            $errors[$id] = $error->getMessage();
+        }
+    }
+    return $ready;
+}
+
 /** CLI-only collection adapter. No collector processes or imports run in web requests. */
 function icct_nms_netflow_command($args, $timeout = 20)
 {
@@ -108,6 +137,9 @@ function icct_nms_netflow_import_file($assignment, $file)
     $config = icct_nms_netflow_assignment($id);
     if (!$config || !icct_backend_protocol_enabled($id, 'netflow')) {
         return 0;
+    }
+    if (!empty($config['configuration_error'])) {
+        throw new RuntimeException($config['configuration_error']);
     }
     $key = hash('sha256', $id . '|' . basename($file) . '|' . hash_file('sha256', $file));
     if (

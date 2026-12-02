@@ -15,6 +15,23 @@ require_once dirname(__DIR__, 2) . '/dashboard/widgets/services/dashboard_servic
 require_once dirname(__DIR__, 2) . '/dashboard/widgets/services/lnms_service.php';
 try {
     icct_nms_backend();
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['discover_cacti_peers'])) {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (!is_realm_allowed(3)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Collector administration access is required.']);
+            exit();
+        }
+        require_once __DIR__ . '/../widgets/services/peer_discovery.php';
+        try {
+            echo json_encode(['peers' => icct_nms_discover_peers()], JSON_THROW_ON_ERROR);
+        } catch (RuntimeException $error) {
+            http_response_code(503);
+            echo json_encode(['error' => $error->getMessage()]);
+        }
+        exit();
+    }
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['dashboard_preferences'])) {
         header('Content-Type: application/json');
         try {
@@ -28,6 +45,12 @@ try {
             http_response_code(400);
             echo json_encode(['error' => 'Unable to save dashboard layout.']);
         }
+        exit();
+    }
+    if (isset($_GET['peer_configuration'])) {
+        $query = ['tab' => 'map'];
+        if (isset($_GET['gnss'])) $query['gnss'] = (int) $_GET['gnss'];
+        header('Location: ../topology/controllers/topology_configuration.php?' . http_build_query($query), 307);
         exit();
     }
     if (isset($_GET['map_tile'])) {

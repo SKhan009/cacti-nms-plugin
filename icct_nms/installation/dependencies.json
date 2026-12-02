@@ -11,6 +11,9 @@
             "php-xml",
             "php-snmp",
             "php-process",
+            "avahi",
+            "avahi-tools",
+            "coreutils",
             "net-snmp-utils",
             "net-snmp",
             "rrdtool",
@@ -203,6 +206,12 @@
                 "net-snmp-utils"
             ],
             "detail": "Reads remote device neighbor tables through SNMP using the bundled plugin collector and Net-SNMP tools.",
+            "category": "Plugin protocols and diagnostics"
+        },
+        "peer-discovery": {
+            "label": "Peer collector discovery",
+            "packages": ["avahi", "avahi-tools", "coreutils"],
+            "detail": "Service advertisement and discovery tools used to find peer collectors.",
             "category": "Plugin protocols and diagnostics"
         },
         "path-diagnostics": {

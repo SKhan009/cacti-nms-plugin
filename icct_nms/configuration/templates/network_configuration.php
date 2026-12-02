@@ -164,6 +164,11 @@ $networkField('monthly_day', 'Days of Week', 'multi', 'Choose the weekdays to us
         type="hidden"
         name="scan_methods_present"
         value="1">
+    <input type="hidden" name="neighbor_protocols_shared" value="1">
+    <?php $networkDiscoveryMethods = array_values(array_unique(array_merge(
+        $networkEdit['scan_methods'] ?? ['icmp', 'snmp'],
+        array_intersect($networkEdit['onboard_protocols'] ?? [], ['cdp', 'lldp'])
+    ))); ?>
     <div class="network-toggle-grid">
         <?php foreach (icct_nms_scan_methods() as $key => $label): ?>
             <label class="network-check">
@@ -171,7 +176,7 @@ $networkField('monthly_day', 'Days of Week', 'multi', 'Choose the weekdays to us
                     type="checkbox"
                     name="scan_methods[]"
                     value="<?= $key ?>"
-                    <?= in_array($key, $networkEdit['scan_methods'] ?? ['icmp', 'snmp'], true) ? 'checked' : '' ?>> <?= icct_nms_h($label) ?>
+                    <?= in_array($key, $networkDiscoveryMethods, true) ? 'checked' : '' ?>> <?= icct_nms_h($label) ?>
             </label>
         <?php endforeach; ?>
     </div>
@@ -188,36 +193,34 @@ $networkField('scan_timeout', 'Probe Timeout (ms)', 'number', '100–10000 ms pe
     <input type="hidden" name="onboard_present" value="1">
     <div class="form-grid">
         <div class="field">
-            <label for="network-onboard-type" data-field-help="Devices added from this network inherit the selected type’s protocols. Select extra protocols below to include them as well.">Device type preset</label>
-            <select id="network-onboard-type" name="onboard_type">
+            <label for="network-onboard-type" data-field-help="Devices added from this network inherit the selected device type’s protocol settings. Change protocols in the device type preset.">Device type preset</label>
+            <span class="select-wrap">
+            <select id="network-onboard-type" name="onboard_type" data-searchable-template="Device type preset">
                 <option value="">Unassigned</option>
                 <?php $segments = array_column(db_fetch_assoc('SELECT id,name FROM plugin_icct_nms_categories'), 'name', 'id');
                 $types = icct_nms_device_types();
                 $selectedType = $networkEdit['onboard_type'] ?? '';
                 $inherited = is_string($selectedType) ? ($types[$selectedType]['protocols'] ?? []) : [];
-                $extras = (array) ($networkEdit['onboard_protocols'] ?? []);
+                $configured = $types[$selectedType]['configured_protocols'] ?? $inherited;
                 foreach ($types as $key => $type): ?>
-                    <option value="<?= icct_nms_h($key) ?>" data-protocols="<?= icct_nms_h(json_encode(array_values($type['protocols'] ?? []))) ?>" <?= ($networkEdit['onboard_type'] ?? '') === $key ? 'selected' : '' ?>>
+                    <option value="<?= icct_nms_h($key) ?>" data-protocols="<?= icct_nms_h(json_encode(array_values($type['protocols'] ?? []))) ?>" data-configured-protocols="<?= icct_nms_h(json_encode(array_values($type['configured_protocols'] ?? $type['protocols'] ?? []))) ?>" <?= ($networkEdit['onboard_type'] ?? '') === $key ? 'selected' : '' ?>>
                         <?= icct_nms_h(($segments[$type['category_id']] ?? 'Unclassified') . ' / ' . $type['name']) ?>
                     </option>
                 <?php endforeach; ?>
             </select>
+            </span>
         </div>
     </div>
-    <p>Device type protocols are selected automatically. Select any additional protocols for this network.</p>
+    <p id="network-type-state-status" role="status" hidden></p>
     <div class="network-toggle-grid">
-        <?php foreach (icct_nms_network_device_protocols() as $key => $label):
+        <?php foreach (array_diff_key(icct_nms_network_device_protocols(), ['cdp'=>true, 'lldp'=>true]) as $key => $label):
             $fromType = in_array($key, $inherited, true);
-            $extra = in_array($key, $extras, true); ?>
-            <label class="network-check">
-                <input type="hidden" name="onboard_protocols[]" value="<?= icct_nms_h($key) ?>"
-                    data-protocol-extra <?= $extra && $fromType ? '' : 'disabled' ?>>
-                <input type="checkbox" name="onboard_protocols[]" value="<?= icct_nms_h($key) ?>"
-                    data-extra="<?= $extra ? '1' : '0' ?>"
-                    <?= $fromType || $extra ? 'checked' : '' ?> <?= $fromType ? 'disabled' : '' ?>>
+            $isConfigured = in_array($key, $configured, true) || $fromType; ?>
+            <label class="network-check" <?= $isConfigured ? '' : 'hidden' ?>>
+                <input type="checkbox" data-type-protocol value="<?= icct_nms_h($key) ?>"
+                    <?= $fromType ? 'checked' : '' ?> disabled>
                 <?= icct_nms_h($label) ?>
-                <span class="protocol-origin from-type">Device type</span>
-                <span class="protocol-origin from-network">Network extra</span>
+                <span class="protocol-origin from-type"><?= $fromType ? 'Device type' : 'Disabled in device type' ?></span>
             </label>
         <?php endforeach; ?>
     </div>

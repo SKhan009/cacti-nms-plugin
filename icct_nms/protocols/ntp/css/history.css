@@ -158,3 +158,14 @@
     --ntp-trend-dot: #8a3ffc;
     --ntp-trend-gap: #6f6f6f;
 }
+
+#view-ntp .ntp-report-list { margin-top: 16px; --device-record-columns: 1fr 1fr 1.2fr 1.4fr 1.2fr 1.2fr; }
+#view-ntp .ntp-report-list .device-record-item > summary > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 1200px) {
+    #view-ntp .ntp-report-list { --device-record-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+    #view-ntp .ntp-report-list { --device-record-columns: repeat(2, minmax(0, 1fr)); }
+}
+#view-ntp .ntp-report-raw { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; background: #f4f4f4; padding: 16px; }
+#view-ntp .ntp-technical > summary { cursor: pointer; padding: 14px 0; font-weight: 600; }

@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/type_alarm_defaults.php';
 require_once __DIR__ . '/../../protocols/ntp/services/ntp_service.php';
+require_once __DIR__ . '/../../protocols/ntp/services/ntp_metrics.php';
 
 /** Whitelisted observations from the saved chrony sample; none issue another network query. */
 function icct_nms_ntp_fault_parameters($method = null)
@@ -19,8 +20,11 @@ function icct_nms_ntp_fault_parameters($method = null)
         'age_seconds' => ['label' => 'Last collection age', 'units' => 's'],
         'source_matches' => ['label' => 'Expected source matches (1=yes, 0=no)', 'units' => ''],
     ];
+    foreach (icct_nms_ntp_reading_parameters($method ?? '') as $key => [$label, $units]) {
+        if ($key !== 'collection_ok') $parameters[$key] ??= ['label' => $label, 'units' => $units];
+    }
     if ($method === 'udp') {
-        unset($parameters['rms_offset_ms'], $parameters['jitter_ms'], $parameters['root_delay_ms'], $parameters['source_matches']);
+        unset($parameters['rms_offset_ms'], $parameters['jitter_ms'], $parameters['source_matches']);
     } elseif ($method === '') {
         return [];
     }
@@ -69,6 +73,9 @@ function icct_nms_ntp_fault_values($current)
         as $field
     ) {
         $values[$field] = $sample[$field] ?? null;
+    }
+    foreach (icct_nms_ntp_reading_values($current) as $key => $value) {
+        if (array_key_exists($key, $values)) $values[$key] = $value;
     }
     $values['absolute_offset_ms'] =
         $sample['offset_ms'] === null ? null : abs($sample['offset_ms']);
@@ -144,6 +151,14 @@ function icct_nms_ntp_fault_default_preset()
             // Both offset rules detect the same threshold. Enable the signed rule if needed.
             'enabled' => $parameter !== 'offset_ms',
         ]);
+    }
+    // Newly exposed measurements are available immediately but never enable new
+    // alarm policies on existing devices without an operator's explicit choice.
+    foreach (icct_nms_ntp_fault_parameters() as $parameter => $definition) {
+        if (isset($rules[$parameter])) continue;
+        $rules[$parameter] = array_replace($base, ['parameter' => $parameter,
+            'name' => 'NTP ' . $definition['label'], 'units' => $definition['units'],
+            'condition' => 'above', 'minimum' => null, 'maximum' => 0, 'enabled' => false]);
     }
     return $rules;
 }

@@ -4,7 +4,7 @@ if (isset($typeValues['type_port_settings'])) {
     $retry = json_decode((string) $typeValues['type_port_settings'], true);
     if (is_array($retry['ports'] ?? null) && is_bool($retry['enabled'] ?? null)) $portSettings = $retry;
 }
-$interfaces = ['default'=>['key'=>'default', 'index'=>'—', 'name'=>'All other ports']];
+$interfaces = [];
 if ($editingType) {
     $hosts = db_fetch_assoc_prepared("SELECT h.* FROM host h JOIN plugin_icct_nms_device_classification c
         ON c.host_id=h.id WHERE h.deleted='' AND c.category_id=? AND c.device_type=? ORDER BY h.id",
@@ -19,7 +19,7 @@ if ($editingType) {
     }
 }
 foreach ($portSettings['ports'] as $key=>$row) {
-    if (str_starts_with((string) $key, 'slot:') || isset($interfaces[$key]) || !is_array($row) || !is_string($row['name'] ?? null)) continue;
+    if ($key === 'default' || str_starts_with((string) $key, 'slot:') || isset($interfaces[$key]) || !is_array($row) || !is_string($row['name'] ?? null)) continue;
     $index = (int) $key;
     $interfaces[$key] = ['key'=>$key,'index'=>$index,'name'=>$row['name'],'hardware'=>$index > 2147483647];
 }

@@ -31,6 +31,7 @@ if (($_GET['fragment'] ?? '') === 'live_readings' && $_SERVER['REQUEST_METHOD'] 
         if (($_GET['scope'] ?? '') === 'ntp') {
             $ntp = icct_nms_ntp_assignment($id) ? icct_nms_ntp_current($id) : null;
             if ($ntp !== null) {
+                $ntp['readings'] = icct_nms_ntp_reading_values($ntp);
                 $ntp['last_success_display'] = icct_nms_display_time($ntp['last_success']);
                 $ntp['last_attempt_display'] = icct_nms_display_time($ntp['last_attempt']);
             }
@@ -120,6 +121,12 @@ try {
         icct_backend_require_management(3);
     }
     $old = $id ? icct_nms_device($id) : icct_nms_defaults();
+    // Keep bookmarks to the former NTP graph subtab working after consolidation.
+    if ($id && $readonly && $_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['ntp_tab'] ?? '') === 'graphs') {
+        header('Location: ' . $config['url_path'] . 'plugins/icct_nms/inventory/controllers/device.php?' .
+            http_build_query(['id' => $id, 'view' => 1]) . '#view-graphs');
+        exit();
+    }
     $values = $old;
     $meta = $id ? icct_nms_metadata($id) : [];
     $classification = $id
@@ -267,7 +274,13 @@ try {
     if ($wizard) {
         require dirname(__DIR__, 2) . '/inventory/services/wizard_view.php';
         $automationNetworkId = $id ? (int) icct_nms_meta('automation_network_for_host_' . $id) : 0;
-        if ($automationNetworkId) {
+        $onboardingSnapshot = icct_nms_onboarding_snapshot((int) $id);
+        if ($onboardingType) {
+            $networkDeviceType = $onboardingType;
+            $networkProtocolChoices = $onboardingSnapshot['protocols'];
+            $protocolDraft = array_values(array_unique(array_merge($protocolDraft ?? [],
+                $onboardingType['configured_protocols'] ?? [], $networkProtocolChoices)));
+        } elseif ($automationNetworkId && !$onboardingSnapshot) {
             [$networkDeviceType, $networkProtocolChoices] = icct_nms_automation_defaults($automationNetworkId);
             $protocolDraft = array_values(array_unique(array_merge($protocolDraft ?? [], $networkProtocolChoices)));
         }
@@ -283,6 +296,8 @@ try {
         if (!empty($prefill['onboard_protocols'])) {
             $protocolDraft = array_unique(array_merge($protocolDraft ?? [], $prefill['onboard_protocols']));
         }
+        $networkProtocolChoices = array_values(array_diff($networkProtocolChoices ?? [], $removedProtocols ?? []));
+        $protocolDraft = array_values(array_diff($protocolDraft ?? [], $removedProtocols ?? []));
         echo '<script type="application/json" id="protocol-default-values">' .
             json_encode(
                 icct_nms_protocol_presets(),
@@ -316,12 +331,8 @@ try {
             json_encode(
                 [
                     'baseline' => icct_nms_protocol_inheritance_baseline(),
-                    'variants' => icct_nms_protocol_variants() + [
-                        'netflow' => ['field' => 'version'],
-                    ],
-                    'profiles' => icct_nms_protocol_profiles() + [
-                        'netflow' => icct_nms_netflow_profiles(),
-                    ],
+                    'variants' => icct_nms_protocol_variants(),
+                    'profiles' => icct_nms_protocol_profiles(),
                     'discoveryPreset' => $discoveryPreset,
                 ],
                 JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR,

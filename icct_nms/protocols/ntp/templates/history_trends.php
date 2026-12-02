@@ -1,4 +1,4 @@
-<h4 class="ntp-history-trends-heading" data-field-help="Hover over a reading or focus it with Tab to see its value and observation time.">Trends for this page</h4>
+<h4 class="ntp-history-trends-heading" data-field-help="Hover over a reading or focus it with Tab to see its value and observation time.">Clock accuracy trends</h4>
 <ul class="ntp-history-trend-legend" aria-label="Trend chart legend">
     <li><span class="ntp-legend-line" aria-hidden="true"></span>Consecutive readings</li>
     <li><span class="ntp-legend-dot" aria-hidden="true"></span>Single reading</li>
