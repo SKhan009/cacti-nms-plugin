@@ -13,9 +13,21 @@ require_once $root.'/plugins/icct_nms/shared/services/bootstrap.php';icct_nms_ba
 require_once $root.'/plugins/icct_nms/inventory/discovery/services/automation_onboarding.php';
 require_once $root.'/lib/api_device.php';require_once $root.'/lib/api_automation.php';
 function check($ok,$text){if(!$ok)throw new RuntimeException($text);echo "PASS: $text\n";}
-$type=['name'=>'QA automated protocols','category_id'=>1,'protocols'=>['snmp','syslog','netflow','ssh','serial','cdp','lldp'],'configured_protocols'=>['snmp','syslog','netflow','ssh','serial','cdp','lldp'],'protocol_settings'=>['netflow'=>['collector'=>'127.0.0.1','port'=>22059,'version'=>10,'sampling_rate'=>20],'ssh'=>['port'=>2222],'serial'=>['baud_rate'=>19200],'lldp'=>['interval_seconds'=>600,'stale_seconds'=>1800,'refresh_seconds'=>45]],'alarms'=>['fault_rules'=>[]],'diagnostics'=>['tools'=>['ping']]];
+$type=['name'=>'QA automated protocols','category_id'=>0,'protocols'=>['snmp','syslog','netflow','ssh','serial','cdp','lldp'],'configured_protocols'=>['snmp','syslog','netflow','ssh','serial','cdp','lldp'],'protocol_settings'=>['netflow'=>['collector'=>'127.0.0.1','port'=>22059,'version'=>10,'sampling_rate'=>20],'ssh'=>['port'=>2222],'serial'=>['baud_rate'=>19200],'lldp'=>['interval_seconds'=>600,'stale_seconds'=>1800,'refresh_seconds'=>45]],'alarms'=>['fault_rules'=>[]],'diagnostics'=>['tools'=>['ping']]];
 $types=icct_nms_device_types();$types['qa-protocol-audit']=$type;
 db_execute_prepared('REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',['device_type_profiles',json_encode($types)]);
+$simple = array_diff_key(icct_nms_netflow_defaults(), icct_nms_netflow_alarm_ranges(), ['no_flow_timeout'=>true]);
+$simple = array_replace($simple, $type['protocol_settings']['netflow']);
+icct_nms_save_device_type(['type_id'=>'qa-protocol-audit','type_name'=>$type['name'],'type_settings'=>['netflow'=>$simple]]);
+$savedType = icct_nms_device_types()['qa-protocol-audit']['protocol_settings']['netflow'];
+foreach ($simple as $field=>$value) check((string)$savedType[$field]===(string)$value, 'Simple device type saves '.$field);
+$custom = ['bandwidth_limit_mbps'=>222,'scan_threshold'=>333,'syn_pps_threshold'=>444];
+icct_nms_save_device_type(['type_id'=>'qa-protocol-audit','type_name'=>$type['name'],'type_settings'=>['netflow'=>$simple+$custom]]);
+icct_nms_save_device_type(['type_id'=>'qa-protocol-audit','type_name'=>$type['name'],'type_settings'=>['netflow'=>$simple]]);
+$savedType = icct_nms_device_types()['qa-protocol-audit']['protocol_settings']['netflow'];
+foreach ($custom as $field=>$value) check((int)$savedType[$field]===$value, 'Simple type edit preserves '.$field);
+try { icct_nms_protocol_preset_validate('netflow', array_diff_key($simple,['port'=>true])); throw new RuntimeException('Missing visible port accepted'); }
+catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(),'port'), 'Visible fields still required'); }
 db_execute_prepared('REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',['discovery_network_99999',json_encode(['onboard_type'=>'qa-protocol-audit'])]);
 db_execute_prepared('REPLACE INTO automation_processes(pid,poller_id,network_id,task,status,heartbeat) VALUES(?,1,99999,?,?,NOW())',[getmypid(),'qa','running']);
 try{

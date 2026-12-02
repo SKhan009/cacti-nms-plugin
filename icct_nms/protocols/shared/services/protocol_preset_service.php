@@ -125,7 +125,7 @@ function icct_nms_protocol_inheritance_baseline(): array
     return $json ? json_decode($json, true, 32, JSON_THROW_ON_ERROR) : [];
 }
 
-function icct_nms_protocol_preset_validate($protocol, $input)
+function icct_nms_protocol_preset_validate($protocol, $input, array $previous = [])
 {
     global $fields_host_edit;
     if ($protocol === 'ntp') {
@@ -142,6 +142,11 @@ function icct_nms_protocol_preset_validate($protocol, $input)
         $input += ['transport' => 'both'];
     }
     if ($protocol === 'netflow') {
+        // Alarm settings are managed separately from the compact protocol form.
+        $input += array_intersect_key(
+            $previous + (icct_nms_protocol_presets()['netflow'] ?? []) + icct_nms_netflow_defaults(),
+            icct_nms_netflow_alarm_ranges(),
+        );
         $input += ['no_flow_timeout' => 0];
     }
     $out = [];
