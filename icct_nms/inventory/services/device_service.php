@@ -49,8 +49,8 @@ function icct_nms_save_device($id, $old, $input)
         if (!is_array($selected) || count($selected) > 20 || array_filter($selected, static fn($p) => !is_string($p))) {
             throw new InvalidArgumentException('Invalid new-device protocol selection.');
         }
-        if (in_array('ntp', $selected, true) && !in_array('snmp', $selected, true)) {
-            // Let the NTP input measure availability; an unconfigured SNMP check must not block it.
+        if (array_intersect(['ntp', 'netflow'], $selected) && !in_array('snmp', $selected, true)) {
+            // Native protocol inputs report availability without an unconfigured SNMP gate.
             $values['snmp_version'] = 0;
             $values['availability_method'] = 0;
         }
@@ -176,6 +176,16 @@ function icct_nms_save_device($id, $old, $input)
             $type,
             $classification['device_role'] ?? '',
         );
+        if (!$id && $profile) {
+            // Match automation: freeze the chosen type's alarm defaults on creation.
+            // Later per-device edits and intentionally empty rule lists stay independent.
+            foreach (['fault_rules'=>'fault_rules_', 'passive_rules'=>'passive_fault_rules_', 'netflow_rules'=>'netflow_fault_rules_'] as $group=>$prefix) {
+                icct_backend_category_execute(
+                    'INSERT IGNORE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',
+                    [$prefix . $saved, json_encode($profile['alarms'][$group] ?? [], JSON_THROW_ON_ERROR)],
+                );
+            }
+        }
         if (!empty($diagnostics['tools'])) {
             $diagnostics['diagnostic_tools'] = icct_backend_diag_tools($diagnostics['tools']);
             icct_nms_save_diagnostics($saved, $diagnostics);
