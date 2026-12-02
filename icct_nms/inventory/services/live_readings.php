@@ -73,6 +73,8 @@ function icct_nms_device_live_readings($host)
                 : ($live['health'] ?? 'Not collected')),
             'alarm_enabled' => '—',
         ];
+        $rows[] = ['source'=>'NetFlow / IPFIX', 'name'=>'Last report date and time', 'units'=>'—',
+            'reading'=>!empty($live['observed_epoch']) ? icct_nms_display_time((int) $live['observed_epoch']) : '—', 'alarm_enabled'=>'—'];
         foreach (icct_nms_netflow_metrics() as $metric => [$label, $unit]) {
             $value = $live['values'][$metric] ?? null;
             $rows[] = [

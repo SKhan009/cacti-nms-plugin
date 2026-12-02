@@ -1878,10 +1878,12 @@ document.addEventListener('click', (event) => {
         render();
     });
     document.addEventListener('icct-realtime-stopped', applyRange);
-    document.addEventListener('icct-ntp-graphs-updated', () => {
-        setPreset();
-        applyRange();
-    });
+    for (const event of ['icct-ntp-graphs-updated', 'icct-netflow-graphs-updated']) {
+        document.addEventListener(event, () => {
+            setPreset();
+            applyRange();
+        });
+    }
     render();
     applyRange();
 })();

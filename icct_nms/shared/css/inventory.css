@@ -4683,7 +4683,7 @@ body.icct-inventory:has(.protocol-form) {
 .device-record-item + .device-record-item {
     border-top: 1px solid #ddd;
 }
-:is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps, #view-ntp)
+:is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps, #view-ntp, #view-netflow)
     .device-record-item
     > summary {
     display: grid;
@@ -4718,7 +4718,7 @@ body.icct-inventory:has(.protocol-form) {
 .device-record-item[open] > summary:after {
     transform: rotate(180deg);
 }
-:is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps, #view-ntp)
+:is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps, #view-ntp, #view-netflow)
     .device-record-item[open]
     > summary {
     background: #e8f0ff;
@@ -4753,7 +4753,7 @@ body.icct-inventory:has(.protocol-form) {
     margin: 0;
 }
 @media (max-width: 650px) {
-    :is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps, #view-ntp)
+    :is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps, #view-ntp, #view-netflow)
         .device-record-item
         > summary {
         grid-template-columns: 1fr 1fr;

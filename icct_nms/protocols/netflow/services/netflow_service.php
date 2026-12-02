@@ -522,7 +522,7 @@ function icct_nms_netflow_read($id, $input)
     $page = max(1, min($pages, (int) ($input['page'] ?? 1)));
     $offset = ($page - 1) * $size;
     $rows = db_fetch_assoc_prepared(
-        'SELECT *,UNIX_TIMESTAMP(first_seen) AS first_epoch,UNIX_TIMESTAMP(last_seen) AS last_epoch FROM plugin_icct_nms_netflow_flows WHERE ' .
+        'SELECT *,UNIX_TIMESTAMP(received_at) AS received_epoch,UNIX_TIMESTAMP(first_seen) AS first_epoch,UNIX_TIMESTAMP(last_seen) AS last_epoch FROM plugin_icct_nms_netflow_flows WHERE ' .
             $where .
             ' ORDER BY last_seen DESC,id DESC LIMIT ' .
             $size .
