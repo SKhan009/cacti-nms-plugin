@@ -7,7 +7,7 @@ function plugin_icct_nms_version()
 {
     return [
         'name' => 'icct_nms',
-        'version' => '1.4.40',
+        'version' => '1.4.57',
         'longname' => 'ICCT NMS Device Mgmt',
         'author' => 'NMS Project',
         'homepage' => 'https://www.cacti.net/',
@@ -89,6 +89,8 @@ function icct_nms_setup_registration()
         'icct_nms_syslog_device_created',
         'protocols/syslog/services/syslog_service.php',
     );
+    api_plugin_register_hook('icct_nms', 'add_graph_template_to_host',
+        'icct_nms_protocol_template_associated', 'protocols/shared/services/template_lifecycle.php');
     foreach (['run_data_query'=>'icct_nms_snmp_query_changed', 'device_remove'=>'icct_nms_snmp_device_removed',
         'api_device_save'=>'icct_nms_snmp_device_saved'] as $hook => $callback) {
         api_plugin_register_hook('icct_nms', $hook, $callback, 'protocols/snmp/services/sample_lifecycle.php');

@@ -250,9 +250,11 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                     if (!isset(icct_nms_protocol_choices()[$parent]) || $parent === 'tacacs' ||
                         !in_array($parent, $selectedProtocols, true) || !is_array($submitted)) continue;
                     $fields = icct_nms_protocol_preset_fields($section);
-                    if ($section === 'ntp') $fields = array_merge($fields, icct_nms_ntp_optional_fields(), ['ntp_method']);
+                    if ($section === 'ntp') $submitted = icct_nms_ntp_form_values($submitted);
+                    if ($section === 'ntp') $fields = array_merge($fields, icct_nms_ntp_optional_fields(), ['ntp_method', 'retention_days', 'ntp_preset_id']);
                     if ($section === 'syslog') $fields[] = 'console_refresh_seconds';
                     $draft = array_intersect_key(array_filter($submitted, 'is_scalar'), array_flip($fields));
+                    if ($section === 'ntp' && isset($submitted['ntp_graph_selection'])) $draft['graphs'] = array_values(array_filter((array) ($submitted['graphs'] ?? []), 'is_string'));
                     if (isset($draft['ntp_method'])) $draft['method'] = $draft['ntp_method'];
                     $typeProtocolSettings[$section] = $draft + ($typeProtocolSettings[$section] ?? []);
                     $retrySections[] = $section;

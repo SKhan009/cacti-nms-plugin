@@ -9,14 +9,11 @@
         aria-label="Alarms">
         <div class="type-alarm-toolbar">
             <div class="type-alarm-navigation">
-                <label class="field"><span class="field-label">Protocol</span>
-                    <select id="fault-protocol"><option value="">All protocols</option></select>
-                </label>
-                <label class="field" id="fault-source-field"><span class="field-label">Alarm type</span>
+                <label class="field"><span class="field-label">Protocol / alarm source</span>
                     <select id="type-alarm-source">
-                        <?php foreach (['rrd'=>'Data sources', 'snmp'=>'SNMP Faults', 'trap'=>'SNMP Traps and Informs', 'ntp'=>'NTP', 'netflow'=>'NetFlow / IPFIX'] as $source=>$label): ?>
-                            <option value="<?= $source ?>"><?= $label ?></option>
-                        <?php endforeach; ?>
+                        <option value="rrd">All graph data sources</option>
+                        <option value="snmp">SNMP — OIDs / MIB</option>
+                        <option value="trap">SNMP — Traps / Informs</option>
                     </select>
                 </label>
                 <input id="type-alarm-search" type="search" aria-label="Search alarm sources" placeholder="Search alarm sources">
@@ -104,7 +101,7 @@
                     </section>
                     <p
                         id="fault-alarm-empty"
-                        hidden>Select a data source, OID or NTP parameter to configure thresholds.</p>
+                        hidden>Select a graph data source or SNMP OID to configure thresholds.</p>
                     <div id="fault-rule-list"></div>
                 </div>
             </div>

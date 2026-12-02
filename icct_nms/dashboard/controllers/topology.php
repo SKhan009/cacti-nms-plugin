@@ -220,6 +220,8 @@ try {
         $dashboardSiteId,
         $dashboardPollerId,
     );
+    $dashboardReadings['birds_lnms'] = ($dashboardSiteId || $dashboardPollerId)
+        ? icct_nms_lnms_data() : $dashboardReadings['lnms'];
     $dashboardReadings['center'] = $dashboardReadings['lnms']['center'];
     $mapData['lnms'] = $dashboardReadings['lnms'];
     if (isset($_GET['dashboard_readings'])) {

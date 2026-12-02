@@ -231,7 +231,8 @@ function icct_nms_remove_protocol($id, $host, $input)
     icct_backend_require_device_access($id);
     switch ($input['protocol'] ?? '') {
         case 'snmp':
-            return icct_nms_save_snmp($id, $host, array_replace($host, ['snmp_version' => '0']));
+            // Removal changes native polling only; legacy or unused credentials are not edits.
+            return icct_backend_device_save($id, array_replace($host, ['snmp_version' => 0]));
         case 'cdp':
         case 'lldp':
             $assignment = icct_nms_discovery_assignment($id);

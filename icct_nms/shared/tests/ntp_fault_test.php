@@ -65,8 +65,9 @@ $rules = icct_nms_fault_validate(icct_nms_ntp_fault_starters(), [], []);
 $preset = icct_nms_ntp_fault_default_preset();
 $direct = icct_nms_ntp_fault_parameters('udp');
 ntpFaultCheck(
-    array_keys(array_intersect_key($preset, $direct)) ===
-        ['absolute_offset_ms', 'offset_ms', 'peer_delay_ms', 'stratum', 'synchronized', 'collection_available', 'age_seconds'],
+    !isset($direct['jitter_ms'], $direct['source_frequency_ppm']) &&
+        isset($direct['root_dispersion_ms'], $direct['response_time_ms'], $direct['ntp_version']) &&
+        !array_diff(array_keys($direct), array_keys($preset)),
     'Direct NTP exposed chrony-only measurements.',
 );
 ntpFaultCheck(

@@ -162,36 +162,8 @@ function icct_nms_schema_install()
             throw new RuntimeException('Alarm history baseline could not be saved.');
         }
     }
-    // Preserve operator fixes; fill only previously empty device rule descriptions.
-    require_once __DIR__ . '/../../fcaps/services/fcaps_service.php';
-    foreach (
-        db_fetch_assoc(
-            "SELECT meta_key,meta_value FROM plugin_icct_nms_meta WHERE meta_key REGEXP '^fault_rules_[0-9]+$'",
-        )
-        as $row
-    ) {
-        $rules = json_decode($row['meta_value'], true);
-        if (!is_array($rules)) {
-            continue;
-        }
-        $changed = false;
-        foreach ($rules as &$rule) {
-            if (is_array($rule) && trim((string) ($rule['description'] ?? '')) === '') {
-                $rule['description'] = icct_nms_fault_description($rule);
-                $changed = true;
-            }
-        }
-        unset($rule);
-        if (
-            $changed &&
-            !db_execute_prepared(
-                'UPDATE plugin_icct_nms_meta SET meta_value=?,updated_at=NOW() WHERE meta_key=?',
-                [json_encode($rules, JSON_THROW_ON_ERROR), $row['meta_key']],
-            )
-        ) {
-            throw new RuntimeException('Fault descriptions could not be upgraded.');
-        }
-    }
+    // Saved rule descriptions, including intentionally blank values, are operator settings.
+    // Populate descriptions when creating rules, never during a schema upgrade.
     icct_nms_schema_diagnostic_profile_migration();
     icct_nms_schema_sites_migration();
     icct_nms_schema_rack_catalogue_migration();
@@ -216,6 +188,10 @@ function icct_nms_schema_install()
     icct_nms_schema_execute(
         "REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES('icct_nms_ntp_monitor_schema_version','1',NOW())",
     );
+    require_once __DIR__ . '/../../protocols/ntp/services/ntp_migration.php';
+    icct_nms_ntp_native_migrate();
+    require_once __DIR__ . '/../../protocols/netflow/services/netflow_native.php';
+    icct_nms_netflow_native_migrate();
     icct_nms_schema_execute(
         "INSERT IGNORE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES('ssh_schema_version','1',NOW())",
     );

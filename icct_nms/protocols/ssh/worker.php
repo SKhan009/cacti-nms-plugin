@@ -66,7 +66,8 @@ try {
         }
         if ($r['kind'] === 'ntp') {
             require_once __DIR__ . '/../ntp/services/ntp_collector.php';
-            icct_nms_ntp_collect((int) $r['host_id'], 'ssh');
+            icct_nms_ntp_collect((int) $r['host_id'], 'ssh', true);
+            icct_backend_ssh_emit(['ok' => true, 'data' => ['collected' => true]]);
         } else {
             icct_backend_ssh_collect((int) $r['host_id']);
         }

@@ -238,11 +238,7 @@ try {
                     'LIMIT 4',
                 [(int) $this->config['poller_id']],
             );
-            require_once __DIR__ . '/../ntp/services/ntp_collector.php';
             $rows = array_map(fn($row) => $row + ['kind' => 'collect'], $rows);
-            foreach (icct_nms_ntp_due('ssh', (int) $this->config['poller_id']) as $device) {
-                $rows[] = $device + ['kind' => 'ntp'];
-            }
             foreach ($rows as $row) {
                 $hostId = (int) $row['host_id'];
                 $id = $row['kind'] . ':' . $hostId;
@@ -353,6 +349,21 @@ try {
                     $plain = icct_backend_ssh_rpc_cipher($plain, $c, true);
                 }
                 $r = json_decode($plain, true, 16, JSON_THROW_ON_ERROR);
+                if (isset($r['ntp_collect'])) {
+                    $hostId = filter_var($r['ntp_collect'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                    $nonce = is_string($r['nonce'] ?? null) ? $r['nonce'] : '';
+                    $saved = $hostId ? db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=? AND updated_at>=DATE_SUB(NOW(),INTERVAL 45 SECOND)', ['ntp_request_' . $hostId]) : false;
+                    if (!$saved || !hash_equals($saved, $nonce)) throw new RuntimeException('Invalid NTP collection request.');
+                    db_execute_prepared('DELETE FROM plugin_icct_nms_meta WHERE meta_key=? AND meta_value=?', ['ntp_request_' . $hostId, $nonce]);
+                    $process = $app->spawn(['kind' => 'ntp', 'host_id' => $hostId],
+                        function ($m) use ($connection, &$sent, &$responseContext) {
+                            $sent = true;
+                            $connection->end(icct_backend_ssh_rpc_response($m, $responseContext));
+                        }, function () use ($connection, &$sent, &$responseContext) {
+                            if (!$sent) $connection->end(icct_backend_ssh_rpc_response(['ok' => false, 'error' => 'NTP worker failed.'], $responseContext));
+                        }, true);
+                    return;
+                }
                 if (isset($r['console_action'])) {
                     $app->console($r, function ($m) use ($connection, &$sent, &$responseContext) {
                         if ($sent) {

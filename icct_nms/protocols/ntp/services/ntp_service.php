@@ -3,12 +3,18 @@
 /** Read-only NTP monitoring. Presets seed drafts; saved assignments are independent. */
 function icct_nms_ntp_fields()
 {
-    return ['method', 'timeout', 'interval_seconds', 'stale_seconds'];
+    return ['method', 'timeout', 'interval_seconds'];
 }
 
 function icct_nms_ntp_optional_fields()
 {
-    return ['server_address', 'maximum_offset_ms', 'maximum_delay_ms', 'alarm_unsynchronized', 'expected_source'];
+    return ['server_address', 'server_port', 'maximum_offset_ms', 'maximum_delay_ms', 'alarm_unsynchronized', 'expected_source'];
+}
+
+/** Shared, non-secret settings carried from device types into inventory drafts. */
+function icct_nms_ntp_setting_fields(): array
+{
+    return array_merge(icct_nms_ntp_fields(), icct_nms_ntp_optional_fields(), ['retention_days', 'graphs']);
 }
 
 function icct_nms_ntp_methods()
@@ -28,6 +34,10 @@ function icct_nms_ntp_form_values($input)
         $input['method'] = $input['ntp_method'];
         unset($input['ntp_method']);
     }
+    if (($input['ntp_source_addressing'] ?? '') === 'dhcp') {
+        $input['server_address'] = '';
+        $input['expected_source'] = '';
+    }
     return $input;
 }
 
@@ -44,7 +54,7 @@ function icct_nms_ntp_validate($input)
         throw new InvalidArgumentException('Choose an NTP collection method.');
     }
     foreach (
-        ['timeout' => [1, 30], 'interval_seconds' => [0, 86400], 'stale_seconds' => [60, 604800]]
+        ['timeout' => [1, 30], 'interval_seconds' => [0, 86400]]
         as $field => $range
     ) {
         $values[$field] = icct_backend_topology_integer(
@@ -61,11 +71,8 @@ function icct_nms_ntp_validate($input)
             'NTP collection interval must be a multiple of the Cacti poller interval.',
         );
     }
-    if ($values['stale_seconds'] < ($values['interval_seconds'] ?: $cadence) + $values['timeout']) {
-        throw new InvalidArgumentException(
-            'NTP stale interval must cover the collection interval and timeout.',
-        );
-    }
+    // Retain the legacy column for compatibility; freshness is calculated at read time.
+    $values['stale_seconds'] = icct_nms_ntp_stale_window($values, $cadence);
     foreach (icct_nms_ntp_optional_fields() as $field) {
         $value = $input[$field] ?? '';
         if (!is_scalar($value)) {
@@ -74,13 +81,13 @@ function icct_nms_ntp_validate($input)
         $values[$field] = trim((string) $value);
     }
     $server = $values['server_address'];
+    $values['server_port'] = icct_backend_topology_integer($values['server_port'] === '' ? 123 : $values['server_port'], 1, 65535, 'NTP server port');
     if ($server !== '' && !filter_var($server, FILTER_VALIDATE_IP) &&
         !filter_var($server, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
         throw new InvalidArgumentException('Enter a valid NTP server IP address or hostname.');
     }
     if (!in_array($values['method'], ['auto', 'udp'], true)) {
         $values['server_address'] = '';
-        $values['maximum_delay_ms'] = '';
     }
     foreach (['maximum_offset_ms', 'maximum_delay_ms'] as $field) {
         $value = $values[$field];
@@ -105,15 +112,34 @@ function icct_nms_ntp_ready()
     ]) === '1';
 }
 
+/** Read the native data source cadence on each request so changes apply immediately. */
+function icct_nms_ntp_data_source_interval(int $id): int
+{
+    $step = (int) db_fetch_cell_prepared(
+        'SELECT d.rrd_step FROM plugin_icct_nms_ntp_bindings b JOIN data_template_data d ON d.local_data_id=b.local_data_id WHERE b.host_id=? LIMIT 1',
+        [$id]
+    );
+    return $step > 0 ? $step : max(1, (int) read_config_option('poller_interval'));
+}
+
+/** Allow one missed cycle plus the collection timeout before hiding an old reading. */
+function icct_nms_ntp_stale_window(array $device, int $step): int
+{
+    $step = max(1, $step);
+    $interval = $step * max(1, (int) ceil((int) ($device['interval_seconds'] ?? 0) / $step));
+    return 2 * $interval + max(1, (int) ($device['timeout'] ?? 5));
+}
+
 function icct_nms_ntp_assignment($id)
 {
     if (!$id || !icct_nms_ntp_ready()) {
         return [];
     }
     return db_fetch_row_prepared(
-        'SELECT d.*,h.hostname,h.poller_id,h.disabled,h.deleted,COALESCE(m.meta_value,\'\') AS server_address ' .
+        'SELECT d.*,h.hostname,h.poller_id,h.disabled,h.deleted,COALESCE(m.meta_value,\'\') AS server_address,COALESCE(p.meta_value,\'123\') AS server_port ' .
             'FROM plugin_icct_nms_ntp_monitors d JOIN host h ON h.id=d.host_id ' .
             'LEFT JOIN plugin_icct_nms_meta m ON m.meta_key=CONCAT(\'ntp_server_\',d.host_id) ' .
+            'LEFT JOIN plugin_icct_nms_meta p ON p.meta_key=CONCAT(\'ntp_port_\',d.host_id) ' .
             'WHERE d.host_id=? AND h.deleted=\'\'',
         [(int) $id],
     );
@@ -169,12 +195,21 @@ function icct_nms_ntp_save($id, $input)
 
 function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = true)
 {
+    require_once __DIR__ . '/ntp_presets.php';
+    require_once __DIR__ . '/ntp_templates.php';
     if (!icct_nms_ntp_ready()) {
         throw new RuntimeException(
             'Upgrade ICCT NMS through Plugin Management before configuring NTP.',
         );
     }
+    $input = icct_nms_ntp_form_values($input);
+    $binding = icct_nms_ntp_binding((int) $id);
+    $defaults = $binding ? $binding['settings'] : icct_nms_ntp_new_device_defaults();
+    // An empty checkbox selection is intentional and must fail validation, not re-enable graphs.
+    if (isset($input['ntp_graph_selection']) && !isset($input['graphs'])) $input['graphs'] = [];
+    $input = array_replace($defaults, $input);
     $values = icct_nms_ntp_validate($input);
+    $options = icct_nms_ntp_options($input, $binding['settings'] ?? []);
     $existing = icct_nms_ntp_assignment($id);
     $host = db_fetch_row_prepared(
         'SELECT hostname,poller_id FROM host WHERE id=? AND deleted=\'\'',
@@ -223,10 +258,24 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
                 'REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',
                 ['ntp_server_' . (int) $id, $values['server_address']],
             );
+            icct_backend_category_execute('REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())', ['ntp_port_' . (int) $id, (string) $values['server_port']]);
             if (!$existing && $assignFaultDefaults) {
                 require_once __DIR__ . '/../../../fcaps/services/ntp_fault_service.php';
                 icct_nms_ntp_fault_assign_defaults($id, $values);
             }
+            $settings = $values + $options;
+            $savedRules = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['fault_rules_' . (int) $id]);
+            $rules = $savedRules ? json_decode($savedRules, true, 64, JSON_THROW_ON_ERROR) : [];
+            if ($existing && !empty($input['ntp_alarm_controls']) && empty($input['apply_ntp_alarm_preset'])) {
+                $updatedRules = icct_nms_ntp_update_alarm_controls($rules, $values, $input);
+                if ($updatedRules !== $rules) icct_backend_category_execute('REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())', ['fault_rules_' . (int) $id, json_encode($updatedRules, JSON_THROW_ON_ERROR)]);
+                $rules = $updatedRules;
+            }
+            $settings = array_replace($settings, icct_nms_ntp_alarm_controls($rules)['values']);
+            $settings['alarm_rules'] = array_values(array_filter($rules, static fn($rule) => ($rule['source'] ?? '') === 'ntp'));
+            $native = icct_nms_ntp_provision((int) $id, $settings);
+            icct_backend_category_execute('INSERT INTO plugin_icct_nms_ntp_bindings(host_id,settings_json,local_data_id,graph_ids) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE settings_json=VALUES(settings_json),local_data_id=VALUES(local_data_id),graph_ids=VALUES(graph_ids)',
+                [(int) $id, json_encode($settings, JSON_THROW_ON_ERROR), $native['local_data_id'], json_encode($native['graph_ids'], JSON_THROW_ON_ERROR)]);
             icct_backend_category_execute(
                 'DELETE FROM plugin_icct_nms_ntp_monitor_state WHERE host_id=?',
                 [(int) $id],
@@ -248,6 +297,7 @@ function icct_nms_ntp_hash($device)
         $device,
         array_flip(
             array_merge(icct_nms_ntp_fields(), [
+                'stale_seconds', // Keep existing observation hashes compatible.
                 'host_id',
                 'hostname',
                 'poller_id',
@@ -260,6 +310,7 @@ function icct_nms_ntp_hash($device)
     if (!empty($device['server_address'])) {
         $values['server_address'] = $device['server_address'];
     }
+    if ((int) ($device['server_port'] ?? 123) !== 123) $values['server_port'] = (int) $device['server_port'];
     $values['measurement_version'] = 2;
     if ($device['method'] === 'ssh') {
         $ssh = icct_backend_ssh_device($device['host_id']);
@@ -316,7 +367,7 @@ function icct_nms_ntp_current($id)
         return array_replace($out, ['status' => 'Unavailable', 'error' => $error->getMessage()]);
     }
     $age = time() - (int) $state['attempted_epoch'];
-    if ($age < 0 || $age > (int) $device['stale_seconds']) {
+    if ($age < 0 || $age > icct_nms_ntp_stale_window($device, icct_nms_ntp_data_source_interval((int) $id))) {
         return array_replace($out, [
             'status' => 'Stale',
             'error' => 'No current NTP observation from the assigned collector.',
@@ -327,8 +378,36 @@ function icct_nms_ntp_current($id)
         'status' => $state['status'],
         'error' => $state['last_error'],
         'sample' => $sample,
+        'summary' => icct_nms_ntp_summary($sample, $out, $device),
         'collector' => $sample['collector'] ?? $out['collector'],
         'method_used' => icct_nms_ntp_methods()[$sample['collection_method'] ?? ''] ?? $out['method_used'],
         'measured_host' => $sample['measured_host'] ?? $out['measured_host'],
     ]);
+}
+
+/** Human-facing evidence from the same saved poller observation, never a ticking browser clock. */
+function icct_nms_ntp_summary(?array $sample, array $current, array $device): array
+{
+    $method = $sample['collection_method'] ?? icct_nms_ntp_effective_method($device);
+    $clock = static function ($epoch): string {
+        return is_numeric($epoch) && (float) $epoch > 0
+            ? gmdate('H:i:s', (int) $epoch) . ' UTC · ' . gmdate('d-m-Y', (int) $epoch)
+            : 'Not reported';
+    };
+    $target = $sample['measured_host'] ?? $current['measured_host'] ?? $device['hostname'];
+    $source = $method === 'udp' ? 'Upstream source not reported by Direct NTP'
+        : ($sample['source_address'] ?? 'No selected source reported');
+    $deviceTime = $method === 'udp' ? ($sample['server_sent_epoch'] ?? null) : ($sample['target_clock_epoch'] ?? null);
+    $sourceTime = $sample['source_clock_epoch'] ?? null;
+    return [
+        'target' => $target,
+        'source' => $source,
+        'target_time' => $clock($deviceTime),
+        'source_time' => $clock($sourceTime),
+        'reference_time' => $clock($sample['reference_epoch'] ?? null),
+        'explanation' => !$sample ? 'No current report is available. Check the collection status.'
+            : ($method === 'udp' ? 'Cacti queries this device as an NTP server. Its reply supplies the device time, but does not identify or read its upstream clock.'
+            : $target . (!empty($sample['synchronized']) ? ' is synchronized using ' : ' is not synchronized. Reported source: ') . $source . '.'),
+        'clock_note' => 'Times are snapshots from the last collection, not continuously running clocks. Source transmit and device read times can differ by network and command delay. Not reported means the clock was not measured; no time is invented.',
+    ];
 }

@@ -1,30 +1,6 @@
-/* Each format has independent saved settings; switching keeps unsaved drafts in this page. */
+/* Shared device/type settings: changing wire format never replaces saved values. */
 (() => {
     'use strict';
-    document.querySelectorAll('[data-netflow-profiles]').forEach((data) => {
-        const form = data.closest('form');
-        const profiles = JSON.parse(data.textContent);
-        const drafts = {};
-        const version = form.elements.namedItem('version');
-        const fields = [...new Set(Object.values(profiles).flatMap(Object.keys))]
-            .filter((key) => form.elements.namedItem(key));
-        const noFlowTimeout = form.elements.namedItem('no_flow_timeout');
-        if (noFlowTimeout && !fields.includes(noFlowTimeout.name)) fields.push(noFlowTimeout.name);
-        const read = () =>
-            Object.fromEntries(fields.map((key) => [key, form.elements.namedItem(key).value]));
-        let current = version.value;
-        version.addEventListener('change', () => {
-            // The select already changed; preserve the previous draft's own version value.
-            drafts[current] = { ...read(), version: current };
-            current = version.value;
-            const values = drafts[current] || profiles[current];
-            if (values)
-                fields.forEach((key) => {
-                    const input = form.elements.namedItem(key);
-                    input.value = values[key] ?? input.defaultValue ?? '';
-                });
-        });
-    });
     document.querySelectorAll('[data-netflow-wan-picker]').forEach((picker) => {
         const input = picker.form.elements.wan_interfaces;
         picker.addEventListener('change', () => {

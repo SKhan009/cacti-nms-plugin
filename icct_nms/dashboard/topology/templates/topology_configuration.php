@@ -92,16 +92,14 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
     };
 ?>
 <section class="topology-configuration">
+    <?php if ($tab !== 'discovered'): ?>
     <div class="titlebar">
         <h1><?= icct_nms_h($title) ?></h1>
         <?php if ($tab === 'connections'): ?>
             <a class="button" href="dashboard/controllers/topology.php">View Topology</a>
-        <?php elseif ($tab === 'discovered' && $automation): ?>
-            <a class="button" href="dashboard/topology/controllers/topology_configuration.php?tab=networks">
-                <span aria-hidden="true">←</span>&nbsp;Networks
-            </a>
         <?php endif; ?>
     </div>
+    <?php endif; ?>
     <?php if ($tab === 'connections' || $tab === 'map'): ?>
         <nav class="presets-tabs" aria-label="Topology configuration">
             <a href="dashboard/topology/controllers/topology_configuration.php?tab=connections" <?= $tab === 'connections' ? 'aria-current="page"' : '' ?>>Network Topology</a>
@@ -525,7 +523,11 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
         <?php endif; endif; ?>
     <?php else: ?>
         <div class="titlebar">
-            <h2 class="discovery-heading">Discovered devices and neighbours <span
+            <h2 class="discovery-heading">
+                <?php if ($automation): ?>
+                    <a class="device-back" href="dashboard/topology/controllers/topology_configuration.php?tab=networks" aria-label="Back to Networks">←</a>
+                <?php endif; ?>
+                Discovered devices and neighbours <span
             class="field-info section-help"
             tabindex="0"
             role="img"

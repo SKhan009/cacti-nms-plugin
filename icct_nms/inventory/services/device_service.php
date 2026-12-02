@@ -44,6 +44,17 @@ function icct_nms_save_device($id, $old, $input)
         'notes',
     ]);
     $values['disabled'] = isset($input['enabled']) ? '' : 'on';
+    if (!$id && isset($input['new_device_protocols'])) {
+        $selected = is_string($input['new_device_protocols']) ? json_decode($input['new_device_protocols'], true, 16, JSON_THROW_ON_ERROR) : null;
+        if (!is_array($selected) || count($selected) > 20 || array_filter($selected, static fn($p) => !is_string($p))) {
+            throw new InvalidArgumentException('Invalid new-device protocol selection.');
+        }
+        if (in_array('ntp', $selected, true) && !in_array('snmp', $selected, true)) {
+            // Let the NTP input measure availability; an unconfigured SNMP check must not block it.
+            $values['snmp_version'] = 0;
+            $values['availability_method'] = 0;
+        }
+    }
     $short = icct_backend_short_name_validate($input['short_name'] ?? '');
     if ($short === '') {
         $short = icct_backend_short_name_generate(
@@ -281,6 +292,10 @@ function icct_nms_save_snmp($id, $old, $input)
                 $old[$field] === ''
                     ? '[None]'
                     : $old[$field];
+        }
+        if (in_array($field, ['snmp_auth_protocol', 'snmp_priv_protocol'], true) &&
+            ($input[$field] ?? '') === '') {
+            $input[$field] = '[None]';
         }
     }
     foreach (

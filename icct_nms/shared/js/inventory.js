@@ -1560,6 +1560,9 @@ if (protocolDefaultData) {
         }
     }
     const copyDefaults = (protocol, switching = false) => {
+        // NTP is loaded from its saved assignment/type snapshot or explicit named picker.
+        // The legacy default copier must not overwrite those values on page load.
+        if (protocol === 'ntp') return;
         const section = sectionFor(protocol);
         const form = formFor(protocol);
         if (!form || (!switching && copied.has(protocol)) || !defaults[protocol]) return;
@@ -1875,6 +1878,10 @@ document.addEventListener('click', (event) => {
         render();
     });
     document.addEventListener('icct-realtime-stopped', applyRange);
+    document.addEventListener('icct-ntp-graphs-updated', () => {
+        setPreset();
+        applyRange();
+    });
     render();
     applyRange();
 })();
@@ -2074,7 +2081,10 @@ document.addEventListener('click', (event) => {
     });
 })();
 
-document.querySelectorAll('.diagnostic-reading-tabs').forEach((tabList) => {
+function initDiagnosticReadingTabs(root = document) {
+root.querySelectorAll('.diagnostic-reading-tabs').forEach((tabList) => {
+    if (tabList.dataset.tabsBound) return;
+    tabList.dataset.tabsBound = '1';
     const tabs = [...tabList.querySelectorAll('[role="tab"]')];
     function selectTab(selected, focus = true) {
         tabs.forEach((tab) => {
@@ -2103,6 +2113,10 @@ document.querySelectorAll('.diagnostic-reading-tabs').forEach((tabList) => {
         });
     });
 });
+
+}
+initDiagnosticReadingTabs();
+document.addEventListener('device-readings-replaced', () => initDiagnosticReadingTabs());
 
 const diagnosticPager = document.querySelector('[data-diagnostic-pager]');
 diagnosticPager?.addEventListener('change', (event) => {

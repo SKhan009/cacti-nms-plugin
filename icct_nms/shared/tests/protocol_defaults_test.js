@@ -40,7 +40,7 @@ ntpPanel.dataset = { saved:'0', enabled:'0' };
 ntpPanel.toggle.checked = false;
 const timeout = {name:'timeout',type:'number',value:'3',dispatchEvent(){}};
 const elements = [timeout]; elements.action = {value:'ntp'};
-context.forms.push({elements,closest:()=>ntpPanel});
+context.forms.push({elements,closest:()=>ntpPanel,dispatchEvent(){}});
 context.profiles[1].protocol_settings = {ntp:{timeout:5}};
 context.id = 7;
 context.apply(false, true);
@@ -74,3 +74,24 @@ assert.equal(ntpPanel.hidden, false, 'Manually configured protocol remains prese
 assert.equal(ntpPanel.toggle.checked, false, 'Manual disable is retained across type changes');
 assert.equal(timeout.value, '12', 'Manual settings are retained across type changes');
 console.log('PASS: automatic missing defaults, saved switches and manual protocol overrides.');
+
+// Complete NTP type settings: arrays use checkbox names and address visibility refreshes once loaded.
+context.editedProtocols.clear(); context.id=0; ntpPanel.dataset.saved='0';
+context.basic.elements.device_type.value='Enabled';
+const offset={name:'maximum_offset_ms',type:'number',value:'50',dispatchEvent(){}};
+const sourceAddress={name:'server_address',type:'text',value:'',dispatchEvent(){}};
+const retention={name:'retention_days',type:'number',value:'30',dispatchEvent(){}};
+const boxes=['offset','quality','delay'].map(value=>({name:'graphs[]',type:'checkbox',value,checked:true,dispatchEvent(){}}));
+elements.push(offset,sourceAddress,retention,...boxes);
+let loaded=0;context.forms[0].dispatchEvent=()=>loaded++;
+context.profiles[1].protocol_settings={ntp:{timeout:7,maximum_offset_ms:'125',server_address:'time.example.test',retention_days:90,graphs:['delay']}};
+context.apply();
+assert.equal(offset.value,'125');assert.equal(sourceAddress.value,'time.example.test');assert.equal(retention.value,'90');
+assert.deepEqual(boxes.map(b=>b.checked),[false,false,true]);assert.equal(loaded,1);
+console.log('PASS: complete NTP settings, graph checkbox arrays and address synchronization inherit from device types.');
+
+const ntpMethod={name:'ntp_method',type:'select-one',value:'local',dispatchEvent(){}};
+elements.push(ntpMethod);
+context.profiles[1].protocol_settings.ntp.method='auto';
+context.apply();
+assert.equal(ntpMethod.value,'udp','Legacy Automatic type defaults must select Direct NTP, not a missing option');

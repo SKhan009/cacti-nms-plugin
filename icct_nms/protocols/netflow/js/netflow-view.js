@@ -50,7 +50,7 @@
         if (!Number(epoch)) return '—';
         const parts = Object.fromEntries(
             new Intl.DateTimeFormat('en-GB', {
-                timeZone: 'Asia/Kolkata',
+                timeZone: section.dataset.timezone || 'UTC',
                 day: '2-digit',
                 month: '2-digit',
                 year: 'numeric',
@@ -83,8 +83,6 @@
     }
     const charts = new Map();
     const historicalChart = section.querySelector('#netflow-chart');
-    const liveChart = section.querySelector('#netflow-live-chart');
-    const liveChartError = section.querySelector('#netflow-live-chart-error');
     function drawChart(svg, rows, interval, range = null) {
         if (!Array.isArray(rows) || numeric(interval) === null || Number(interval) <= 0)
             throw new Error('Invalid flow chart data.');
@@ -147,13 +145,9 @@
                     });
                 }
                 for (const [x, y, epoch, value] of points) {
-                    if (svg !== liveChart) {
-                        add('circle', { cx: x, cy: y, r: 2, fill: color });
-                        continue;
-                    }
                     const label = (scope === 'Unknown' ? 'Unclassified' : scope) + ' · ' +
                         (value / divisor).toLocaleString('en-IN', { maximumFractionDigits: 6 }) +
-                        ' ' + unit + ' · ' + date(epoch) + ' IST (interval start)';
+                        ' ' + unit + ' · ' + date(epoch) + ' ' + (section.dataset.timezone || 'UTC') + ' (interval start)';
                     add('circle', {
                         cx: x, cy: y, r: 4, fill: points.length === 1 ? color : 'transparent',
                         stroke: 'transparent', 'stroke-width': 10, 'pointer-events': 'all',
@@ -195,14 +189,6 @@
         }
     });
     chartObserver.observe(historicalChart);
-    if (liveChart) chartObserver.observe(liveChart);
-
-    function showLiveChartError(message) {
-        if (!liveChart) return;
-        liveChartError.textContent = message;
-        liveChartError.hidden = !message;
-        liveChart.toggleAttribute('hidden', Boolean(message));
-    }
     function render(data) {
         document.querySelector('#netflow-health').textContent =
             data.health +
@@ -227,21 +213,16 @@
         if (activeView === 'anomalies') renderAnomalies(data);
     }
     function renderOverview(data) {
-        const historical = !data.live_readings?.flows && data.historical_readings?.flows;
-        const live = historical ? data.historical_readings : data.live_readings;
+        const live = data.live_readings;
         const liveStatus = document.querySelector('#netflow-live-status');
-        const liveMessage = live?.flows
-            ? (historical ? 'Historical readings — no flows in the last 5 minutes. Five-minute window ending ' + date(live.latest_epoch) + ' IST · ' : 'Last 5 minutes · ') +
-              number(live.flows) +
-              ' flow records · Latest observation ' +
-              date(live.latest_epoch) +
-              ' IST'
-            : 'No flow records received. Readings do not require fault rules; configure the device exporter to send traffic to this collector.';
-        const liveSummary = liveMessage + ' · Refreshes every 30 seconds while this tab is open.';
+        const liveSummary = (live?.observed_epoch ? 'Cacti report ' + date(live.observed_epoch) + ' ' + (section.dataset.timezone || 'UTC') + ' · ' : '') +
+            (live?.health || 'Not collected') +
+            (live?.flows ? ' · ' + number(live.flows) + ' flow records in the last 5 minutes · Latest flow ' + date(live.latest_epoch) : '');
         if (liveStatus.textContent !== liveSummary) liveStatus.textContent = liveSummary;
         section.querySelectorAll('[data-netflow-live]').forEach((reading) => {
             const value = numeric(live?.values?.[reading.dataset.netflowLive]);
             reading.textContent =
+                reading.dataset.netflowLive === 'collector_ok' && value !== null ? (value === 1 ? 'Available' : 'Unavailable') :
                 value === null
                     ? '—'
                     : value.toLocaleString('en-IN', { maximumFractionDigits: 6 }) +
@@ -264,15 +245,6 @@
         document.querySelector('#netflow-chart-interval').textContent =
             Number(data.chart_interval) / 60 +
             '-minute average throughput from exported flow records.';
-        if (liveChart) {
-            try {
-                const trend = data.live_chart;
-                showLiveChartError('');
-                drawChart(liveChart, trend?.rows, trend?.interval, trend?.range);
-            } catch {
-                showLiveChartError('Unable to load the live bandwidth trend. Use Refresh flow readings to retry.');
-            }
-        }
         drawChart(historicalChart, data.chart, data.chart_interval);
     }
     function renderBreakdown(data) {

@@ -155,7 +155,7 @@ function icct_backend_ssh_manage()
     }
 }
 
-function icct_backend_ssh_rpc($request)
+function icct_backend_ssh_rpc($request, int $responseTimeout = 45)
 {
     $c = icct_backend_ssh_config();
     $s = @stream_socket_client(
@@ -169,7 +169,7 @@ function icct_backend_ssh_rpc($request)
     if (!$s) {
         throw new RuntimeException('SSH backend unavailable. Check the nms-ssh service.');
     }
-    stream_set_timeout($s, 45);
+    stream_set_timeout($s, max(1, min(45, $responseTimeout)));
     try {
         $data = json_encode($request, JSON_THROW_ON_ERROR);
         if (PHP_OS_FAMILY === 'Windows') {

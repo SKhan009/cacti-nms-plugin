@@ -1,11 +1,16 @@
 <?php
 
-/** Run using native Cacti APIs with connection-local tables. Never writes saved device settings. */
+/** Run only in a disposable database: saving devices also creates native Cacti graph objects. */
 if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 try {
-    require '/var/www/html/cacti/include/cli_check.php';
+    $options=getopt('', ['cacti-root:', 'database:', 'captures:']);
+    $root=realpath($options['cacti-root']??'');$database=$options['database']??'';
+    if (!$root || !preg_match('/^icct_discovery_qa_[a-zA-Z0-9_]+$/D',$database) ||
+        (json_decode(@file_get_contents($root.'/.icct-disposable-qa.json'),true)['database']??'')!==$database) exit(2);
+    require $root.'/include/cli_check.php';
+    if(db_fetch_cell('SELECT DATABASE()')!==$database)exit(2);
     api_plugin_load_realms();
     require_once $config['base_path'] . '/lib/auth.php';
     if (session_status() === PHP_SESSION_NONE) {
@@ -163,7 +168,7 @@ try {
         (int) $read['totals']['flows'] === 4 && count($read['rankings']['conversations']) === 1,
         'Read model totals/conversations wrong',
     );
-    $live = $read['live_readings'];
+    $live = icct_nms_netflow_live_readings($id);
     nfAssert(
         $live['flows'] === 4 &&
             $live['latest_epoch'] > 0 &&

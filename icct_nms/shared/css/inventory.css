@@ -4683,7 +4683,7 @@ body.icct-inventory:has(.protocol-form) {
 .device-record-item + .device-record-item {
     border-top: 1px solid #ddd;
 }
-:is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps)
+:is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps, #view-ntp)
     .device-record-item
     > summary {
     display: grid;
@@ -4718,7 +4718,7 @@ body.icct-inventory:has(.protocol-form) {
 .device-record-item[open] > summary:after {
     transform: rotate(180deg);
 }
-:is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps)
+:is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps, #view-ntp)
     .device-record-item[open]
     > summary {
     background: #e8f0ff;
@@ -4753,7 +4753,7 @@ body.icct-inventory:has(.protocol-form) {
     margin: 0;
 }
 @media (max-width: 650px) {
-    :is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps)
+    :is(#view-records, #view-diagnostics, #view-ports, #view-syslog, #view-traps, #view-ntp)
         .device-record-item
         > summary {
         grid-template-columns: 1fr 1fr;
@@ -5199,32 +5199,10 @@ h6 {
     gap: 10px;
     width: 100%;
 }
-#device-wizard .wizard-step-icon {
-    box-sizing: border-box;
-    display: inline-flex;
-    flex: 0 0 18px;
-    width: 18px;
-    height: 18px;
-    border: 1.5px dashed #525252;
-    border-radius: 50%;
-    margin-top: 1px;
-    align-items: center;
-    justify-content: center;
-}
-#device-wizard .steps .current .wizard-step-icon {
-    border-color: var(--blue);
-    background: linear-gradient(to right, var(--blue) 50%, transparent 50%);
-}
-#device-wizard .steps .completed .wizard-step-icon {
-    border: 1.5px solid var(--blue);
-    color: var(--blue);
-    background: none;
-}
-#device-wizard .steps .completed .wizard-step-icon::after {
-    content: '✓';
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1;
+/* Step labels and counts provide navigation without completion icons. */
+#device-wizard .wizard-step-icon,
+#device-type-shell .steps .step-marker {
+    display: none;
 }
 #device-wizard .wizard-step-label {
     min-width: 0;
@@ -5493,7 +5471,7 @@ h6 {
 }
 .fault-workspace {
     display: grid;
-    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-columns: 300px minmax(0, 1fr);
     grid-template-areas: 'sources editor';
     gap: 24px;
     align-items: start;
@@ -9479,7 +9457,7 @@ h6 {
 .type-diagnostics .protocol-content > .field-label { display: none; }
 
 [data-alarm-editor] .type-alarm-navigation {
-    width: min(100%, 240px);
+    width: min(100%, 300px);
     display: grid;
     gap: 8px;
 }
@@ -9612,6 +9590,7 @@ h6 {
     color: var(--muted);
     font-size: 0.875em;
 }
+
 #discoveredTable td > .observation-value + .observation-value::before { content: " · "; }
 #discoveredTable .manual-device-choice { width: 4rem; text-align: center; vertical-align: middle; }
 #discoveredTable .manual-device-choice input { width: 1.125rem; height: 1.125rem; margin: 0; vertical-align: middle; }
@@ -9869,3 +9848,18 @@ body:has(#site-editor:not([hidden])) .presets-heading,
 }
 
 [data-alarm-editor] .type-alarm-navigation [hidden] { display: none; }
+
+/* Keep the saved device identity visible throughout the editing wizard. */
+#device-form > .titlebar:has(.device-editor-identity) {
+    height: auto;
+    min-height: 64px;
+    gap: 16px;
+}
+.device-editor-heading { min-width: 0; }
+.device-editor-identity {
+    margin: 4px 0 0;
+    color: var(--muted, #666);
+    font-size: 14px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}

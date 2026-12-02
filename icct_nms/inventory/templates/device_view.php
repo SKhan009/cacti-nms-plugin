@@ -354,10 +354,11 @@ $display = static function ($value) {
             id="device-view-graphs"
             data-columns="2">
             <?php
-            $viewGraphs = icct_nms_device_graphs($id);
+            require_once __DIR__ . '/../../protocols/ntp/services/ntp_graph_view.php';
+            $viewGraphs = icct_nms_ntp_filter_device_graphs((int) $id, icct_nms_device_graphs($id));
 foreach ($viewGraphs as $graph):
     $graphId = (int) $graph['local_graph_id']; ?>
-                <figure>
+                <figure<?= !empty($graph['ntp_graph']) ? ' data-ntp-graph' : '' ?>>
                     <figcaption><?= icct_nms_h($graph['title_cache']) ?></figcaption>
                     <div class="device-graph-body">
                         <a

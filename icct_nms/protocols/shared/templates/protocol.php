@@ -602,14 +602,6 @@ $netflow = array_replace(
                             name="preset_protocol"
                             value="netflow">
                     <?php endif; ?>
-                    <?php if ($presetMode): ?>
-                        <script
-                            type="application/json"
-                            data-netflow-profiles><?= json_encode(
-                                icct_nms_netflow_profiles(),
-                                JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR,
-                            ) ?></script>
-                    <?php endif; ?>
                     <?php require __DIR__ . '/../../netflow/templates/settings.php'; ?>
                 </form>
             </div>
@@ -618,26 +610,16 @@ $netflow = array_replace(
 $ntpAssignment = $presetMode ? [] : icct_nms_ntp_assignment($id);
 $ntpSaved = (bool) $ntpAssignment;
 $ntpPreset = ($presetMode ? $protocolPresets : icct_nms_protocol_presets())['ntp'] ?? [];
+require_once __DIR__ . '/../../ntp/services/ntp_presets.php';
+if (!$presetMode && !$ntpSaved) $ntpPreset = array_replace($ntpPreset, icct_nms_ntp_new_device_defaults());
 $ntp = array_replace($ntpPreset, $ntpAssignment);
 $ntpLimitMultiple = [];
 if ($ntpSaved) {
     $ntpRules = array_filter(icct_nms_fault_rules($id), static fn($rule) => ($rule['source'] ?? '') === 'ntp');
-    foreach ([
-        'maximum_offset_ms' => 'absolute_offset_ms',
-        'maximum_delay_ms' => 'peer_delay_ms',
-        'alarm_unsynchronized' => 'synchronized',
-        'expected_source' => 'source_matches',
-    ] as $field => $parameter) {
-        $matches = array_values(array_filter($ntpRules, static fn($rule) => ($rule['parameter'] ?? '') === $parameter));
-        $ntp[$field] = '';
-        $ntpLimitMultiple[$field] = count($matches) > 1;
-        if (count($matches) === 1) {
-            $rule = $matches[0];
-            $ntp[$field] = $field === 'alarm_unsynchronized'
-                ? (!empty($rule['enabled']) ? '1' : '0')
-                : ($field === 'expected_source' ? $rule['expected_source'] ?? '' : $rule['maximum'] ?? '');
-        }
-    }
+    require_once __DIR__ . '/../../ntp/services/ntp_presets.php';
+    $ntpControls = icct_nms_ntp_alarm_controls($ntpRules);
+    $ntp = array_replace($ntp, $ntpControls['values']);
+    $ntpLimitMultiple = $ntpControls['locked'];
 }
 if ($failedProtocol === 'ntp') {
     $ntp = array_replace($ntp, array_intersect_key(
@@ -670,22 +652,7 @@ if ($failedProtocol === 'ntp') {
                     <?php if ($presetMode): ?><input type="hidden" name="preset_protocol" value="ntp"><?php endif; ?>
                     <?php require __DIR__ . '/../../ntp/templates/settings.php'; ?>
                 </form>
-                <?php if (!$presetMode && $ntpSaved && $ntpAssignment['method'] !== 'auto'): ?>
-                    <form method="post" action="presets/controllers/presets.php?tab=protocols" target="_blank" data-ntp-preset-copy>
-                        <?php icct_nms_token(); ?>
-                        <input type="hidden" name="action" value="save_protocol_defaults">
-                        <input type="hidden" name="preset_protocol" value="ntp">
-                        <?php foreach (array_intersect_key(
-                            array_replace($ntpPreset, $ntpAssignment),
-                            array_flip(array_merge(icct_nms_ntp_fields(), icct_nms_ntp_optional_fields())),
-                        ) as $field => $value): ?>
-                            <input type="hidden" name="<?= $field === 'method' ? 'ntp_method' : icct_nms_h($field) ?>" value="<?= icct_nms_h($value) ?>">
-                        <?php endforeach; ?>
-                        <div class="protocol-actions">
-                            <button class="button" type="submit">Save device settings as preset</button>
-                        </div>
-                    </form>
-                <?php endif; ?>
+
             </div>
         </details>
         <?php foreach (['tacacs' => 'TACACS+'] as $key => $label): ?>

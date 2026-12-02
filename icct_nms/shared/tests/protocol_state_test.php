@@ -31,6 +31,9 @@ icct_nms_toggle_protocol(7, $native, ['protocol'=>'snmp', 'enabled'=>'0']);
 checkState($savedHost['snmp_version'] === 0 && $savedHost['snmp_context'] === 'preserved', 'Disable stops native polling without dropping settings');
 icct_nms_toggle_protocol(7, $savedHost, ['protocol'=>'snmp', 'enabled'=>'1']);
 checkState($savedHost['snmp_version'] === 3 && $savedHost['snmp_username'] === 'test-user', 'Re-enable restores native version and settings');
+$legacy = $native + ['snmp_auth_protocol'=>'', 'snmp_priv_protocol'=>'', 'snmp_password'=>'retained'];
+icct_nms_remove_protocol(7, $legacy, ['protocol'=>'snmp']);
+checkState($savedHost === array_replace($legacy, ['snmp_version'=>0]), 'Removing SNMP must preserve unused authentication fields without validating them as edits');
 icct_backend_protocol_state_write(7, 'snmp', false);
 foreach (['discovery'] as $action) {
     try { icct_backend_require_protocol_write(7, $action, []); throw new LogicException('Disabled SNMP child accepted'); }

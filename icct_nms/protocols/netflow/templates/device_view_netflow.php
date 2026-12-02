@@ -1,6 +1,7 @@
 <!-- Device flow summaries show collector observations for the selected device and time window. -->
 <section
     id="view-netflow"
+    data-timezone="<?= htmlspecialchars(date_default_timezone_get(), ENT_QUOTES, 'UTF-8') ?>"
     data-device-view-panel="netflow"
     hidden>
     <div class="device-history-heading">
@@ -40,12 +41,12 @@
                 <section aria-labelledby="netflow-live-title">
                     <h3
                         id="netflow-live-title"
-                        data-field-help="Traffic measurements do not require alarm rules. Shows the last five minutes, or a clearly dated historical window when no recent flows are available. Filters below apply to historical totals and chart.">Latest Traffic Readings</h3>
+                        data-field-help="Latest Cacti poller sample over a five-minute traffic window. Missing or stale samples show a dash. Filters below apply to historical totals and chart.">Latest Traffic Readings</h3>
                     <p
                         id="netflow-live-status"
                         role="status">Loading the last five minutes of traffic…</p>
                     <div class="netflow-summary netflow-live-summary">
-                        <?php foreach (icct_nms_netflow_rule_metrics() as $metric => [$metricLabel, $unit]): ?>
+                        <?php foreach (icct_nms_netflow_metrics() as $metric => [$metricLabel, $unit]): ?>
                             <div>
                                 <span><?= icct_nms_h($metric === 'distributed_syn_rate' ? 'Peak distributed TCP SYN rate' : $metricLabel) ?></span>
                                 <strong
@@ -54,16 +55,7 @@
                             </div>
                         <?php endforeach; ?>
                     </div>
-                    <div class="netflow-chart-panel">
-                        <h3>Live bandwidth trend</h3>
-                        <p>Last 5 minutes · 30-second averages · Hover over a reading for its time and value.</p>
-                        <div id="netflow-live-chart-error" class="inline-feedback error" role="alert" hidden></div>
-                        <svg id="netflow-live-chart" role="group" aria-label="Live NetFlow bandwidth trend"></svg>
-                        <p class="netflow-legend" aria-label="Live bandwidth legend">
-                            <span>● LAN</span><span>● WAN</span><span>● Unclassified</span>
-                        </p>
-                        <p>Lines connect consecutive readings. Dots mark individual readings. Gaps mean no reported flows.</p>
-                    </div>
+                    <a href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1#view-graphs">View NetFlow graphs</a>
                 </section>
             <?php endif; ?>
             <form class="device-history-filters netflow-filters" data-netflow-view="<?= $key ?>"

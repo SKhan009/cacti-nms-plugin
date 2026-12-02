@@ -2,14 +2,18 @@
     'use strict';
     const table = document.querySelector('#device-live-readings');
     const ntpPanel = document.querySelector('#view-ntp');
-    if (!table && !ntpPanel) return;
+    const graphPanel = document.querySelector('#view-graphs');
+    const hasNtpGraphs = !!graphPanel?.querySelector('[data-ntp-graph]');
+    if (!table && !ntpPanel && !hasNtpGraphs) return;
     const deviceId = new URLSearchParams(location.search).get('id');
     if (!deviceId) return;
     let busy = false;
+    let graphAttempt = null;
     const active = () => !document.hidden &&
         ((table && !document.querySelector('#view-fcaps').hidden) ||
             (ntpPanel && !ntpPanel.hidden &&
-                !!ntpPanel.querySelector('[data-ntp-live="offset_ms"], #ntp-history-results')));
+                !!ntpPanel.querySelector('[data-ntp-live="offset_ms"], #ntp-history-results')) ||
+            (hasNtpGraphs && !graphPanel.hidden));
     const display = (value) => value === null || value === undefined || value === '' ? '—' : String(value);
     function renderRows(rows) {
         if (!table) return;
@@ -41,6 +45,11 @@
         const status = document.querySelector('#ntp-live-refresh-status');
         if (status) status.textContent = 'Readings refreshed. Checking every 30 seconds while this tab is open.';
         const sample = ntp.sample || {};
+        for (const field of ntpPanel.querySelectorAll('[data-ntp-summary]')) {
+            field.textContent = ntp.summary?.[field.dataset.ntpSummary] || 'Not reported';
+        }
+        const raw = ntpPanel.querySelector('[data-ntp-raw]');
+        if (raw) raw.textContent = JSON.stringify(ntp, null, 2);
         for (const field of ntpPanel.querySelectorAll('[data-ntp-live]')) {
             const key = field.dataset.ntpLive;
             if (key === 'status') {
@@ -55,14 +64,24 @@
                 field.textContent = display(ntp.last_attempt_display);
             } else if (['measured_host', 'method_used', 'collector'].includes(key)) {
                 field.textContent = display(ntp[key]);
-            } else if (['offset_ms', 'jitter_ms', 'peer_delay_ms', 'rms_offset_ms', 'root_delay_ms'].includes(key)) {
-                const value = sample[key];
+            } else if (field.hasAttribute('data-ntp-numeric') || ['offset_ms', 'jitter_ms', 'peer_delay_ms', 'rms_offset_ms', 'root_delay_ms',
+                'system_offset_ms', 'frequency_ppm', 'residual_freq_ppm', 'skew_ppm',
+                'root_dispersion_ms', 'update_interval_s', 'duration_ms'].includes(key)) {
+                const value = ntp.readings?.[key] ?? sample[key];
                 field.textContent = value === null || value === undefined || !Number.isFinite(Number(value))
                     ? '—' : Number(value).toFixed(3);
             } else {
                 field.textContent = display(sample[key]);
             }
         }
+    }
+    function refreshNtpGraphs(ntp) {
+        if (!hasNtpGraphs || graphPanel.hidden || document.hidden || !ntp) return;
+        const attempt = String(ntp.attempted_epoch || 0);
+        if (graphAttempt === attempt) return;
+        graphAttempt = attempt;
+        // The shared graph view owns ranges, thumbnails and real-time graphs.
+        document.dispatchEvent(new CustomEvent('icct-ntp-graphs-updated'));
     }
     async function refreshNtpHistory(ntp) {
         const history = document.querySelector('#ntp-history-results');
@@ -81,6 +100,7 @@
         if (!next) throw new Error('Unable to refresh NTP history. Reload this page.');
         if (ntpPanel.hidden) return;
         history.replaceWith(next);
+        document.dispatchEvent(new Event('device-readings-replaced'));
         const status = document.querySelector('#ntp-history-refresh-status');
         if (status) status.textContent = 'Observation history updated.';
     }
@@ -101,6 +121,7 @@
             if (!response.ok) throw new Error(data.error || 'Unable to refresh readings.');
             if (data.rows) renderRows(data.rows);
             renderNtp(data.ntp);
+            refreshNtpGraphs(data.ntp);
             await refreshNtpHistory(data.ntp);
         } catch (error) {
             const status = document.querySelector('#device-live-readings-status');

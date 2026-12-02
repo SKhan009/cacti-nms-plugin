@@ -819,48 +819,20 @@
         });
     }
 
-    let viewerFix = null;
-    if (document.querySelector('#birdsRadar') && navigator.geolocation) {
-        let expiry;
-        function resetLocation() {
-            clearTimeout(expiry);
-            viewerFix = null;
-            radar();
-        }
-        let hasReceivedFix = false;
-        const options = { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 };
-        function updateLocation(position) {
-            if (viewerFix && position.timestamp < viewerFix.timestamp) return;
-            hasReceivedFix = true;
-            viewerFix = position;
-            clearTimeout(expiry);
-            expiry = setTimeout(resetLocation, Math.max(0, position.timestamp + 60000 - Date.now()));
-            radar();
-        }
-        navigator.geolocation.watchPosition(updateLocation, resetLocation, options);
-        // A stationary viewer may receive no watch callbacks until they move again.
-        setInterval(() => {
-            if (!document.hidden && hasReceivedFix && (!viewerFix || Date.now() - viewerFix.timestamp >= 25000)) {
-                navigator.geolocation.getCurrentPosition(updateLocation, () => {}, options);
-            }
-        }, 25000);
-    }
-
     function radar() {
         const radar = document.querySelector('#birdsRadar');
-        const lnms = readings.lnms || { nodes: [] };
+        const lnms = readings.birds_lnms || readings.lnms || { nodes: [] };
         const sites = [...lnms.nodes];
-        const peers = mapPeers();
+        const knownAddresses = new Set(lnms.nodes.map(site => site.address));
+        const peers = mapPeers().filter(peer => !knownAddresses.has(peer.address));
         publishMapPeers(peers);
         renderViewPeers(peers.filter(peer => !peer.coordinates).map(peer => peer.address),
             peers.map(peer => peer.address));
         if (!radar) return;
-        for (const { address, coordinates } of peers) {
-            sites.push({ id: 'peer:' + address, name: address, address, status: 'Saved peer', coordinates });
-        }
         radar.replaceChildren();
+        radar.setAttribute('data-refreshed-at', new Date().toISOString());
         const cx = 160, cy = 160, r = 115;
-        radar.append(svg('title', {}, 'Servers within 10 m of your location'));
+        radar.append(svg('title', {}, 'LNMS servers relative to the configured reference site'));
         for (let i = 1; i <= 9; i++)
             radar.append(
                 svg('circle', {
@@ -901,7 +873,10 @@
                     ),
                 );
         }
-        const fix = viewerFix && Date.now() - viewerFix.timestamp < 60000 ? viewerFix.coords : null;
+        const located = sites.filter(site => Array.isArray(site.coordinates) &&
+            site.coordinates.length === 2 && site.coordinates.every(Number.isFinite));
+        const origin = located.find(site => site.local) || located[0];
+        const fix = origin ? { latitude: origin.coordinates[0], longitude: origin.coordinates[1] } : null;
         const points = sites.filter((site) => fix && Array.isArray(site.coordinates) &&
             site.coordinates.length === 2 && site.coordinates.every(Number.isFinite)).map((site) => {
             const [a, b] = [fix.latitude, fix.longitude].map((v) => v * Math.PI / 180),
@@ -921,22 +896,24 @@
                     Math.cos(a) * Math.sin(c) - Math.sin(a) * Math.cos(c) * Math.cos(delta),
                 ),
             };
-        }).filter((point) => point.distance + fix.accuracy <= 10);
+        });
+        const range = Math.max(100, ...points.map(point => point.distance)) * 1.1;
         function dot(site, x, y, isCenter, distance) {
             const group = svg('g', {
-                ...(typeof site.id === 'number' ? { tabindex: 0, role: 'button' } : { role: 'img' }),
-                'aria-label': site.name + ' · ' + site.status,
+                tabindex: 0, role: typeof site.id === 'number' ? 'button' : 'img',
+                'aria-label': (site.display_name || site.name) + ' · ' + (site.ip_address || site.address || 'IP unavailable') + ' · ' + site.status,
             });
             group.append(
                 svg(
                     'title',
                     {},
-                    site.name +
+                    (site.display_name || site.name) +
                         ' · ' +
-                        (site.address || '') +
+                        (site.ip_address || site.address || 'IP unavailable') +
                         ' · ' +
                         site.status +
-                        (distance === undefined ? '' : ' · ' + distance.toFixed(1) + ' m from you'),
+                        (distance === undefined ? ' · Location unavailable' : ' · ' + distance.toFixed(1) + ' m from reference site') +
+                        ' · Last report: ' + (site.last_seen || 'Not reported'),
                 ),
             );
             group.append(
@@ -977,8 +954,9 @@
                     'stroke-width': 0.6,
                 }),
             );
-            const right = !isCenter && x >= cx,
-                label = site.name.length > 20 ? site.name.slice(0, 19) + '…' : site.name;
+            const right = distance === undefined || (!isCenter && x >= cx),
+                fullName = site.display_name || site.name,
+                label = fullName.length > 20 ? fullName.slice(0, 19) + '…' : fullName;
             group.append(
                 svg(
                     'text',
@@ -1008,7 +986,7 @@
         }
         const positions = new Map();
         points.forEach(({ site, distance, angle }) => {
-            const radius = distance / 10 * r;
+            const radius = distance / range * r;
             positions.set(site.id, [
                 cx + Math.sin(angle) * radius,
                 cy - Math.cos(angle) * radius,
@@ -1030,11 +1008,29 @@
             line.append(svg('title', {}, link.label + ' · ' + link.status));
             radar.append(line);
         });
+        // Separate markers sharing a site so every configured server remains reachable.
+        const occupied = new Map();
+        positions.forEach((position, id) => {
+            const key = position.map(value => Math.round(value)).join(':');
+            const group = occupied.get(key) || [];
+            group.push(id); occupied.set(key, group);
+        });
+        occupied.forEach(ids => {
+            if (ids.length < 2) return;
+            const [x, y] = positions.get(ids[0]);
+            ids.forEach((id, i) => positions.set(id, [x + 14 * Math.cos(i * 2 * Math.PI / ids.length), y + 14 * Math.sin(i * 2 * Math.PI / ids.length)]));
+        });
         points.forEach(({ site, distance }) => {
             const [x, y] = positions.get(site.id);
-            dot(site, x, y, false, distance);
+            dot(site, x, y, site.id === origin?.id, distance);
         });
-        if (fix) dot({ name: 'You', status: 'Current location' }, cx, cy, true);
+
+        const unlocated = sites.filter(site => !located.includes(site));
+        radar.setAttribute('viewBox', '0 0 320 ' + (320 + Math.ceil(unlocated.length / 2) * 28));
+        if (unlocated.length) {
+            radar.append(svg('text', {x: 16, y: 310, fill: '#626262'}, 'Location unavailable'));
+            unlocated.forEach((site, i) => dot(site, 16 + (i % 2) * 155, 330 + Math.floor(i / 2) * 28, false));
+        }
     }
     function alarms() {
         const chart = document.querySelector('#alarmDonut'),

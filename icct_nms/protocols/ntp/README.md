@@ -1,45 +1,245 @@
-# Read-only NTP monitoring
+# NTP presets and native Cacti monitoring — 1.4.54
 
-NTP presets populate new inventory assignments. Each saved device keeps its own snapshot;
-editing a preset does not change existing assignments. Collection is disabled when the
-inventory device or its NTP protocol is disabled. No assignments are created by installation.
+Version 1.4.54 removes Automatic from the collection selector and removes the
+new-device default checkbox. Saved defaults and assignments remain intact; legacy
+Automatic devices display their effective local/UDP method when edited. New drafts
+use explicit methods, with legacy Automatic presets/types resolving to Direct NTP.
 
-Supported methods are explicit:
+Version 1.4.53 removes collection timing, port, retention, alarm limits and
+notification controls from all NTP forms. Saved values are retained automatically.
+Use the shared graph/data-source Alarms editor for thresholds and notifications.
 
-- **Local collector chrony:** an inventory address of `localhost`, `127.0.0.1` or `::1` on its
-  assigned Cacti collector. Reads `/usr/bin/chronyc -n -c tracking`.
-- **Chrony over SSH:** the same fixed command on a remote Linux device, using its existing
-  SSH assignment, encrypted credential and approved host key. The existing unprivileged SSH
-  service schedules this independently of SSH health monitoring; it never enables that switch.
+Version 1.4.52 restores **Collection method** in every editor, including Add/Edit
+Device. Choices are Automatic, Direct NTP, Local collector chrony and Device chrony
+over verified SSH. Automatic remains the new-device default; saved selections
+are retained. SSH still requires its enabled profile and verified host key.
 
-There is no transport, credential or parser fallback. Other NTP implementations and vendor
-SNMP time MIBs are unsupported until they have their own explicit validated adapter. An
-optional expected source accepts an IP address, avoiding a dependency on public DNS. A blank
-expected source monitors whichever source chrony actually selected.
+Version 1.4.51 opens NTP alarms through **Protocol: NTP → Alarm type: Data sources →
+Graph template → Data source → Threshold**, using the shared SNMP graph-alarm flow.
+Existing direct-reading rules remain available under Alarm type NTP and keep their
+identities/history. The 17 native graph metrics can use graph alarms; additional
+readings without an RRD metric continue to use their existing reading rules.
 
-Chrony CSV reports seconds. The UI converts measured offset, RMS offset and root delay to
-milliseconds. RMS offset is not labelled jitter. Unsynchronized/local-reference clocks have
-no valid offset measurements; failed or stale collection shows no current sample. A measured
-zero remains zero. The latest 25 observations are displayed, with 30-day history retention.
-NTP health feeds the existing alarm journal, including acknowledgement and recovery.
+Version 1.4.50 removes graph-group checkboxes. Forms automatically select all
+groups; only metrics supported by the effective method appear in Device → Graphs.
 
-The installer includes `chrony` in offline RHEL package bundles and verifies `/usr/bin/chronyc`.
-It does not edit `/etc/chrony.conf`, start/restart `chronyd`, choose public time sources, or set
-clocks. Configure the organization's internal LAN time service outside this plugin. The
-collector issues only `tracking`; it never issues `makestep`, `settime`, `add server` or
-`chronyd` configuration commands. Neither collection method needs Internet access.
+Version 1.4.49 restores a flat form with **NTP source addressing → Static / DHCP**.
+There is no inner accordion or explanatory paragraph. The radio values retain
+their existing source-selection behavior.
 
-Device clock status uses dedicated `ntp_monitors`/`ntp_monitor_state`/`ntp_monitor_history`
-tables. Retired server-probe tables are left untouched and never used as device status.
-The Debian client-tools package profile does not install or replace a clock daemon; this
-adapter requires an already provisioned chrony service there.
+Add/Edit Device uses automatic NTP collection for new unassigned devices and keeps
+saved collection settings for existing devices. Device Type settings can still
+supply an explicit collection method. The device NTP panel retains
+collection/source/graph options; named preset and method pickers, duplicate alarm
+limits and the replace-alarm-policy checkbox are omitted. Manage NTP alarms using
+the existing Protocol and Alarm type dropdowns in **Alarms**; the supported parameter
+list and current readings load there. Protocol Presets and Device Types keep their
+full settings editors. Saving a device does not overwrite its alarm rules.
 
-Upgrade through Cacti Plugin Management to create the NTP tables and preset defaults before
-assigning NTP to a device. Local collection uses Cacti's poller hook; SSH collection uses the
-existing credential service. Collection interval must be a multiple of the Cacti poller
-interval, and the stale interval must cover collection plus command timeout. Failed reads,
-source mismatch, excessive offset and stale observations raise a warning without changing time.
+Version 1.4.45 installs saved Automatic, Direct NTP, Local Chrony and SSH Chrony
+presets and a default selection for new devices. Protocol Presets opens the saved
+default; select **Use for new NTP devices** when saving another preset to change it.
+Saving NTP on one device creates the native data-input/data-template association,
+one shared data source and all 17 graph templates automatically. The NTP Server
+starter includes a Cacti device rule and a snapshot of its NTP settings. The rule
+matches SNMP descriptions containing `NTP` and names containing `ntp`; direct NTP
+selection does not require an SNMP match. Existing catalogue choices and device
+assignments are preserved; new starter links are added once.
 
-NTP integration tests refuse a database outside the disposable `icct_discovery_qa_` namespace.
-Network fixtures run `chronyd -x`, which prevents clock adjustment. Fixture data never enters
-live inventory.
+Version 1.4.44 moves NTP graphs into **Device → Graphs**, using the same cards,
+filters, time controls and actions as other device graphs. The separate NTP graph
+subtab is removed; existing bookmarks redirect to Graphs. Automatic refresh keeps
+the selected time preset or custom range. Selected groups and graph ACLs still apply.
+
+Version 1.4.43 keeps collection, addressing and alarm-limit fields consistent across
+Protocol Presets, Device Type and Add/Edit Device. Type inheritance carries graph
+groups and retention; preset loading also updates source addressing. Saved devices
+are protected from the legacy global-default loader. Simple limit edits update only
+the corresponding FCAPS rules; custom/multiple rules stay in the full alarm editor.
+
+Version 1.4.42 exposes 46 numeric reading parameters and their corresponding FCAPS
+alarm choices. The 17 existing native graph fields keep their identities and RRD
+history. Additional peer/statistics fields are saved in SQL and displayed in Current
+Readings and the device readings table. New alarm starters are disabled until selected.
+The graph tab now refreshes when a new observation arrives, including when it is
+the only visible readings panel. Scheduling follows Cacti poll slots, so a few seconds
+of process-start jitter cannot skip the next due sample. Upgrade preserves saved
+alarm descriptions, including blank descriptions.
+
+Expanded fields include source statistics runs/frequency/uncertainty/offset, reference
+age, protocol version/leap/poll/precision, peer stratum/root delay/dispersion/offset,
+response time, jitter asymmetry, NTP test results, authentication/interleaved flags,
+and transmitted/received/valid/accepted/kernel/hardware packet counts. The complete
+selected peer report is retained with timestamping mode and reference metadata.
+Field meanings follow the [chrony command reference](https://chrony-project.org/doc/4.2/chronyc.html#_ntpdata).
+Unsupported fields remain unknown; the adapters still issue only fixed read commands.
+
+NTP collection now runs through Cacti's multi-output Script/Command data input.
+The old NTP loop in `poller_bottom` and independent NTP timer in the SSH broker
+have been removed. FCAPS remains the sole owner of NTP alarms.
+
+```mermaid
+flowchart TD
+    P[Named NTP preset] --> A[Device assignment and preset revision snapshot]
+    T[Cacti device and graph templates] --> A
+    A --> I[Cacti poller: NTP data input method]
+    I --> R[Read-only UDP or local / SSH chrony adapter]
+    R --> DB[(Current state and observation history)]
+    R --> DS[One shared data source: 17 GAUGE fields]
+    DS --> RRD[RRD storage]
+    RRD --> G[Native Cacti graphs]
+    DB --> F[Existing FCAPS rules]
+    F --> J[Alarm journal, acknowledgement and recovery]
+```
+
+## Upgrade and use
+
+1. Deploy the updated plugin source using the normal upgrade procedure, retaining
+   the database, RRD directory and private SSH configuration. Run **Upgrade** for
+   ICCT NMS in Cacti Plugin Management. Version 1.4.41 performs the additive
+   migration and installs the native templates.
+2. For NTP devices, ensure a Cacti Data Source Profile exists with its step equal
+   to the poller interval. Standard 60- and 300-second profiles work. Provisioning
+   reports a missing profile without changing saved collection settings. Changing
+   the global poller cadence later needs the usual Cacti RRD migration procedure.
+3. Restart the existing `nms-ssh` service after deploying source if SSH NTP is used.
+   The broker now accepts on-demand NTP requests. The Cacti poller account needs
+   access to its existing local control socket; credentials and host-key pins stay
+   in their private stores.
+4. In **Presets → Protocols → NTP**, create or edit a named preset: method, server,
+   timeout, interval, stale limit, retention, displayed graph groups, basic alarm
+   limits, severity and notifications. Factory presets are **Automatic NTP**, **Local Chrony**,
+   **Linux SSH Chrony** and **Direct NTP Server**.
+5. In a device's **Protocols → NTP**, enable NTP and save. Settings load automatically. The plugin provisions
+   a shared native data source and graphs without replacing its existing Cacti
+   host template. Device Type protocol settings can also load preset values and
+   save their own snapshot.
+6. Open **Device → Graphs** for NTP graphs alongside other device graphs. Open
+   **Device → NTP** for Current Readings, Observation History or NTP Alarms.
+   Configure additional supported metric thresholds in FCAPS.
+
+Manage NTP assignments through the plugin so graph templates share one source.
+Native objects are visible in Cacti's Data Input Methods, Data Templates, Graph
+Templates and Device Templates. Manually creating separate NTP sources for every
+graph bypasses this sharing; provisioning detects duplicates and stops instead
+of deleting sources or history.
+
+Native objects use stable hashes. Upgrade does not replace operator edits to a
+complete template set. All 17 metric graphs are provisioned up front so Cacti
+creates every RRD field. The device Graphs view displays only selected NTP groups supported by
+the assigned method. Unsupported measurements remain unknown. Existing graphs
+and RRD files are retained when display groups or methods change.
+
+## Preserved settings and history
+
+- Existing assignments receive a migration preset and binding snapshot. Method
+  (including Automatic), endpoint, port, timeout, intervals and FCAPS policy are
+  preserved. Automatic still uses local chrony for the assigned collector and
+  direct UDP for a remote server.
+- The native migration does not rewrite current state, observations, alarm IDs,
+  acknowledgements, tickets or journal entries. It uses device locks and
+  transactions, is resumable, and does not drop legacy tables or columns.
+- Editing a preset does not change assigned devices. Load and save to apply it.
+  Replacing an existing NTP alarm policy requires the explicit **Replace this
+  device's NTP alarm rules** checkbox. Other protocol rules are retained.
+- Observation retention defaults to the previous 30 days and supports 1–3650 days.
+  Normal collection enforces that policy; migration does not prune history. RRD
+  retention is controlled separately by Cacti's data profile.
+- Existing SQL observations remain in Observation History. They are not converted
+  into invented RRD readings; new graphs start with native collection after upgrade.
+
+## Database and measurements
+
+| Table | Contents |
+| --- | --- |
+| `plugin_icct_nms_ntp_presets` | Named configuration, description, revision and alarm policy |
+| `plugin_icct_nms_ntp_bindings` | Device/preset revision, settings and alarm snapshot, source ID and displayed graph IDs |
+| `plugin_icct_nms_ntp_monitors` | Existing per-device assignment and revision |
+| `plugin_icct_nms_ntp_monitor_state` | Latest attempt, last success, current sample, freshness/hash and failure |
+| `plugin_icct_nms_ntp_monitor_history` | Existing history plus new samples and additive `context_json` provenance |
+
+The 17 numeric fields are signed and absolute offset, RMS offset, source jitter,
+peer round-trip delay, root delay, root dispersion, system time offset, frequency
+correction, residual frequency, frequency skew, update interval, stratum,
+synchronized flag, collection availability, collection age and duration.
+Offsets/delays use milliseconds, frequency uses ppm, and intervals/age use seconds.
+
+Samples/context also store device/collector IDs, device/server addresses, server
+port, method, observation time, assignment/preset revisions, reference ID/address/
+time, leap status and schema version. Chrony retains jitter sample count/span and
+selected peer diagnostics. UDP additionally retains protocol version, leap
+indicator, poll/precision exponents and the four measurement timestamps. Older
+rows remain valid; absent fields are not backfilled with guesses.
+
+UDP cannot report a server's upstream IP, clock frequency, RMS offset or measured
+jitter. Unsupported fields are null / RRD `U`. Failed queries produce availability
+0 and unknown synchronization; an actual unsynchronized response produces
+synchronization 0. Actual zero remains zero. Missing readings cannot resolve a
+clock-threshold alarm; a fresh healthy reading can.
+
+## Collection requirements
+
+- **Local Chrony:** measures only the assigned collector through the pinned Unix
+  socket and existing read-only sudo policy.
+- **Linux SSH Chrony:** uses the assigned SSH profile and verified host key without
+  enabling SSH health monitoring. A changed key or unavailable broker produces a
+  failed observation, without fallback.
+- **Direct NTP:** queries the saved server, or inventory address when blank. UDP
+  port defaults to 123 and can be explicitly configured.
+
+Chrony commands remain fixed `tracking`, `sourcestats` and `ntpdata` reads. The
+plugin does not configure chronyd, select servers or change clocks. NTP
+authentication extensions, vendor time MIBs and non-chrony command adapters are
+not implemented.
+
+Cacti owns execution cadence. Interval 0 means every poll; other intervals must
+be multiples of the poller interval. Longer intervals do not replay previous
+physical readings into intervening graph slots. Device locks prevent duplicate
+collection from concurrent scripts. Disabled devices/protocols and a mismatched
+collector return unknown values.
+
+Cacti **Script Timeout** must exceed the saved NTP timeout by at least 10 seconds.
+SSH requests use at most a 40-second response budget, bounded by the remaining
+script budget. If connection/authentication exceeds it, collection fails visibly
+and preserves saved SSH settings. On remote collectors, deploy the same plugin
+version and existing database/broker configuration; validate collector ownership
+and socket access before production use.
+
+## Cacti 1.2.31 compatibility
+
+Some legacy devices store NULL in unused SNMP credential fields. Cacti's native
+poller cache requires non-null fields even for Script/Command inputs. The included
+`compatibility/cacti-1.2.31-null-poller-fields.patch` normalizes only the in-memory
+cache values; it does not edit saved device credentials or availability settings.
+This patch was tested and applied to `lib/api_poller.php` on the RHEL VM. Retain or
+reapply the equivalent fix when upgrading Cacti if upstream has not included it.
+The native integration fixture includes a device with a NULL SNMP community.
+
+Cacti still applies each device's existing availability checks before running its
+inputs. A device failing those checks has graph gaps, even if its NTP method is
+local. Review device reachability separately; this migration preserves those settings.
+
+## Verification
+
+Portable regressions require PHP with ctype/filter/mbstring/dom/pcntl and Node.js:
+
+```sh
+python3 icct_nms/shared/tests/run_regressions.py --php /path/to/php
+```
+
+Native integration requires a disposable Cacti root/database, a
+`.icct-disposable-qa.json` marker containing that database name, and `rrdtool` on
+PATH. It refuses names outside `icct_discovery_qa_*`. It exercises schema lifecycle,
+migration/idempotency, output mappings, shared data source, actual loopback UDP,
+RRD updates and PNG rendering, alarm preservation/recovery, rollback and concurrent
+CLI inputs. Fixtures and `ntp-native-qa.png` stay in that disposable installation.
+
+```sh
+php /disposable/cacti/plugins/icct_nms/protocols/ntp/tests/ntp_native_integration.php \
+  --cacti-root=/disposable/cacti --database=icct_discovery_qa_ntp
+```
+
+`ntp_integration_test.php` and `ntp_ssh_integration.php` additionally require the
+existing Linux chrony/private SSH fixtures. Run those, the deployed broker, and
+the actual PHP poller/Spine on the target collector before rollout. Portable and
+loopback checks do not substitute for environment-specific tests.

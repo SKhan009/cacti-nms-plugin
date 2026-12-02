@@ -299,7 +299,9 @@ typeEditor?.addEventListener('formdata', event => {
             const sectionKey = form.elements.preset_protocol.value;
             for (const [name, value] of new FormData(form)) {
                 if (typeof value === 'string' && !['action', 'preset_protocol', '__csrf_magic', 'snmp_community'].includes(name) && form.elements.namedItem(name)?.type !== 'password') {
-                    event.formData.append(`type_settings[${sectionKey}][${name}]`, value);
+                    const arrayField = name.endsWith('[]');
+                    const fieldName = arrayField ? name.slice(0, -2) : name;
+                    event.formData.append(`type_settings[${sectionKey}][${fieldName}]${arrayField ? '[]' : ''}`, value);
                 }
             }
         }

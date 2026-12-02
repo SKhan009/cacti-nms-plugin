@@ -61,7 +61,7 @@ function icct_nms_ntp_history_rows(
         $args[] = $before;
     }
     $rows = db_fetch_assoc_prepared(
-        'SELECT id,status,sample_json,error,observed_at FROM plugin_icct_nms_ntp_monitor_history WHERE ' .
+        'SELECT id,status,sample_json,error,observed_at,context_json FROM plugin_icct_nms_ntp_monitor_history WHERE ' .
             $where .
             ' ORDER BY id DESC LIMIT ' .
             $limit .
@@ -74,6 +74,7 @@ function icct_nms_ntp_history_rows(
     }
     foreach ($rows as &$row) {
         $row['sample'] = json_decode($row['sample_json'] ?? 'null', true, 16, JSON_THROW_ON_ERROR);
+        $row['context'] = json_decode($row['context_json'] ?? 'null', true, 16, JSON_THROW_ON_ERROR);
     }
     unset($row);
     return $rows;

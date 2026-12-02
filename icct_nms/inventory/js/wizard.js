@@ -165,13 +165,14 @@
                     form.closest('.protocol-item')?.dataset.enabled !== '0')) continue;
                 if (!form || editedProtocols.has(form.closest('.protocol-item')?.id) || ((id || basic.elements.discovery_result) &&
                     form.closest('.protocol-item')?.dataset.saved === '1')) continue;
-                for (const [key, value] of Object.entries(values)) {
-                    const name = section === 'ntp' && key === 'method' ? 'ntp_method' : key;
+                for (const [key, savedValue] of Object.entries(values)) {
+                    const value = section === 'ntp' && key === 'method' && savedValue === 'auto' ? 'udp' : savedValue;
+                    const name = section === 'ntp' ? ({method: 'ntp_method', graphs: 'graphs[]'}[key] || key) : key;
                     for (const field of [...form.elements].filter(input => input.name === name)) {
                         const choice = ['radio', 'checkbox'].includes(field.type);
                         const property = choice ? 'checked' : 'value';
                         const original = field[property];
-                        const applied = choice ? String(value) === field.value :
+                        const applied = choice ? (Array.isArray(value) ? value.map(String).includes(field.value) : String(value) === field.value) :
                             (Array.isArray(value) ? JSON.stringify(value) : String(value));
                         field[property] = applied;
                         previousFields.set(field, { property, original, applied: field[property], panel: form.closest('.protocol-item')?.id });
@@ -179,6 +180,7 @@
                         field.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                 }
+                if (section === 'ntp') form.dispatchEvent(new Event('ntp-settings-loaded'));
             }
         };
         basic.elements.device_type.addEventListener('change', applyTypeProtocols);
@@ -192,7 +194,9 @@
     }
     if (!id) {
         for (const [name, state] of protocolInitial) {
-            if (document.getElementById(name).dataset.saved !== '1') state.hidden = true;
+            // New-device defaults (including SNMP) are not persisted assignments.
+            // Removing a suggested panel must not send a removal after Basic creates the host.
+            state.hidden = true;
         }
     }
     const staged = new Map();
@@ -458,6 +462,13 @@
                 errorContext = basic;
                 const data = new FormData(basic);
                 data.set('action', 'basic');
+                if (!id) {
+                    data.set('new_device_protocols', JSON.stringify(
+                        [...panels.querySelectorAll('.protocol-item')]
+                            .filter(panel => !panel.hidden && panel.querySelector('.protocol-enable input')?.checked)
+                            .map(panel => panel.id.replace('protocol-', '')),
+                    ));
+                }
                 if (data.get('discovery_result')) {
                     const syslogPanel = document.getElementById('protocol-syslog');
                     data.set('onboard_syslog', syslogPanel && !syslogPanel.hidden &&

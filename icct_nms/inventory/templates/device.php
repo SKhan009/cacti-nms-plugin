@@ -16,7 +16,16 @@
             value="<?= (int) $discoveryResult ?>">
     <?php endif; ?>
     <div class="titlebar">
-        <h1><?= icct_nms_h($title) ?></h1>
+        <div class="device-editor-heading">
+            <h1><?= icct_nms_h($title) ?></h1>
+            <?php if ($id && !$readonly): ?>
+                <p class="device-editor-identity">
+                    <span><?= icct_nms_h($old['description'] ?? '') ?></span>
+                    <span aria-hidden="true"> · </span>
+                    <span><?= icct_nms_h($old['hostname'] ?? '') ?></span>
+                </p>
+            <?php endif; ?>
+        </div>
         <div class="title-actions">
             <a
                 class="button"
@@ -170,7 +179,7 @@ icct_nms_select('Device Type', 'device_type', $typeChoices, $values['device_type
                         $settings = [];
                         foreach ($p['protocol_settings'] ?? [] as $section => $fields) {
                             $allowed = icct_nms_protocol_preset_fields($section);
-                            if ($section === 'ntp') $allowed = array_merge($allowed, icct_nms_ntp_optional_fields());
+                            if ($section === 'ntp') $allowed = icct_nms_ntp_setting_fields();
                             $settings[$section] = array_intersect_key($fields, array_flip($allowed));
                         }
                         $snmpSource = ($p['snmp_id'] ?? 0) ?: ($p['snmp_ids'][0] ?? 0);
