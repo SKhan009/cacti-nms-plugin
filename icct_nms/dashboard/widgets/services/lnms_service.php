@@ -134,9 +134,15 @@ function icct_nms_lnms_data($physicalLinks = [], $siteFilter = 0, $pollerFilter 
             $locationSource = 'GNSS · ' . $fix['status'];
         }
         $status = icct_nms_lnms_poller_status($poller, $interval, $now);
+        $endpoint = trim((string) $poller['hostname']);
+        $resolved = $isLocal && filter_var($_SERVER['SERVER_ADDR'] ?? '', FILTER_VALIDATE_IP)
+            ? $_SERVER['SERVER_ADDR']
+            : (filter_var($endpoint, FILTER_VALIDATE_IP) ? $endpoint : gethostbyname($endpoint));
         $node = [
             'id' => $id,
             'name' => trim((string) $poller['hostname']) ?: ($poller['name'] ?: 'Poller ' . $id),
+            'display_name' => trim((string) $poller['name']) ?: $endpoint,
+            'ip_address' => filter_var($resolved, FILTER_VALIDATE_IP) ? $resolved : null,
             'address' => $poller['hostname'],
             'status' => $status,
             'local' => $isLocal,

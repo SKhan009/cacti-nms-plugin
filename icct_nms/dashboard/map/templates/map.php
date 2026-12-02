@@ -314,15 +314,11 @@
                         $key === 'birds'
                     ): ?>
                         <div class="birds-content">
-                            <p
-                                id="birdsLnmsStatus"
-                                class="lnms-radar-status"
-                                role="status"></p>
                             <svg
                                 id="birdsRadar"
                                 viewBox="0 0 320 320"
                                 role="group"
-                                aria-label="Birds Eye View centered on the Cacti server"></svg>
+                                aria-label="Birds Eye View of configured LNMS sites"></svg>
                         </div>
                     <?php elseif (
                         $key === 'problematic'
