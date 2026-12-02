@@ -806,8 +806,7 @@ def main():
     php = preflight(root)
     run([php, root / "cli/plugin_manage.php", "--plugin=icct_nms", "--install"])
     run([php, root / "cli/plugin_manage.php", "--plugin=icct_nms", "--enable"])
-    code = 'try {require $argv[1]."/include/cli_check.php"; if ((int)db_fetch_cell("SELECT status FROM plugin_config WHERE directory=\'icct_nms\'") !== 1) throw new RuntimeException("Install/enable ICCT NMS in Cacti Plugin Management first.");} catch(Throwable $e){fwrite(STDERR,$e->getMessage().PHP_EOL);exit(1);}'
-    run([php, "-r", code, root])
+    run([php, PLUGIN / "installation/cli/check_protocol_templates.php"])
     if args.application_only:
         print(
             "Application pages/schema installed through native Cacti. OS packages and services were not changed."
