@@ -6,6 +6,42 @@ The launcher detects the destination Linux distribution, release and CPU archite
 
 The currently supplied RPMs and native binaries target **RHEL 9.8 aarch64 (ARM64)**. **RHEL 9.4 x86_64 media has not been supplied or runtime-validated in this checkout.** Other supported RHEL-family and Debian-family Linux systems require matching offline media or explicit `--online` with their configured repositories. Wrong-OS or wrong-CPU bundles are never installed. Windows, macOS and unrecognized Linux families are rejected; automatic selection does not create missing native builds or enable unsupported integrations. The plan lists `repository_components` and `native_components_not_bundled`. Existing verified native runtimes can still be reused; strict-auth Guacamole and Pathchar need matching builds when they are absent.
 
+## Standalone package installation (application integration deferred)
+
+Use `install-packages.py` to provision dependencies independently. This entry point
+does not deploy Cacti, read its database, register devices, set IP addresses, or configure
+listeners, senders, receivers or plugin services. Distribution RPM scriptlets retain their
+normal package behavior. Application and device integration can be performed later.
+
+From the extracted repository or standalone package archive, on the target RHEL system:
+
+```sh
+/usr/bin/python3 install-packages.py list
+/usr/bin/python3 install-packages.py plan --media /path/to/matching/media
+sudo /usr/bin/python3 install-packages.py install --media /path/to/matching/media
+```
+
+The default selects **all package profiles**, including base dependencies, WebSocket,
+NTP, TACACS+, Pathchar, both Guacamole runtimes and transfer tools. For individual
+installation, repeat `--profile`, for example `--profile base --profile pathchar`.
+The base profile includes SNMP, NetFlow, Syslog, Avahi and other collector requirements.
+All selected manifests, file hashes and RPM architectures are checked before one local
+DNF transaction. Installed packages are reused; replacements and removals are rejected.
+Repositories are never loaded. `plan` resolves requirements without installing packages.
+Existing unmanaged native runtimes require migration before selecting their RPM profiles.
+
+Build a separate archive containing installer tools and complete matching RPM profiles:
+
+```sh
+python3 icct_nms/installation/cli/package.py --packages-only \
+  --media /path/to/matching/media --output /path/to/icct-packages-offline.zip
+```
+
+Use `--source-only` instead of `--media` to distribute the standalone tools while media
+preparation is on hold. That archive contains **no RPMs** and cannot provision an offline
+server until matching media is supplied. RHEL 9.4 x86_64 packages remain pending; the
+existing RHEL 9.8 ARM64 media is not compatible with that target.
+
 ## One installation per new collector (1.4.29)
 
 For a **complete, matching offline release**, extract the ZIP outside the Cacti web root and run:

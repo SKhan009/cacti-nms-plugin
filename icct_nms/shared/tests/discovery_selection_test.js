@@ -6,11 +6,13 @@ function choice(hidden = false, disabled = false) {
     const row = {hidden};
     return {checked: false, disabled, row, closest: () => row, addEventListener(event, fn) { this[event] = fn; }};
 }
-const choices = [choice(), choice(), choice(true), choice(false, true)];
+const native = choice(); native.name = 'automation_device';
+const choices = [choice(), choice(), choice(true), choice(false, true), native];
+const form = {};
 const add = {};
 const all = choice();
 all.setAttribute = (name, value) => { all[name] = value; };
-const document = {querySelector: s => s === '#manual-device-add' ? add : all, querySelectorAll: () => choices};
+const document = {querySelector: s => s === '#manual-device-add' ? add : s === '#manual-device-form' ? form : all, querySelectorAll: () => choices};
 vm.runInNewContext(source.slice(source.indexOf('    const addDevice ='), source.indexOf('    let page = 1,', source.indexOf('    const addDevice ='))) + '\nupdateSelection();', {document});
 assert.equal(add.disabled, true);
 choices[0].checked = true; choices[0].change();
@@ -29,3 +31,13 @@ assert.equal(add.disabled, true);
 choices[0].row.hidden = true; choices[1].row.hidden = true; choices[1].change();
 assert.equal(all.disabled, true, 'No eligible visible rows disables select all');
 console.log('PASS: independent multiselect, select all/clear, mixed state, hidden and disabled rows.');
+
+native.checked = true; native.change();
+assert.equal(choices[0].checked, false);
+assert.equal(choices[1].checked, false);
+assert.equal(form.action, 'inventory/controllers/device.php');
+choices[0].checked = true; choices[0].change();
+assert.equal(native.checked, false);
+assert.equal(form.action, 'inventory/controllers/discovery_selection.php');
+all.click();
+assert.equal(native.checked, false, 'Bulk selection keeps native results in their existing single-device workflow');

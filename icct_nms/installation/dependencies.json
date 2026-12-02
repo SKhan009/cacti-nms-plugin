@@ -209,9 +209,13 @@
             "category": "Plugin protocols and diagnostics"
         },
         "peer-discovery": {
-            "label": "Peer collector discovery",
-            "packages": ["avahi", "avahi-tools", "coreutils"],
-            "detail": "Service advertisement and discovery tools used to find peer collectors.",
+            "label": "Cacti server discovery",
+            "packages": [
+                "avahi",
+                "avahi-tools",
+                "coreutils"
+            ],
+            "detail": "Provides Avahi service discovery and bounded discovery commands for peer Cacti servers.",
             "category": "Plugin protocols and diagnostics"
         },
         "path-diagnostics": {

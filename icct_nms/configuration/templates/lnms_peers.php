@@ -1,7 +1,6 @@
 <link rel="stylesheet" href="configuration/css/lnms_peers.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../css/lnms_peers.css'), 0, 12) ?>">
 <section class="lnms-peers" aria-labelledby="lnms-title">
 <h2 id="lnms-title">Map Topology</h2>
-<p>Saved peers appear in Map View and Topology. Nearby searches use location data from Cacti.</p>
 <form id="birdsPairByIp">
     <div class="field">
         <label for="birdsPeerAddress">Cacti server IPv4 address</label>

@@ -189,7 +189,7 @@ try {
         $coreDevices = db_fetch_assoc(
             'SELECT ' .
                 'd.id,d.network_id,d.hostname,d.ip,d.sysName,d.sysLocation,d.sysDescr,d.os,d.snmp,d.known,d.up,FROM_UNIXTIME(d.time) ' .
-                'AS last_check,n.name AS network,h.host_id FROM automation_devices d LEFT JOIN automation_networks ' .
+                'AS last_check,n.name AS network,n.ping_method,h.host_id FROM automation_devices d LEFT JOIN automation_networks ' .
                 "n ON n.id=d.network_id LEFT JOIN (SELECT poller_id,hostname,MIN(id) AS host_id FROM host
                  WHERE deleted='' GROUP BY poller_id,hostname HAVING COUNT(*)=1) h
                  ON h.poller_id=n.poller_id AND h.hostname=d.ip ORDER BY d.ip",

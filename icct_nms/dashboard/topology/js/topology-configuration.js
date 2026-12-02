@@ -340,35 +340,54 @@
     }
     const search = document.querySelector('#discoveredSearch');
     if (!search) return;
-    const source = document.querySelector('#discoveredSource'),
-        method = document.querySelector('#discoveredProtocol'),
+    const protocolFilter = document.querySelector('#discoveredProtocol'),
+        statusFilter = document.querySelector('#discoveredStatus'),
         network = document.querySelector('#discoveredNetwork'),
         size = document.querySelector('#discoveredSize'),
         previous = document.querySelector('#discoveredPrevious'),
         next = document.querySelector('#discoveredNext'),
         pageNumber = document.querySelector('#discoveredPageNumber'),
-        rows = [...document.querySelectorAll('#discoveredTable tr[data-method]')];
+        rows = [...document.querySelectorAll('#discoveredTable tbody tr[data-network]')];
+    const statuses = new Map(rows.map(row => [
+        row, Array.from(row.querySelectorAll('.device-status'), badge => badge.textContent.trim()),
+    ]));
     const addDevice = document.querySelector('#manual-device-add');
     const choices = document.querySelectorAll('input[form="manual-device-form"]');
     const selectAll = document.querySelector('#discoveredSelectAll');
+    const selectionForm = document.querySelector('#manual-device-form');
     const eligibleChoices = () => Array.from(choices).filter(choice =>
         !choice.disabled && !choice.closest('tr').hidden);
     function updateSelection() {
         const eligible = eligibleChoices();
         const selected = eligible.filter(choice => choice.checked).length;
+        const nativeSelected = eligible.some(choice => choice.checked && choice.name === 'automation_device');
+        if (selectionForm) selectionForm.action = nativeSelected
+            ? 'inventory/controllers/device.php' : 'inventory/controllers/discovery_selection.php';
         if (addDevice) {
             addDevice.disabled = selected === 0;
             addDevice.textContent = selected > 1 ? `Add Devices (${selected})` : 'Add Device';
         }
         if (selectAll) {
-            selectAll.disabled = eligible.length === 0;
-            selectAll.setAttribute('aria-pressed', selected === 0 ? 'false' :
-                selected === eligible.length ? 'true' : 'mixed');
+            const bulk = eligible.filter(choice => choice.name !== 'automation_device');
+            const bulkSelected = bulk.filter(choice => choice.checked).length;
+            selectAll.disabled = bulk.length === 0;
+            selectAll.setAttribute('aria-pressed', bulkSelected === 0 ? 'false' :
+                bulkSelected === bulk.length ? 'true' : 'mixed');
         }
     }
-    for (const choice of choices) choice.addEventListener('change', updateSelection);
+    for (const choice of choices) choice.addEventListener('change', () => {
+        if (choice.checked) {
+            for (const other of choices) {
+                if (other !== choice && (choice.name === 'automation_device' || other.name === 'automation_device')) {
+                    other.checked = false;
+                }
+            }
+        }
+        updateSelection();
+    });
     if (selectAll) selectAll.addEventListener('click', () => {
-        const eligible = eligibleChoices();
+        const eligible = eligibleChoices().filter(choice => choice.name !== 'automation_device');
+        for (const choice of choices) if (choice.name === 'automation_device') choice.checked = false;
         const checked = !eligible.every(choice => choice.checked);
         for (const choice of eligible) choice.checked = checked;
         updateSelection();
@@ -406,17 +425,18 @@
     }
     function filter() {
         page = 1;
+        const protocols = protocolFilter.value.split('|');
         filtered = rows.filter(
             (row) =>
-                (!source.value || row.dataset.source === source.value) &&
-                (!method.value || row.dataset.method.split('|').includes(method.value)) &&
+                (!protocolFilter.value || row.dataset.protocols.split('|').some(protocol => protocols.includes(protocol))) &&
+                (!statusFilter.value || statuses.get(row).includes(statusFilter.value)) &&
                 (!network.value || row.dataset.network === network.value) &&
                 row.textContent.toLowerCase().includes(search.value.trim().toLowerCase()),
         );
         render();
     }
     search.addEventListener('input', filter);
-    [source, method, network, size].forEach((control) => control.addEventListener('change', filter));
+    [protocolFilter, statusFilter, network, size].forEach((control) => control.addEventListener('change', filter));
     previous.addEventListener('click', () => {
         page--;
         render();

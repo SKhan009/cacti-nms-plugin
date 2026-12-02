@@ -11,7 +11,9 @@
     <button class="button">Select collector</button>
 </form>
 <?php if ($gnssPoller): ?>
-<p class="gps-fix">GPS fix: <?= icct_nms_h($gnssReading['status'] ?? 'GNSS disabled') ?><?= !empty($gnssReading['coordinates']) ? ' · ' . icct_nms_h(implode(', ', $gnssReading['coordinates'])) : '' ?></p>
+<?php if (!empty($gnssSource['enabled']) && !empty($gnssReading['status'])): ?>
+<p class="gps-fix">GPS fix: <?= icct_nms_h($gnssReading['status']) ?><?= !empty($gnssReading['coordinates']) ? ' · ' . icct_nms_h(implode(', ', $gnssReading['coordinates'])) : '' ?></p>
+<?php endif; ?>
 <?php if ($gnssError): ?><p role="alert"><?= icct_nms_h($gnssError) ?></p><?php elseif (isset($_GET['saved'])): ?><p role="status">GNSS source saved.</p><?php endif; ?>
 <?php
 $v = array_replace(

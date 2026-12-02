@@ -220,6 +220,27 @@ MIB and device fault forms now use editable **Description** and **Fix** fields. 
 
 Map View and Birds Eye View now show this LNMS and Cacti's configured remote pollers. The local LNMS is the radar center; availability comes from native poller heartbeats. Assign each poller to a native site under Presets → Site → LNMS / Remote Poller Locations. Only sites with valid coordinates are plotted geographically. Missing locations remain explicit; IP addresses and installation URLs never create guessed coordinates. The radar uses labeled logical positions when geographic information is incomplete. No Bluetooth, subnet scan, internet geolocation or device-site demo markers are used. The plugin root URL opens the dashboard.
 
+### Discover independent Cacti servers in Birds Eye View
+
+On the server running discovery, install the Avahi browser tools (`avahi-tools` on RHEL) and start `avahi-daemon`. On each peer that should be discoverable, an administrator can opt in by installing the following file as `/etc/avahi/services/icct-nms.service` and starting `avahi-daemon`. Change the port to the peer's Cacti web port if needed.
+
+```xml
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">ICCT NMS on %h</name>
+  <service protocol="ipv4">
+    <type>_icct-nms._tcp</type>
+    <port>80</port>
+  </service>
+</service-group>
+```
+
+Allow local mDNS (UDP 5353) on the intended LAN interfaces. In Birds Eye View, open **Discover Cacti Servers** with collector administration access. Select **Pair** beside the IPv4 address. The peer appears at a logical radar position, and the pairing stays in this browser. **Unpair** removes it. Use **Discover Cacti Servers** again to refresh the list of announcements.
+
+An announcement indicates discovery on the local network. It does not verify identity, measure distance, or report poller health. Pairing is a dashboard preference and does not grant access to either server. Use the address you expect before pairing. The servers keep their own Cacti databases and pollers.
+
+
 ## Version 1.2.12
 
 Dashboard Image View now renders the connected topology using each device's assigned Device Type image. Upload an image in Presets → Device Types, then assign that type to a device. When no image is uploaded, the node retains its name, status and alarm count without substituting an icon. Image View shares the topology's discovered/manual links, positions, status colors, alarm counts, zoom, summary and layout controls. The normal topology, rack and geographic map retain their own display settings.
@@ -369,7 +390,7 @@ Map View draws the configured Cacti pollers at their assigned native sites. Coun
 
 CPU sources are explicit cpu_percent / 5min_cpu or 100 − ssCpuIdle. Memory is memory_percent or (mem_total − mem_free) / mem_total. Reads use only graphs the account can access, fresh AVERAGE data before CDEF/VDEF transformations. Arbitrary graph names, load averages and unknown units are not treated as percentage measurements. Ping output is parsed on the server, checked against its current device/profile/collector signature and retained privately by request owner; no raw output or credentials are sent to the map.
 
-Dashboard views use a Topology / Image View / Rack View / Map View switcher. Topology shows authorized connected devices; Image View uses saved type images (uploaded or bundled) without an icon fallback; Rack View shows saved placements. Map View and Birds Eye View are scoped to LNMS pollers. Map credits remain available through the information control.
+Dashboard views use a Topology / Image View / Rack View / Map View switcher. Topology shows authorized connected devices; Image View uses saved type images (uploaded or bundled) without an icon fallback; Rack View shows saved placements. Map View shows LNMS pollers. Birds Eye View also supports paired Cacti peers. Map credits remain available through the information control.
 
 
 Add/Edit Device keeps only Rack Name and Placement in the Rack. Reusable rack presets appear at the selected site even before they are instantiated. Selecting a preset limits placement choices to its units-per-rack count. On save, the preset is instantiated directly at that site; existing matching racks are reused. Capacity and occupied-unit checks remain authoritative.
@@ -522,7 +543,7 @@ Configure GNSS through **Presets → Site → Configure GNSS** beside the approp
 
 For file input, place a current checksum-valid NMEA file under `/var/lib/icct-nms/gnss/` and grant the service read access. For serial, allow the service user access to the receiver device; the supplied RHEL unit uses the `dialout` group. Allow only the configured receiver/collector traffic through the existing firewall. SNMP uses the selected Device Mgmt device's credentials. A GNSS device must belong to that collector. Real hardware and remote receiver connectivity require site-specific verification.
 
-Map/Birds Eye contain native LNMS/pollers only. Cross-collector connections are derived from existing manual or fresh CDP/LLDP device links; link Up/Down comes from collected interface readings. Missing readings are not shown as a healthy link. Dashboard refresh is saved per user (5–3600 seconds).
+Map View shows native LNMS/pollers. Birds Eye View also shows independent Cacti servers paired through local discovery. Cross-collector connections are derived from existing manual or fresh CDP/LLDP device links; link Up/Down comes from collected interface readings. Missing readings are not shown as a healthy link. Dashboard refresh is saved per user (5–3600 seconds).
 
 
 ### Segment and device type starter presets (1.4.25)

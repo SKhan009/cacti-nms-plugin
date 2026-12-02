@@ -55,4 +55,3 @@ vm.createContext(legacy);vm.runInContext(inventory.slice(start,end)+'\nthis.copy
 legacy.copy('ntp');assert.equal(savedLimit.value,'100','Opening Edit Device must preserve the saved FCAPS limit');
 legacy.newDevice=true;savedLimit.value='125';legacy.copy('ntp');assert.equal(savedLimit.value,'125','Global defaults must not replace inherited type settings');
 console.log('PASS: legacy default loading cannot overwrite saved or inherited NTP controls.');
-
