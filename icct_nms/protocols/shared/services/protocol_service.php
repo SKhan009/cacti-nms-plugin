@@ -252,7 +252,7 @@ function icct_nms_remove_protocol($id, $host, $input)
             return icct_nms_save_discovery($id, ['methods' => []]);
         case 'ntp':
             return icct_backend_category_execute(
-                'DELETE FROM plugin_icct_nms_ntp_devices WHERE host_id=?',
+                'DELETE FROM plugin_icct_nms_ntp_monitors WHERE host_id=?',
                 [(int) $id],
             );
         case 'netflow':

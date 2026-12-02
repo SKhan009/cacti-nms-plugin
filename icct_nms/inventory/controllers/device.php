@@ -284,7 +284,13 @@ try {
     if ($wizard) {
         require dirname(__DIR__, 2) . '/inventory/services/wizard_view.php';
         $automationNetworkId = $id ? (int) icct_nms_meta('automation_network_for_host_' . $id) : 0;
-        if ($automationNetworkId) {
+        $onboardingSnapshot = icct_nms_onboarding_snapshot((int) $id);
+        if ($onboardingType) {
+            $networkDeviceType = $onboardingType;
+            $networkProtocolChoices = $onboardingSnapshot['protocols'];
+            $protocolDraft = array_values(array_unique(array_merge($protocolDraft ?? [],
+                $onboardingType['configured_protocols'] ?? [], $networkProtocolChoices)));
+        } elseif ($automationNetworkId && !$onboardingSnapshot) {
             [$networkDeviceType, $networkProtocolChoices] = icct_nms_automation_defaults($automationNetworkId);
             $protocolDraft = array_values(array_unique(array_merge($protocolDraft ?? [], $networkProtocolChoices)));
         }
@@ -300,6 +306,8 @@ try {
         if (!empty($prefill['onboard_protocols'])) {
             $protocolDraft = array_unique(array_merge($protocolDraft ?? [], $prefill['onboard_protocols']));
         }
+        $networkProtocolChoices = array_values(array_diff($networkProtocolChoices ?? [], $removedProtocols ?? []));
+        $protocolDraft = array_values(array_diff($protocolDraft ?? [], $removedProtocols ?? []));
         echo '<script type="application/json" id="protocol-default-values">' .
             json_encode(
                 icct_nms_protocol_presets(),

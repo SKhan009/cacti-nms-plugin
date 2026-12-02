@@ -5,11 +5,11 @@ require __DIR__ . '/../../protocols/shared/services/backend/protocol_state.php';
 require __DIR__ . '/../../inventory/discovery/services/automation_onboarding.php';
 require_once __DIR__ . '/../../protocols/shared/services/protocol_service.php';
 $meta = []; $writes = [];
-function db_fetch_cell_prepared($sql, $args) { return $GLOBALS['meta'][$args[0]] ?? ''; }
+function db_fetch_cell_prepared($sql, $args) { if (str_contains($sql, 'GET_LOCK') || str_contains($sql, 'RELEASE_LOCK')) return 1; return $GLOBALS['meta'][$args[0]] ?? ''; }
 function db_fetch_assoc($sql) { return []; }
 function icct_backend_category_execute($sql, $args = []) {
     $GLOBALS['writes'][] = [$sql, $args];
-    if (str_contains($sql, 'INTO plugin_icct_nms_meta')) $GLOBALS['meta'][$args[0]] = $args[1];
+    if (str_contains($sql, 'INTO plugin_icct_nms_meta') && !(str_contains($sql, 'meta_key=VALUES(meta_key)') && array_key_exists($args[0], $GLOBALS['meta']))) $GLOBALS['meta'][$args[0]] = $args[1];
 }
 function icct_backend_require_management($realm = 3) {}
 function icct_backend_require_device_access($id) {}
@@ -54,4 +54,6 @@ checkState(count(array_filter($writes, fn($w)=>$w[0]==='UPDATE host SET snmp_ver
 $type['protocols'] = ['ntp'];
 $meta['device_type_profiles'] = json_encode(['test'=>$type]);
 checkState(icct_nms_automation_defaults(4)[1] === ['ntp'], 'Network reads current enabled defaults');
+icct_nms_remove_protocol(8, [], ['protocol'=>'ntp']);
+checkState(end($writes)[0] === 'DELETE FROM plugin_icct_nms_ntp_monitors WHERE host_id=?', 'NTP removal must delete the collector assignment, not an obsolete table');
 echo "PASS: protocol write guards, disable/re-enable state and network onboarding defaults.\n";

@@ -167,7 +167,7 @@ function icct_nms_ntp_save($id, $input)
     icct_nms_ntp_store_assignment($id, $input);
 }
 
-function icct_nms_ntp_store_assignment($id, $input)
+function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = true)
 {
     if (!icct_nms_ntp_ready()) {
         throw new RuntimeException(
@@ -223,7 +223,7 @@ function icct_nms_ntp_store_assignment($id, $input)
                 'REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',
                 ['ntp_server_' . (int) $id, $values['server_address']],
             );
-            if (!$existing) {
+            if (!$existing && $assignFaultDefaults) {
                 require_once __DIR__ . '/../../../fcaps/services/ntp_fault_service.php';
                 icct_nms_ntp_fault_assign_defaults($id, $values);
             }

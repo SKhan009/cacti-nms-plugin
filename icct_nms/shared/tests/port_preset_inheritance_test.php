@@ -32,4 +32,10 @@ $ambiguous = icct_nms_port_type_defaults($type, [
     ['index'=>101,'name'=>'Gi1/0/1','type'=>6], ['index'=>201,'name'=>'Gi2/0/1','type'=>6],
 ]);
 verifyPort($ambiguous['ports'] === [], 'Ambiguous stack port numbers must not receive guessed rules');
+$meta['automation_preset_7'] = json_encode(['type'=>['category_id'=>1, 'name'=>'Switch', 'port_settings'=>$type]]);
+$meta['device_type_profiles'] = '[]';
+$settings = icct_nms_port_monitoring(7, $view);
+verifyPort($settings['ports'][102]['oper_severity'] === 'Major', 'Discovery snapshot survives catalogue deletion');
+verifyPort($settings['ports'][101]['oper_severity'] === 'Minor', 'Device override still wins over frozen preset');
+verifyPort(icct_nms_onboarding_type(7, ['category_id'=>1,'device_type'=>'Other']) === null, 'Changed classification does not inherit old port preset');
 echo "PASS: manual slot presets, discovered identities, alarm severities, device overrides and ambiguous mappings.\n";

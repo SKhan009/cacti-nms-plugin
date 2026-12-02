@@ -14,6 +14,55 @@
         oidNavigation = document.querySelector('#fault-oid-navigation'),
         mibNavigation = document.querySelector('#fault-mib-navigation');
     const sourcePicker = document.querySelector('#type-alarm-source');
+    const protocolPicker = document.querySelector('#fault-protocol');
+    const protocolLabels = {snmp:'SNMP', ssh:'SSH', serial:'Serial Communication', ntp:'NTP', syslog:'Syslog', netflow:'NetFlow / IPFIX', cdp:'CDP', lldp:'LLDP', other:'Other data inputs'};
+    const sourceProtocols = {snmp:'snmp', trap:'snmp', ntp:'ntp', netflow:'netflow'};
+    const matchesProtocol = item => !protocolPicker?.value || (item.protocol || 'other') === protocolPicker.value;
+    const rowMatchesProtocol = row => {
+        if (!protocolPicker?.value) return true;
+        const source = row.querySelector('[data-source]').value;
+        if (source !== 'rrd') return sourceProtocols[source] === protocolPicker.value;
+        const item = catalogue.find(item => String(item.template_id) === row.querySelector('[data-template]').value &&
+            String(item.metric_id) === row.querySelector('[data-metric]').value);
+        return item ? matchesProtocol(item) : protocolPicker.value === 'other';
+    };
+    if (protocolPicker) {
+        const available = new Set([...catalogue.map(item => item.protocol || 'other'), ...Object.values(sourceProtocols)]);
+        for (const [key,label] of Object.entries(protocolLabels)) if (available.has(key)) protocolPicker.add(new Option(label,key));
+        protocolPicker.addEventListener('change', () => {
+            const protocol = protocolPicker.value;
+            for (const option of sourcePicker.options) {
+                option.hidden = !!protocol && option.value !== 'rrd' && sourceProtocols[option.value] !== protocol;
+                option.disabled = option.hidden;
+            }
+            document.querySelector('#fault-source-field').hidden = [...sourcePicker.options].filter(option => !option.hidden).length === 1;
+            search.value = '';
+            refreshGraphChoices();
+            showFaultSource('rrd');
+            filterSidebar();
+        });
+    }
+    function refreshGraphChoices() {
+        const allowed = associated();
+        for (const control of list.querySelectorAll('[data-template]')) {
+            const value = control.value;
+            const entries = new Map(catalogue.filter(item => allowed.has(Number(item.template_id)) && matchesProtocol(item))
+                .map(item => [String(item.template_id),item.template_name]));
+            if (value && !entries.has(value)) entries.set(value, catalogue.find(item => String(item.template_id) === value)?.template_name || 'Previously selected template');
+            control.replaceChildren(new Option('Select associated template',''));
+            entries.forEach((label,id) => control.add(new Option(label,id)));
+            control.value = value;
+            const metric = control.closest('.fault-rule').querySelector('[data-metric]');
+            const selected = metric.value;
+            const metrics = catalogue.filter(item => String(item.template_id) === value &&
+                (matchesProtocol(item) || String(item.metric_id) === selected));
+            metric.replaceChildren(new Option('Select parameter', ''));
+            for (const item of metrics) metric.add(new Option(item.data_source_name, item.metric_id));
+            if (selected && !metrics.some(item => String(item.metric_id) === selected))
+                metric.add(new Option('Previously selected parameter', selected));
+            metric.value = selected;
+        }
+    }
     const search = document.querySelector('#type-alarm-search');
     function sourceCount(source, count) {
         const option = sourcePicker?.querySelector(`option[value="${source}"]`);
@@ -76,6 +125,7 @@
     let selectedRepositoryItem = null;
     let pendingMeasurement = null;
     let editedMibPreset = null;
+    let editingRow = null;
     const presetEditOriginals = new WeakMap();
     let savedPollingCounts = countRulesByOid(saved, 'snmp');
     function oidKey(oid) {
@@ -311,13 +361,13 @@
                   row.querySelector('[data-metric]').value === metric
             : row === target;
     }
-    function renderMeasurements(preferred = null, closeEditor = false) {
+    function renderMeasurements(preferred = null, closeEditor = false, openEditor = false) {
         form.dataset.faultSource = selectedSource;
         if (sourcePicker && !form.hidden) sourcePicker.value = activeFaultSource = selectedSource;
         const allowed = associated();
         const rows = [...list.children],
             matching = rows.filter(
-                (row) => row.querySelector('[data-source]').value === selectedSource &&
+                (row) => row.querySelector('[data-source]').value === selectedSource && rowMatchesProtocol(row) &&
                     (!templateLinks || row === editedMibPreset || selectedSource !== 'rrd' || !row.querySelector('[data-template]').value ||
                      allowed.has(Number(row.querySelector('[data-template]').value))),
             );
@@ -327,8 +377,8 @@
             savedPollingCounts = new Map();
             for (const row of rows) {
                 const source = row.querySelector('[data-source]').value;
-                totals[source]++;
-                if (source === 'rrd' && templateLinks && !allowed.has(Number(row.querySelector('[data-template]').value)) && row !== editedMibPreset) totals.rrd--;
+                if (rowMatchesProtocol(row)) totals[source]++;
+                if (rowMatchesProtocol(row) && source === 'rrd' && templateLinks && !allowed.has(Number(row.querySelector('[data-template]').value)) && row !== editedMibPreset) totals.rrd--;
                 const key = source === 'rrd' ? row.querySelector('[data-template]').value + '|' + row.querySelector('[data-metric]').value :
                     source === 'snmp' ? oidKey(row.querySelector('[data-oid]').value) : row.querySelector('[data-parameter]').value;
                 const counts = source === 'snmp' ? savedPollingCounts : metricCounts;
@@ -349,15 +399,18 @@
                 snmpRuleRadios.forEach((radio) => (radio.checked = radio.value === 'snmp'));
             }
         }
-        if (closeEditor) selectedRow = null;
-        empty.hidden = !!selectedRow;
-        rows.forEach((row) => (row.hidden = !sameMeasurement(row, selectedRow)));
-        const measurementRows = sourcePicker && selectedRow ? matching.filter(row => sameMeasurement(row, selectedRow)) : matching;
-        renderAlarmList(alarmList, pendingMeasurement ? [] : measurementRows, false, (row) => renderMeasurements(row));
+        if (closeEditor || !matching.includes(editingRow)) editingRow = null;
+        if (openEditor && matching.includes(preferred)) editingRow = preferred;
+        if (pendingMeasurement || (closeEditor && !sourcePicker)) selectedRow = null;
+        const measurementRows = pendingMeasurement ? [] : sourcePicker && selectedRow
+            ? matching.filter(row => sameMeasurement(row, selectedRow)) : matching;
+        empty.hidden = sourcePicker ? !!editingRow || measurementRows.length > 0 : !!selectedRow;
+        rows.forEach((row) => (row.hidden = sourcePicker ? row !== editingRow : !sameMeasurement(row, selectedRow)));
+        renderAlarmList(alarmList, measurementRows, false, (row) => renderMeasurements(row, false, true));
         graphSection.hidden = selectedSource !== 'rrd';
         navigation.replaceChildren();
         if (selectedSource === 'rrd') {
-            const items = catalogue.filter((item) => allowed.has(Number(item.template_id))),
+            const items = catalogue.filter((item) => allowed.has(Number(item.template_id)) && matchesProtocol(item)),
                 seen = new Set(),
                 groups = new Map(),
                 sections = [];
@@ -384,10 +437,10 @@
                             'Data source ' + metric.value,
                     });
             });
-            if (templateLinks && !items.length) {
+            if (!items.length) {
                 const message = document.createElement('p');
                 message.className = 'fault-oid-empty';
-                message.textContent = 'No graph measurements are associated with the selected device template.';
+                message.textContent = 'No data sources for this protocol are associated with the selected device or device template.';
                 navigation.append(message);
             }
             items.forEach((item) => {
@@ -424,6 +477,7 @@
                 button.type = 'button';
                 button.className = 'fault-data-source-link';
                 button.textContent = item.data_source_name;
+                button.title = [item.data_input_name, item.data_template_name, item.template_name].filter(Boolean).join(' → ');
                 if (sourcePicker) {
                     const badge = document.createElement('span');
                     badge.className = 'fault-oid-rule-count';
@@ -547,7 +601,7 @@
                     if (!presetEditOriginals.has(target)) presetEditOriginals.set(target, original);
                     editedMibPreset = target;
                     selectedSource = target.querySelector('[data-source]').value;
-                    renderMeasurements(target);
+                    renderMeasurements(target, false, true);
                     const threshold = target.querySelector('[data-minimum]:not(:disabled), [data-maximum]:not(:disabled)');
                     if (threshold?.getClientRects().length) threshold.focus();
                     else target.querySelector('[data-name]')?.focus();
@@ -577,7 +631,7 @@
                         row.querySelector('[data-metric]').value === String(item.metric_id)),
         );
         if (row) {
-            renderMeasurements(row);
+            renderMeasurements(row, Boolean(sourcePicker));
             return;
         }
         if (list.children.length + hiddenUdpRules.length >= 100) return;
@@ -604,6 +658,7 @@
     }
     function showFaultSource(source) {
         pendingMeasurement = null;
+        editingRow = null;
         const tab = source === 'trap' ? 'snmp' : source;
         const passive = source === 'trap';
         const netflow = source === 'netflow';
@@ -835,8 +890,9 @@
             const row = event.target.closest('.fault-rule');
             if (row && !validationRow) {
                 validationRow = row;
+                if (protocolPicker) { protocolPicker.value = ''; protocolPicker.dispatchEvent(new Event('change')); }
                 showFaultSource(row.querySelector('[data-source]').value);
-                renderMeasurements(row);
+                renderMeasurements(row, false, true);
                 queueMicrotask(() => (validationRow = null));
             }
         },
@@ -1142,7 +1198,7 @@
             option(template, rule.template_id, 'Removed graph template — choose another source');
         const seen = new Set();
         catalogue.forEach((item) => {
-            if (associated().has(Number(item.template_id)) && !seen.has(item.template_id)) {
+            if (associated().has(Number(item.template_id)) && matchesProtocol(item) && !seen.has(item.template_id)) {
                 seen.add(item.template_id);
                 option(template, item.template_id, item.template_name);
             }
@@ -1152,7 +1208,7 @@
             metric.replaceChildren();
             option(metric, '', 'Select parameter');
             catalogue
-                .filter((item) => String(item.template_id) === template.value)
+                .filter((item) => String(item.template_id) === template.value && (matchesProtocol(item) || String(item.metric_id) === String(rule.metric_id || '')))
                 .forEach((item) => option(metric, item.metric_id, item.data_source_name));
             if (!reset) metric.value = String(rule.metric_id || '');
         }
@@ -1469,7 +1525,7 @@
         enabled.checked = rule.enabled ?? true;
         if (panel.hasAttribute('data-type-alarms')) {
             const buttons = document.createElement('div');
-            buttons.className = 'fcaps-form-actions';
+            buttons.className = 'fault-rule-buttons';
             const cancel = document.createElement('button');
             cancel.type = 'button';
             cancel.className = 'button';
@@ -1563,23 +1619,14 @@
                 }
             addRule(rule);
             sync();
-            renderMeasurements(list.children[list.children.length - 1]);
+            renderMeasurements(list.children[list.children.length - 1], false, true);
         }
     });
     if (panel.hasAttribute('data-type-alarms')) {
         function refreshTemplate() {
             editedMibPreset = null;
             pendingMeasurement = null;
-            const allowed = associated();
-            for (const control of list.querySelectorAll('[data-template]')) {
-                const value = control.value;
-                const entries = new Map(catalogue.filter(item => allowed.has(Number(item.template_id)))
-                    .map(item => [String(item.template_id), item.template_name]));
-                if (value && !entries.has(value)) entries.set(value, 'Previously selected template');
-                control.replaceChildren(new Option('Select associated template', ''));
-                entries.forEach((label, id) => control.add(new Option(label, id)));
-                control.value = value;
-            }
+            refreshGraphChoices();
             renderMeasurements();
         }
         document.querySelector('#type-panel-2')?.addEventListener('change', event => {
@@ -1604,7 +1651,7 @@
                 allowed = associated();
             for (const item of catalogue)
                 if (
-                    allowed.has(Number(item.template_id)) &&
+                    allowed.has(Number(item.template_id)) && matchesProtocol(item) &&
                     ![...select.options].some((o) => o.value === String(item.template_id))
                 )
                     option(select, item.template_id, item.template_name);
@@ -1617,280 +1664,5 @@
         subtree: true,
         attributes: true,
         attributeFilter: ['hidden'],
-    });
-    const basic = document.querySelector('#device-form');
-    const deviceSummary = document.querySelector('#configuration-device-summary');
-    const protocolSummary = document.querySelector('#configuration-protocol-summary');
-    // Explicit allowlist: never copy credentials or hidden form metadata into the summary.
-    const settingNames = new Set([
-        'snmp_version',
-        'snmp_port',
-        'snmp_timeout',
-        'max_oids',
-        'availability_method',
-        'ping_method',
-        'ping_timeout',
-        'ping_retries',
-        'snmp_auth_protocol',
-        'snmp_priv_protocol',
-        'snmp_security_level',
-        'interval_seconds',
-        'stale_seconds',
-        'refresh_seconds',
-        'port',
-        'connect_timeout',
-        'auth_method',
-        'command_timeout',
-        'retries',
-        'keepalive',
-        'monitoring',
-        'serial_interface',
-        'baud_rate',
-        'data_bits',
-        'parity',
-        'stop_bits',
-        'flow_control',
-        'response_timeout',
-        'serial_retries',
-        'serial_interval',
-        'serial_protocol',
-        'version',
-        'active_timeout',
-        'inactive_timeout',
-        'sampling_rate',
-        'timeout',
-        'poll_interval',
-        'authentication',
-    ]);
-    function valueText(control) {
-        if (control.type === 'checkbox') return control.checked ? 'Enabled' : 'Disabled';
-        if (control.type === 'radio' && !control.checked) return null;
-        if (control.tagName === 'SELECT')
-            return control.selectedOptions[0]?.textContent.trim() || 'Not selected';
-        if (control.type === 'radio')
-            return control.closest('label')?.textContent.trim() || control.value;
-        return control.value.trim() || 'Not set';
-    }
-    function entry(target, label, value) {
-        const dt = document.createElement('dt'),
-            dd = document.createElement('dd');
-        dt.textContent = label;
-        dd.textContent = value;
-        const group = document.createElement('div');
-        group.append(dt, dd);
-        target.append(group);
-    }
-    function configurationSummary() {
-        deviceSummary.replaceChildren();
-        [
-            ['Device Name', 'description'],
-            ['Address', 'hostname'],
-            ['Device Type', 'device_type'],
-            ['Segment', 'category_id'],
-            ['Site', 'site_id'],
-            ['Rack', 'rack_id'],
-            ['Rack Placement', 'rack_position'],
-            ['Device Status', 'enabled'],
-        ].forEach(([label, name]) => {
-            const control = basic.querySelector('[name="' + name + '"]');
-            if (control) entry(deviceSummary, label, valueText(control));
-        });
-        protocolSummary.replaceChildren();
-        const protocols = [
-            ...document.querySelectorAll('#protocol-workspace .protocol-item'),
-        ].filter((item) => !item.hidden);
-        protocols.forEach((item) => {
-            const section = document.createElement('section');
-            section.className = 'configuration-protocol';
-            const heading = document.createElement('h4');
-            heading.textContent =
-                item.querySelector('summary > span:not(.accordion-chevron)')?.textContent.trim() ||
-                item.id.replace('protocol-', '').toUpperCase();
-            section.append(heading);
-            const enable = item.querySelector('.protocol-enable input'),
-                pending = item.querySelector('.pending-protocol-status');
-            const state = document.createElement('p');
-            state.textContent = pending
-                ? 'Not available yet'
-                : enable && !enable.checked
-                  ? 'Disabled'
-                  : 'Enabled';
-            section.append(state);
-            const settings = document.createElement('dl');
-            settings.className = 'configuration-summary';
-            const names = new Set();
-            item.querySelectorAll('input,select').forEach((control) => {
-                if (
-                    !settingNames.has(control.name) ||
-                    names.has(control.name) ||
-                    control.type === 'hidden' ||
-                    control.type === 'password' ||
-                    item.contains(control.closest('[hidden]'))
-                )
-                    return;
-                const value = valueText(control);
-                if (value === null) return;
-                const caption = control.closest('.field')?.querySelector('.field-label');
-                const label = caption
-                    ? [...caption.childNodes]
-                          .filter((node) => node.nodeType === 3)
-                          .map((node) => node.textContent)
-                          .join('')
-                          .trim()
-                    : control
-                          .closest('.radio-group')
-                          ?.querySelector('legend')
-                          ?.textContent.trim() || control.name.replaceAll('_', ' ');
-                entry(settings, control.name === 'monitoring' ? 'SSH Monitoring' : label, value);
-                names.add(control.name);
-            });
-            section.append(settings);
-            protocolSummary.append(section);
-        });
-        if (!protocols.length) {
-            const message = document.createElement('p');
-            message.textContent = 'No protocols selected. Add protocols in Protocol Config.';
-            protocolSummary.append(message);
-        }
-    }
-    basic.addEventListener('input', configurationSummary);
-    basic.addEventListener('change', () => queueMicrotask(configurationSummary));
-    document.querySelector('#protocol-workspace').addEventListener('input', configurationSummary);
-    document
-        .querySelector('#protocol-workspace')
-        .addEventListener('change', () => queueMicrotask(configurationSummary));
-    new MutationObserver(configurationSummary).observe(
-        document.querySelector('#protocol-workspace'),
-        { subtree: true, attributes: true, attributeFilter: ['hidden'] },
-    );
-    configurationSummary();
-    const backups = JSON.parse(document.querySelector('#configuration-backups').textContent);
-    const configurationTime = (value) => {
-        const parsed = new Date(value);
-        if (Number.isNaN(parsed.getTime())) return null;
-        const parts = Object.fromEntries(
-            new Intl.DateTimeFormat('en-GB', {
-                timeZone: 'Asia/Kolkata',
-                day: '2-digit', month: '2-digit', year: 'numeric',
-                hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-            }).formatToParts(parsed).map((part) => [part.type, part.value]),
-        );
-        return [`${parts.day}-${parts.month}-${parts.year}`, `${parts.hour}:${parts.minute}:${parts.second}`];
-    };
-    document.querySelector('#fcaps-configuration').addEventListener('click', (event) => {
-        const button = event.target.closest('.configuration-download');
-        if (!button) return;
-        const backup = backups.find((item) => item.id === button.dataset.backupId);
-        if (!backup) return;
-        const url = URL.createObjectURL(
-            new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }),
-        );
-        const link = document.createElement('a');
-        link.href = url;
-        link.download =
-            'device-' +
-            document.querySelector('#device-wizard').dataset.deviceId +
-            '-settings-' +
-            backup.id +
-            '.json';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-    });
-    document.querySelector('#configuration-backup').addEventListener('click', async (event) => {
-        const button = event.currentTarget,
-            result = document.querySelector('#configuration-backup-result');
-        if (basic.dataset.staticPreview) {
-            result.textContent = 'Backups are available in the live application.';
-            return;
-        }
-        button.disabled = true;
-        result.textContent = 'Backing up saved settings…';
-        try {
-            const data = new FormData();
-            data.set('host_id', document.querySelector('#device-wizard').dataset.deviceId);
-            data.set('action', 'configuration_backup');
-            const token = basic.querySelector('[name="__csrf_magic"]');
-            if (token) data.set(token.name, token.value);
-            const response = await fetch('inventory/controllers/wizard_save.php', {
-                method: 'POST',
-                body: data,
-            });
-            const body = await response.json();
-            if (!response.ok || !body.ok) throw new Error(body.error || 'Backup failed.');
-            backups.splice(0, backups.length, ...body.backups);
-            const rows = document.querySelector('#configuration-history-rows');
-            rows.replaceChildren();
-            for (const backup of backups) {
-                const row = document.createElement('tr');
-                for (const [index, value] of [
-                    backup.time,
-                    backup.user || 'User ' + backup.user_id,
-                    backup.action,
-                ].entries()) {
-                    const cell = document.createElement('td');
-                    if (index === 0) {
-                        const formatted = configurationTime(value);
-                        if (formatted) {
-                            cell.append(document.createTextNode(formatted[0]), document.createElement('br'), document.createTextNode(formatted[1]));
-                        } else cell.textContent = '—';
-                    } else cell.textContent = value;
-                    row.append(cell);
-                }
-                const cell = document.createElement('td'),
-                    download = document.createElement('button');
-                download.type = 'button';
-                download.className = 'button configuration-download';
-                download.dataset.backupId = backup.id;
-                download.textContent = 'Download Backup';
-                cell.append(download);
-                const details = document.createElement('details'),
-                    summary = document.createElement('summary');
-                summary.textContent = Object.keys(backup.changes).length + ' changed settings';
-                details.append(summary);
-                for (const [field, change] of Object.entries(backup.changes)) {
-                    const text = document.createElement('p');
-                    text.textContent =
-                        field +
-                        ': ' +
-                        (change.before ?? 'Not set') +
-                        ' → ' +
-                        (change.after ?? 'Not set');
-                    details.append(text);
-                }
-                cell.append(details);
-                row.append(cell);
-                rows.append(row);
-            }
-            result.textContent = 'Saved settings backup created. Unsaved drafts remain unchanged.';
-        } catch (error) {
-            result.textContent = error.message;
-        } finally {
-            button.disabled = false;
-        }
-    });
-    const tabs = [...panel.querySelectorAll('[role=tab]')];
-    function activate(tab) {
-        configurationSummary();
-        tabs.forEach((item) => {
-            const selected = item === tab;
-            item.setAttribute('aria-selected', String(selected));
-            item.tabIndex = selected ? 0 : -1;
-            document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
-        });
-    }
-    tabs.forEach((tab, index) => {
-        tab.addEventListener('click', () => activate(tab));
-        tab.addEventListener('keydown', (event) => {
-            let next;
-            if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-            if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
-            if (event.key === 'Home') next = 0;
-            if (event.key === 'End') next = tabs.length - 1;
-            if (next !== undefined) {
-                event.preventDefault();
-                activate(tabs[next]);
-                tabs[next].focus();
-            }
-        });
     });
 })();

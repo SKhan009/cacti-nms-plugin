@@ -126,11 +126,13 @@ $protocolPresetHelp = static function (string $key, string $label) use ($presetM
     </nav>
 <?php endif; ?>
 <?php $pickerChoices = empty($typeProtocolEditor) ? icct_nms_protocol_choices() : icct_nms_device_type_protocol_choices();
+require_once __DIR__ . '/../../../inventory/discovery/services/onboarding_snapshot.php';
+$removedProtocols = $presetMode ? [] : icct_nms_removed_protocols((int) $id);
 $protocolStates = [];
 foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as $key) {
     $protocolStates[$key] = icct_backend_protocol_enabled($id, $key);
     // Disabled assignments must remain reachable so they can be re-enabled.
-    if (!$presetMode && !$protocolStates[$key]) $protocolDraft[] = $key;
+    if (!$presetMode && !$protocolStates[$key] && !in_array($key, $removedProtocols, true)) $protocolDraft[] = $key;
 } ?>
 <?php if (!$presetMode): ?>
     <script
@@ -157,6 +159,18 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
 </form>
 <div class="device-form protocol-form">
     <div id="protocol-workspace" data-network-protocols="<?= icct_nms_h(json_encode($networkProtocolChoices ?? ($prefill['onboard_protocols'] ?? []))) ?>">
+        <?php if (!$presetMode && $id):
+            $onboardingStatus = json_decode((string) icct_nms_meta('automation_onboarding_' . (int) $id), true) ?: [];
+            $needsConnection = [];
+            if (isset($onboardingStatus['pending']['ssh']) && empty($ssh)) $needsConnection[] = 'SSH credentials';
+            if (isset($onboardingStatus['pending']['serial']) && empty($serial)) $needsConnection[] = 'serial connection';
+            if ($needsConnection): ?>
+                <p class="network-protocol-summary" role="status">Preset settings saved. Complete the <?= icct_nms_h(implode(' and ', $needsConnection)) ?> to finish setup.</p>
+            <?php endif;
+            if (!empty($onboardingStatus['errors'])): ?>
+                <p class="network-protocol-summary" role="status">Some preset settings could not be applied: <?= icct_nms_h(implode(', ', array_map(static fn($key) => $pickerChoices[$key] ?? ucfirst($key), $onboardingStatus['errors']))) ?>. Review these settings and save.</p>
+            <?php endif;
+        endif; ?>
         <?php if (!empty($networkProtocolChoices)): ?>
             <div class="network-protocol-summary" aria-label="Network protocol defaults">
                 <?php foreach ($networkProtocolChoices as $key):
@@ -174,10 +188,6 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
             aria-haspopup="dialog"
             aria-controls="protocol-picker"
             aria-expanded="false"> + Add Protocol </button>
-        <?php if (!empty($wizard) && !empty($id) && (!empty($automationNetworkId) || !empty($values['device_type']))): ?>
-            <button type="button" class="button" id="apply-device-protocols"
-                data-network-protocols="<?= icct_nms_h(json_encode($networkProtocolChoices ?? [])) ?>">Apply device protocol defaults</button>
-        <?php endif; ?>
         <form
             method="post"
             id="remove-protocol-form"
@@ -331,7 +341,8 @@ endforeach;
             class="protocol-item"
             id="protocol-snmp"
             data-saved="<?= (int) $host['snmp_version'] > 0 ? '1' : '0' ?>"
-            <?= (int) $host['snmp_version'] > 0 || $trapSender !== '' || in_array('snmp', $protocolDraft, true) ? 'open' : 'hidden' ?>>
+            <?= (int) $host['snmp_version'] > 0 || $trapSender !== '' || in_array('snmp', $protocolDraft, true) ? '' : 'hidden' ?>
+            <?= $failedProtocol === 'snmp' ? 'open' : '' ?>>
             <summary>
                 <span
                     class="accordion-chevron"

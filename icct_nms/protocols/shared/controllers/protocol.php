@@ -150,6 +150,8 @@ try {
                 default:
                     throw new InvalidArgumentException('Unknown inventory action.');
             }
+            require_once __DIR__ . '/../../../inventory/discovery/services/onboarding_snapshot.php';
+            icct_nms_onboarding_stage_saved((int) $id, (string) ($_POST['action'] ?? ''), $_POST);
             icct_nms_protocol_record_overrides($id, (string) ($_POST['action'] ?? ''), $_POST);
             icct_nms_configuration_record($id, (string) ($_POST['action'] ?? 'Protocol saved'));
             $deviceName = '“' . $host['description'] . '”';

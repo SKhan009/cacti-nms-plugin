@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/port_evidence.php';
+require_once __DIR__ . '/../../inventory/discovery/services/onboarding_snapshot.php';
 require_once __DIR__ . '/backend/hardware.php';
 
 /** Device-owned alarm settings bound to a real interface index and name. */
@@ -37,8 +38,9 @@ function icct_nms_port_monitoring($id, $view = null)
     $class = db_fetch_row_prepared("SELECT category_id,device_type FROM plugin_icct_nms_device_classification
         WHERE host_id=? AND device_type<>''", [$id]);
     if ($class) {
-        $raw = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['device_type_profiles']);
-        foreach (json_decode((string) $raw, true) ?: [] as $type) {
+        $snapshot = icct_nms_onboarding_type((int) $id, $class);
+        $raw = $snapshot ? '' : db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['device_type_profiles']);
+        foreach ($snapshot ? [$snapshot] : (json_decode((string) $raw, true) ?: []) as $type) {
             if (isset($type['port_settings']) && (int) $type['category_id'] === (int) $class['category_id']
                 && $type['name'] === $class['device_type']) {
                 if ($view === null) {

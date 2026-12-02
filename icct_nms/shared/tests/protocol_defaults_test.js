@@ -17,7 +17,7 @@ const context = {
     basic:{elements:{device_type:{value:'Disabled'},category_id:{value:'1'}}},
     basicDefaults:[], template:null, id:0, suggested:new Set(), startingPanels:new Set(),
     protocolInitial:new Map([...panels].map(([id])=>[id,{hidden:true,enabled:true}])),
-    suggestedStates:new Map(), previousFields:new Map(), networkProtocols:['ntp'], forms:[],
+    suggestedStates:new Map(), previousFields:new Map(), editedProtocols:new Set(), networkProtocols:['ntp'], forms:[],
     document:{getElementById:id=>panels.get(id)}, Event:class Event {},
 };
 vm.createContext(context);
@@ -50,3 +50,27 @@ ntpPanel.dataset.saved = '1'; timeout.value = '9';
 context.apply(false, true);
 assert.equal(timeout.value,'9', 'Saved device settings must remain independent of type defaults');
 console.log('PASS: reload of disabled defaults preserves per-device state and saved assignments.');
+
+// Opening an existing device fills missing protocols without resetting its saved switch.
+context.protocolInitial.set('protocol-snmp', {hidden:false, enabled:false});
+panels.get('protocol-snmp').hidden = false;
+panels.get('protocol-snmp').toggle.checked = false;
+context.profiles[1].protocols = ['snmp', 'ntp'];
+context.profiles[1].configured_protocols = ['snmp', 'ntp'];
+ntpPanel.hidden = true;
+context.apply(false);
+assert.equal(panels.get('protocol-snmp').toggle.checked, false, 'Device-specific disabled state wins');
+assert.equal(ntpPanel.hidden, false, 'Missing type protocol appears automatically');
+assert.equal(timeout.value, '9', 'Existing device settings are preserved during automatic application');
+
+// A manual edit in the current draft also wins over a subsequent type selection.
+ntpPanel.dataset.saved = '0';
+ntpPanel.toggle.checked = false;
+timeout.value = '12';
+context.editedProtocols.add('protocol-ntp');
+context.basic.elements.device_type.value = 'Disabled';
+context.apply();
+assert.equal(ntpPanel.hidden, false, 'Manually configured protocol remains present');
+assert.equal(ntpPanel.toggle.checked, false, 'Manual disable is retained across type changes');
+assert.equal(timeout.value, '12', 'Manual settings are retained across type changes');
+console.log('PASS: automatic missing defaults, saved switches and manual protocol overrides.');

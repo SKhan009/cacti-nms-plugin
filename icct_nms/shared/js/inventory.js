@@ -545,7 +545,7 @@ if (picker) {
             .forEach((option) => {
                 const target = document.querySelector(`#protocol-${option.dataset.protocolTarget}`);
                 target.hidden = false;
-                target.open = !target.closest('#type-panel-1');
+                target.open = false;
             });
         picker.close();
     });
@@ -1170,10 +1170,15 @@ if (protocolStatesNode) {
         label.className = 'protocol-enable';
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
+        checkbox.className = 'switch-input';
+        checkbox.setAttribute('role', 'switch');
         checkbox.checked = enabled;
         checkbox.setAttribute('aria-label', `Enable ${protocol.toUpperCase()} protocol`);
         checkbox.dataset.tooltip = `Enable or disable ${protocol.toUpperCase()} for this device`;
-        label.append(checkbox);
+        const track = document.createElement('span');
+        track.className = 'switch-track';
+        track.setAttribute('aria-hidden', 'true');
+        label.append(checkbox, track);
         summary.insertBefore(label, summary.querySelector('.delete-protocol'));
         const content = section.querySelector('.protocol-content');
         const fields = document.createElement('fieldset');

@@ -94,7 +94,20 @@
                 field.dispatchEvent(new Event('change', { bubbles: true }));
             };
         });
-        const applyButton = document.getElementById('apply-device-protocols');
+        // A device's own protocol edits remain independent of later type selections.
+        const editedProtocols = new Set();
+        const preserveProtocolEdit = event => {
+            if (!event.isTrusted) return;
+            const section = event.target.closest('.protocol-item');
+            if (section) editedProtocols.add(section.id);
+            const key = event.target.dataset.protocolTarget;
+            if (key) editedProtocols.add('protocol-' + key);
+        };
+        panels.addEventListener('input', preserveProtocolEdit);
+        panels.addEventListener('change', preserveProtocolEdit);
+        panels.addEventListener('click', event => {
+            if (event.target.closest('.delete-protocol')) preserveProtocolEdit(event);
+        });
         const networkProtocols = JSON.parse(document.getElementById('protocol-workspace')?.dataset.networkProtocols || '[]');
         const suggestedStates = new Map();
         const applyTypeProtocols = (applyTemplate = true, unconfiguredOnly = false) => {
@@ -111,10 +124,10 @@
             }
             if (!unconfiguredOnly) {
                 for (const name of suggested) {
-                    if (!startingPanels.has(name) && protocolInitial.get(name)?.hidden) document.getElementById(name).hidden = true;
+                    if (!editedProtocols.has(name) && !startingPanels.has(name) && protocolInitial.get(name)?.hidden) document.getElementById(name).hidden = true;
                 }
                 for (const [toggle, prior] of suggestedStates) {
-                    if (toggle.checked === prior.applied) {
+                    if (!editedProtocols.has(prior.panel) && toggle.checked === prior.applied) {
                         toggle.checked = prior.original;
                         toggle.dispatchEvent(new Event('change', { bubbles: true }));
                     }
@@ -124,7 +137,8 @@
                 const enabledProtocols = new Set([...(profile?.protocols || []), ...networkProtocols]);
                 for (const key of new Set([...(profile?.configured_protocols || profile?.protocols || []), ...networkProtocols])) {
                     const panel = document.getElementById('protocol-' + key);
-                    if (panel?.hidden) {
+                    if (!panel || editedProtocols.has(panel.id) || (id && protocolInitial.get(panel.id)?.hidden === false)) continue;
+                    if (panel.hidden) {
                         panel.hidden = false;
                         suggested.add(panel.id);
                     }
@@ -132,12 +146,12 @@
                     if (toggle) {
                         const original = toggle.checked;
                         toggle.checked = enabledProtocols.has(key);
-                        suggestedStates.set(toggle, { original, applied: toggle.checked });
+                        suggestedStates.set(toggle, { original, applied: toggle.checked, panel: panel.id });
                         toggle.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                 }
                 for (const [field, prior] of previousFields) {
-                    if (field[prior.property] === prior.applied) {
+                    if (!editedProtocols.has(prior.panel) && field[prior.property] === prior.applied) {
                         field[prior.property] = prior.original;
                         field.dispatchEvent(new Event('change', { bubbles: true }));
                     }
@@ -149,7 +163,7 @@
                 const form = forms.find(item => item.elements.action?.value === action);
                 if (unconfiguredOnly && (!form || form.closest('.protocol-item')?.hidden ||
                     form.closest('.protocol-item')?.dataset.enabled !== '0')) continue;
-                if (!form || ((id || basic.elements.discovery_result) &&
+                if (!form || editedProtocols.has(form.closest('.protocol-item')?.id) || ((id || basic.elements.discovery_result) &&
                     form.closest('.protocol-item')?.dataset.saved === '1')) continue;
                 for (const [key, value] of Object.entries(values)) {
                     const name = section === 'ntp' && key === 'method' ? 'ntp_method' : key;
@@ -160,7 +174,7 @@
                         const applied = choice ? String(value) === field.value :
                             (Array.isArray(value) ? JSON.stringify(value) : String(value));
                         field[property] = applied;
-                        previousFields.set(field, { property, original, applied: field[property] });
+                        previousFields.set(field, { property, original, applied: field[property], panel: form.closest('.protocol-item')?.id });
                         field.dispatchEvent(new Event('input', { bubbles: true }));
                         field.dispatchEvent(new Event('change', { bubbles: true }));
                     }
@@ -168,14 +182,11 @@
             }
         };
         basic.elements.device_type.addEventListener('change', applyTypeProtocols);
-        applyButton?.addEventListener('click', () => {
-            applyTypeProtocols(false);
-            document.getElementById('add-protocol').click();
-        });
+
         if (!id) applyTypeProtocols();
         else {
-            // Disabled, never-configured assignments still expose their type settings on reload.
-            applyTypeProtocols(false, true);
+            // Fill missing defaults automatically; saved assignments and device switches win.
+            applyTypeProtocols(false);
             for (const form of forms) baseline.set(form, snapshot(form));
         }
     }
@@ -502,6 +513,8 @@
                 }
                 await post(data);
                 delete form.dataset.presetSyncPending;
+                const savedPanel = form.closest('.protocol-item');
+                if (savedPanel) savedPanel.dataset.saved = '1';
                 baseline.set(form, snapshot(form));
                 saved++;
             }

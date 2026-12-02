@@ -1,0 +1,126 @@
+<?php
+if (PHP_SAPI !== 'cli') exit(1);
+set_error_handler(static function ($n,$m,$f,$l) { throw new ErrorException($m,0,$n,$f,$l); });
+// Exercise orchestration with deterministic native/service adapters, without a database or probes.
+require __DIR__ . '/../../inventory/discovery/services/onboarding_snapshot.php';
+require __DIR__ . '/../../protocols/shared/services/backend/protocol_state.php';
+require __DIR__ . '/../../presets/services/type_selections.php';
+$source = file_get_contents(__DIR__ . '/../../inventory/discovery/services/automation_onboarding.php');
+eval(preg_replace('/^\s*require_once .*;\s*$/m', '', substr($source, 5)));
+const AUTOMATION_RULE_TYPE_GRAPH_MATCH = 1;
+$meta=[]; $writes=[]; $assign=[]; $logs=[]; $queries=[]; $graphs=[]; $failNtp=false;
+$catalogue=[]; $global=[]; $config=['base_path'=>'/unused']; $graphRules=[];
+function db_fetch_cell_prepared($sql,$a) {
+    if (str_contains($sql,'GET_LOCK') || str_contains($sql,'RELEASE_LOCK')) return 1;
+    if (str_contains($sql,'FROM host_snmp_query')) return isset($GLOBALS['queries'][$a[1]]) ? 1 : 0;
+    if (str_contains($sql,'diagnostic_devices')) return isset($GLOBALS['assign']['diagnostics']) ? 1 : 0;
+    return $GLOBALS['meta'][$a[0]] ?? '';
+}
+function db_fetch_row_prepared($sql,$a) {
+    if (str_contains($sql, 'FROM host WHERE')) return $GLOBALS['identity'] ?? [];
+    if (str_contains($sql, 'FROM automation_templates')) { $GLOBALS['ruleMatchArgs']=$a; return $GLOBALS['matchedRule'] ?? []; }
+    return $GLOBALS['graphRules'][$a[0]] ?? [];
+}
+function api_device_update_host_template($id,$template) { $GLOBALS['templateWrites'][]=[$id,$template]; }
+function icct_backend_category_execute($sql,$a=[]) {
+    $GLOBALS['writes'][]=[$sql,$a];
+    if (!str_contains($sql,'INTO plugin_icct_nms_meta')) return;
+    if (str_contains($sql,'meta_key=VALUES(meta_key)') && array_key_exists($a[0],$GLOBALS['meta'])) return;
+    $GLOBALS['meta'][$a[0]]=$a[1];
+}
+function icct_nms_device_types() { return $GLOBALS['catalogue']; }
+function icct_nms_protocol_preset_fields($p) { return $p==='snmp' ? ['snmp_version','snmp_port'] : ['timeout']; }
+function icct_nms_protocol_presets() { return $GLOBALS['global']; }
+function icct_nms_protocol_choices() { return array_fill_keys(['snmp','ssh','serial','syslog','netflow','ntp','cdp','lldp'],''); }
+function icct_nms_syslog_link_discovered($id,$address,$settings) { $GLOBALS['assign']['syslog'] ??= $settings; }
+function icct_nms_netflow_assignment($id) { return $GLOBALS['assign']['netflow'] ?? []; }
+function icct_nms_netflow_defaults() { return ['version'=>9]; }
+function icct_nms_netflow_store_assignment($id,$host,$s) { $GLOBALS['assign']['netflow']=$s; }
+function icct_nms_ntp_assignment($id) { return $GLOBALS['assign']['ntp'] ?? []; }
+function icct_nms_ntp_store_assignment($id,$s,$defaults=true) {
+    if ($GLOBALS['failNtp']) throw new RuntimeException('Collector temporarily unavailable');
+    if ($defaults) throw new RuntimeException('Must not append unrelated global alarms');
+    $GLOBALS['assign']['ntp']=$s;
+}
+function icct_nms_discovery_assignment($id) { return $GLOBALS['assign']['neighbours'] ?? []; }
+function read_config_option($n) { return $n==='automation_graphs_enabled' ? 'on' : 300; }
+function icct_backend_nd_preset_validate($s) { return $s; }
+function icct_nms_store_discovery_preset($id,$s,$enabled) { $GLOBALS['assign']['neighbours']=$s; }
+function icct_backend_diag_tools($s) { return $s; }
+function icct_nms_store_diagnostic_profile($id,$s) { $GLOBALS['assign']['diagnostics']=$s; }
+function cacti_log($m,...$a) { $GLOBALS['logs'][]=$m; }
+function get_matching_hosts($rule,$type,$where) { return $rule['id']===3 ? [] : [['id'=>8]]; }
+function api_device_dq_add($id,$query,$method) { $GLOBALS['queries'][$query]=$method; }
+function create_dq_graphs($id,$query,$rule) { $GLOBALS['graphs'][]=$rule['id']; }
+function verifyOnboarding($ok,$message) { if (!$ok) throw new RuntimeException($message); }
+$type=['category_id'=>1,'name'=>'Switch','physical_ports'=>12,'protocols'=>['snmp','syslog','ntp','netflow','ssh','serial','lldp'],
+    'configured_protocols'=>['snmp','syslog','ntp','netflow','ssh','serial','lldp','cdp'],
+    'protocol_settings'=>['ntp'=>['timeout'=>7], 'ssh'=>['port'=>2222], 'serial'=>['baud_rate'=>19200],
+        'lldp'=>['interval_seconds'=>600,'stale_seconds'=>1800,'refresh_seconds'=>45]],
+    'diagnostics'=>['tools'=>['ping']], 'notes'=>'Switch notes', 'cross_launch_url'=>'https://switch.example',
+    'port_settings'=>['enabled'=>true,'ports'=>['slot:1'=>['oper_severity'=>'Critical']]],
+    'alarms'=>['fault_rules'=>[['source'=>'ntp','severity'=>'Critical']]], 'graph_rule_ids'=>[1,2,3]];
+$catalogue=['switch'=>$type];
+$global=['ntp'=>['method'=>'udp','timeout'=>3], 'syslog'=>['transport'=>'udp']];
+$meta['discovery_network_4']=json_encode(['onboard_type'=>'switch','onboard_protocols'=>['ssh']]);
+$graphRules=[1=>['id'=>1,'name'=>'Ports','snmp_query_id'=>7,'enabled'=>'on'],
+    2=>['id'=>2,'name'=>'Off','snmp_query_id'=>8,'enabled'=>''],
+    3=>['id'=>3,'name'=>'Non-matching','snmp_query_id'=>9,'enabled'=>'on']];
+$host=['id'=>8,'hostname'=>'192.0.2.8','poller_id'=>1,'snmp_version'=>3,'snmp_port'=>1161,'snmp_username'=>'verified','host_template_id'=>42];
+$before=$host;
+icct_nms_automation_host_created($host,4);
+$snapshot=icct_nms_onboarding_snapshot(8);
+verifyOnboarding($host===$before,'Verified SNMP identity and native device template must survive');
+verifyOnboarding($assign['syslog']['transport']==='udp' && $assign['ntp']['timeout']===7 && $assign['netflow']['version']===9,'All automatic protocols saved with type precedence');
+verifyOnboarding($assign['neighbours']['interval_seconds']===600 && $assign['neighbours']['methods']===['lldp'],'Neighbour timing and methods match the preset');
+verifyOnboarding($assign['diagnostics']['diagnostic_tools']===['ping'],'Diagnostics assigned');
+verifyOnboarding($snapshot['type']['protocol_settings']['ssh']['port']===2222 && $snapshot['type']['protocol_settings']['serial']['baud_rate']===19200,'Credential-dependent defaults retained');
+verifyOnboarding(json_decode($meta['fault_rules_8'],true)===$type['alarms']['fault_rules'],'Exact preset alarm severities saved');
+verifyOnboarding(json_decode($meta['passive_fault_rules_8'],true)===[],'Empty alarm lists saved explicitly');
+verifyOnboarding(!icct_backend_protocol_enabled(8,'cdp') && icct_backend_protocol_enabled(8,'lldp'),'Enabled and disabled protocol states persisted');
+verifyOnboarding($queries===[7=>300] && $graphs===[1],'Only enabled matching graph rules attach native data queries');
+verifyOnboarding($meta['icct_cross_launch_8']==='https://switch.example','Cross launch default saved');
+$status=json_decode($meta['automation_onboarding_8'],true);
+verifyOnboarding($status['complete'] && array_keys($status['pending'])===['ssh','serial'],'Connection requirements remain explicit');
+// A later network/preset edit and repeat hook must not overwrite any device customization.
+$catalogue['switch']['protocol_settings']['ntp']['timeout']=20;
+$catalogue['switch']['alarms']['fault_rules']=[];
+$global['syslog']['transport']='tcp';
+$assign['ntp']['timeout']=11; $meta['fault_rules_8']='[]';
+icct_backend_protocol_state_write(8,'snmp',false);
+$writes=[];
+icct_nms_automation_host_created($host,4);
+verifyOnboarding($assign['ntp']['timeout']===11 && $meta['fault_rules_8']==='[]' && !icct_backend_protocol_enabled(8,'snmp'),'Replay preserves edits and switches');
+verifyOnboarding(icct_nms_onboarding_snapshot(8)===$snapshot && $graphs===[1],'Replay neither refreshes snapshot nor creates duplicate graphs');
+// A failed collector can retry while successful steps and device edits remain intact.
+$meta=['discovery_network_4'=>json_encode(['onboard_type'=>'switch'])]; $assign=[]; $queries=[]; $graphs=[]; $failNtp=true;
+icct_nms_automation_host_created($host,4);
+verifyOnboarding(json_decode($meta['automation_onboarding_8'],true)['errors']===['ntp'],'Partial onboarding is recorded, not silently reported complete');
+$assign['syslog']['transport']='both'; $failNtp=false;
+icct_nms_automation_host_created($host,4);
+verifyOnboarding($assign['syslog']['transport']==='both' && $assign['ntp']['timeout']===20 && $graphs===[1],'Retry only completes failed stages');
+// The manual discovered-device path uses its chosen type, not an unrelated network preset.
+$meta=[]; $assign=[]; $graphs=[]; $queries=[]; $writes=[];
+$meta['discovery_network_4']=json_encode(['onboard_type'=>'switch']);
+icct_nms_automation_host_created($host,4,['name'=>'Minimal','category_id'=>2,'protocols'=>[], 'configured_protocols'=>[], 'notes'=>'Preset description']);
+verifyOnboarding(!$assign && icct_nms_onboarding_snapshot(8)['type']['name']==='Minimal','No unselected Syslog or other collector gets added');
+verifyOnboarding(!array_filter($writes, fn($w)=>str_starts_with($w[0], 'UPDATE host SET notes')), 'Manual wizard notes remain device-owned, including an empty value');
+icct_nms_onboarding_stage_saved(8,'remove_protocol',['protocol'=>'ntp']);
+verifyOnboarding(icct_nms_removed_protocols(8)===['ntp'],'Explicit removal is retained across wizard reloads');
+icct_nms_onboarding_stage_saved(8,'ntp',[]);
+verifyOnboarding(icct_nms_removed_protocols(8)===[],'Explicit reconfiguration clears removal override');
+$meta['automation_onboarding_8']=json_encode(['complete'=>false,'pending'=>['ssh'=>'connection'],'errors'=>['ssh'],'done'=>[]]);
+icct_nms_onboarding_stage_saved(8,'ssh',[]);
+$status=json_decode($meta['automation_onboarding_8'],true);
+verifyOnboarding($status['complete'] && !$status['pending'] && !$status['errors'],'Saving missing settings clears onboarding status');
+$templateWrites=[];
+icct_nms_automation_template_defaults($host,['automation_rule_ids'=>[14,15]]);
+verifyOnboarding(!$templateWrites,'Missing device identity must not guess a template');
+$identity=['snmp_sysDescr'=>'Switch OS','snmp_sysObjectID'=>'.1.3.6.1.4.1.9','snmp_sysName'=>'lab-switch','host_template_id'=>42];
+$matchedRule=['host_template'=>23];
+icct_nms_automation_template_defaults($host,['automation_rule_ids'=>[14,15]]);
+verifyOnboarding($templateWrites===[[8,23]] && array_slice($ruleMatchArgs,0,2)===[14,15],'Native matching is restricted to selected device rules');
+$identity['host_template_id']=23;
+icct_nms_automation_template_defaults($host,['automation_rule_ids'=>[14,15]]);
+verifyOnboarding(count($templateWrites)===1,'Matching native template does not need reassociation');
+echo "PASS: multi-protocol onboarding, snapshots, native graph matching, exact alarms, retries and device overrides.\n";

@@ -501,17 +501,17 @@ function icct_nms_scan_wizard_save($input)
         }
         $saved = icct_nms_save_device($id, $old, $input);
         icct_nms_link_automation_network($saved, (int) $job['network_id']);
-        if (empty($e['onboarding_complete']) && ($input['onboard_syslog'] ?? '1') === '1') {
-            require_once __DIR__ . '/../../../protocols/syslog/services/syslog_service.php';
-            $settings = [];
+        if (empty($e['onboarding_complete'])) {
+            $type = [];
             foreach (icct_nms_device_types() as $profile) {
                 if ((int) $profile['category_id'] === (int) ($input['category_id'] ?? 0)
                     && $profile['name'] === ($input['device_type'] ?? '')) {
-                    $settings = $profile['protocol_settings']['syslog'] ?? [];
+                    $type = $profile;
                     break;
                 }
             }
-            icct_nms_syslog_link_discovered($saved, $r['address'], $settings);
+            // Use the same onboarding service as native Cacti automation, not a Syslog-only path.
+            icct_nms_automation_host_created(icct_nms_device($saved), (int) $job['network_id'], $type);
         }
         icct_backend_category_execute(
             'UPDATE plugin_icct_nms_scan_results SET host_id=? WHERE id=?',
