@@ -18,7 +18,25 @@ icct_nms_netflow_native_migrate();
 $h=db_fetch_row('SELECT * FROM host ORDER BY id LIMIT 1');$h['id']=0;$h['description']='QA NetFlow native data chain';$h['hostname']='192.0.2.249';$h['disabled']='';$h['deleted']='';$h['snmp_version']=0;$h['availability_method']=0;
 $id=(int)sql_save($h,'host');check($id>0,'Host creation failed');
 $exporter='2001:db8::'.dechex($id);
-icct_nms_netflow_store_assignment($id,$h,['collector'=>'127.0.0.1','exporter_address'=>$exporter]+icct_nms_netflow_defaults());
+icct_nms_netflow_store_assignment($id,$h,['collector'=>'127.0.0.1','exporter_address'=>$exporter]+array_diff_key(icct_nms_netflow_defaults(),icct_nms_netflow_alarm_ranges(),['no_flow_timeout'=>true]));
+$original = icct_nms_netflow_assignment($id);
+$simple = array_diff_key(icct_nms_netflow_defaults(), icct_nms_netflow_alarm_ranges(), ['no_flow_timeout'=>true]);
+$simple = array_replace($simple, ['collector'=>'127.0.0.1','exporter_address'=>$exporter,'version'=>10,'port'=>22059,'active_timeout'=>120,'inactive_timeout'=>30,'sampling_rate'=>20,'lan_cidrs'=>'10.0.0.0/8','wan_interfaces'=>'2,3']);
+icct_nms_netflow_store_assignment($id,$h,$simple);
+$edited = icct_nms_netflow_assignment($id);
+foreach($simple as $field=>$value) check((string)$edited[$field]===(string)$value,'Simple device form did not save '.$field);
+foreach(icct_nms_netflow_alarm_ranges() as $field=>$range) check($edited[$field]===$original[$field],'Simple device save changed '.$field);
+icct_nms_netflow_store_assignment($id,$h,$original);
+echo "PASS compact device form round trip and preserved alarms\n";
+foreach ([true,false] as $presetMode) {
+    $netflow = $original;
+    ob_start(); require $root.'/plugins/icct_nms/protocols/netflow/templates/settings.php'; $html = ob_get_clean();
+    preg_match_all('/<(?:input|select)\b[^>]*\bname="([^"]+)"/', $html, $matches);
+    $expectedFields = array_keys(array_diff_key($simple,['exporter_address'=>true]));
+    if (!$presetMode) $expectedFields[] = 'exporter_address';
+    check($matches[1]===$expectedFields,'Shared compact form fields differ between device and type');
+}
+echo "PASS shared device/type form exposes only simple fields\n";
 $b=json_decode(db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',['netflow_native_'.$id]),true);
 check(count($b['graph_ids'])===10 && $b['local_data_id']>0,'Native binding failed');
 icct_nms_netflow_native_bind($id);

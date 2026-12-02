@@ -465,7 +465,9 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 if (!in_array($section, $sections, true) || !is_array($settings)) {
                     throw new InvalidArgumentException('Choose a supported protocol before saving settings.');
                 }
-                $protocolSettings[$section] = icct_nms_protocol_preset_validate($section, $settings);
+                $protocolSettings[$section] = icct_nms_protocol_preset_validate(
+                    $section, $settings, $protocolSettings[$section] ?? [],
+                );
             }
             $rackId = icct_backend_topology_integer($input['rack_id'] ?? $old['rack_id'] ?? 0, 0, 2147483647, 'Rack Name');
             if ($rackId && !db_fetch_cell_prepared('SELECT id FROM plugin_icct_nms_racks WHERE id=?', [$rackId])) {
