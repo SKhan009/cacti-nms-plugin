@@ -31,12 +31,12 @@ body:has(#device-type-shell:not([hidden])) .presets-heading,
 #device-type-shell .protocol-form,
 #device-type-shell #protocol-workspace { margin: 0; padding: 0; }
 #device-type-shell .protocol-item { margin: 0; border: 0; border-bottom: 1px solid #e0e0e0; border-radius: 0; }
-#device-type-shell .protocol-item summary { gap: 20px; min-height: 52px; padding: 0 12px 0 20px; font-size: 14px; background: #fff; }
-#device-type-shell .protocol-item summary:hover { background: #f4f4f4; }
-#device-type-shell .protocol-item summary:focus-visible,
+#device-type-shell .protocol-item > summary { gap: 20px; min-height: 52px; padding: 0 12px 0 20px; font-size: 14px; background: #fff; }
+#device-type-shell .protocol-item > summary:hover { background: #f4f4f4; }
+#device-type-shell .protocol-item > summary:focus-visible,
 #device-type-shell .type-diagnostics > summary:focus-visible { outline: 2px solid #0f62fe; outline-offset: -2px; }
-#device-type-shell .protocol-item summary > span:nth-child(2) { flex: 1; }
-#device-type-shell .protocol-item summary .field-info { display: none; }
+#device-type-shell .protocol-item > summary > span:nth-child(2) { flex: 1; }
+#device-type-shell .protocol-item > summary .field-info { display: none; }
 #device-type-shell .protocol-item .accordion-chevron { flex: 0 0 7px; }
 #device-type-shell .protocol-item .delete-protocol { margin: 0; padding: 8px; width: 32px; height: 32px; }
 #device-type-shell input.type-protocol-switch {
@@ -63,19 +63,30 @@ body:has(#device-type-shell:not([hidden])) .presets-heading,
 #device-type-shell input.type-protocol-switch:focus-visible { outline: 2px solid #0f62fe; outline-offset: 3px; }
 #device-type-shell .protocol-item .protocol-content { border-top: 1px solid #e0e0e0; padding: 16px 48px; }
 #device-type-shell #add-protocol,
-#device-type-shell #add-diagnostics { width: auto; height: 32px; min-height: 32px; padding: 0 12px; margin: 8px 0; border: 0; background: transparent; font-size: 14px; }
+#device-type-shell #add-diagnostics { display: flex; align-items: center; justify-content: center; width: 100%; height: 44px; min-height: 44px; padding: 0 16px; margin: 0 0 16px; border: 1px dashed #9f9f9f; background: #fff; color: #0f62fe; font-size: 14px; cursor: pointer; }
+#device-type-shell #add-diagnostics { margin-top: 24px; }
+#device-type-shell #add-protocol:focus-visible,
+#device-type-shell #add-diagnostics:focus-visible { outline: 2px solid #0f62fe; outline-offset: -2px; }
 #device-type-shell #add-protocol:hover,
 #device-type-shell #add-diagnostics:hover { background: #e8e8e8; }
-#device-type-shell #protocol-workspace { border-top: 1px solid #e0e0e0; }
-#device-type-shell .type-diagnostics { margin: 0; border-top: 1px solid #e0e0e0; }
-#device-type-shell .type-diagnostics > summary { padding: 12px 20px; font-size: 14px; cursor: pointer; color: #525252; }
+#device-type-shell #protocol-workspace { border-top: 0; }
+#device-type-shell #protocol-workspace > .protocol-item:not([hidden]) { border-top: 1px solid #e0e0e0; border-bottom: 0; }
+#device-type-shell #protocol-workspace:has(> .protocol-item:not([hidden])) { border-bottom: 1px solid #e0e0e0; }
+#device-type-shell .type-diagnostics { margin: 0; border-top: 1px solid #e0e0e0; border-bottom: 1px solid #e0e0e0; }
+#device-type-shell .type-diagnostics > summary { display: flex; align-items: center; gap: 20px; min-height: 52px; padding: 0 12px 0 20px; list-style: none; font-size: 14px; cursor: pointer; color: #161616; }
+#device-type-shell .type-diagnostics > summary::-webkit-details-marker { display: none; }
+#device-type-shell .type-diagnostics > summary:hover { background: #f4f4f4; }
+#device-type-shell .type-diagnostics[open] > summary .accordion-chevron { transform: rotate(225deg); }
+#device-type-shell .type-diagnostics > .protocol-content { margin: 0; padding: 16px 48px; border-top: 1px solid #e0e0e0; }
 #device-type-shell .type-editor-actions { position: static; margin: auto 0 0; padding: 12px; border: 0; box-shadow: none; gap: 16px; justify-content: flex-end; background: #fff; }
 #device-type-shell .type-editor-actions .button { min-width: 110px; width: auto; min-height: 40px; height: 40px; padding: 0 16px; font-size: 14px; }
 @media (max-width: 800px) {
     #device-type-shell .steps { overflow-x: auto; }
     #device-type-shell .steps ol { min-width: 660px; }
-    #device-type-shell .protocol-item summary { gap: 12px; padding-left: 12px; }
-    #device-type-shell .protocol-item .protocol-content { padding: 12px; }
+    #device-type-shell .protocol-item > summary { gap: 12px; padding-left: 12px; }
+    #device-type-shell .protocol-item .protocol-content,
+    #device-type-shell .type-diagnostics > .protocol-content { padding: 12px; }
+    #device-type-shell .type-diagnostics > summary { gap: 12px; padding-left: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
     #device-type-shell input.type-protocol-switch::after { transition: none; }

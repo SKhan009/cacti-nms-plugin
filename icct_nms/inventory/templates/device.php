@@ -159,8 +159,9 @@ icct_nms_select('Device Type', 'device_type', $typeChoices, $values['device_type
                             if ($section === 'ntp') $allowed = array_merge($allowed, icct_nms_ntp_optional_fields());
                             $settings[$section] = array_intersect_key($fields, array_flip($allowed));
                         }
-                        if (isset($snmpDefaults[$p['snmp_id'] ?? 0])) {
-                            $settings['snmp'] = $snmpDefaults[$p['snmp_id']];
+                        $snmpSource = ($p['snmp_id'] ?? 0) ?: ($p['snmp_ids'][0] ?? 0);
+                        if (isset($snmpDefaults[$snmpSource])) {
+                            $settings['snmp'] = $snmpDefaults[$snmpSource];
                         }
                         $rule = $deviceRules[$p['automation_rule_id'] ?? 0] ?? [];
                         if ($rule && in_array('snmp', $p['protocols'] ?? [], true)) {
@@ -175,6 +176,7 @@ icct_nms_select('Device Type', 'device_type', $typeChoices, $values['device_type
                             'rack_id' => $p['rack_id'] ?? 0,
                             'physical_ports' => $p['physical_ports'],
                             'protocols' => $p['protocols'] ?? (!empty($p['snmp_id']) ? ['snmp'] : []),
+                            'configured_protocols' => $p['configured_protocols'] ?? $p['protocols'] ?? (!empty($p['snmp_id']) ? ['snmp'] : []),
                             'protocol_settings' => $settings,
                             'diagnostics' => $p['diagnostics'] ?? [],
                             'shape' => icct_nms_type_shape($p),

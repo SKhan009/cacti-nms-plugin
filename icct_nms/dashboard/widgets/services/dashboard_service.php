@@ -55,7 +55,7 @@ function icct_nms_dashboard_validate($value)
         ) {
             throw new InvalidArgumentException('Unknown or duplicate widget.');
         }
-        $name = $dashboard['name'] ?? 'Dashboard #' . ($index + 1);
+        $name = $dashboard['name'] ?? 'Untitled dashboard';
         if (!is_string($name) || trim($name) === '' || mb_strlen(trim($name)) > 60) {
             throw new InvalidArgumentException('Enter a dashboard name of 1 to 60 characters.');
         }

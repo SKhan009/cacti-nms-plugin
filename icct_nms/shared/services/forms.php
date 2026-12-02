@@ -63,6 +63,7 @@ function icct_nms_core_select($label, $name, $value)
         $name,
         icct_backend_core_field_choices($fields_host_edit[$name]),
         $value,
+        'data-native-help-scope="device" data-native-help-key="' . icct_nms_h($name) . '"',
     );
 }
 

@@ -258,21 +258,64 @@
             ping = document.querySelector('#network_ping_method'),
             notify = document.querySelector('#network_notification_enabled');
         const type = editor.querySelector('#network-onboard-type');
-        const choices = editor.querySelectorAll('input[type="checkbox"][name="onboard_protocols[]"]');
+        const choices = editor.querySelectorAll('input[data-type-protocol]');
         function selectTypeProtocols() {
             const inherited = new Set(JSON.parse(type.selectedOptions[0]?.dataset.protocols || '[]'));
+            const configured = new Set(JSON.parse(type.selectedOptions[0]?.dataset.configuredProtocols || '[]'));
             for (const choice of choices) {
-                choice.disabled = inherited.has(choice.value);
-                choice.checked = choice.disabled || choice.dataset.extra === '1';
-                choice.closest('label').querySelector('[data-protocol-extra]').disabled =
-                    !(choice.disabled && choice.dataset.extra === '1');
+                choice.disabled = true;
+                choice.checked = inherited.has(choice.value);
+                const row = choice.closest('label');
+                row.hidden = !configured.has(choice.value) && !choice.checked;
+                const origin = row.querySelector('.from-type');
+                origin.textContent = choice.checked ? 'Device type' : 'Disabled in device type';
+                origin.style.display = 'inline-block';
+                choice.setAttribute('aria-description', choice.checked
+                    ? 'Enabled by the selected device type.'
+                    : 'Disabled in the selected device type.');
             }
         }
-        for (const choice of choices) {
-            choice.addEventListener('change', () => { choice.dataset.extra = choice.checked ? '1' : '0'; });
+        let refreshingTypeStates = false;
+        async function refreshTypeProtocols() {
+            if (refreshingTypeStates || document.hidden) return;
+            refreshingTypeStates = true;
+            const status = editor.querySelector('#network-type-state-status');
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 10000);
+            try {
+                const url = new URL(location.href);
+                url.search = '?tab=networks&type_protocol_states=1';
+                url.hash = '';
+                const response = await fetch(url, {
+                    headers: { Accept: 'application/json' }, cache: 'no-store',
+                    credentials: 'same-origin', signal: controller.signal,
+                });
+                if (!response.ok) throw new Error();
+                const payload = await response.json();
+                if (!payload.types || typeof payload.types !== 'object') throw new Error();
+                for (const option of type.options) {
+                    if (!option.value) continue;
+                    const state = payload.types[option.value];
+                    if (!state || !Array.isArray(state.protocols) || !Array.isArray(state.configured)) continue;
+                    option.dataset.protocols = JSON.stringify(state.protocols);
+                    option.dataset.configuredProtocols = JSON.stringify(state.configured);
+                }
+                status.hidden = true;
+                selectTypeProtocols();
+            } catch (_) {
+                status.textContent = 'Could not refresh device type protocols. Reload to check the latest saved settings.';
+                status.hidden = false;
+            } finally {
+                clearTimeout(timeout);
+                refreshingTypeStates = false;
+            }
         }
-        type.addEventListener('change', selectTypeProtocols);
+        type.addEventListener('change', () => { selectTypeProtocols(); refreshTypeProtocols(); });
+        window.addEventListener('focus', refreshTypeProtocols);
+        window.addEventListener('pageshow', refreshTypeProtocols);
+        document.addEventListener('visibilitychange', refreshTypeProtocols);
         selectTypeProtocols();
+        refreshTypeProtocols();
         function visibility() {
             editor
                 .querySelectorAll('[data-network-schedules]')

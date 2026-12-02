@@ -186,7 +186,7 @@
     function layout() {
         select.replaceChildren();
         preferences.dashboards.forEach((d, i) => {
-            const option = element('option', d.name || 'Dashboard #' + (i + 1));
+            const option = element('option', d.name || 'Untitled dashboard');
             option.value = i;
             select.append(option);
         });
@@ -284,7 +284,7 @@
             const row = element('tr');
             row.classList.toggle('is-current', index === editorDashboardIndex);
             const title = element('td');
-            title.append(element('strong', dashboard.name || `Dashboard #${index + 1}`));
+            title.append(element('strong', dashboard.name || 'Untitled dashboard'));
             if (index === preferences.selected) title.append(element('small', 'Currently displayed dashboard'));
             const viewNames = (dashboard.views || viewKeys).map((key) => names[key]);
             const viewsCell = element('td', viewNames.join(', '));
@@ -294,7 +294,7 @@
             action.className = 'dashboard-saved-actions';
             const buttons = element('div');
             buttons.className = 'dashboard-saved-action-buttons';
-            const displayName = dashboard.name || `Dashboard #${index + 1}`;
+            const displayName = dashboard.name || 'Untitled dashboard';
             const iconButton = (label, paths) => {
                 const button = element('button');
                 button.type = 'button';
@@ -320,7 +320,7 @@
             deleteButton.addEventListener('click', async () => {
                 if (deleteButton.disabled || !await icctShowMessage({
                     title: 'Delete dashboard',
-                    text: `Delete ${dashboard.name || `Dashboard #${index + 1}`}?`,
+                    text: `Delete ${dashboard.name || 'Untitled dashboard'}?`,
                     confirm: true,
                     danger: true,
                     accept: 'Delete',

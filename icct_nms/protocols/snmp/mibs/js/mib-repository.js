@@ -971,7 +971,7 @@
             label.append(el('span', f.label, 'field-label'));
             const input = el(f.choices ? 'select' : 'input');
             input.setAttribute('aria-label', 'Graph Item ' + f.label);
-            if (f.help) input.title = f.help;
+            if (f.help) label.firstElementChild.dataset.fieldHelp = f.help;
             if (f.method === 'checkbox') {
                 input.type = 'checkbox';
             } else if (f.choices) {
@@ -1117,6 +1117,7 @@
             if (!definition) continue;
             const item = el('label', undefined, 'field');
             item.append(el('span', definition.label, 'field-label'));
+            if (definition.help) item.firstElementChild.dataset.fieldHelp = definition.help;
             if (editing) {
                 const wrapper = el('span', undefined, 'mib-source-toggle'),
                     input = el('input'),
@@ -1172,7 +1173,6 @@
         thead.append(head);
         table.append(thead);
         const tbody = el('tbody');
-        let count = 0;
         group.sources.forEach((source) => {
             const record = source.record;
             const deleted = JSON.parse(value(source, 'graph_deleted_items') || '[]');
@@ -1183,7 +1183,7 @@
             );
             items.forEach((item) => {
                 const tr = el('tr');
-                tr.append(el('td', 'Item #' + ++count));
+                tr.append(el('td', 'Graph item'));
                 const sourceCell = el('td', record.data_name);
                 tr.append(sourceCell);
                 const plot = [4, 5, 6, 7].includes(Number(item.graph_type_id));
@@ -1256,7 +1256,7 @@
             extraItems(source).forEach((item, index) => {
                 const tr = el('tr');
                 tr.append(
-                    el('td', 'Item #' + ++count),
+                    el('td', 'Graph item'),
                     el('td', source.record.data_name),
                     el('td', model.itemFields.graph_type_id.choices[item.graph_type_id] || '—'),
                     el(
@@ -1277,7 +1277,7 @@
                     const cell = el('td'),
                         edit = el('button', 'Edit', 'button');
                     edit.type = 'button';
-                    edit.setAttribute('aria-label', 'Edit graph item ' + count);
+                    edit.setAttribute('aria-label', 'Edit graph item for ' + source.record.label);
                     edit.addEventListener('click', () => editItem(group, source, index));
                     const remove = deleteButton(() => {
                         const items = extraItems(source);
@@ -1296,9 +1296,9 @@
         editor.append(scroll);
         const inputsHeading = el('h3', 'Graph Item Inputs');
         const mappings = el('div', undefined, 'mib-core-graph-options');
-        group.sources.forEach((source, i) => {
+        group.sources.forEach((source) => {
             const item = el('div');
-            item.append(el('small', 'Data Source #' + (i + 1)), el('p', source.record.label));
+            item.append(el('small', 'Data Source'), el('p', source.record.label));
             mappings.append(item);
         });
         mappings.classList.add('mib-graph-input-list');
@@ -1317,6 +1317,7 @@
             }
             const item = el('label', undefined, 'field');
             item.append(el('span', definition.label, 'field-label'));
+            if (definition.help) item.firstElementChild.dataset.fieldHelp = definition.help;
             const current = String(options[key] ?? definition.default ?? '');
             if (editing) {
                 const choices = definition.choices;

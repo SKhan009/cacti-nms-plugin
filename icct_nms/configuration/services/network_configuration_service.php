@@ -311,12 +311,8 @@ function icct_nms_network_save($input)
         if (!is_string($type) || ($type !== '' && !isset($types[$type]))) {
             throw new InvalidArgumentException('Choose a saved device type.');
         }
-        $protocols = $input['onboard_protocols'] ?? [];
-        if (!is_array($protocols) || array_filter($protocols, 'is_string') !== $protocols ||
-            array_diff($protocols, array_keys(icct_nms_network_device_protocols()))) {
-            throw new InvalidArgumentException('Choose supported device protocols.');
-        }
-        $protocols = array_values(array_unique($protocols));
+        // Device protocols belong to the preset; network-level overrides are not accepted.
+        $protocols = [];
     }
     $save['snmp_id'] = isset($types[$type])
         ? (int) ($types[$type]['snmp_id'] ?? 0)

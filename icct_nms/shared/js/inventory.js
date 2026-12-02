@@ -1189,6 +1189,7 @@ if (protocolStatesNode) {
             if (document.querySelector('#device-wizard') || section.dataset.saved !== '1') {
                 fields.disabled = !next;
                 section.classList.toggle('protocol-disabled', !next);
+                section.dataset.enabled = next ? '1' : '0';
                 // Unsaved panels may be enabled locally, but cannot create a persisted disabled assignment.
                 return;
             }

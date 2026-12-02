@@ -12,7 +12,9 @@ function icct_nms_automation_defaults(int $networkId): array
         'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['discovery_network_' . $networkId]
     ), true) : [];
     $type = !empty($network['onboard_type']) ? (icct_nms_device_types()[$network['onboard_type']] ?? []) : [];
-    $extras = $network['onboard_protocols'] ?? ['syslog'];
+    // Only neighbour discovery is independently configured by the network.
+    // Ignore legacy device-protocol extras so they cannot override the preset.
+    $extras = array_values(array_intersect($network['onboard_protocols'] ?? [], ['cdp', 'lldp']));
     return [$type, array_values(array_unique(array_merge($type['protocols'] ?? [], $extras)))];
 }
 
@@ -46,6 +48,18 @@ function icct_nms_automation_host_created(array $host, int $networkId): void
              VALUES(?,?,?,'','automation',0,NOW()) ON DUPLICATE KEY UPDATE host_id=VALUES(host_id)",
             [$id, $type['category_id'], $type['name']]
         );
+    }
+    // Apply disabled defaults before configuring any automatic collectors.
+    foreach (array_diff($type['configured_protocols'] ?? [], $selected) as $protocol) {
+        if (!isset(icct_nms_protocol_choices()[$protocol])) continue;
+        if ($protocol === 'snmp' && (int) $host['snmp_version'] > 0) {
+            icct_backend_category_execute(
+                'REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',
+                ['protocol_snmp_version_' . $id, (string) $host['snmp_version']]
+            );
+            icct_backend_category_execute('UPDATE host SET snmp_version=0 WHERE id=?', [$id]);
+        }
+        icct_backend_protocol_state_write($id, $protocol, false);
     }
     $defaults = icct_nms_protocol_presets();
     foreach ($selected as $protocol) {

@@ -38,6 +38,8 @@ try {
     } else {
         icct_backend_require_management(3);
         $host = icct_nms_device($id);
+        // Match the protocol editor: hidden/disabled controls are not a backend permission bypass.
+        icct_backend_require_protocol_write($id, $action, $_POST);
         if (!icct_nms_meta('configuration_latest_' . $id)) {
             icct_nms_configuration_record($id, 'Initial baseline');
         }
@@ -61,7 +63,17 @@ try {
                 icct_nms_save_trap_sender($id, $_POST);
                 break;
             case 'snmp':
-                icct_nms_save_snmp($id, $host, $_POST);
+                icct_backend_category_execute('START TRANSACTION');
+                try {
+                    icct_nms_save_snmp($id, $host, $_POST);
+                    if (($_POST['enable_protocol'] ?? '') === '1') {
+                        icct_backend_protocol_state_write($id, 'snmp', true);
+                    }
+                    icct_backend_category_execute('COMMIT');
+                } catch (Throwable $error) {
+                    icct_backend_category_execute('ROLLBACK');
+                    throw $error;
+                }
                 break;
             case 'ssh':
                 icct_nms_save_ssh($id, $_POST);

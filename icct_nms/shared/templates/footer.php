@@ -117,6 +117,8 @@
 <script
     src="shared/js/inventory.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../js/inventory.js'), 0, 12) ?>"
     defer></script>
+<?php require_once __DIR__ . '/../services/native_field_help.php'; ?>
+<script type="application/json" id="icct-native-field-help"><?= json_encode(icct_nms_native_field_help(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
 <script
     src="shared/js/help-tooltip.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../js/help-tooltip.js'), 0, 12) ?>"
     defer></script>

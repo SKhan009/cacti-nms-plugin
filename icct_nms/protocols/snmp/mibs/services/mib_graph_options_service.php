@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../../shared/services/native_field_help.php';
+
 /** Read form definitions and choices from the installed Cacti version. */
 function icct_mib_core_graph_fields()
 {
@@ -58,9 +60,7 @@ function icct_mib_core_graph_fields()
             'section' => $section,
             'method' => $definition['method'],
             'choices' => $choices,
-            'help' => trim(
-                preg_replace('/\s+/', ' ', strip_tags($definition['description'] ?? '')),
-            ),
+            'help' => icct_nms_help_plain_text($definition['description'] ?? ''),
             'max_length' => (int) ($length[1] ?? ($definition['max_length'] ?? 255)),
             'default' => $definition['default'] ?? '',
             'sql_type' => $columns[$key],
@@ -76,7 +76,7 @@ function icct_mib_core_graph_fields()
             'section' => 'Template Details',
             'method' => 'checkbox',
             'choices' => null,
-            'help' => strip_tags($definition['description']),
+            'help' => icct_nms_help_plain_text($definition['description']),
             'max_length' => 2,
             'default' => $definition['default'] ?? '',
             'sql_type' => 'char(2)',

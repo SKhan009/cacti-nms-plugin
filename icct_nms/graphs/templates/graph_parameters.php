@@ -11,7 +11,7 @@
     ):
         ?>
         <div>
-            <dt><?= icct_nms_h($label) ?></dt>
+            <dt<?php if ($label !== 'X-Axis'): ?> data-native-help-scope="graph" data-native-help-key="<?= ['Y-Axis' => 'vertical_label', 'Y-Axis Min' => 'lower_limit', 'Y-Axis Max' => 'upper_limit'][$label] ?>"<?php endif; ?>><?= icct_nms_h($label) ?></dt>
             <dd><?= icct_nms_h($value) ?></dd>
         </div>
     <?php endforeach; ?>
@@ -37,22 +37,22 @@
         <thead>
             <tr>
                 <th>Graph Items</th>
-                <th>Data Source</th>
-                <th>Graph Item Type</th>
-                <th>CF Type</th>
-                <th>Min</th>
-                <th>Max</th>
-                <th>GPrint</th>
-                <th>CDEF</th>
-                <th>VDEF</th>
-                <th>Alpha %</th>
-                <th>Item Color</th>
+                <th data-native-help-scope="graph_item" data-native-help-key="task_item_id">Data Source</th>
+                <th data-native-help-scope="graph_item" data-native-help-key="graph_type_id">Graph Item Type</th>
+                <th data-native-help-scope="graph_item" data-native-help-key="consolidation_function_id">CF Type</th>
+                <th data-native-help-scope="data_source_item" data-native-help-key="rrd_minimum">Min</th>
+                <th data-native-help-scope="data_source_item" data-native-help-key="rrd_maximum">Max</th>
+                <th data-native-help-scope="graph_item" data-native-help-key="gprint_id">GPrint</th>
+                <th data-native-help-scope="graph_item" data-native-help-key="cdef_id">CDEF</th>
+                <th data-native-help-scope="graph_item" data-native-help-key="vdef_id">VDEF</th>
+                <th data-native-help-scope="graph_item" data-native-help-key="alpha">Alpha %</th>
+                <th data-native-help-scope="graph_item" data-native-help-key="color_id">Item Color</th>
             </tr>
         </thead>
         <tbody>
             <?php foreach ($graphItems as $item): ?>
                 <tr>
-                    <td data-label="Graph Items">Item #<?= (int) $item['sequence'] ?></td>
+                    <td data-label="Graph Items">Graph item</td>
                     <td data-label="Data Source"><?= icct_nms_h(
                         ($item['data_template_name'] ?? '') .
                             ($item['data_source_name'] ? ' (' . $item['data_source_name'] . '): ' : '') .

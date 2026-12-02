@@ -260,14 +260,14 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                 $typeProtocolEditor = true;
                 require __DIR__ . '/../../protocols/shared/templates/protocol_presets.php';
                 ?>
+                <button type="button" class="add-protocol" id="add-diagnostics" aria-haspopup="dialog"
+                    aria-controls="diagnostics-picker" aria-expanded="false">+ Add Diagnostics</button>
+                <dialog id="diagnostics-picker" class="protocol-picker" aria-label="Select diagnostics">
+                    <div class="diagnostics-options"></div>
+                    <button type="button" class="button" data-apply-diagnostics>Add</button>
+                </dialog>
                 <details class="type-diagnostics" aria-label="Diagnostics">
-                    <summary>Diagnostics</summary>
-                    <button type="button" class="add-protocol" id="add-diagnostics" aria-haspopup="dialog"
-                        aria-controls="diagnostics-picker" aria-expanded="false">+ Add Diagnostics</button>
-                    <dialog id="diagnostics-picker" class="protocol-picker" aria-label="Select diagnostics">
-                        <div class="diagnostics-options"></div>
-                        <button type="button" class="button" data-apply-diagnostics>Add</button>
-                    </dialog>
+                    <summary><span class="accordion-chevron" aria-hidden="true"></span><span>Diagnostics</span></summary>
                     <form id="type-diagnostics-fields" class="protocol-content">
                         <?php
                         $diag = $editingType['diagnostics'] ?? [];

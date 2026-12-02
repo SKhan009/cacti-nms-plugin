@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../../shared/services/native_field_help.php';
+
 /** Graph item editor metadata comes from this installation's native form and schema. */
 function icct_mib_core_graph_item_fields()
 {
@@ -51,7 +53,7 @@ function icct_mib_core_graph_item_fields()
         }
         $out[$key] = [
             'label' => strip_tags($field['friendly_name']),
-            'help' => strip_tags($field['description'] ?? ''),
+            'help' => icct_nms_help_plain_text($field['description'] ?? ''),
             'method' => $field['method'],
             'choices' => $choices,
             'default' => $default,

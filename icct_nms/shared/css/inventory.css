@@ -39,6 +39,10 @@
 :root {
     color-scheme: light;
     --font-ui: 'IBM Plex Sans', 'Segoe UI', Arial, sans-serif;
+    --heading-size: 20px;
+    --heading-line-height: 28px;
+    --section-heading-size: 16px;
+    --section-heading-line-height: 24px;
     --text: #202020;
     --muted: #626262;
     --line: #d0d0d0;
@@ -3979,6 +3983,7 @@ body.icct-inventory:has(.protocol-form) {
     align-self: center;
 }
 .network-editor .form-grid + .network-toggle-grid,
+.network-editor #network-type-state-status + .network-toggle-grid,
 .network-editor .network-toggle-grid + .form-grid {
     margin-top: 24px;
 }
@@ -9467,7 +9472,7 @@ h6 {
     font: inherit;
 }
 [data-type-alarms] .fault-saved-alarms li > div { flex: 1; }
-[data-type-alarms] :is(.fault-enabled-field, [data-rule-field="enabled"]) { display: none; }
+[data-type-alarms] .fault-rule-actions > .field:is(.fault-enabled-field, [data-rule-field="enabled"]) { display: none; }
 [data-type-alarms] .fault-rule-actions { justify-content: flex-end; }
 [data-type-alarms] .type-alarm-preset { grid-template-columns: minmax(0,1fr) auto auto auto; }
 [data-type-alarms] .type-alarm-switch {
@@ -9699,3 +9704,145 @@ h6 {
     .discovery-preview-expanded { padding: 0 16px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .preview-accordion-toggle svg { transition: none; } }
+
+/* Carbon productive typography shared by the preset and configuration editors. */
+.titlebar :is(h1, h2),
+.type-editor-heading h2,
+.presets-heading h1,
+.connection-editor h2,
+.topology-configuration > h2,
+.mib-editor > h2,
+.lnms-site-settings > h2 {
+    font-size: var(--heading-size);
+    line-height: var(--heading-line-height);
+    font-weight: 400;
+    letter-spacing: 0;
+}
+.site-section h3,
+.network-editor h3 {
+    font-size: var(--section-heading-size);
+    line-height: var(--section-heading-line-height);
+    font-weight: 600;
+    letter-spacing: 0;
+    margin: 24px 0 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #e0e0e0;
+}
+
+/* Keep a single editor title, as in Add/Edit Device Type. */
+.topology-configuration:has(> .network-editor) > .titlebar,
+body:has(#site-editor:not([hidden])) .presets-heading,
+.presets-content:has(#site-editor:not([hidden])) > .presets-tabs {
+    display: none;
+}
+.presets-content:has(#site-editor:not([hidden])) {
+    padding: 0;
+}
+.topology-configuration:has(> .network-editor) {
+    padding: 0 16px 24px;
+}
+.network-editor {
+    padding: 0;
+    margin: 0;
+    border-bottom: 0;
+}
+.site-editor {
+    padding: 0 16px 24px;
+}
+.network-editor > .titlebar,
+.site-editor > .type-editor-heading {
+    min-height: 64px;
+    height: auto;
+    margin: 0 -16px 16px;
+    padding: 12px 16px;
+    gap: 16px;
+    border-bottom: 1px solid #e0e0e0;
+}
+.network-editor > .titlebar + h3,
+.site-editor > .site-section:first-of-type h3 {
+    margin-top: 0;
+}
+.site-editor .type-editor-heading > div,
+.network-editor .type-editor-actions {
+    gap: 8px;
+}
+:is(.site-editor, .network-editor, .connection-editor) .button {
+    min-width: 64px;
+    height: 40px;
+    padding: 0 16px;
+    justify-content: center;
+}
+:is(.site-editor, .network-editor) .field {
+    gap: 8px;
+}
+.network-editor .field > label:first-child,
+.site-editor .field-label {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 400;
+    min-height: 20px;
+    margin: 0;
+}
+.network-editor .field > label.network-check {
+    font-size: 14px;
+    line-height: 20px;
+    min-height: 40px;
+}
+.network-editor input:not([type='checkbox']),
+.network-editor select:not([multiple]),
+.network-editor .network-readonly {
+    height: 40px;
+    min-height: 40px;
+    line-height: 20px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+.site-fields {
+    gap: 24px;
+}
+@media (max-width: 600px) {
+    .network-editor > .titlebar,
+    .site-editor > .type-editor-heading {
+        flex-wrap: wrap;
+    }
+}
+
+:is(.site-editor, .network-editor) .template-select-trigger {
+    padding: 0 42px 0 16px;
+    height: 40px;
+    min-height: 40px;
+    line-height: 20px;
+}
+:is(.site-editor, .network-editor) :is(input, select, textarea, .button) {
+    line-height: 20px;
+}
+.presets-content:has(#site-editor:not([hidden])) > .lnms-site-settings {
+    display: none;
+}
+
+/* Port discovery empty state matches the shared tray illustration. */
+.port-empty-state:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    min-height: 360px;
+    min-height: clamp(300px, calc(100dvh - 330px), 560px);
+    padding: 32px 24px;
+    border: 1px solid #c6c6c6;
+    background: #fff;
+    text-align: center;
+}
+.port-empty-state img {
+    width: 98px;
+    height: 60px;
+}
+.port-empty-state p {
+    margin: 0;
+    max-width: 640px;
+    color: #6f6f6f;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 400;
+}

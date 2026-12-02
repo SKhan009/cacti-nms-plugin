@@ -13,6 +13,8 @@
     settings.ports = Object.fromEntries(
         Object.entries(settings.ports || {}).filter(([, row]) => row !== null),
     );
+    const editedPorts = new Set();
+    let monitoringEdited = false;
     let observation = JSON.parse(document.querySelector('#port-observations').textContent);
     const originalHostname = basic?.elements.hostname.value,
         originalPoller = basic?.elements.poller_id.value;
@@ -95,7 +97,8 @@
     const pageSize = 64;
     const capacityInput = preset && document.querySelector('[name="physical_ports"]');
     function presetRows(count) {
-        if (!count) return observation.ports;
+        const observed = observation.ports.filter(port => port.key !== 'default');
+        if (!count) return observed;
         const names = new Map();
         for (const port of observation.ports) {
             if (port.hardware || !Number.isInteger(port.panel_port)) continue;
@@ -109,7 +112,7 @@
             slots.push({key:'slot:' + number, index:number, name:'Port ' + number,
                 displayName:[...(names.get(number) || [])].join(' / ') || 'Awaiting discovery'});
         }
-        return slots.concat(observation.ports.filter(port => port.key === 'default' ||
+        return slots.concat(observed.filter(port =>
             port.hardware || !port.panel_port || port.panel_port > count || settings.ports[port.key]));
     }
     function render() {
@@ -119,7 +122,19 @@
         const count = capacityInput && capacityInput.validity.valid ? Number(capacityInput.value) : 0;
         const ports = preset ? presetRows(count) : (changed ? [] : observation.ports);
         rows.replaceChildren();
-        if (!ports.length || observation.interface_count === 0 || !observation.fresh) {
+        const empty = document.querySelector('#port-empty-state');
+        empty.hidden = ports.length > 0;
+        enabled.closest('.port-monitor-switch').hidden = ports.length === 0;
+        if (!ports.length) {
+            document.querySelector('#port-empty-message').textContent = changed
+                ? 'Save connection settings to discover ports.'
+                : preset
+                    ? 'Enter the number of ports in Basic Information to configure port severities, or discover ports from a device of this type.'
+                    : observation.message || 'No ports discovered yet. Ports will appear here after discovery.';
+            updateValidation();
+            return;
+        }
+        if (observation.interface_count === 0 || !observation.fresh) {
             const message = changed
                 ? 'Save connection settings to discover interfaces.'
                 : observation.message || (ports.length ? '' : 'No interfaces discovered yet.');
@@ -161,23 +176,22 @@
             if (p.hardware) box.dataset.hardware = 'true';
             const bind = () => {
                 settings.ports[key] = rule;
+                editedPorts.add(String(key));
             };
             box.addEventListener('change', () => {
                 bind();
                 sync();
                 updateValidation();
-                if (preset && key === 'default') {
-                    const focused = [...box.querySelectorAll('input, select')].indexOf(document.activeElement);
-                    render();
-                    rows.firstElementChild?.querySelectorAll('input, select')[focused]?.focus();
-                }
             });
             const status = p.status || 'Unknown';
             box.append(
                 field(
                     'Port Number',
-                    'Device interface index. Filled from discovery.',
-                    readonly(p.panel_port || p.index, 'ifIndex ' + p.index),
+                    preset && String(key).startsWith('slot:')
+                        ? 'Physical port number. Its severity settings apply when discovery identifies this port.'
+                        : 'Device interface index. Filled from discovery.',
+                    readonly(p.panel_port || p.index, preset && String(key).startsWith('slot:')
+                        ? 'Physical port ' + p.index : 'ifIndex ' + p.index),
                 ),
                 field(
                     'Port Name',
@@ -228,11 +242,12 @@
         updateValidation();
     }
     enabled.addEventListener('change', () => {
+        monitoringEdited = true;
         sync();
         updateValidation();
     });
     if (preset) {
-        capacityInput.addEventListener('change', render);
+        capacityInput.addEventListener('input', render);
         preset.closest('#device-type-shell').addEventListener('show-port-config', render);
         render();
         return;
@@ -262,6 +277,15 @@
             if (!response.ok || !payload.ok)
                 throw new Error(payload.error || 'Interfaces could not load.');
             observation = payload.data;
+            if (payload.settings && typeof payload.settings.enabled === 'boolean' && payload.settings.ports) {
+                const inherited = payload.settings.ports;
+                for (const key of editedPorts) {
+                    if (settings.ports[key]) inherited[key] = settings.ports[key];
+                }
+                settings.ports = inherited;
+                if (!monitoringEdited) enabled.checked = payload.settings.enabled;
+                sync();
+            }
             document.querySelector('#port-error').hidden = true;
             if (!rows.contains?.(document.activeElement)) render();
         } catch (error) {

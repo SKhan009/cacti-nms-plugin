@@ -34,7 +34,6 @@ function icct_nms_port_type_defaults($type, $ports)
 function icct_nms_port_monitoring($id, $view = null)
 {
     $saved = icct_nms_saved_port_monitoring($id);
-    if ($saved !== null) return $saved;
     $class = db_fetch_row_prepared("SELECT category_id,device_type FROM plugin_icct_nms_device_classification
         WHERE host_id=? AND device_type<>''", [$id]);
     if ($class) {
@@ -52,11 +51,16 @@ function icct_nms_port_monitoring($id, $view = null)
                         $ports[$index] = ['index'=>$index, 'name'=>$previous['name'], 'hardware'=>$index > 2147483647];
                     }
                 }
-                return icct_nms_port_type_defaults($type['port_settings'], $ports);
+                $inherited = icct_nms_port_type_defaults($type['port_settings'], $ports);
+                // Saved per-interface rules win; newly discovered ports still inherit their preset.
+                return [
+                    'enabled' => $saved['enabled'] ?? $inherited['enabled'],
+                    'ports' => array_replace($inherited['ports'], $saved['ports'] ?? []),
+                ];
             }
         }
     }
-    return ['enabled'=>true, 'ports'=>[]];
+    return $saved ?? ['enabled'=>true, 'ports'=>[]];
 }
 
 function icct_nms_validate_type_ports($raw, $capacity = 65535)

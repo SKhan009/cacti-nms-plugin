@@ -1,6 +1,10 @@
 <?php
 
 /** Load editable wizard panels without creating or updating a device. */
+// Display the retained version without re-enabling native polling.
+if ($id && !icct_backend_protocol_enabled($id, 'snmp')) {
+    $host['snmp_version'] = (int) icct_nms_meta('protocol_snmp_version_' . $id);
+}
 $discovery = icct_nms_discovery_assignment($id);
 $diag = db_fetch_row_prepared(
     'SELECT p.* FROM plugin_icct_nms_diagnostic_devices d JOIN plugin_icct_nms_diagnostic_profiles p ON p.id=d.profile_id WHERE d.host_id=?',
@@ -10,6 +14,9 @@ $ssh = db_fetch_row_prepared(
     'SELECT p.*,d.monitoring FROM plugin_icct_nms_ssh_devices d JOIN plugin_icct_nms_ssh_presets p ON p.id=d.preset_id WHERE d.host_id=?',
     [$id],
 );
+if ($ssh && !icct_backend_protocol_enabled($id, 'ssh')) {
+    $ssh['monitoring'] = (int) icct_nms_meta('protocol_ssh_monitoring_' . $id);
+}
 $serial = $id ? icct_backend_serial_assignment($id) : [];
 $connections = icct_backend_serial_connections((int) $host['poller_id']);
 $graphAssociations = $id ? icct_nms_graph_associations($id) : [];

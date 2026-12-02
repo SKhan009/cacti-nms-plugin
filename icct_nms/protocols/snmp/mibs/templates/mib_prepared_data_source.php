@@ -68,7 +68,7 @@ $sourceTypes = array_intersect_key($data_source_types, [
             $prefix . '[data_name]',
             $settings['data_name'],
             'text',
-            'maxlength="190"',
+            'maxlength="190" data-native-help-scope="data_source" data-native-help-key="name"',
         );
 require __DIR__ . '/mib_collection_select.php';
 icct_nms_select(
@@ -76,9 +76,10 @@ icct_nms_select(
     $prefix . '[profile_id]',
     $profileChoices,
     $settings['profile_id'],
+    'data-native-help-scope="data_source" data-native-help-key="data_source_profile_id"',
 ); ?>
         <label class="field">
-            <span class="field-label">Data Source Active</span>
+            <span class="field-label" data-native-help-scope="data_source" data-native-help-key="active">Data Source Active</span>
             <span class="mib-source-toggle">
                 <input
                     type="checkbox"
@@ -100,10 +101,10 @@ icct_nms_select(
             'text',
             'readonly aria-readonly="true" class="mib-readonly-oid"',
         );
-icct_nms_select('Data Source Type', $prefix . '[ds_type]', $sourceTypes, $settings['ds_type']);
+icct_nms_select('Data Source Type', $prefix . '[ds_type]', $sourceTypes, $settings['ds_type'], 'data-native-help-scope="data_source_item" data-native-help-key="data_source_type_id"');
 icct_nms_input('Units', $prefix . '[units]', $settings['units'], 'text', 'maxlength="20"');
-icct_nms_input('RRD Minimum (U=Unknown)', $prefix . '[min]', $settings['min']);
-icct_nms_input('RRD Maximum (U=Unknown)', $prefix . '[max]', $settings['max']); ?>
+icct_nms_input('RRD Minimum (U=Unknown)', $prefix . '[min]', $settings['min'], 'text', 'data-native-help-scope="data_source_item" data-native-help-key="rrd_minimum"');
+icct_nms_input('RRD Maximum (U=Unknown)', $prefix . '[max]', $settings['max'], 'text', 'data-native-help-scope="data_source_item" data-native-help-key="rrd_maximum"'); ?>
     </div>
     <?php if (
         !empty($record['table'])

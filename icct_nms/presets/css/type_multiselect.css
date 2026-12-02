@@ -32,11 +32,16 @@
 #device-type-shell .type-rule-body .type-rule-grid { margin: 0; }
 #device-type-shell .type-rule-body #type-rule-fields { grid-column: 1 / -1; }
 .type-rule-empty { margin: 20px 0; color: #6f6f6f; font-size: 14px; }
-.type-rule-dialog { width: min(640px,calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 24px; box-sizing: border-box; }
+.type-rule-dialog { width: min(640px,calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 24px; box-sizing: border-box; border: 1px solid #e0e0e0; border-radius: 0; background: #fff; color: #161616; box-shadow: 0 12px 48px #0004; overflow: auto; }
+.type-rule-dialog::backdrop { background: rgb(22 22 22 / 40%); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.type-rule-dialog > :not(.type-multi-options) { flex-shrink: 0; }
+.type-rule-dialog :is(input, button):focus-visible { outline: 2px solid #0f62fe; outline-offset: -2px; }
 .type-rule-dialog h3 { margin: 0 0 16px; font-size: 20px; font-weight: 400; }
-.type-rule-dialog > input[type=search] { width: 100%; min-height: 40px; padding: 8px 12px; }
-.type-rule-dialog .type-multi-options { max-height: min(45dvh,360px); }
-.type-rule-dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding-top: 20px; }
+.type-rule-dialog > input[type=search] { width: 100%; min-height: 40px; margin: 0; padding: 8px 12px; box-sizing: border-box; border: 0; border-bottom: 1px solid #8d8d8d; border-radius: 0; background: #f4f4f4; color: #161616; font: inherit; font-size: 14px; }
+.type-rule-dialog .type-multi-options { min-height: 0; max-height: min(45dvh,360px); overflow-y: auto; overscroll-behavior: contain; background: #fff; border-bottom: 1px solid #e0e0e0; }
+.type-rule-dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding-top: 20px; background: #fff; }
 #device-type-shell .type-rule-dialog-actions .button { min-width: 80px; min-height: 40px; height: 40px; padding: 0 16px; }
-.type-rule-create { margin-right: auto; border: 0; background: transparent; color: #0f62fe; padding: 8px 0; cursor: pointer; font: inherit; font-size: 14px; }
-@media(max-width:600px) { .type-rule-row-heading { gap: 4px; } .type-rule-toggle { padding: 12px 8px; gap: 12px; } .type-rule-body { padding: 12px; } .type-rule-dialog { padding: 16px; } .type-rule-dialog-actions { flex-wrap: wrap; } }
+.type-rule-dialog-actions .type-rule-create { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; margin-right: auto; padding: 8px 16px; box-sizing: border-box; border: 1px solid #0f62fe; border-radius: 0; background: #fff; color: #0f62fe; cursor: pointer; font: inherit; font-size: 14px; line-height: 22px; text-align: center; text-decoration: none; }
+.type-rule-dialog-actions .type-rule-create:hover { background: #edf5ff; }
+.type-rule-dialog-actions .type-rule-create:active { background: #d0e2ff; }
+@media(max-width:600px) { .type-rule-row-heading { gap: 4px; } .type-rule-toggle { padding: 12px 8px; gap: 12px; } .type-rule-body { padding: 12px; } .type-rule-dialog { padding: 16px; } .type-rule-dialog-actions { flex-wrap: wrap; } .type-rule-dialog-actions .type-rule-create { flex-basis: 100%; margin: 0 0 8px; } }

@@ -216,9 +216,6 @@ for (const section of protocolSections) {
     });
     section.querySelector('summary').insertBefore(toggle, section.querySelector('.delete-protocol'));
 }
-// Keep the add action available without a full-width bar above the accordions.
-const typeProtocolWorkspace = typeProtocolPanel?.querySelector('#protocol-workspace');
-if (typeProtocolWorkspace) typeProtocolWorkspace.append(document.getElementById('add-protocol'));
 function selectTypeProtocols(keys, enabled = keys) {
     for (const section of protocolSections) {
         const key = section.id.slice('protocol-'.length);
@@ -746,7 +743,7 @@ if (ruleChoice) {
         saveTypeItem(button, payload, ({rule}) => {
             const template = fields.querySelector('[data-rule-field="host_template"]');
             data.rules[rule.id] = rule;
-            ruleChoice.add(new Option(template.selectedOptions[0].text + ' (#' + rule.id + ')', rule.id));
+            ruleChoice.add(new Option(template.selectedOptions[0].text, rule.id));
             ruleChoice.value = String(rule.id);
             ruleChoice.dispatchEvent(new Event('change', {bubbles:true}));
             drafts.delete('new');
@@ -806,6 +803,7 @@ if (diagnosticsPicker) {
         }
         form.querySelector('.diagnostics-settings').dispatchEvent(new Event('change', {bubbles:true}));
         diagnosticsPicker.close();
+        if (!form.hidden) form.closest('.type-diagnostics').open = true;
     });
     form.addEventListener('change', refreshRows);
     refreshRows();

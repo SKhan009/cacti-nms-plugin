@@ -55,7 +55,7 @@
         let pending = new Set(); let expanded = null; let internal = false;
         const rows = new Map();
         const catalogue = () => [...editor.options].filter(option => /^[1-9]\d*$/.test(option.value));
-        const caption = id => [...editor.options].find(option => option.value === id)?.textContent.trim() || 'Rule #' + id;
+        const caption = id => [...editor.options].find(option => option.value === id)?.textContent.trim() || 'Unavailable rule';
         function choose(id) {
             if (editor.value === id) return;
             internal = true;
@@ -79,16 +79,14 @@
             const ids = [...selected];
             if (editor.value === 'new') ids.push('new');
             if (!ids.includes(expanded)) expanded = null;
-            for (const [index, id] of ids.entries()) {
+            for (const id of ids) {
                 const row = document.createElement('section'); row.className = 'type-rule-row';
                 const header = document.createElement('div'); header.className = 'type-rule-row-heading';
                 const toggle = button('', 'type-rule-toggle');
                 toggle.id = key + '-rule-' + id;
                 const chevron = document.createElement('span'); chevron.className = 'accordion-chevron'; chevron.setAttribute('aria-hidden','true');
-                const number = document.createElement('span'); number.textContent = (index + 1) + ')'; number.setAttribute('aria-hidden','true');
                 const name = document.createElement('span'); name.textContent = id === 'new' ? 'New ' + kind.toLowerCase() + ' rule' : caption(id);
-                toggle.append(chevron, number, name);
-                const badge = document.createElement('span'); badge.className = 'type-rule-badge'; badge.textContent = id === 'new' ? 'New rule' : 'Rule #' + id;
+                toggle.append(chevron, name);
                 const remove = button('', 'type-rule-remove');
                 remove.setAttribute('aria-label', 'Remove ' + (id === 'new' ? 'new rule' : caption(id)));
                 remove.title = 'Remove from device type';
@@ -99,7 +97,7 @@
                 const content = document.createElement('div'); content.id = toggle.id + '-details'; content.hidden = true;
                 content.setAttribute('role','region'); content.setAttribute('aria-labelledby',toggle.id);
                 toggle.setAttribute('aria-controls',content.id); toggle.setAttribute('aria-expanded','false');
-                header.append(toggle,badge,remove); row.append(header,content); list.append(row);
+                header.append(toggle,remove); row.append(header,content); list.append(row);
                 rows.set(id,{toggle,content});
                 toggle.addEventListener('click', () => {
                     if (expanded === id) {

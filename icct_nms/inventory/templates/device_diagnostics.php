@@ -136,7 +136,7 @@ if (!$canReadDiagnostics): ?>
                             </span>
                         </summary>
                         <div class="device-record-body">
-                            <h4>Result #<?= (int) $run['id'] ?></h4>
+                            <h4>Diagnostic result</h4>
                             <?php $readingId = 'diagnostic-result-' . (int) $run['id']; ?>
                             <div class="diagnostic-reading">
                                 <div

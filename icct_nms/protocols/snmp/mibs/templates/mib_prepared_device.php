@@ -52,7 +52,7 @@ $deviceSourceCount = count(array_unique($deviceSources)); ?>
             <label class="field">
                 <span
                     class="field-label"
-                    data-field-help="Name of the device template saved in Cacti when you complete Add or Save.">Device Template Name *</span>
+                    data-field-help="<?= icct_nms_h($deviceFields['name']['help']) ?>">Device Template Name *</span>
                 <input
                     name="device_name"
                     aria-label="Device Template Name"
@@ -67,7 +67,7 @@ $deviceSourceCount = count(array_unique($deviceSources)); ?>
                 <label class="field">
                     <span
                         class="field-label"
-                        data-field-help="Device class offered by the installed Cacti core for this device template."><?= icct_nms_h($deviceFields['class']['label']) ?></span>
+                        data-field-help="<?= icct_nms_h($deviceFields['class']['help']) ?>"><?= icct_nms_h($deviceFields['class']['label']) ?></span>
                     <select
                         name="device_class"
                         aria-label="Device Template Class">

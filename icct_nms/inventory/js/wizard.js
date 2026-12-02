@@ -95,8 +95,9 @@
             };
         });
         const applyButton = document.getElementById('apply-device-protocols');
-        const networkProtocols = JSON.parse(applyButton?.dataset.networkProtocols || '[]');
-        const applyTypeProtocols = (applyTemplate = true) => {
+        const networkProtocols = JSON.parse(document.getElementById('protocol-workspace')?.dataset.networkProtocols || '[]');
+        const suggestedStates = new Map();
+        const applyTypeProtocols = (applyTemplate = true, unconfiguredOnly = false) => {
             const profile = profiles.find(item => item.name === basic.elements.device_type.value &&
                 String(item.category_id) === basic.elements.category_id.value);
             basicDefaults.forEach(apply => apply(profile));
@@ -108,27 +109,46 @@
                     template.dispatchEvent(new Event('change', { bubbles: true }));
                 }
             }
-            for (const name of suggested) {
-                if (!startingPanels.has(name) && protocolInitial.get(name)?.hidden) document.getElementById(name).hidden = true;
-            }
-            suggested = new Set();
-            for (const key of new Set([...(profile?.protocols || []), ...networkProtocols])) {
-                const panel = document.getElementById('protocol-' + key);
-                if (panel?.hidden) {
-                    panel.hidden = false;
-                    suggested.add(panel.id);
+            if (!unconfiguredOnly) {
+                for (const name of suggested) {
+                    if (!startingPanels.has(name) && protocolInitial.get(name)?.hidden) document.getElementById(name).hidden = true;
                 }
-            }
-            for (const [field, prior] of previousFields) {
-                if (field[prior.property] === prior.applied) {
-                    field[prior.property] = prior.original;
-                    field.dispatchEvent(new Event('change', { bubbles: true }));
+                for (const [toggle, prior] of suggestedStates) {
+                    if (toggle.checked === prior.applied) {
+                        toggle.checked = prior.original;
+                        toggle.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
                 }
+                suggestedStates.clear();
+                suggested = new Set();
+                const enabledProtocols = new Set([...(profile?.protocols || []), ...networkProtocols]);
+                for (const key of new Set([...(profile?.configured_protocols || profile?.protocols || []), ...networkProtocols])) {
+                    const panel = document.getElementById('protocol-' + key);
+                    if (panel?.hidden) {
+                        panel.hidden = false;
+                        suggested.add(panel.id);
+                    }
+                    const toggle = panel?.querySelector('.protocol-enable input');
+                    if (toggle) {
+                        const original = toggle.checked;
+                        toggle.checked = enabledProtocols.has(key);
+                        suggestedStates.set(toggle, { original, applied: toggle.checked });
+                        toggle.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+                for (const [field, prior] of previousFields) {
+                    if (field[prior.property] === prior.applied) {
+                        field[prior.property] = prior.original;
+                        field.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+                previousFields.clear();
             }
-            previousFields.clear();
             for (const [section, values] of Object.entries(profile?.protocol_settings || {})) {
                 const action = section === 'snmp_notifications' ? 'trap_sender' : section;
                 const form = forms.find(item => item.elements.action?.value === action);
+                if (unconfiguredOnly && (!form || form.closest('.protocol-item')?.hidden ||
+                    form.closest('.protocol-item')?.dataset.enabled !== '0')) continue;
                 if (!form || ((id || basic.elements.discovery_result) &&
                     form.closest('.protocol-item')?.dataset.saved === '1')) continue;
                 for (const [key, value] of Object.entries(values)) {
@@ -153,6 +173,11 @@
             document.getElementById('add-protocol').click();
         });
         if (!id) applyTypeProtocols();
+        else {
+            // Disabled, never-configured assignments still expose their type settings on reload.
+            applyTypeProtocols(false, true);
+            for (const form of forms) baseline.set(form, snapshot(form));
+        }
     }
     if (!id) {
         for (const [name, state] of protocolInitial) {
@@ -404,6 +429,7 @@
         const active = changed.filter(
             (f) =>
                 f === basic ||
+                // Notification reception has its own enable control, independent of SNMP polling.
                 f.elements.action?.value === 'trap_sender' ||
                 !f.closest('.protocol-item') ||
                 f.closest('.protocol-item').querySelector('.protocol-enable input')?.checked,
@@ -447,7 +473,14 @@
                     data.set('action', 'toggle_protocol');
                     data.set('enabled', enabled ? '1' : '0');
                 } else continue;
-                await post(data);
+                if (name === 'protocol-snmp' && data.get('action') === 'toggle_protocol' && enabled) {
+                    const snmp = forms.find(form => form.elements.action?.value === 'snmp');
+                    const settings = new FormData(snmp);
+                    settings.set('enable_protocol', '1');
+                    await post(settings);
+                } else {
+                    await post(data);
+                }
                 protocolInitial.set(name, { hidden: p.hidden, enabled });
                 saved++;
             }

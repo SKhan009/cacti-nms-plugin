@@ -16,7 +16,7 @@
             <option value="new" <?= $selectedRule === 'new' ? 'selected' : '' ?>>Create device rule</option>
             <?php foreach ($rules as $rule): ?>
                 <option value="<?= (int) $rule['id'] ?>" <?= $selectedRule === (string) $rule['id'] ? 'selected' : '' ?>>
-                    <?= icct_nms_h(($rule['name'] ?? 'Deleted template') . ' (#' . $rule['id'] . ')') ?>
+                    <?= icct_nms_h(($rule['name'] ?? 'Deleted template')) ?>
                 </option>
             <?php endforeach; ?>
         </select>

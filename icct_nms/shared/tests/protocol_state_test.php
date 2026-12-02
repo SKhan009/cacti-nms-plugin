@@ -1,0 +1,57 @@
+<?php
+if (PHP_SAPI !== 'cli') exit(1);
+set_error_handler(static function ($n, $m, $f, $l) { throw new ErrorException($m, 0, $n, $f, $l); });
+require __DIR__ . '/../../protocols/shared/services/backend/protocol_state.php';
+require __DIR__ . '/../../inventory/discovery/services/automation_onboarding.php';
+require_once __DIR__ . '/../../protocols/shared/services/protocol_service.php';
+$meta = []; $writes = [];
+function db_fetch_cell_prepared($sql, $args) { return $GLOBALS['meta'][$args[0]] ?? ''; }
+function db_fetch_assoc($sql) { return []; }
+function icct_backend_category_execute($sql, $args = []) {
+    $GLOBALS['writes'][] = [$sql, $args];
+    if (str_contains($sql, 'INTO plugin_icct_nms_meta')) $GLOBALS['meta'][$args[0]] = $args[1];
+}
+function icct_backend_require_management($realm = 3) {}
+function icct_backend_require_device_access($id) {}
+function icct_backend_device_save($id, $values) { $GLOBALS['savedHost'] = $values; return $id; }
+function checkState($value, $message) { if (!$value) throw new RuntimeException($message); }
+foreach (['snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'cdp', 'lldp'] as $protocol) {
+    checkState(icct_backend_protocol_enabled(7, $protocol), 'Legacy state remains enabled');
+    icct_backend_protocol_state_write(7, $protocol, false);
+    $action = in_array($protocol, ['cdp', 'lldp']) ? 'discovery' : $protocol;
+    try {
+        icct_backend_require_protocol_write(7, $action, ['discovery_protocol' => $protocol]);
+        throw new LogicException('Disabled write accepted: ' . $protocol);
+    } catch (RuntimeException $expected) {}
+    icct_backend_protocol_state_write(7, $protocol, true);
+    icct_backend_require_protocol_write(7, $action, ['discovery_protocol' => $protocol]);
+}
+$native = ['id'=>7, 'snmp_version'=>3, 'snmp_username'=>'test-user', 'snmp_context'=>'preserved'];
+icct_nms_toggle_protocol(7, $native, ['protocol'=>'snmp', 'enabled'=>'0']);
+checkState($savedHost['snmp_version'] === 0 && $savedHost['snmp_context'] === 'preserved', 'Disable stops native polling without dropping settings');
+icct_nms_toggle_protocol(7, $savedHost, ['protocol'=>'snmp', 'enabled'=>'1']);
+checkState($savedHost['snmp_version'] === 3 && $savedHost['snmp_username'] === 'test-user', 'Re-enable restores native version and settings');
+icct_backend_protocol_state_write(7, 'snmp', false);
+foreach (['discovery'] as $action) {
+    try { icct_backend_require_protocol_write(7, $action, []); throw new LogicException('Disabled SNMP child accepted'); }
+    catch (RuntimeException $expected) {}
+}
+icct_backend_require_protocol_write(7, 'snmp', ['enable_protocol' => '1']);
+checkState(!icct_backend_protocol_enabled(7, 'snmp'), 'Validation permission must not itself enable polling');
+icct_backend_require_protocol_write(7, 'diagnostics', []);
+icct_backend_require_protocol_write(7, 'trap_sender', []); // Independent receiver control.
+$type = ['name'=>'Test', 'category_id'=>1, 'protocols'=>[], 'configured_protocols'=>['snmp', 'syslog', 'ntp']];
+$meta['device_type_profiles'] = json_encode(['test'=>$type]);
+$meta['discovery_network_4'] = json_encode(['onboard_type'=>'test']);
+checkState(icct_nms_automation_defaults(4)[1] === [], 'Legacy syslog extra must not override a disabled type');
+$meta['discovery_network_4'] = json_encode(['onboard_type'=>'test', 'onboard_protocols'=>['ssh']]);
+checkState(icct_nms_automation_defaults(4)[1] === [], 'Legacy extras cannot override the selected preset');
+$meta['discovery_network_4'] = json_encode(['onboard_type'=>'test', 'onboard_protocols'=>[]]);
+icct_nms_automation_host_created(['id'=>8,'hostname'=>'192.0.2.8','poller_id'=>1,'snmp_version'=>2], 4);
+foreach ($type['configured_protocols'] as $protocol) checkState(!icct_backend_protocol_enabled(8, $protocol), 'Automatic onboarding ignores disabled ' . $protocol);
+checkState($meta['protocol_snmp_version_8'] === '2', 'Native SNMP version retained for re-enable');
+checkState(count(array_filter($writes, fn($w)=>$w[0]==='UPDATE host SET snmp_version=0 WHERE id=?'))===1, 'Native SNMP polling stopped');
+$type['protocols'] = ['ntp'];
+$meta['device_type_profiles'] = json_encode(['test'=>$type]);
+checkState(icct_nms_automation_defaults(4)[1] === ['ntp'], 'Network reads current enabled defaults');
+echo "PASS: protocol write guards, disable/re-enable state and network onboarding defaults.\n";

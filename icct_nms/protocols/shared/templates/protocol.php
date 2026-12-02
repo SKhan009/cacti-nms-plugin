@@ -129,6 +129,8 @@ $protocolPresetHelp = static function (string $key, string $label) use ($presetM
 $protocolStates = [];
 foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as $key) {
     $protocolStates[$key] = icct_backend_protocol_enabled($id, $key);
+    // Disabled assignments must remain reachable so they can be re-enabled.
+    if (!$presetMode && !$protocolStates[$key]) $protocolDraft[] = $key;
 } ?>
 <?php if (!$presetMode): ?>
     <script
@@ -154,7 +156,7 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
         value="" />
 </form>
 <div class="device-form protocol-form">
-    <div id="protocol-workspace">
+    <div id="protocol-workspace" data-network-protocols="<?= icct_nms_h(json_encode($networkProtocolChoices ?? ($prefill['onboard_protocols'] ?? []))) ?>">
         <?php if (!empty($networkProtocolChoices)): ?>
             <div class="network-protocol-summary" aria-label="Network protocol defaults">
                 <?php foreach ($networkProtocolChoices as $key):

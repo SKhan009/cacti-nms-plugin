@@ -19,7 +19,7 @@
     <?php
     $selected = icct_backend_diag_tools($diag['tools'] ?? '');
     $groups = [
-        ['Ping (Packets)', ['ping' => 'Ping (Packets)'], 'ping_count', 'Ping (Packets)', 1, 10],
+        ['Ping', ['ping' => 'Ping'], 'ping_count', 'Ping count', 1, 10],
         [
             'Traceroute (Hops)',
             [

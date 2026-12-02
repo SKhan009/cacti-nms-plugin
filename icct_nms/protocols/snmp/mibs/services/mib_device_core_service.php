@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../../shared/services/native_field_help.php';
+
 /** Native graph templates are offered by identity, never matched by display name. */
 function icct_mib_device_graph_options($bundle, $records)
 {
@@ -228,7 +230,7 @@ function icct_mib_device_core_fields()
         preg_match('/(?:var)?char\((\d+)\)/i', $columns[$key], $length);
         $fields[$key] = [
             'label' => strip_tags($field['friendly_name']),
-            'help' => strip_tags($field['description'] ?? ''),
+            'help' => icct_nms_help_plain_text($field['description'] ?? ''),
             'choices' => $field['array'] ?? null,
             'default' => $field['default'] ?? '',
             'max_length' => (int) ($length[1] ?? ($field['max_length'] ?? 255)),

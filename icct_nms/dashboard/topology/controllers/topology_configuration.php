@@ -21,6 +21,21 @@ try {
     }
     $management = is_realm_allowed(3);
     $automation = is_realm_allowed(23);
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['type_protocol_states'])) {
+        icct_backend_require_management(23);
+        $states = [];
+        foreach (icct_nms_device_types() as $key => $type) {
+            $states[$key] = [
+                'protocols' => array_values($type['protocols'] ?? []),
+                'configured' => array_values($type['configured_protocols'] ?? $type['protocols'] ?? []),
+            ];
+        }
+        header('Content-Type: application/json');
+        header('Cache-Control: no-store');
+        echo json_encode(['types' => $states], JSON_THROW_ON_ERROR);
+        exit();
+    }
+
     if ($tab === 'map') {
         if (!is_realm_allowed(3)) {
             http_response_code(403);
