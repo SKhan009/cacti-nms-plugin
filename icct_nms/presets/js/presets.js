@@ -45,7 +45,7 @@ const typeSaveButton = document.querySelector('#save-device-type');
 function updateTypeSaveState() {
     if (!typeEditor || !typeSaveButton) return;
     typeSaveButton.textContent = typeEditor.elements.type_id.value ? 'Save' : 'Add';
-    typeSaveButton.disabled = !typeEditor.elements.type_name.value.trim();
+    typeSaveButton.disabled = false;
 }
 typeEditor?.elements.type_name.addEventListener('input', updateTypeSaveState);
 const typeList = document.querySelector('.device-types-list');
@@ -321,10 +321,26 @@ function nextTypeStep() {
 }
 document.querySelector('#type-next')?.addEventListener('click', nextTypeStep);
 document.querySelector('#type-previous')?.addEventListener('click', () => showTypeStep(typeStep - 1));
-typeEditor?.addEventListener('invalid', (event) => {
-    const panel = event.target.closest('[data-type-panel]');
-    if (panel?.hidden) showTypeStep(Number(panel.id.slice(-1)));
-}, true);
+// Validate one field at a time so an error in a hidden step can be focused.
+// Native validation of every hidden panel can leave the user on the wrong step.
+if (typeEditor) typeEditor.noValidate = true;
+function validateTypeSubmission(event) {
+    const name = typeEditor.elements.type_name;
+    name.setCustomValidity(name.value.trim() ? '' : 'Enter a device type name.');
+    for (const field of Array.from(typeEditor.elements)) {
+        if (!field.willValidate || field.validity.valid) continue;
+        event.preventDefault();
+        const panel = field.closest('[data-type-panel]');
+        if (panel) showTypeStep(Number(panel.id.slice(-1)));
+        field.reportValidity();
+        field.focus();
+        return;
+    }
+}
+typeEditor?.elements.type_name.addEventListener('input', () => {
+    typeEditor.elements.type_name.setCustomValidity('');
+});
+typeEditor?.addEventListener('submit', validateTypeSubmission);
 function updateTypeIcon() {
     if (!typeEditor) return;
     const option = [...iconGrid.querySelectorAll('[data-icon]')].find(
