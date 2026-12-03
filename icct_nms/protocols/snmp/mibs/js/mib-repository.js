@@ -880,6 +880,8 @@
             group.sources.push(source);
         });
     }
+    const graphHelp = root.querySelector('[aria-label="Graph selection information"]');
+    const displayGraphName = name => name.replace(/(?: \(group \d+\))+$/i, '');
     const selectedSources = new Set();
     const combine = root.querySelector('[data-grouping-combine]');
     const addGraph = root.querySelector('[data-graph-add]');
@@ -894,11 +896,11 @@
                 'mib-graph-list-item' + (i === active ? ' selected' : ''),
             );
             button.type = 'button';
-            button.title = g.name;
+            button.title = displayGraphName(g.name);
             button.hidden = !g.name.toLowerCase().includes(search.value.trim().toLowerCase());
             button.setAttribute('aria-pressed', String(i === active));
             button.append(
-                el('span', g.name),
+                el('span', displayGraphName(g.name)),
                 el('small', '[' + g.sources.length + ' Data Sources]'),
             );
             button.addEventListener('click', () => {
@@ -910,7 +912,7 @@
             if (editing) {
                 const check = el('input');
                 check.type = 'checkbox';
-                check.setAttribute('aria-label', 'Select ' + g.name);
+                check.setAttribute('aria-label', 'Select ' + displayGraphName(g.name));
                 const selectedCount = g.sources.filter(source => selectedSources.has(source)).length;
                 check.checked = selectedCount === g.sources.length;
                 check.indeterminate = selectedCount > 0 && !check.checked;
@@ -1080,7 +1082,11 @@
         };
         root.querySelectorAll('[data-graph-edit-only]').forEach((n) => (n.hidden = !editing));
         const heading = el('header', undefined, 'mib-graph-heading');
-        heading.append(el('h2', group.name));
+        const titleRow = el('div', undefined, 'mib-graph-title');
+        titleRow.append(el('h2', displayGraphName(group.name)));
+        graphHelp.hidden = !editing;
+        titleRow.append(graphHelp);
+        heading.append(titleRow);
         const edit = el('button', undefined, 'mib-graph-edit button');
         edit.type = 'button';
         edit.setAttribute('aria-label', editing ? 'Save graph template' : 'Edit graph template');
@@ -1116,14 +1122,14 @@
         editor.append(heading);
         const title = el(
             'h3',
-            editing ? 'Graph Template - ' + group.name : 'Graph Template Details',
+            editing ? 'Graph Template - ' + displayGraphName(group.name) : 'Graph Template Details',
         );
         if (!editing) editor.append(title);
         const details = el('div', undefined, 'mib-graph-template-details'),
             label = el('label', undefined, 'field');
         label.append(el('span', 'Graph Template Name', 'field-label'));
         const name = el('input');
-        name.value = group.name;
+        name.value = displayGraphName(group.name);
         name.maxLength = 190;
         name.required = true;
         name.setAttribute('aria-label', 'Graph Template Name');
@@ -1134,7 +1140,7 @@
             updateList();
         });
         if (editing) label.append(name);
-        else label.append(el('p', group.name));
+        else label.append(el('p', displayGraphName(group.name)));
         details.append(label);
         for (const key of ['multiple', 'test_source']) {
             const definition = model.graphFields[key];
@@ -1165,7 +1171,7 @@
         if (!editing) editor.append(details);
         const itemHeading = el(
             'h3',
-            'Graph Template Items' + (editing ? ' [' + group.name + ']' : ''),
+            'Graph Template Items' + (editing ? ' [' + displayGraphName(group.name) + ']' : ''),
         );
         editor.append(itemHeading);
         if (editing) {

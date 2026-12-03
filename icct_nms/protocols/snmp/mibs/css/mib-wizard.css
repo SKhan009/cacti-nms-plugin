@@ -3738,3 +3738,14 @@
 .mib-view-fields :disabled {
     opacity: 1;
 }
+
+.mib-graph-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.mib-graph-title > .mib-prepared-help {
+    flex-shrink: 0;
+    margin: 0;
+}
