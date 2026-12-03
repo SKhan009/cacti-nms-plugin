@@ -56,7 +56,7 @@ $ntpSshEnabled = empty($presetMode) && !empty($id) && $ntpSsh &&
                 <?php $ntpHelpText = 'Enter a fixed NTP server IP or hostname, including a Cacti server running an NTP service. Queries use the saved port automatically.';
                 require __DIR__ . '/help.php'; ?>
             </span>
-            <input name="server_address" maxlength="253" value="<?= icct_nms_h($ntp['server_address'] ?? '') ?>"
+            <input name="server_address" maxlength="253" value="<?= icct_nms_h(icct_nms_ntp_form_server_address($ntp ?? [])) ?>"
                 required>
         </label>
 

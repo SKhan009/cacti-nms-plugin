@@ -245,3 +245,9 @@ php /disposable/cacti/plugins/icct_nms/protocols/ntp/tests/ntp_native_integratio
 existing Linux chrony/private SSH fixtures. Run those, the deployed broker, and
 the actual PHP poller/Spine on the target collector before rollout. Portable and
 loopback checks do not substitute for environment-specific tests.
+
+Protocol Presets, Device Types, Add Device and Edit Device all render the same
+`templates/settings.php` component. `icct_nms_ntp_form_server_address()` supplies
+the fixed address on initial render, and shared `js/settings.js` handles method
+changes and inherited settings. All save paths normalize through
+`icct_nms_ntp_form_values()`; obsolete DHCP flags cannot clear a saved address.

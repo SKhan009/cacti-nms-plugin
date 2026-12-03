@@ -19,6 +19,13 @@ function icct_nms_ntp_cacti_address(): string
     return filter_var($address, FILTER_VALIDATE_IP) ? $address : '';
 }
 
+/** Shared fixed endpoint for protocol presets, device types and add/edit forms. */
+function icct_nms_ntp_form_server_address(array $settings): string
+{
+    $address = trim((string) ($settings['server_address'] ?? ''));
+    return $address !== '' ? $address : icct_nms_ntp_cacti_address();
+}
+
 function icct_nms_ntp_options(array $input, array $previous = []): array
 {
     $retention = $input['retention_days'] ?? $previous['retention_days'] ?? 30;

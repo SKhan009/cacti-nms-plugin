@@ -20,3 +20,7 @@ $normalized=icct_nms_ntp_form_values(['ntp_source_addressing'=>'dhcp','server_ad
 syncCheck($normalized['server_address']==='old.example' && $normalized['expected_source']==='192.0.2.1' && !isset($normalized['ntp_source_addressing']),'Legacy addressing flag cleared the fixed server');
 syncCheck(in_array('graphs',icct_nms_ntp_setting_fields(),true) && in_array('retention_days',icct_nms_ntp_setting_fields(),true),'Type settings omit graph/retention values');
 echo "PASS: shared NTP settings, scoped FCAPS updates, no-op preservation, custom-rule protection and fixed server preservation.\n";
+
+$_SERVER['SERVER_ADDR'] = '192.0.2.10';
+syncCheck(icct_nms_ntp_form_server_address([]) === '192.0.2.10', 'Empty fixed server must default to Cacti');
+syncCheck(icct_nms_ntp_form_server_address(['server_address'=>' time.example.test ']) === 'time.example.test', 'Explicit NTP server must be preserved');

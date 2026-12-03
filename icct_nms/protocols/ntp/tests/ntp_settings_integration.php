@@ -4,7 +4,7 @@ require __DIR__ . '/ntp_native_integration.php';
 require_once __DIR__ . '/../../../presets/services/device_type_service.php';
 require_once __DIR__ . '/../../../shared/services/bootstrap.php';
 $draft=['ntp_method'=>'udp','timeout'=>7,'interval_seconds'=>$cadence,'stale_seconds'=>max(900,$cadence+30),
-    'ntp_source_addressing'=>'static','server_address'=>'time.example.test','server_port'=>124,
+    'server_address'=>'time.example.test','server_port'=>124,
     'maximum_offset_ms'=>'125','maximum_delay_ms'=>'75','alarm_unsynchronized'=>'0','expected_source'=>'',
     'retention_days'=>90,'ntp_graph_selection'=>1,'graphs'=>['offset','delay']];
 $name='NTP shared settings QA '.$id;
@@ -32,6 +32,8 @@ nativeCheck(icct_nms_ntp_assignment($newId)===$assignment,'Type edit changed an 
 $render=function($mode)use($saved,$newId){$id=$mode==='edit'?$newId:0;$presetMode=in_array($mode,['preset','type'],true);$typeProtocolEditor=$mode==='type';$ntpSaved=$mode==='edit';$ntpLimitMultiple=[];$ntp=$saved;$ntpAssignment=[];ob_start();require __DIR__.'/../templates/settings.php';return ob_get_clean();};
 foreach(['preset','type','add','edit'] as $mode){
  $html=$render($mode);
+ nativeCheck(!str_contains($html,'ntp_source_addressing') && !str_contains($html,'DHCP'),'Addressing selector remains in '.$mode);
+ nativeCheck(str_contains($html,'value="time.example.test"'),'Fixed server lost in '.$mode);
  nativeCheck(!str_contains($html,'name="stale_seconds"'),'Separate stale setting still present in '.$mode);
  nativeCheck(!str_contains($html,'<option value="auto"') && !str_contains($html,'ntp_use_as_default'),'Removed choices still present in '.$mode);
  nativeCheck(str_contains($html,'<select name="ntp_method" required>'),'Method dropdown missing in '.$mode);
