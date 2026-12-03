@@ -31,7 +31,14 @@ function element() {
         : selector === '[data-package-notification]' ? notification
         : selector === '[data-package-availability]' ? availability
         : selector === '[data-package-action="verify"]' ? actions[0] : element();
-    page.querySelectorAll = selector => selector === '[data-package-action]' ? actions : [];
+    const profileInstall = Object.assign(element(), { dataset: { packageAction: 'install', target: 'bandwidth' } });
+    const profile = element();
+    profile.dataset.packageVersionProfile = 'bandwidth';
+    profile.querySelectorAll = selector => selector === '[data-rpm]'
+        ? ['iperf3', 'netperf'].map(rpm => Object.assign(element(), {dataset: {rpm}}))
+        : [actions[1], actions[2], profileInstall];
+    page.querySelectorAll = selector => selector === '[data-package-action]' ? [...actions, profileInstall]
+        : selector === '[data-package-profile]' ? [profile] : [];
     let state = { available: false, message: 'Missing media' };
     let failure = false;
     let posts = 0;
@@ -46,10 +53,26 @@ function element() {
     const settle = () => new Promise(setImmediate);
     const refresh = async () => { await timers.shift()(); await settle(); };
     await settle();
-    assert.ok(actions.every(b => !b.disabled), 'Unavailable runner must leave actions clickable');
+    assert.ok(actions[1].disabled && profileInstall.disabled, 'Unknown inventory must disable install');
+    assert.ok(!actions[0].disabled && !actions[2].disabled, 'Other actions retain their behavior');
     failure = true; await refresh();
-    assert.ok(actions.every(b => !b.disabled), 'Status errors must not lock actions');
+    assert.ok(actions[1].disabled && profileInstall.disabled, 'Status errors must disable install');
     failure = false;
+    state = { available: true, inventory_available: true, installed: {iperf3: '1', netperf: '1'},
+        versions: {bandwidth: {iperf3: {installed: ['1'], bundled: ['1']}, netperf: {installed: ['1'], bundled: ['1']}}} };
+    await refresh();
+    assert.ok(actions[1].disabled && profileInstall.disabled, 'Installed RPM and complete profile are disabled');
+    state.installed = {iperf3: '1'};
+    await refresh();
+    assert.ok(actions[1].disabled && !profileInstall.disabled, 'Partial profile enables install only for missing packages');
+    state.installed = {};
+    await refresh();
+    assert.ok(!actions[1].disabled && !profileInstall.disabled, 'Missing bundled packages enable install');
+    state.versions.bandwidth.iperf3.bundled = [];
+    await refresh();
+    assert.ok(actions[1].disabled && profileInstall.disabled, 'Missing offline media disables install');
+    state.versions.bandwidth.iperf3.bundled = ['1'];
+    await refresh();
     const event = button => ({ target: { closest: selector => selector === '[data-package-action]' ? button : null } });
     page.click(event(actions[1]));
     fields.get('[data-package-confirm]').click(); await settle();
@@ -62,5 +85,5 @@ function element() {
     await refresh();
     assert.equal(notification.textContent, 'Uninstall complete.');
     assert.equal(notification.hidden, false, 'Completion remains visible after closing the dialog');
-    console.log('PASS: Package actions remain clickable, duplicate jobs are prevented, and uninstall completion is announced.');
+    console.log('PASS: Install eligibility follows package inventory and media; duplicate jobs are prevented and uninstall completion is announced.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

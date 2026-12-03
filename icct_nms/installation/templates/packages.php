@@ -76,6 +76,7 @@
                                     type="button"
                                     class="button primary"
                                     data-package-action="install"
+                                    disabled
                                     data-target="<?= icct_nms_h($id) ?>"
                                     aria-label="Install <?= icct_nms_h($profile['label']) ?>"><?= !$missing && !empty($status['inventory_available']) ? 'Installed' : 'Install' ?></button>
                                 <button
@@ -120,6 +121,7 @@
                                                         type="button"
                                                         class="button primary"
                                                         data-package-action="install"
+                                    disabled
                                                         data-target="rpm:<?= icct_nms_h($name) ?>"
                                                         aria-label="Install <?= icct_nms_h($name) ?>"><?= $present && !empty($status['inventory_available']) ? 'Installed' : 'Install' ?></button>
                                                     <button

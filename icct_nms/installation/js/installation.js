@@ -141,7 +141,8 @@
                 const missing = selected.filter((name) => !hasPackage(name));
                 const removable = selected.some((name) => state.removable?.includes(name));
                 let reason = '';
-                if (!state.available) reason = state.message || 'Package runner unavailable.';
+                if (install && !state.inventory_available) reason = 'Checking installed packages…';
+                else if (!state.available) reason = state.message || 'Package runner unavailable.';
                 else if (busy) reason = 'A package operation is in progress.';
                 else if (install && !missing.length) reason = 'Already installed.';
                 else if (install && missing.some((name) => !versions[name]?.bundled.length))
@@ -154,7 +155,7 @@
                 }
                 if (install) button.textContent = state.inventory_available && !missing.length ? 'Installed' : 'Install';
                 button.hidden = false;
-                button.disabled = false;
+                button.disabled = install && Boolean(reason);
                 button.dataset.reason = reason;
                 button.title = reason || (install ? 'Install missing packages' : 'Review package removal');
 
@@ -296,7 +297,7 @@
             const message = 'Could not read Offline Packages status. Reload this page or sign in again if your session expired.';
             if (availability.textContent !== message) availability.textContent = message;
             page.querySelectorAll('[data-package-action]').forEach((button) => {
-                button.disabled = false;
+                button.disabled = button.dataset.packageAction === 'install';
             });
         }
         window.setTimeout(refresh, watchedJob ? 1200 : 5000);
@@ -318,6 +319,7 @@
             return;
         }
         const button = event.target.closest('[data-package-action]');
+        if (button?.disabled) return;
         if (button && (submitting || watchedJob || latestJob?.status === 'running')) {
             title.textContent = 'Package operation in progress';
             if (latestJob?.status === 'running') {
