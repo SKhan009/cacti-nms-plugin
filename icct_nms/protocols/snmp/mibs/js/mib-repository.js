@@ -435,7 +435,11 @@
                   (button) => button.dataset.preparedOpen === initial.dataset.preparedChoice,
               )
             : buttons[0];
-        if (first) first.click();
+        const requestedSource = !review.closest('[data-mib-view-fields]')
+            ? new URLSearchParams(location.search).get('edit_source')
+            : null;
+        const requestedButton = buttons.find((button) => button.dataset.preparedSymbol === requestedSource);
+        (requestedButton ?? first)?.click();
         review.querySelector('[data-prepared-search]').addEventListener('input', (event) => {
             const query = event.target.value.trim().toLowerCase();
             buttons.forEach((button) => {
@@ -887,6 +891,11 @@
     const addGraph = root.querySelector('[data-graph-add]');
     const graphToolbar = addGraph.parentElement;
     load();
+    if (canConfigure) {
+        const requestedGraph = new URLSearchParams(location.search).get('edit_graph');
+        active = groups.findIndex((group) => group.name === requestedGraph);
+        editing = active >= 0;
+    }
     function updateList() {
         list.replaceChildren();
         root.querySelector('[data-graph-count]').textContent = sources.length;

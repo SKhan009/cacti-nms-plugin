@@ -16,7 +16,9 @@ $viewEditUrl =
     'protocols/snmp/mibs/controllers/mib_repository.php?' .
     ($viewStage === 1 ? 'select=' : 'generate=') .
     rawurlencode($viewBundle['id']) .
-    ($viewStage === 1 ? '' : '&stage=' . $viewStage . '&review_prepared=1&tab=1');
+    ($viewStage === 1 ? '' : '&stage=' . $viewStage . '&review_prepared=1&tab=1') .
+    ($queryStep ? '&queries=1' : '');
+$viewEditLabel = $queryStep ? 'Edit Data Query Associations' : 'Edit ' . $viewSteps[$viewStage];
 $viewRows = $viewBundle['rows'] ?? [];
 $viewReview = null;
 if ($viewStage > 1 && $viewRows && ($viewStage !== 4 || $queryStep || !empty($viewBundle['host_template_id']))) {
@@ -68,12 +70,12 @@ $renderViewDetails = function ($details) { ?>
             <a
                 class="button"
                 href="protocols/snmp/mibs/controllers/mib_repository.php">Back to Repository</a>
-            <?php if ($management && !$queryStep): ?>
+            <?php if ($management): ?>
                 <a
                     class="button mib-readonly-edit"
                     href="<?= icct_nms_h($viewEditUrl) ?>"
-                    aria-label="Edit <?= icct_nms_h($viewSteps[$viewStage]) ?>"
-                    title="Edit <?= icct_nms_h($viewSteps[$viewStage]) ?>">
+                    aria-label="<?= icct_nms_h($viewEditLabel) ?>"
+                    title="<?= icct_nms_h($viewEditLabel) ?>">
                     <svg
                         viewBox="0 0 24 24"
                         fill="none"

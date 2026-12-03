@@ -107,6 +107,7 @@ foreach ($preparedRecords as $position => $record) {
                                         type="button"
                                         class="mib-browser-leaf<?= $position === $preparedDefaultPosition ? ' selected' : '' ?>"
                                         data-prepared-open="<?= $position ?>"
+                                        data-prepared-symbol="<?= icct_nms_h($record['symbol']) ?>"
                                         aria-pressed="<?= $position === $preparedDefaultPosition ? 'true' : 'false' ?>"
                                         title="<?= icct_nms_h($record['symbol'] . ' · ' . $record['oid']) ?>">
                                         <svg
