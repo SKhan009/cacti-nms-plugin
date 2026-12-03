@@ -466,7 +466,7 @@ document.querySelectorAll('.delete-protocol').forEach((button) => {
         event.preventDefault();
         event.stopPropagation();
         const item = button.closest('.protocol-item');
-        const name = item.querySelector('summary > span:nth-child(2)').textContent.trim();
+        const name = item.querySelector('summary > span:nth-child(2), .protocol-heading > span:nth-child(2)').textContent.trim();
         const accepted = await icctShowMessage({
             title: 'Remove protocol',
             text: `Remove ${name} from this ${item.closest('#type-panel-1') ? 'device type' : 'device'}?`,
@@ -475,6 +475,12 @@ document.querySelectorAll('.delete-protocol').forEach((button) => {
             accept: 'Remove',
         });
         if (!accepted) return;
+        if (item.matches('.protocol-discovery-row') && item.closest('#protocol-defaults')) {
+            const presetForm = item.querySelector('form');
+            presetForm.elements.enabled.value = '0';
+            presetForm.requestSubmit();
+            return;
+        }
         if (item.closest('#type-panel-1, #device-wizard') || item.dataset.saved !== '1') {
             item.hidden = true;
             return;
@@ -1149,8 +1155,12 @@ if (availabilityControl) {
 }
 
 // Discovery defaults persist immediately; collection continues in the background.
-document.querySelectorAll('[data-discovery-auto-save]').forEach((field) => {
-    field.addEventListener('change', () => field.form.requestSubmit());
+document.querySelectorAll('[data-discovery-switch]').forEach((field) => {
+    field.addEventListener('change', () => {
+        const form = document.getElementById(field.dataset.discoverySwitch);
+        form.elements.enabled.value = field.checked ? '1' : '0';
+        form.requestSubmit();
+    });
 });
 
 // Persisted per-device enable controls keep parameters visible but inactive.
@@ -1160,7 +1170,7 @@ if (protocolStatesNode) {
     Object.entries(states).forEach(([protocol, enabled]) => {
         const section = document.querySelector(`#protocol-${protocol}`);
         if (!section) return;
-        const summary = section.querySelector('summary');
+        const summary = section.querySelector('summary, .protocol-heading');
         const label = document.createElement('label');
         label.className = 'protocol-enable';
         const checkbox = document.createElement('input');

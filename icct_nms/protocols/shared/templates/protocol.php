@@ -240,17 +240,26 @@ foreach (
 ):
     if (!isset($pickerChoices[$protocolKey])) continue;
     $isSaved = in_array($protocolKey, $savedMethods, true); ?>
-            <details
-                class="protocol-item"
+            <section
+                class="protocol-item protocol-discovery-row"
                 id="protocol-<?= $protocolKey ?>"
                 data-saved="<?= $isSaved ? '1' : '0' ?>"
                 <?= $isSaved || in_array($protocolKey, $protocolDraft, true) ? '' : 'hidden' ?>
-                <?= $failedProtocol === $protocolKey ? 'open' : '' ?>>
-                <summary>
+                >
+                <div class="protocol-heading">
                     <span
-                        class="accordion-chevron"
+                        class="discovery-row-spacer"
                         aria-hidden="true"></span>
                     <span><?= $protocolLabel ?> <?php $protocolPresetHelp($protocolKey, $protocolLabel); ?></span>
+                    <?php if ($presetMode): ?>
+                        <label class="protocol-enable">
+                            <input type="checkbox" class="switch-input" role="switch"
+                                aria-label="Enable <?= strtoupper($protocolKey) ?> protocol"
+                                data-discovery-switch="discovery-<?= $protocolKey ?>-form"
+                                <?= (string) ($protocolPresets[$protocolKey]['enabled'] ?? '1') === '1' ? 'checked' : '' ?>>
+                            <span class="switch-track" aria-hidden="true"></span>
+                        </label>
+                    <?php endif; ?>
                     <button
                         type="button"
                         class="delete-protocol"
@@ -261,9 +270,9 @@ foreach (
                             <path d="M5 6h14M9 6V3h6v3M7 6l1 15h8l1-15M10 10v7M14 10v7" />
                         </svg>
                     </button>
-                </summary>
-                <div class="protocol-content">
-                    <form method="post">
+                </div>
+                <div class="protocol-content" hidden>
+                    <form method="post" id="discovery-<?= $protocolKey ?>-form">
                         <?php icct_nms_token(); ?>
                         <input
                             type="hidden"
@@ -282,19 +291,11 @@ foreach (
                             name="discovery_protocol"
                             value="<?= $protocolKey ?>" />
                         <?php if ($presetMode): ?>
-                            <label class="field">
-                                <span class="field-label">Status</span>
-                                <span class="select-wrap">
-                                    <select name="enabled" data-discovery-auto-save>
-                                        <option value="1" <?= (string) ($protocolPresets[$protocolKey]['enabled'] ?? '1') === '1' ? 'selected' : '' ?>>Active</option>
-                                        <option value="0" <?= (string) ($protocolPresets[$protocolKey]['enabled'] ?? '1') === '0' ? 'selected' : '' ?>>Inactive</option>
-                                    </select>
-                                </span>
-                            </label>
+                            <input type="hidden" name="enabled" value="<?= (string) ($protocolPresets[$protocolKey]['enabled'] ?? '1') === '1' ? '1' : '0' ?>">
                         <?php endif; ?>
                     </form>
                 </div>
-            </details>
+            </section>
         <?php
 endforeach;
 ?>

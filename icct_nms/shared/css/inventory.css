@@ -9858,3 +9858,19 @@ body:has(#site-editor:not([hidden])) .presets-heading,
     line-height: 1.4;
     overflow-wrap: anywhere;
 }
+
+/* Discovery has no expandable settings; retain the existing protocol row controls. */
+.protocol-discovery-row > .protocol-heading {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-height: 48px;
+    padding: 0 16px;
+}
+.protocol-discovery-row .discovery-row-spacer {
+    width: 7px;
+    flex-shrink: 0;
+}
+.protocol-defaults .protocol-discovery-row .delete-protocol {
+    display: grid;
+}
