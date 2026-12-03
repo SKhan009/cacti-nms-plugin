@@ -3336,10 +3336,6 @@
     flex: 1;
     min-width: 0;
 }
-.mib-device-source-count {
-    flex: 0 0 27%;
-    font-size: 12px;
-}
 .mib-device-origin {
     font-size: 11px;
     border: 1px solid #777;
@@ -3353,9 +3349,6 @@
     }
     .mib-device-associated-list .mib-device-graph-row {
         flex-wrap: wrap;
-    }
-    .mib-device-source-count {
-        flex-basis: auto;
     }
     .mib-device-origin {
         margin-left: auto;

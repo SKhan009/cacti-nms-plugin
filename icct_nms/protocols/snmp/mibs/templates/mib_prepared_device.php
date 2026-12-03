@@ -148,7 +148,6 @@ foreach (
                         data-device-search-name="<?= icct_nms_h($option['name']) ?>"
                         <?= in_array($option['key'], $deviceChosen, true) ? 'checked' : '' ?>>
                     <span class="mib-device-graph-name"><?= ++$position ?>) &nbsp;<?= icct_nms_h($option['name']) ?></span>
-                    <span class="mib-device-source-count">[<?= count($option['sources']) ?> Data Sources]</span>
                     <span class="mib-device-origin"><?= icct_nms_h($option['source']) ?></span>
                 </label>
             <?php endforeach;
