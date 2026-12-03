@@ -3760,3 +3760,28 @@
     flex-shrink: 0;
     margin: 0;
 }
+
+.mib-graph-add-toolbar {
+    margin-bottom: 16px;
+}
+.mib-view-fields .mib-graph-add-toolbar {
+    display: none;
+}
+.mib-graph-disclosure > .mib-graph-list-item {
+    position: relative;
+    padding-right: 30px;
+}
+.mib-graph-disclosure > .mib-graph-list-item::after {
+    content: '';
+    position: absolute;
+    right: 13px;
+    top: 18px;
+    width: 7px;
+    height: 7px;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    transform: rotate(45deg);
+}
+.mib-graph-disclosure > .mib-graph-list-item[aria-expanded='true']::after {
+    transform: rotate(225deg);
+}

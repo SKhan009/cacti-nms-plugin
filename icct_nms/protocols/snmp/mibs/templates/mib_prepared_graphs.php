@@ -72,9 +72,7 @@ $cfTypes = array_intersect_key($consolidation_functions, array_flip([1, 2, 3, 4]
     </aside>
     <div class="mib-graph-details">
         <div
-            class="mib-graph-toolbar"
-            data-graph-edit-only
-            hidden>
+            class="mib-graph-toolbar mib-graph-add-toolbar">
             <button
                 type="button"
                 class="button"
@@ -90,7 +88,7 @@ $cfTypes = array_intersect_key($consolidation_functions, array_flip([1, 2, 3, 4]
             data-tooltip="<?= icct_nms_h(!empty($readyDraft['saved_edit'])
                     ? 'Existing source groups are retained. Create a new template to split or combine sources.'
                     : 'Choose the data sources for each graph. Combined indexed sources must share a table entry and polling profile.') ?>">ⓘ</span>
-        <div data-graph-editor></div>
+        <div id="mib-graph-editor" data-graph-editor></div>
     </div>
     <div
         hidden

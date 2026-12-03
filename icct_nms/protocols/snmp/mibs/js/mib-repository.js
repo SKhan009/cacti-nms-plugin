@@ -882,6 +882,7 @@
     }
     const graphHelp = root.querySelector('[aria-label="Graph selection information"]');
     const displayGraphName = name => name.replace(/(?: \(group \d+\))+$/i, '');
+    const canConfigure = !root.closest('[data-mib-view-fields]');
     const selectedSources = new Set();
     const addGraph = root.querySelector('[data-graph-add]');
     load();
@@ -897,18 +898,23 @@
             button.type = 'button';
             button.title = displayGraphName(g.name);
             button.hidden = !g.name.toLowerCase().includes(search.value.trim().toLowerCase());
-            button.setAttribute('aria-pressed', String(i === active));
+            button.setAttribute('aria-expanded', String(i === active));
+            button.setAttribute('aria-controls', editor.id);
             button.append(
                 el('span', displayGraphName(g.name)),
                 el('small', '[' + g.sources.length + ' Data Sources]'),
             );
             button.addEventListener('click', () => {
-                active = i;
+                if (i !== active || groups.length > 1) {
+                    active = i === active ? -1 : i;
+                    editing = false;
+                }
                 render();
+                list.querySelectorAll('.mib-graph-list-item')[i]?.focus();
             });
-            const row = el('div', undefined, 'mib-graph-selection-row');
+            const row = el('div', undefined, 'mib-graph-selection-row' + (groups.length > 1 ? ' mib-graph-disclosure' : ''));
             row.hidden = button.hidden;
-            if (editing) {
+            if (canConfigure) {
                 const check = el('input');
                 check.type = 'checkbox';
                 check.setAttribute('aria-label', 'Select ' + displayGraphName(g.name));
@@ -1123,7 +1129,7 @@
             'h3',
             editing ? 'Graph Template - ' + displayGraphName(group.name) : 'Graph Template Details',
         );
-        if (!editing) editor.append(title);
+        editor.append(title);
         const details = el('div', undefined, 'mib-graph-template-details'),
             label = el('label', undefined, 'field');
         label.append(el('span', 'Graph Template Name', 'field-label'));
@@ -1167,7 +1173,7 @@
             } else item.append(el('p', options[key] === 'on' ? 'Enabled' : 'Disabled'));
             details.append(item);
         }
-        if (!editing) editor.append(details);
+        editor.append(details);
         const itemHeading = el(
             'h3',
             'Graph Template Items' + (editing ? ' [' + displayGraphName(group.name) + ']' : ''),
@@ -1333,7 +1339,6 @@
         mappings.classList.add('mib-graph-input-list');
         editor.insertBefore(inputsHeading, itemHeading);
         editor.insertBefore(mappings, itemHeading);
-        if (editing) editor.append(title, details);
         let section = null,
             grid = null;
         Object.entries(model.graphFields).forEach(([key, definition]) => {
@@ -1412,7 +1417,7 @@
     }
     addGraph.addEventListener('click', () => {
         const selected = sources.filter(source => selectedSources.has(source));
-        if (!editing || !selected.length) return;
+        if (!canConfigure || !selected.length) return;
         // Group identity is the graph name. Reserve names used by unselected sources.
         const used = new Set(sources.filter(source => !selectedSources.has(source))
             .map(source => value(source, 'graph_name').trim().toLowerCase()));
