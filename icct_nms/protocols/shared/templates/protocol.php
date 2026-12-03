@@ -134,7 +134,7 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
     // Disabled assignments must remain reachable so they can be re-enabled.
     if (!$presetMode && !$protocolStates[$key] && !in_array($key, $removedProtocols, true)) $protocolDraft[] = $key;
 } ?>
-<?php if ($presetMode): ?>
+<?php if ($presetMode && empty($typeProtocolEditor)): ?>
     <?php $presetSwitchStates = [];
     foreach (['snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'] as $presetSwitchProtocol) {
         $presetSwitchStates[$presetSwitchProtocol] = (string) db_fetch_cell_prepared(
@@ -268,7 +268,7 @@ foreach (
                         class="discovery-row-spacer"
                         aria-hidden="true"></span>
                     <span><?= $protocolLabel ?> <?php $protocolPresetHelp($protocolKey, $protocolLabel); ?></span>
-                    <?php if ($presetMode): ?>
+                    <?php if ($presetMode && empty($typeProtocolEditor)): ?>
                         <label class="protocol-enable">
                             <input type="checkbox" class="switch-input" role="switch"
                                 aria-label="Enable <?= strtoupper($protocolKey) ?> protocol"

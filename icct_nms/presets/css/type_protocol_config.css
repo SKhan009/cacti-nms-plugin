@@ -31,12 +31,12 @@ body:has(#device-type-shell:not([hidden])) .presets-heading,
 #device-type-shell .protocol-form,
 #device-type-shell #protocol-workspace { margin: 0; padding: 0; }
 #device-type-shell .protocol-item { margin: 0; border: 0; border-bottom: 1px solid #e0e0e0; border-radius: 0; }
-#device-type-shell .protocol-item > summary { gap: 20px; min-height: 52px; padding: 0 12px 0 20px; font-size: 14px; background: #fff; }
+#device-type-shell .protocol-item > :is(summary, .protocol-heading) { gap: 20px; min-height: 52px; padding: 0 12px 0 20px; font-size: 14px; background: #fff; }
 #device-type-shell .protocol-item > summary:hover { background: #f4f4f4; }
 #device-type-shell .protocol-item > summary:focus-visible,
 #device-type-shell .type-diagnostics > summary:focus-visible { outline: 2px solid #0f62fe; outline-offset: -2px; }
-#device-type-shell .protocol-item > summary > span:nth-child(2) { flex: 1; }
-#device-type-shell .protocol-item > summary .field-info { display: none; }
+#device-type-shell .protocol-item > :is(summary, .protocol-heading) > span:nth-child(2) { flex: 1; }
+#device-type-shell .protocol-item > :is(summary, .protocol-heading) .field-info { display: none; }
 #device-type-shell .protocol-item .accordion-chevron { flex: 0 0 7px; }
 #device-type-shell .protocol-item .delete-protocol { margin: 0; padding: 8px; width: 32px; height: 32px; }
 #device-type-shell input.type-protocol-switch {
@@ -83,7 +83,7 @@ body:has(#device-type-shell:not([hidden])) .presets-heading,
 @media (max-width: 800px) {
     #device-type-shell .steps { overflow-x: auto; }
     #device-type-shell .steps ol { min-width: 660px; }
-    #device-type-shell .protocol-item > summary { gap: 12px; padding-left: 12px; }
+    #device-type-shell .protocol-item > :is(summary, .protocol-heading) { gap: 12px; padding-left: 12px; }
     #device-type-shell .protocol-item .protocol-content,
     #device-type-shell .type-diagnostics > .protocol-content { padding: 12px; }
     #device-type-shell .type-diagnostics > summary { gap: 12px; padding-left: 12px; }

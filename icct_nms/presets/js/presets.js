@@ -200,7 +200,7 @@ if (coreSnmpPreset) showPresetVersion();
 typeProtocolPanel?.querySelectorAll('[data-preset-versions]').forEach(choices =>
     choices.addEventListener('change', showPresetVersion)
 );
-const protocolSections = [...document.querySelectorAll('#type-panel-1 details.protocol-item')];
+const protocolSections = [...document.querySelectorAll('#type-panel-1 .protocol-item')];
 const retrySections = JSON.parse(document.querySelector('#type-protocol-retry')?.textContent || '[]');
 const protocolForms = [...(typeProtocolPanel?.querySelectorAll('form') || [])]
     .filter(form => form.elements.preset_protocol);
@@ -221,7 +221,7 @@ for (const section of protocolSections) {
     toggle.addEventListener('change', () => {
         section.dataset.enabled = toggle.checked ? 'true' : 'false';
     });
-    section.querySelector('summary').insertBefore(toggle, section.querySelector('.delete-protocol'));
+    section.querySelector('summary, .protocol-heading').insertBefore(toggle, section.querySelector('.delete-protocol'));
 }
 function selectTypeProtocols(keys, enabled = keys) {
     for (const section of protocolSections) {
