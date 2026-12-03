@@ -9871,6 +9871,3 @@ body:has(#site-editor:not([hidden])) .presets-heading,
     width: 7px;
     flex-shrink: 0;
 }
-.protocol-defaults .protocol-discovery-row .delete-protocol {
-    display: grid;
-}
