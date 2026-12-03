@@ -394,7 +394,7 @@ function icct_nms_ntp_current($id)
         'status' => $state['status'],
         'error' => $state['last_error'],
         'sample' => $sample,
-        'summary' => icct_nms_ntp_summary($sample, $out, $device),
+        'summary' => icct_nms_ntp_summary($sample, array_replace($out, ['error' => $state['last_error']]), $device),
         'collector' => $sample['collector'] ?? $out['collector'],
         'method_used' => icct_nms_ntp_methods()[$sample['collection_method'] ?? ''] ?? $out['method_used'],
         'measured_host' => $sample['measured_host'] ?? $out['measured_host'],
@@ -404,13 +404,14 @@ function icct_nms_ntp_current($id)
 /** Human-facing evidence from the same saved poller observation, never a ticking browser clock. */
 function icct_nms_ntp_summary(?array $sample, array $current, array $device): array
 {
-    $method = $sample['collection_method'] ?? icct_nms_ntp_effective_method($device);
+    $method = $sample['collection_method'] ?? $current['method'] ?? icct_nms_ntp_effective_method($device);
     $clock = static function ($epoch): string {
         return is_numeric($epoch) && (float) $epoch > 0
             ? gmdate('H:i:s', (int) $epoch) . ' UTC · ' . gmdate('d-m-Y', (int) $epoch)
             : 'Not reported';
     };
-    $target = $sample['measured_host'] ?? $current['measured_host'] ?? $device['hostname'];
+    $target = $sample['measured_host'] ?? $current['measured_host'] ??
+        (($method === 'udp' ? ($device['server_address'] ?? '') : '') ?: $device['hostname']);
     $source = $method === 'udp' ? 'Upstream source not reported by Direct NTP'
         : ($sample['source_address'] ?? 'No selected source reported');
     $deviceTime = $method === 'udp' ? ($sample['server_sent_epoch'] ?? null) : ($sample['target_clock_epoch'] ?? null);
@@ -421,7 +422,7 @@ function icct_nms_ntp_summary(?array $sample, array $current, array $device): ar
         'target_time' => $clock($deviceTime),
         'source_time' => $clock($sourceTime),
         'reference_time' => $clock($sample['reference_epoch'] ?? null),
-        'explanation' => !$sample ? 'No current report is available. Check the collection status.'
+        'explanation' => !$sample ? (($current['error'] ?? '') ?: 'No measurement was recorded for this collection attempt.')
             : ($method === 'udp' ? 'Cacti queries this device as an NTP server. Its reply supplies the device time, but does not identify or read its upstream clock.'
             : $target . (!empty($sample['synchronized']) ? ' is synchronized using ' : ' is not synchronized. Reported source: ') . $source . '.'),
         'clock_note' => 'Times are snapshots from the last collection, not continuously running clocks. Source transmit and device read times can differ by network and command delay. Not reported means the clock was not measured; no time is invented.',

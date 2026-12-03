@@ -1,14 +1,24 @@
 <?php
 /** Shared NTP history report uses the same record and reading tabs as diagnostics. */
 $sample = $observation['sample'];
-$reportSummary = icct_nms_ntp_summary($sample, [], $ntpAssignment);
+$context = $observation['context'] ?? [];
+$method = $sample['collection_method'] ?? $context['method'] ?? icct_nms_ntp_effective_method($ntpAssignment);
+$attempt = ['method' => $method, 'error' => $observation['error'] ?? ''];
+if ($context) {
+    $attempt['measured_host'] = match ($method) {
+        'udp' => ($context['server_address'] ?? '') ?: ($context['device_address'] ?? null),
+        'local' => $context['collector'] ?? null,
+        default => $context['device_address'] ?? null,
+    };
+}
+$reportSummary = icct_nms_ntp_summary($sample, $attempt, $ntpAssignment);
 $readingId = 'ntp-history-report-' . (int) $observation['id'];
 $reportFields = [
     'Monitored device / server' => $reportSummary['target'],
     'Time received from' => $reportSummary['source'],
     'Device time (UTC)' => $reportSummary['target_time'],
     'Source time (UTC)' => $reportSummary['source_time'],
-    'Collection method' => icct_nms_ntp_methods()[$sample['collection_method'] ?? ''] ?? 'Not reported',
+    'Collection method' => icct_nms_ntp_methods()[$method] ?? 'Not reported',
     'Last clock update' => $reportSummary['reference_time'],
     'Clock offset (ms)' => isset($sample['offset_ms']) ? number_format($sample['offset_ms'], 3) : 'Not reported',
     'Jitter (ms)' => isset($sample['jitter_ms']) ? number_format($sample['jitter_ms'], 3) : 'Not reported',
@@ -43,10 +53,10 @@ $reportFields = [
                         <?php endforeach; ?>
                     </dl>
                 </section>
-                <?php if ($observation['error'] !== ''): ?><p><?= icct_nms_h($observation['error']) ?></p><?php endif; ?>
+                <?php if ($sample && !empty($observation['error'])): ?><p><?= icct_nms_h($observation['error']) ?></p><?php endif; ?>
             </div>
             <div class="diagnostic-reading-panel" id="<?= $readingId ?>-raw" role="tabpanel" aria-labelledby="<?= $readingId ?>-raw-tab" hidden>
-                <pre class="ntp-report-raw" tabindex="0" aria-label="Raw NTP report"><?= icct_nms_h(json_encode($sample, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
+                <pre class="ntp-report-raw" tabindex="0" aria-label="Raw NTP report"><?= icct_nms_h(json_encode($sample ?? ['status' => $observation['status'], 'error' => $observation['error'], 'context' => $context], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
             </div>
         </div>
     </div>

@@ -130,7 +130,8 @@ $unsynced = icct_nms_ntp_udp_sample(
     'ntp.lan',
 );
 checkNtp(
-    !$unsynced['synchronized'] && $unsynced['offset_ms'] === null,
+    !$unsynced['synchronized'] && $unsynced['offset_ms'] === null &&
+        $unsynced['server_sent_epoch'] === $direct['server_sent_epoch'],
     'Unsynchronized reply produced a clock offset.',
 );
 rejectsNtp(
