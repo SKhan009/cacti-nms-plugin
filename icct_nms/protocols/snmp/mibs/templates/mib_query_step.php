@@ -75,28 +75,14 @@ $renderMethod = function () use ($methods, $defaultMethod) { ?>
         </details>
     <?php endif; ?>
     <?php if ($queryGraphs || $extraQueries): ?>
-        <div class="mib-query-list<?= $canUnlink ? ' mib-query-list-editable' : '' ?>">
+        <div class="mib-query-list">
             <?php foreach ($queryGraphs as $name => $sources): ?>
                 <div class="mib-query-entry">
-                    <details class="mib-saved-graph">
-                        <summary class="mib-query-summary">
-                            <span><?= ++$rowNumber ?>) &nbsp;<?= icct_nms_h(icct_mib_graph_display_name($name)) ?></span>
-                            <?php $renderMethod(); ?>
-                            <span><?= isset($savedQueries[$name]) ? (in_array($name, $linkedGraphs, true) ? 'Associated' : 'Saved') : 'Created on save' ?></span>
-                        </summary>
-                        <dl class="mib-saved-graph-content mib-device-counts mib-query-details">
-                            <div>
-                                <dt>Graph Template</dt>
-                                <dd><?= icct_nms_h(icct_mib_graph_display_name($name)) ?></dd>
-                            </div>
-                            <div>
-                                <dt>Data Source Templates</dt>
-                                <?php foreach ($sources as $source): ?>
-                                    <dd><?= icct_nms_h($source['data_name']) ?></dd>
-                                <?php endforeach; ?>
-                            </div>
-                        </dl>
-                    </details>
+                    <span title="<?= icct_nms_h(implode(', ', array_column($sources, 'data_name'))) ?>">
+                        <?= ++$rowNumber ?>) &nbsp;<?= icct_nms_h(icct_mib_graph_display_name($name)) ?>
+                    </span>
+                    <?php $renderMethod(); ?>
+                    <span><?= isset($savedQueries[$name]) ? (in_array($name, $linkedGraphs, true) ? 'Associated' : 'Saved') : 'Created on save' ?></span>
                     <?php if ($canUnlink && isset($savedQueries[$name]) && in_array($name, $linkedGraphs, true)): ?>
                         <form method="post" class="mib-query-unlink"
                             action="protocols/snmp/mibs/controllers/mib_repository.php">
@@ -114,7 +100,7 @@ $renderMethod = function () use ($methods, $defaultMethod) { ?>
                 </div>
             <?php endforeach; ?>
             <?php foreach ($extraQueries as $id): ?>
-                <div class="mib-query-summary mib-query-native-row">
+                <div class="mib-query-entry">
                     <span><?= ++$rowNumber ?>) &nbsp;<?= icct_nms_h($nativeQueries[$id] ?? 'Data Query ' . $id) ?></span>
                     <?php $renderMethod(); ?>
                     <span>Associated</span>
