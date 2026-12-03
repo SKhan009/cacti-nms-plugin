@@ -854,7 +854,7 @@
         editor = root.querySelector('[data-graph-editor]'),
         search = root.querySelector('[data-graph-search]');
     let groups = [],
-        active = 0,
+        active = -1,
         editing = false;
     const el = (tag, text, cls) => {
         const n = document.createElement(tag);
@@ -1432,7 +1432,9 @@
             }
             grid.append(item);
         });
-        panels[active].append(...editor.children);
+        const content = el('div', undefined, 'mib-saved-graph-content');
+        content.append(...editor.children);
+        panels[active].append(content);
         editor.append(...panels);
     }
     addGraph.addEventListener('click', () => {

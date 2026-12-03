@@ -3808,16 +3808,46 @@
 }
 
 .mib-saved-graph {
-    border: 1px solid #d5d5d5;
-    margin-bottom: 12px;
-    padding: 0 16px;
+    border-top: 1px solid #c6c6c6;
+}
+.mib-saved-graph:last-child {
+    border-bottom: 1px solid #c6c6c6;
 }
 .mib-saved-graph > summary {
-    padding: 12px 0;
-    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 40px;
+    padding: 8px 16px;
+    box-sizing: border-box;
+    list-style: none;
+    overflow-wrap: anywhere;
     cursor: pointer;
 }
-.mib-saved-graph[open] > summary {
-    border-bottom: 1px solid #d5d5d5;
-    margin-bottom: 12px;
+.mib-saved-graph > summary::-webkit-details-marker {
+    display: none;
+}
+.mib-saved-graph > summary:hover {
+    background-color: #e8e8e8;
+}
+.mib-saved-graph > summary:focus-visible {
+    outline: 2px solid #0f62fe;
+    outline-offset: -2px;
+}
+.mib-saved-graph > summary::after {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    transform: translateY(-2px) rotate(45deg);
+}
+.mib-saved-graph[open] > summary::after {
+    transform: translateY(2px) rotate(225deg);
+}
+.mib-saved-graph-content {
+    min-width: 0;
+    padding: 16px;
 }
