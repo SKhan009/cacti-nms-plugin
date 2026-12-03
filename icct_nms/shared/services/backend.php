@@ -36,6 +36,7 @@ require_once __DIR__ . '/../../inventory/services/backend/device_metadata.php';
 require_once __DIR__ . '/../../inventory/diagnostics/services/backend/diagnostic_bandwidth.php';
 require_once __DIR__ . '/../../inventory/diagnostics/services/backend/diagnostics.php';
 require_once __DIR__ . '/../../inventory/diagnostics/services/backend/diagnostics_queue.php';
+require_once __DIR__ . '/../../inventory/diagnostics/services/backend/general_diagnosis.php';
 require_once __DIR__ . '/../../protocols/shared/services/backend/discovery.php';
 require_once __DIR__ . '/../../protocols/shared/services/backend/discovery_endpoints.php';
 require_once __DIR__ . '/../../protocols/shared/services/backend/discovery_identity.php';

@@ -17,16 +17,15 @@ if ($ntpRetry && is_scalar($ntpRetry['retention_days'] ?? null)) {
             <span class="field-label">Collection method
                 <?php $ntpHelpText = 'Queries the configured NTP server directly over UDP.'; require __DIR__ . '/help.php'; ?>
             </span>
-            <select name="ntp_method" required>
-                <option value="udp" selected>Direct NTP (UDP 123)</option>
-            </select>
+            <input type="text" value="Direct NTP (UDP 123)" readonly aria-readonly="true">
+            <input type="hidden" name="ntp_method" value="udp">
         </label>
         <label class="field" data-ntp-methods="udp">
-            <span class="field-label">NTP server IP or hostname
-                <?php $ntpHelpText = 'Enter a fixed NTP server IP or hostname, including a Cacti server running an NTP service. Queries use the saved port automatically.';
+            <span class="field-label">NTP server IP address (IPv4 or IPv6)
+                <?php $ntpHelpText = 'Enter a fixed NTP server IP address (IPv4 or IPv6), including a Cacti server running an NTP service. Queries use the saved port automatically.';
                 require __DIR__ . '/help.php'; ?>
             </span>
-            <input name="server_address" maxlength="253" value="<?= icct_nms_h(icct_nms_ntp_form_server_address($ntp ?? [])) ?>"
+            <input name="server_address" maxlength="45" autocomplete="off" spellcheck="false" placeholder="192.0.2.10 or 2001:db8::10" value="<?= icct_nms_h(icct_nms_ntp_form_server_address($ntp ?? [])) ?>"
                 required>
         </label>
 

@@ -165,6 +165,9 @@ function icct_nms_schema_install()
     // Saved rule descriptions, including intentionally blank values, are operator settings.
     // Populate descriptions when creating rules, never during a schema upgrade.
     icct_nms_schema_diagnostic_profile_migration();
+    if (!db_fetch_cell("SHOW COLUMNS FROM plugin_icct_nms_diagnostic_jobs LIKE 'request_json'")) {
+        icct_nms_schema_execute('ALTER TABLE plugin_icct_nms_diagnostic_jobs ADD request_json MEDIUMTEXT DEFAULT NULL');
+    }
     icct_nms_schema_sites_migration();
     icct_nms_schema_rack_catalogue_migration();
     icct_nms_schema_missing_preset_racks();
@@ -190,6 +193,8 @@ function icct_nms_schema_install()
     );
     require_once __DIR__ . '/../../protocols/ntp/services/ntp_migration.php';
     icct_nms_ntp_native_migrate();
+    require_once __DIR__ . '/../../protocols/ntp/services/ntp_direct_migration.php';
+    icct_nms_ntp_direct_migrate();
     require_once __DIR__ . '/../../protocols/netflow/services/netflow_native.php';
     icct_nms_netflow_native_migrate();
     icct_nms_schema_execute(
@@ -199,7 +204,7 @@ function icct_nms_schema_install()
         !db_execute_prepared(
             'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON ' .
                 'DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
-            ['icct_nms_schema_version', '1.2.10'],
+            ['icct_nms_schema_version', '1.2.11'],
         )
     ) {
         throw new RuntimeException('ICCT NMS schema version could not be saved.');

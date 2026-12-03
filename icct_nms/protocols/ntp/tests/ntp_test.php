@@ -28,7 +28,8 @@ function rejectsNtp($operation)
 }
 
 $values = [
-    'method' => 'local',
+    'method' => 'udp',
+    'server_address' => '192.0.2.10',
     'timeout' => 5,
     'interval_seconds' => 60,
     'stale_seconds' => 180,
@@ -39,13 +40,13 @@ checkNtp(icct_nms_ntp_validate($values + [])['stale_seconds'] === 125, 'Legacy s
 checkNtp(icct_nms_ntp_stale_window(['interval_seconds'=>0, 'timeout'=>5], 300) === 605, 'Native 300 second data source cadence ignored.');
 checkNtp(icct_nms_ntp_stale_window(['interval_seconds'=>600, 'timeout'=>5], 300) === 1205, 'Slower collection interval must not go stale prematurely.');
 $perPoll = icct_nms_ntp_validate(array_replace($values, [
-    'method' => 'auto', 'interval_seconds' => 0, 'server_address' => 'ntp.example.test', 'maximum_delay_ms' => '35',
+    'method' => 'udp', 'interval_seconds' => 0, 'server_address' => '2001:db8::123', 'maximum_delay_ms' => '35',
 ]));
 checkNtp($perPoll['interval_seconds'] === 0 && $perPoll['maximum_delay_ms'] === '35' &&
     icct_nms_ntp_effective_method($perPoll + ['hostname' => '127.0.0.1']) === 'udp',
     'A configured server must take precedence over collector chrony in automatic mode.');
-checkNtp(icct_nms_ntp_effective_method(['method' => 'ssh', 'hostname' => '127.0.0.1']) === 'ssh',
-    'Verified device SSH must never change the subject to the collector.');
+checkNtp(icct_nms_ntp_effective_method(['method' => 'ssh', 'hostname' => '127.0.0.1']) === 'udp',
+    'Legacy settings must use direct UDP without SSH.');
 rejectsNtp(fn() => icct_nms_ntp_validate(array_replace($values, ['server_address' => 'udp://10.0.0.1'])));
 $posted = array_diff_key($values, ['method' => true]) + ['ntp_method' => 'udp'];
 require_once __DIR__ . '/../../shared/services/protocol_preset_service.php';
@@ -96,7 +97,7 @@ checkNtp(!icct_nms_ntp_local_device($remoteCollector), 'Local read allowed on th
 checkNtp(!icct_nms_ntp_local_device(array_replace($staticCollector, ['hostname' => '192.0.2.4']), true),
     'Unrelated IP accepted as the collector.');
 
-foreach (['auto', 'udp'] as $method) {
+foreach (['udp'] as $method) {
     checkNtp(
         icct_nms_ntp_validate(array_replace($values, ['method' => $method]))['method'] === $method,
         'Direct monitoring method was rejected.',
@@ -260,7 +261,7 @@ $deviceHtml = $renderSettings(true, false);
 foreach ([$presetHtml, $deviceHtml] as $html) {
     checkNtp(!str_contains($html, 'ntp_source_addressing') && !str_contains($html, 'DHCP'), 'NTP form must only use a fixed server');
 }
-foreach (['NTP server IP or hostname'] as $label) {
+foreach (['NTP server IP address (IPv4 or IPv6)'] as $label) {
     checkNtp(str_contains($presetHtml, $label), 'Preset must retain ' . $label);
 }
 foreach (['data-ntp-preset-picker', 'name="maximum_offset_ms"', 'name="maximum_delay_ms"',
@@ -268,13 +269,13 @@ foreach (['data-ntp-preset-picker', 'name="maximum_offset_ms"', 'name="maximum_d
     'data-ntp-source-summary'] as $control) {
     checkNtp(!str_contains($deviceHtml, $control), 'Device must not duplicate preset/alarm controls: ' . $control);
 }
-checkNtp(str_contains($deviceHtml, 'value="udp" selected'), 'Saved collection method must be retained.');
-checkNtp(str_contains($renderSettings(false, false), 'value="udp" selected'), 'New device must use the explicit preset method.');
+checkNtp(str_contains($deviceHtml, 'name="ntp_method" value="udp"'), 'Saved collection method must be retained.');
+checkNtp(str_contains($renderSettings(false, false), 'name="ntp_method" value="udp"'), 'New device must use the explicit preset method.');
 checkNtp(str_contains($deviceHtml, 'name="timeout"') && str_contains($deviceHtml, 'name="ntp_graph_selection" value="all"'), 'Automatic values must be preserved.');
 echo "PASS: Automatic device NTP controls preserve presets and delegate alarms to Alarms.\n";
 
 foreach ([$presetHtml,$deviceHtml,$renderSettings(false,false)] as $html) {
- checkNtp(substr_count($html,'name="ntp_method"')===1 && str_contains($html,'<select name="ntp_method" required>'),'Each form needs exactly one visible method selector');
+ checkNtp(substr_count($html,'name="ntp_method"')===1 && !str_contains($html,'<select name="ntp_method"') && str_contains($html,'readonly aria-readonly="true"'),'Each form needs a read-only method and hidden UDP value');
  foreach (['udp'=>'Direct NTP (UDP 123)'] as $value=>$label) checkNtp(str_contains($html,'value="'.$value.'"') && str_contains($html,$label),'Missing method '.$value);
 }
 
@@ -295,5 +296,15 @@ foreach ([$presetHtml, $deviceHtml] as $html) {
     checkNtp(!str_contains($html, '<option value="auto"'), 'Automatic option must be removed.');
     checkNtp(!str_contains($html, 'ntp_use_as_default'), 'Default checkbox must be removed.');
 }
-checkNtp(str_contains($renderSettings(true, false, 'auto', ['hostname'=>'127.0.0.1']), 'value="udp" selected'), 'Editor must offer Direct NTP for legacy settings.');
-checkNtp(str_contains($renderSettings(true, false, 'auto', ['hostname'=>'remote.example.test']), 'value="udp" selected'), 'Legacy remote Automatic device must display Direct NTP.');
+checkNtp(str_contains($renderSettings(true, false, 'auto', ['hostname'=>'127.0.0.1']), 'name="ntp_method" value="udp"'), 'Editor must offer Direct NTP for legacy settings.');
+checkNtp(str_contains($renderSettings(true, false, 'auto', ['hostname'=>'remote.example.test']), 'name="ntp_method" value="udp"'), 'Legacy remote Automatic device must display Direct NTP.');
+
+foreach (['ssh', 'local', 'auto', 'invalid'] as $method) {
+    rejectsNtp(fn() => icct_nms_ntp_validate(array_replace($values, ['method' => $method])));
+    rejectsNtp(fn() => icct_nms_ntp_validate(array_replace($posted, ['ntp_method' => $method])));
+}
+foreach (['', 'time.example.test', '999.1.1.1', '127.0.0.1;id', '2001:::1'] as $address) {
+    rejectsNtp(fn() => icct_nms_ntp_validate(array_replace($values, ['server_address' => $address])));
+}
+checkNtp(icct_nms_ntp_validate(array_replace($values, ['server_address' => '2001:0db8::123']))['server_address'] === '2001:db8::123', 'IPv6 normalization failed');
+echo "PASS: Direct-only validation, IPv4/IPv6 input and read-only method across every shared editor.\n";

@@ -6,12 +6,16 @@
 
 function icct_backend_diag_authorize_job($job)
 {
+    $general = (int) $job['host_id'] === 0;
+    if ($general) {
+        icct_backend_general_diagnosis_job_context($job);
+    }
     $user = (int) $job['user_id'];
     if (
         $user < 1 ||
         db_fetch_cell_prepared('SELECT enabled FROM user_auth WHERE id=?', [$user]) !== 'on' ||
         !is_realm_allowed(3, $user) ||
-        !is_device_allowed((int) $job['host_id'], $user)
+        (!$general && !is_device_allowed((int) $job['host_id'], $user))
     ) {
         throw new RuntimeException(
             'Request owner no longer has permission to run this diagnostic.',
@@ -21,7 +25,7 @@ function icct_backend_diag_authorize_job($job)
     // for the explicit owner, avoiding stale session caches in a long-running process.
     $realm = (int) db_fetch_cell_prepared(
         'SELECT id FROM plugin_realms WHERE plugin=? AND FIND_IN_SET(?,file)',
-        ['icct_nms', 'diagnostics.php'],
+        ['icct_nms', $general ? 'general_diagnosis.php' : 'diagnostics.php'],
     );
     if (!$realm || !is_realm_allowed($realm + 100, $user)) {
         throw new RuntimeException('ICCT NMS diagnostic page access has been revoked.');
@@ -66,7 +70,9 @@ function icct_backend_diag_execution_context($job, $collector)
             'Assigned collector is unavailable; diagnostic result was not accepted.',
         );
     }
-    $row = icct_backend_diag_assignment((int) $job['host_id'], $job['tool']);
+    $row = (int) $job['host_id'] === 0
+        ? icct_backend_general_diagnosis_job_context($job)
+        : icct_backend_diag_assignment((int) $job['host_id'], $job['tool']);
     if (
         (int) $row['poller_id'] !== $collector ||
         !hash_equals($job['config_hash'], icct_backend_diag_signature($row))
@@ -82,7 +88,7 @@ function icct_backend_diag_job($id)
 {
     $job = db_fetch_row_prepared(
         'SELECT ' .
-            'id,host_id,user_id,poller_id,tool,config_hash,status,requested_at,started_at,finished_at ' .
+            'id,host_id,user_id,poller_id,tool,config_hash,status,request_json,requested_at,started_at,finished_at ' .
             'FROM plugin_icct_nms_diagnostic_jobs WHERE id=? AND user_id=?',
         [(int) $id, icct_backend_current_user_id()],
     );
@@ -93,7 +99,11 @@ function icct_backend_diag_job($id)
         'SELECT result_json FROM plugin_icct_nms_diagnostic_jobs WHERE id=? AND user_id=?',
         [(int) $id, icct_backend_current_user_id()],
     );
-    icct_backend_require_device_access((int) $job['host_id']);
+    if ((int) $job['host_id'] === 0) {
+        icct_backend_diag_authorize_job($job);
+    } else {
+        icct_backend_require_device_access((int) $job['host_id']);
+    }
     if (
         ($job['status'] === 'queued' && strtotime($job['requested_at']) < time() - 15) ||
         ($job['status'] === 'running' && strtotime($job['started_at']) < time() - 135)
@@ -190,12 +200,20 @@ function icct_backend_diag_run($host_id, $tool)
 {
     icct_backend_require_management(3);
     icct_backend_require_device_access($host_id);
+    $row = icct_backend_diag_assignment($host_id, (string) $tool);
+    return icct_backend_diag_submit($row, (string) $tool);
+}
+
+/** Shared limits, collector readiness and durable queue for device and ad hoc tests. */
+function icct_backend_diag_submit(array $row, string $tool, ?string $requestJson = null): int
+{
+    icct_backend_require_management(3);
+    $host_id = (int) $row['host_id'];
     if (!isset(icct_backend_diag_available_labels()[(string) $tool])) {
         throw new InvalidArgumentException(
             'This diagnostic is no longer available. Choose an available method.',
         );
     }
-    $row = icct_backend_diag_assignment($host_id, (string) $tool);
     $user = icct_backend_current_user_id();
     if ($user < 1) {
         throw new RuntimeException('Sign in before requesting a diagnostic.');
@@ -223,11 +241,11 @@ function icct_backend_diag_run($host_id, $tool)
     }
     try {
         $pending = db_fetch_row_prepared(
-            'SELECT id FROM plugin_icct_nms_diagnostic_jobs WHERE user_id=? AND host_id=? AND tool=? ' .
+            'SELECT id FROM plugin_icct_nms_diagnostic_jobs WHERE user_id=? AND host_id=? AND tool=? AND config_hash=? ' .
                 'AND ((status=\'queued\' AND requested_at > DATE_SUB(NOW(),INTERVAL 15 SECOND)) OR ' .
                 '(status=\'running\' AND started_at > DATE_SUB(NOW(),INTERVAL 135 SECOND))) ORDER BY id DESC ' .
                 'LIMIT 1',
-            [$user, (int) $host_id, (string) $tool],
+            [$user, (int) $host_id, (string) $tool, icct_backend_diag_signature($row)],
         );
         if ($pending) {
             return (int) $pending['id'];
@@ -270,14 +288,15 @@ function icct_backend_diag_run($host_id, $tool)
         }
         icct_backend_category_execute(
             'INSERT INTO plugin_icct_nms_diagnostic_jobs ' .
-                '(host_id,poller_id,user_id,tool,config_hash,status,result_json,requested_at) VALUES ' .
-                '(?,?,?,?,?,\'queued\',\'\',NOW())',
+                '(host_id,poller_id,user_id,tool,config_hash,request_json,status,result_json,requested_at) VALUES ' .
+                '(?,?,?,?,?,?,\'queued\',\'\',NOW())',
             [
                 (int) $host_id,
                 (int) $row['poller_id'],
                 $user,
                 (string) $tool,
                 icct_backend_diag_signature($row),
+                $requestJson,
             ],
         );
         $id = (int) db_fetch_cell('SELECT LAST_INSERT_ID()');

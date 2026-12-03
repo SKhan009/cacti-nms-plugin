@@ -82,7 +82,7 @@ try {
                     '-q',
                     dirname(__DIR__, 3) . '/inventory/diagnostics/cli/diagnostic_worker.php',
                 ],
-                75,
+                135, // Includes the supported 120-second Pathchar limit and worker startup.
                 $heartbeat,
             );
         }

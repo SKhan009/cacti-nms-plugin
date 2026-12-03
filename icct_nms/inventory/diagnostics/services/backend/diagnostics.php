@@ -120,6 +120,9 @@ function icct_backend_diag_arguments($row, $tool, $name)
     switch ($tool) {
         case 'arp':
             $args = ['-4', 'neigh', 'show'];
+            if (($row['scope'] ?? '') === 'general') {
+                array_push($args, 'to', $target);
+            }
             if (!empty($row['arp_interface']) && !str_starts_with($row['arp_interface'], '@arp:')) {
                 array_push($args, 'dev', $row['arp_interface']);
             }
@@ -133,6 +136,7 @@ function icct_backend_diag_arguments($row, $tool, $name)
                 $name === 'tracepath'
                     ? ['-n', '-m', (string) $row['trace_hops'], $target]
                     : ['-n', '-q', '1', '-m', (string) $row['trace_hops'], '-w', '2', $target];
+            $args = array_merge($ipv6, $args);
             $timeout = 2 * $row['trace_hops'] + 5;
             break;
         case 'traceroute_icmp':
@@ -513,7 +517,8 @@ function icct_backend_diag_result($row, $tool, $command, $result)
     $result['output'] =
         '$ ' . implode(' ', array_map('escapeshellarg', $command)) . "\n" . $result['output'];
     $result['tool'] = $tool;
-    $result['target'] = $tool === 'arp' ? 'Collector neighbour cache' : $row['hostname'];
+    $result['target'] = $tool === 'arp' && ($row['scope'] ?? '') !== 'general'
+        ? 'Collector neighbour cache' : $row['hostname'];
     $result['profile'] = $row['name'];
     $result['collector_id'] = (int) $row['poller_id'];
     $result['execution_host'] = gethostname() ?: 'Unknown';
@@ -664,6 +669,7 @@ function icct_backend_diag_signature($row)
                 $row,
                 array_flip([
                     'host_id',
+                    'scope',
                     'hostname',
                     'poller_id',
                     'id',

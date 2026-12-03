@@ -107,100 +107,17 @@ function icct_nms_ntp_evaluate($sample, $device)
     return ['Synchronized', ''];
 }
 
-/** One transport per assignment and one command timeout budget for the coherent observation. */
+/** Direct UDP only. No local command or SSH connection is used for NTP collection. */
 function icct_nms_ntp_read($device)
 {
-    $method = icct_nms_ntp_effective_method($device);
-    $collector = gethostname() ?: 'Assigned collector';
-    if ($method === 'udp') {
-        $server = ($device['server_address'] ?? '') ?: $device['hostname'];
-        return icct_nms_ntp_udp_read($server, (int) $device['timeout'], (int) ($device['server_port'] ?? 123)) + [
-            'collection_method' => $method, 'measured_host' => $server, 'collector' => $collector,
-        ];
+    $server = ($device['server_address'] ?? '') ?: $device['hostname'];
+    if (!filter_var($server, FILTER_VALIDATE_IP)) {
+        throw new RuntimeException('Enter a valid NTP server IPv4 or IPv6 address in NTP settings.');
     }
-    $ssh = null;
-    if ($method === 'local') {
-        if (!icct_nms_ntp_local_device($device)) {
-            throw new RuntimeException(
-                'Local NTP collection is not allowed for a remote inventory address.',
-            );
-        }
-        if (!is_executable('/usr/bin/chronyc')) {
-            throw new RuntimeException(
-                'Install chrony from the offline RHEL bundle; /usr/bin/chronyc is unavailable.',
-            );
-        }
-    } elseif ($method === 'ssh') {
-        // Reuse saved credentials and host-key approval without enabling SSH health monitoring.
-        $ssh = icct_backend_ssh_connect(icct_backend_ssh_device($device['host_id']));
-    } else {
-        throw new RuntimeException('Unsupported NTP collection method.');
-    }
-    $deadline = microtime(true) + (int) $device['timeout'];
-    try {
-        $read = static function ($kind) use ($ssh, $deadline) {
-            $remaining = $deadline - microtime(true);
-            if ($remaining <= 0) {
-                throw new RuntimeException('NTP collection exceeded its command timeout.');
-            }
-            $command = icct_nms_ntp_command($kind);
-            if ($ssh === null) {
-                $result = icct_backend_diag_run_command($command, $remaining);
-                $output = $result['stdout'];
-                $failed = $result['exit'] !== 0 || $result['truncated'];
-            } else {
-                $ssh->setTimeout($remaining);
-                $output = '';
-                $ssh->exec(
-                    'LC_ALL=C ' . implode(' ', array_map('escapeshellarg', $command)),
-                    static function ($chunk) use (&$output) {
-                        $output .= $chunk;
-                        if (strlen($output) > 65536) {
-                            throw new RuntimeException('Chrony response exceeded its limit.');
-                        }
-                    },
-                );
-                $failed = $ssh->isTimeout() || $ssh->getExitStatus() !== 0;
-            }
-            if ($failed || microtime(true) > $deadline || strlen($output) > 65536) {
-                throw new RuntimeException(
-                    'Read-only chrony ' .
-                        $kind .
-                        ' failed or timed out.' .
-                        ' Check the chrony socket and offline NTP read-only access policy for this device account.',
-                );
-            }
-            return $output;
-        };
-        $observation = icct_nms_ntp_observe($read);
-        // Optional clock evidence must not turn a valid chrony report into a failure.
-        try {
-            if ($method === 'local') {
-                $observation['target_clock_epoch'] = microtime(true);
-            } else {
-                $clock = trim($read('clock'));
-                if (preg_match('/^[0-9]{9,12}$/D', $clock)) $observation['target_clock_epoch'] = (float) $clock;
-            }
-            $remaining = $deadline - microtime(true);
-            if (!empty($observation['source_address']) && $remaining >= 0.2) {
-                $sourceClock = icct_nms_ntp_udp_read($observation['source_address'], min(1, $remaining));
-                $observation['source_clock_epoch'] = $sourceClock['server_sent_epoch'] ?? null;
-                $observation['source_clock_received_epoch'] = $sourceClock['response_received_epoch'];
-                if ($method === 'local') $observation['target_clock_epoch'] = $sourceClock['response_received_epoch'];
-            }
-        } catch (Throwable $clockError) {
-            $observation['clock_read_error'] = $clockError->getMessage();
-        }
-        return $observation + ['clock_evidence' => 'Clock snapshots captured during collection; source is the NTP transmit timestamp.'] + [
-            'collection_method' => $method,
-            'measured_host' => $method === 'local' ? $collector : $device['hostname'],
-            'collector' => $collector,
-        ];
-    } finally {
-        if ($ssh !== null) {
-            $ssh->disconnect();
-        }
-    }
+    return icct_nms_ntp_udp_read($server, (int) $device['timeout'], (int) ($device['server_port'] ?? 123)) + [
+        'collection_method' => 'udp', 'measured_host' => $server,
+        'collector' => gethostname() ?: 'Assigned collector',
+    ];
 }
 
 /** Connection-local lock and a fresh configuration check prevent cross-poller or stale writes. */
@@ -249,12 +166,7 @@ function icct_nms_ntp_collect($id, $method, bool $native = false)
             [$status, $error] = icct_nms_ntp_evaluate($sample, $device);
         } catch (Throwable $failure) {
             $status = 'Unavailable';
-            $methodUsed = icct_nms_ntp_effective_method($device);
-            $prefix = $methodUsed === 'ssh'
-                ? 'Device synchronization unavailable for ' . $device['hostname'] . '. '
-                : ($methodUsed === 'udp'
-                    ? 'Direct NTP unavailable for ' . (($device['server_address'] ?? '') ?: $device['hostname']) . '. '
-                    : 'Collector synchronization unavailable for ' . (gethostname() ?: 'the assigned collector') . '. ');
+            $prefix = 'Direct NTP unavailable for ' . (($device['server_address'] ?? '') ?: $device['hostname']) . '. ';
             $error = mb_substr($prefix . $failure->getMessage(), 0, 500);
         }
         $now = icct_nms_ntp_assignment($id);

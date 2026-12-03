@@ -1,6 +1,6 @@
 <?php
 
-/** Read-only NTP monitoring. Presets seed drafts; saved assignments are independent. */
+/** Direct NTP monitoring. Legacy method labels remain for historical observations only. */
 function icct_nms_ntp_fields()
 {
     return ['method', 'timeout', 'interval_seconds'];
@@ -31,7 +31,7 @@ function icct_nms_ntp_methods()
 function icct_nms_ntp_form_values($input)
 {
     if (array_key_exists('ntp_method', $input)) {
-        $input['method'] = is_scalar($input['ntp_method']) ? 'udp' : $input['ntp_method'];
+        $input['method'] = $input['ntp_method'];
         unset($input['ntp_method']);
     }
     unset($input['ntp_source_addressing']);
@@ -47,8 +47,8 @@ function icct_nms_ntp_validate($input)
         }
     }
     $values = array_intersect_key($input, array_flip(icct_nms_ntp_fields()));
-    if (!isset(icct_nms_ntp_methods()[$values['method']])) {
-        throw new InvalidArgumentException('Choose an NTP collection method.');
+    if ($values['method'] !== 'udp') {
+        throw new InvalidArgumentException('Only Direct NTP (UDP 123) is supported.');
     }
     foreach (
         ['timeout' => [1, 30], 'interval_seconds' => [0, 86400]]
@@ -79,13 +79,10 @@ function icct_nms_ntp_validate($input)
     }
     $server = $values['server_address'];
     $values['server_port'] = icct_backend_topology_integer($values['server_port'] === '' ? 123 : $values['server_port'], 1, 65535, 'NTP server port');
-    if ($server !== '' && !filter_var($server, FILTER_VALIDATE_IP) &&
-        !filter_var($server, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
-        throw new InvalidArgumentException('Enter a valid NTP server IP address or hostname.');
+    if (!filter_var($server, FILTER_VALIDATE_IP)) {
+        throw new InvalidArgumentException('Enter a valid NTP server IPv4 or IPv6 address.');
     }
-    if (!in_array($values['method'], ['auto', 'udp'], true)) {
-        $values['server_address'] = '';
-    }
+    $values['server_address'] = inet_ntop(inet_pton($server));
     foreach (['maximum_offset_ms', 'maximum_delay_ms'] as $field) {
         $value = $values[$field];
         if ($value !== '' && (!is_numeric($value) || !is_finite((float) $value) || (float) $value < 0)) {
@@ -144,10 +141,7 @@ function icct_nms_ntp_assignment($id)
 
 function icct_nms_ntp_effective_method($device)
 {
-    if ($device['method'] !== 'auto') {
-        return $device['method'];
-    }
-    return empty($device['server_address']) && icct_nms_ntp_local_device($device) ? 'local' : 'udp';
+    return 'udp';
 }
 
 /** Local collection must never relabel the collector's clock as an unrelated device's clock. */
@@ -215,15 +209,13 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
             'Upgrade ICCT NMS through Plugin Management before configuring NTP.',
         );
     }
+    $explicitForm = array_key_exists('ntp_method', $input);
     $input = icct_nms_ntp_form_values($input);
     $binding = icct_nms_ntp_binding((int) $id);
     $defaults = $binding ? $binding['settings'] : icct_nms_ntp_new_device_defaults();
     // An empty checkbox selection is intentional and must fail validation, not re-enable graphs.
     if (isset($input['ntp_graph_selection']) && !isset($input['graphs'])) $input['graphs'] = [];
     $input = array_replace($defaults, $input);
-    $values = icct_nms_ntp_validate($input);
-    $options = icct_nms_ntp_options($input, $binding['settings'] ?? []);
-    $existing = icct_nms_ntp_assignment($id);
     $host = db_fetch_row_prepared(
         'SELECT hostname,poller_id FROM host WHERE id=? AND deleted=\'\'',
         [(int) $id],
@@ -231,21 +223,14 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
     if (!$host) {
         throw new RuntimeException('Existing inventory device required for NTP.');
     }
+    if (!$explicitForm && trim((string) ($input['server_address'] ?? '')) === '') {
+        $input['server_address'] = $host['hostname'];
+    }
+    $values = icct_nms_ntp_validate($input);
+    $options = icct_nms_ntp_options($input, $binding['settings'] ?? []);
+    $existing = icct_nms_ntp_assignment($id);
     if (icct_nms_ntp_effective_method($host + $values) === 'udp') {
         $values['expected_source'] = '';
-    }
-    if ($values['method'] === 'local' && !icct_nms_ntp_local_device($host, true)) {
-        throw new InvalidArgumentException(
-            'Local collector chrony requires the device address in Basic Information to identify the assigned collector. Use its configured hostname or IP. To query an NTP server by IP, choose Direct NTP and enter the server address.',
-        );
-    }
-    if ($values['method'] === 'ssh') {
-        $ssh = icct_backend_ssh_device($id);
-        if (!$ssh['host_key'] || $ssh['verified_endpoint'] !== $ssh['endpoint']) {
-            throw new InvalidArgumentException(
-                'Configure SSH and approve this device host key before assigning NTP over SSH.',
-            );
-        }
     }
     $lock = 'icct_ntp_' . (int) $id;
     if ((int) db_fetch_cell_prepared('SELECT GET_LOCK(?,5)', [$lock]) !== 1) {
@@ -324,13 +309,7 @@ function icct_nms_ntp_hash($device)
         $values['server_address'] = $device['server_address'];
     }
     if ((int) ($device['server_port'] ?? 123) !== 123) $values['server_port'] = (int) $device['server_port'];
-    $values['measurement_version'] = 2;
-    if ($device['method'] === 'ssh') {
-        $ssh = icct_backend_ssh_device($device['host_id']);
-        foreach (['endpoint', 'preset_revision', 'device_revision', 'host_key'] as $field) {
-            $values['ssh_' . $field] = $ssh[$field];
-        }
-    }
+    $values['measurement_version'] = 3;
     return hash('sha256', json_encode($values, JSON_THROW_ON_ERROR));
 }
 

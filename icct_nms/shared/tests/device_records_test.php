@@ -79,6 +79,7 @@ function db_fetch_assoc_prepared($sql, $args)
             'requested_at' => 'now',
             'started_at' => 'now',
             'finished_at' => 'now',
+            'request_json' => json_encode(['hostname' => '<script>target</script>']),
             'result_json' => json_encode(['output' => '<img src=x onerror=alert(1)>']),
         ],
     ];
@@ -143,3 +144,40 @@ $html = captureRecords();
 assert(str_contains($html, 'permission'));
 assert(!$queries);
 echo "PASS: Diagnostic tab, status colours, tooltips, records permissions, owner/device scope, escaped output, change-only history and independent pagination\n";
+
+// General Diagnosis uses the same renderer with a fixed owner/host scope and its own route.
+function captureGeneralRecords()
+{
+    global $display;
+    $diagnosticHostId = 0;
+    $owner = (int) $_SESSION['sess_user_id'];
+    $diagnosticAction = 'inventory/diagnostics/controllers/general_diagnosis.php';
+    $baseParams = ['tab' => 'records'];
+    ob_start();
+    include __DIR__ . '/../../inventory/templates/diagnostic_records.php';
+    return ob_get_clean();
+}
+$_GET = ['diagnostics_method' => 'ping', 'diagnostics_status' => 'complete',
+    'diagnostics_from' => '2026-12-01', 'diagnostics_until' => '2026-12-03',
+    'diagnostics_size' => 25, 'diagnostics_target' => 999, 'host_id' => 999, 'user_id' => 999];
+$queries = [];
+$html = captureGeneralRecords();
+assert(str_contains($html, '&lt;script&gt;target&lt;/script&gt;'));
+assert(str_contains($html, 'name="tab" value="records"'));
+assert(str_contains($html, 'general_diagnosis.php#view-diagnostics'));
+assert(str_contains($html, '51–51'));
+assert(str_contains($html, 'Raw data'));
+foreach ($queries as [$sql, $args]) {
+    assert($args === [0, 7, 'ping', 'complete', '2026-12-01 00:00:00', '2026-12-03 23:59:59']);
+    assert(str_contains($sql, 'WHERE host_id=? AND user_id=?'));
+    if (str_contains($sql, 'result_json')) assert(str_contains($sql, 'LIMIT 25 OFFSET 50'));
+}
+$_GET = ['diagnostics_size' => '100; DROP TABLE', 'diagnostics_page' => -1,
+    'diagnostics_method' => 'bogus', 'diagnostics_from' => '2026-02-31'];
+$queries = [];
+captureGeneralRecords();
+foreach ($queries as [$sql, $args]) {
+    assert($args === [0, 7]);
+    if (str_contains($sql, 'result_json')) assert(str_contains($sql, 'LIMIT 10 OFFSET 0'));
+}
+echo "PASS: General records owner isolation, filter bindings, target escaping, route retention and bounded pagination\n";

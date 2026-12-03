@@ -1,3 +1,9 @@
+## Direct NTP configuration
+
+NTP settings now show a read-only **Direct NTP (UDP 123)** method and an editable IPv4/IPv6 server address. New saves reject SSH, local chrony, automatic selection and hostnames. The native Cacti input queries only that IP over UDP; it never falls back to local or SSH readings. The server must serve NTP and permit the assigned poller. An unsynchronized reply is reported as unsynchronized; a missing reply is unavailable with unknown offset/delay values.
+
+The lifecycle upgrade converts legacy monitor/default/type methods to direct UDP, retaining each target, existing observation history, alarm policy, graph IDs and shared data-source identity. It selects the ten graph templates supported by Direct NTP; the established 17-field RRD format remains unchanged so historical files survive. Unsupported chrony statistics remain unknown and are not shown as current direct-NTP readings. Historical records keep their original method labels.
+
 # NTP presets and native Cacti monitoring — 1.4.54
 
 Version 1.4.54 removes Automatic from the collection selector and removes the

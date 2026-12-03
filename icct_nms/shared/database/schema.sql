@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS `plugin_icct_nms_diagnostic_jobs` (
     `user_id` int(10) unsigned NOT NULL,
     `tool` varchar(16) NOT NULL,
     `config_hash` char(64) NOT NULL,
+    `request_json` mediumtext DEFAULT NULL,
     `status` varchar(16) NOT NULL DEFAULT 'queued',
     `result_json` mediumtext NOT NULL,
     `requested_at` datetime NOT NULL,

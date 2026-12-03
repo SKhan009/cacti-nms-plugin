@@ -20,6 +20,11 @@ function icct_nms_navigation()
     ] = 'Dashboard';
     $url = $config['url_path'] . 'plugins/icct_nms/inventory/controllers/inventory.php';
     $menu['ICCT NMS']['EXTERNAL::' . $url] = 'Device Mgmt';
+    if (is_realm_allowed(3)) {
+        $menu['ICCT NMS'][
+            'EXTERNAL::' . $config['url_path'] . 'plugins/icct_nms/inventory/diagnostics/controllers/general_diagnosis.php'
+        ] = 'General Diagnosis';
+    }
     $menu['ICCT NMS'][
         'EXTERNAL::' . $config['url_path'] . 'plugins/icct_nms/presets/controllers/presets.php'
     ] = 'Presets';

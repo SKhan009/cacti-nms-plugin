@@ -64,7 +64,7 @@ $ntpNumber = static function ($value): string {
     data-device-view-panel="ntp"
     hidden>
     <div class="device-history-heading ntp-heading">
-        <h2>NTP clock monitoring <?php $ntpHelpText = 'Read-only status from the configured collector or verified SSH device.';
+        <h2>NTP clock monitoring <?php $ntpHelpText = 'Readings from the configured NTP server IP, collected through the Cacti NTP graph data source.';
         require __DIR__ . '/help.php'; ?></h2>
         <span
             class="device-status"
@@ -96,7 +96,7 @@ $ntpNumber = static function ($value): string {
             </section>
             <details class="syslog-detail-panel ntp-overview-card">
                 <summary>Clock accuracy and network delay</summary>
-                <p>Offset is the measured clock difference in milliseconds. Jitter describes how much those measurements vary. Peer delay is the round-trip network time. These measurements come from the same Cacti collection used by the graphs.</p>
+                <p>Offset is the measured clock difference in milliseconds. Round-trip delay is the network time to the NTP server. These readings and the NTP graph templates use the same native Cacti data source. Direct NTP does not report chrony jitter or frequency statistics.</p>
             <section class="syslog-detail-panel ntp-overview-card">
                 <h3>Current readings</h3>
                 <dl class="device-detail-grid">
@@ -107,13 +107,8 @@ $ntpNumber = static function ($value): string {
                         </div>
                     <?php endforeach; ?>
                     <div>
-                        <?php if (isset($ntpSample['server_address'])): ?>
-                            <dt>Queried NTP server</dt>
-                            <dd data-ntp-live="server_address"><?= $display($ntpSample['server_address']) ?></dd>
-                        <?php else: ?>
-                            <dt data-field-help="IP address of the time source reported by the latest reading.">Observed source IP</dt>
-                            <dd data-ntp-live="source_address"><?= $display($ntpSample['source_address'] ?? null) ?></dd>
-                        <?php endif; ?>
+                        <dt>Queried NTP server</dt>
+                        <dd data-ntp-live="server_address"><?= $display($ntpAssignment['server_address'] ?: $ntpAssignment['hostname']) ?></dd>
                     </div>
                     <div>
                         <dt data-field-help="The device’s level in the NTP time hierarchy. A lower number means fewer levels from the reference clock.">Stratum</dt>
@@ -127,10 +122,7 @@ $ntpNumber = static function ($value): string {
                         <dt data-field-help="The clock difference estimated during the latest update, in milliseconds.">Last measured offset (ms)</dt>
                         <dd data-ntp-live="offset_ms"><?= $ntpNumber($ntpSample['offset_ms'] ?? null) ?></dd>
                     </div>
-                    <div>
-                        <dt data-field-help="How much the clock measurements from the selected time source vary. Chrony needs at least three samples to report this value.">Jitter (ms)</dt>
-                        <dd data-ntp-live="jitter_ms"><?= $ntpNumber($ntpSample['jitter_ms'] ?? null) ?></dd>
-                    </div>
+
                     <div>
                         <?php if (isset($ntpSample['server_address'])): ?>
                             <dt data-field-help="Round-trip time between the collector and the queried server.">Collector round-trip delay (ms)</dt>
@@ -164,10 +156,7 @@ $ntpNumber = static function ($value): string {
                         <dt data-field-help="Shows whether the time source reports a leap-second warning or an unsynchronized clock.">Leap status</dt>
                         <dd data-ntp-live="leap_status"><?= $display($ntpSample['leap_status'] ?? null) ?></dd>
                     </div>
-                    <div>
-                        <dt data-field-help="A summary of clock differences over time that gives more weight to large differences.">RMS offset (ms)</dt>
-                        <dd data-ntp-live="rms_offset_ms"><?= $ntpNumber($ntpSample['rms_offset_ms'] ?? null) ?></dd>
-                    </div>
+
                     <div>
                         <dt data-field-help="Estimated total round-trip delay through the chain of time servers to the reference clock.">Root delay (ms)</dt>
                         <dd data-ntp-live="root_delay_ms"><?= $ntpNumber($ntpSample['root_delay_ms'] ?? null) ?></dd>

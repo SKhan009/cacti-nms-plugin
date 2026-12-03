@@ -7,7 +7,7 @@ function plugin_icct_nms_version()
 {
     return [
         'name' => 'icct_nms',
-        'version' => '1.4.57',
+        'version' => '1.4.60',
         'longname' => 'ICCT NMS Device Mgmt',
         'author' => 'NMS Project',
         'homepage' => 'https://www.cacti.net/',
@@ -102,7 +102,7 @@ function icct_nms_setup_registration()
         'icct_nms',
         'installation.php,collectors.php,discovery.php,netflow.php,alarms.php,mib_repository.php,' .
             'topology_configuration.php,rack_placement.php,topology.php,inventory.php,device.php,' .
-            'protocol.php,export.php,diagnostics.php,wizard_save.php,wizard_templates.php,discovery_selection.php,presets.php,' .
+            'protocol.php,export.php,diagnostics.php,general_diagnosis.php,wizard_save.php,wizard_templates.php,discovery_selection.php,presets.php,' .
             'ports.php,syslog.php,ssh_terminal.php,ssh_console.php',
         'View ICCT NMS Device Mgmt',
         1,

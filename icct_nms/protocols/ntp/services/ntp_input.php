@@ -13,7 +13,7 @@ function icct_nms_ntp_attempt_due(?int $attempt, int $interval, int $cadence, in
     return intdiv($now, $cadence) - intdiv($attempt, $cadence) >= $slots;
 }
 
-/** Cacti owns scheduling; the credential broker performs SSH only on this explicit request. */
+/** Cacti owns scheduling and reads the configured NTP server directly. */
 function icct_nms_ntp_native_input(int $id): array
 {
     $lock = 'icct_ntp_input_' . $id;
@@ -38,17 +38,6 @@ function icct_nms_ntp_native_read(int $id): array
         $budget = max(1, (int) read_config_option('script_timeout') - 10);
         if ((int) $device['timeout'] > $budget) {
             icct_nms_ntp_input_failure($device, $started, 'Increase Cacti Script Timeout above the saved NTP timeout plus 10 seconds.');
-        } elseif (icct_nms_ntp_effective_method($device) === 'ssh') {
-            // A short-lived DB nonce scopes the broker request to this collector/device. No secrets leave the service.
-            $nonce = bin2hex(random_bytes(24));
-            icct_backend_category_execute('REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())', ['ntp_request_' . $id, $nonce]);
-            try {
-                icct_backend_ssh_rpc(['ntp_collect' => $id, 'nonce' => $nonce], min(40, $budget));
-            } catch (Throwable $error) {
-                icct_nms_ntp_input_failure($device, $started, $error->getMessage());
-            } finally {
-                icct_backend_category_execute('DELETE FROM plugin_icct_nms_meta WHERE meta_key=? AND meta_value=?', ['ntp_request_' . $id, $nonce]);
-            }
         } else {
             icct_nms_ntp_collect($id, $device['method'], true);
         }

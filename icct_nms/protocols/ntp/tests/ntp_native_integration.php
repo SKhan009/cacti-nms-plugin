@@ -28,7 +28,7 @@ function nativeCheck($ok, $message) { if (!$ok) throw new RuntimeException($mess
 $sql = preg_replace('/^--.*$/m', '', file_get_contents(__DIR__ . '/../../../shared/database/schema.sql'));
 foreach (explode(';', $sql) as $statement) if (trim($statement) !== '') nativeCheck(db_execute($statement), 'Fixture schema failed');
 db_execute("REPLACE INTO plugin_config(directory,name,status,version) VALUES('icct_nms','icct_nms',1,'1.4.40')");
-db_execute("REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES('icct_nms_ntp_monitor_schema_version','1',NOW()),('icct_nms_schema_version','1.2.10',NOW())");
+db_execute("REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES('icct_nms_ntp_monitor_schema_version','1',NOW()),('icct_nms_schema_version','1.2.11',NOW())");
 $host = db_fetch_row('SELECT * FROM host ORDER BY id LIMIT 1');
 $host['id'] = 0; $host['hostname'] = '127.0.0.1'; $host['description'] = 'NTP native migration fixture';
 $host['disabled'] = ''; $host['deleted'] = ''; $host['poller_id'] = 1;
@@ -40,6 +40,7 @@ $id = (int) sql_save($host, 'host');
 nativeCheck($id > 0, 'Fixture host missing');
 $cadence = max(60, (int) read_config_option('poller_interval'));
 db_execute_prepared('INSERT INTO plugin_icct_nms_ntp_monitors(host_id,method,timeout,interval_seconds,stale_seconds,revision,updated_by,updated_at) VALUES(?,?,?,?,?,1,1,NOW())', [$id, 'udp', 2, 0, max(900, $cadence + 30)]);
+db_execute_prepared('REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())', ['ntp_server_' . $id, '127.0.0.1']);
 $history = '{"offset_ms":0,"stratum":2,"synchronized":true}';
 db_execute_prepared('INSERT INTO plugin_icct_nms_ntp_monitor_history(host_id,status,sample_json,error,observed_at) VALUES(?,?,?,?,NOW())', [$id, 'Synchronized', $history, '']);
 $rules = icct_nms_ntp_fault_starters(17);

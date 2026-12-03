@@ -84,6 +84,9 @@ $collector = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [
                     aria-label="Main navigation">
                     <a href="dashboard/controllers/topology.php">Dashboard</a>
                     <a href="inventory/controllers/inventory.php">Device Mgmt</a>
+                    <?php if (is_realm_allowed(3)): ?>
+                        <a href="inventory/diagnostics/controllers/general_diagnosis.php">General Diagnosis</a>
+                    <?php endif; ?>
                     <a href="alarms/controllers/alarms.php">Alarms</a>
                     <div class="installation-settings-menu">
                         <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="automation-submenu">Automation</button>
