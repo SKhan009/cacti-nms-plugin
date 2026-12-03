@@ -135,6 +135,7 @@ $deviceSourceCount = count(array_unique($deviceSources)); ?>
 foreach (
     $deviceOptions as $option
 ): ?>
+                <?php $graphDisplayName = icct_mib_graph_display_name($option['name']); ?>
                 <label class="mib-device-graph-row">
                     <input
                         type="checkbox"
@@ -145,9 +146,9 @@ foreach (
                         data-device-queries="<?= icct_nms_h(json_encode($option['queries'])) ?>"
                         data-device-pending-queries="<?= icct_nms_h(json_encode($option['pending_queries'])) ?>"
                         data-device-sources="<?= icct_nms_h(json_encode($option['sources'])) ?>"
-                        data-device-search-name="<?= icct_nms_h($option['name']) ?>"
+                        data-device-search-name="<?= icct_nms_h($graphDisplayName) ?>"
                         <?= in_array($option['key'], $deviceChosen, true) ? 'checked' : '' ?>>
-                    <span class="mib-device-graph-name"><?= ++$position ?>) &nbsp;<?= icct_nms_h($option['name']) ?></span>
+                    <span class="mib-device-graph-name"><?= ++$position ?>) &nbsp;<?= icct_nms_h($graphDisplayName) ?></span>
                     <span class="mib-device-origin"><?= icct_nms_h($option['source']) ?></span>
                 </label>
             <?php endforeach;

@@ -240,7 +240,7 @@ elseif ($viewStage === 2): ?>
             $viewSettings = $row['settings'] ?? [];
             $nativeName = db_fetch_cell_prepared('SELECT name FROM graph_templates WHERE id=?', [(int)$row['graph_template_id']]); ?>
             <article class="mib-readonly-card">
-                <h3><?= icct_nms_h($viewSettings['graph_name'] ?? $row['name']) ?></h3>
+                <h3><?= icct_nms_h(icct_mib_graph_display_name($viewSettings['graph_name'] ?? $row['name'])) ?></h3>
                 <?php $renderViewDetails([
                     'Cacti Template' => $nativeName ?: 'Template unavailable',
                     'Data Source' => $viewSettings['data_name'] ?? $row['name'],
@@ -281,7 +281,7 @@ elseif ($viewStage === 2): ?>
                         if (empty($row['graph_template_id'])) {
                             continue;
                         } ?>
-                        <li><?= icct_nms_h($row['settings']['graph_name'] ?? $row['name']) ?></li>
+                        <li><?= icct_nms_h(icct_mib_graph_display_name($row['settings']['graph_name'] ?? $row['name'])) ?></li>
                     <?php endforeach; ?>
                 </ul>
             </article>

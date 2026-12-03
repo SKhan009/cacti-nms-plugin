@@ -2,6 +2,11 @@
 
 require_once __DIR__ . '/../../../../shared/services/native_field_help.php';
 
+function icct_mib_graph_display_name(string $name): string
+{
+    return preg_replace('/(?: \(group \d+\))+$/i', '', $name) ?? $name;
+}
+
 /** Native graph templates are offered by identity, never matched by display name. */
 function icct_mib_device_graph_options($bundle, $records)
 {
