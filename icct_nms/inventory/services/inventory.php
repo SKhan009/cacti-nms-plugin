@@ -16,8 +16,7 @@ function icct_nms_inventory()
     $rows = db_fetch_assoc(
         "SELECT h.id,h.description,h.hostname,h.status,h.disabled,h.availability,\n        " .
             "h.snmp_sysName,h.snmp_sysUpTimeInstance,h.last_updated,h.site_id,h.poller_id,\n        " .
-            '(SELECT MIN(pi.rrd_step) FROM poller_item pi WHERE pi.host_id=h.id AND pi.rrd_step>0) AS ' .
-            "polling_step,\n        c.category_id,c.device_type,c.device_role,cat.name AS segment,\n   " .
+            "c.category_id,c.device_type,c.device_role,cat.name AS segment,\n   " .
             "     m.serial_number AS manual_serial_number,m.mac_address,m.chassis_id,\n        " .
             's.meta_value AS short_name,r.name AS rack_name,r.id AS rack_id,rd.start_unit,' .
             "rd.unit_height,\n        sites.name AS site_name\n        FROM host h LEFT JOIN " .

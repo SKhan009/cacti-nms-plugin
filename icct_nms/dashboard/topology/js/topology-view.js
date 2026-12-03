@@ -56,14 +56,17 @@
         if (text !== undefined) e.textContent = text;
         return e;
     }
+    function updateDeviceStatus(status) {
+        const state = document.querySelector('#topologyDeviceStatus');
+        state.className = 'device-status ' + window.icctStatusClass(status);
+        state.textContent = status;
+    }
     function showDevice(d, refreshed = false) {
         const detail = document.querySelector('#topologyDeviceDialog');
+        detail.dataset.deviceId = String(d.id);
         document.querySelector('#topologyDeviceTitle').textContent = d.name;
         document.querySelector('#topologyDeviceAddress').textContent = d.address;
-        const state = document.querySelector('#topologyDeviceStatus');
-        state.className = 'device-status ' + window.icctStatusClass(d.status);
-        state.textContent =
-            d.status === 'Up' ? 'Online' : d.status === 'Down' ? 'Offline' : d.status;
+        updateDeviceStatus(d.status);
         const image = document.querySelector('#topologyDeviceImage');
         image.hidden = !assetForDevice(d);
         if (assetForDevice(d)) image.src = assetForDevice(d);
@@ -143,7 +146,6 @@
             !document.documentElement.dataset.staticPreview &&
             source.dataset.summaryUrl
         ) {
-            detail.dataset.deviceId = String(d.id);
             detail.dataset.summaryState = 'loading';
             fetch(source.dataset.summaryUrl + '?device_summary=' + encodeURIComponent(d.id), {
                 credentials: 'same-origin',
@@ -155,7 +157,9 @@
                 })
                 .then((fresh) => {
                     if (detail.open && detail.dataset.deviceId === String(d.id)) {
-                        showDevice({ ...d, ...fresh }, true);
+                        const latest = devices.find(device => device.id === d.id);
+                        const status = latest && latest !== d ? latest.status : fresh.status ?? d.status;
+                        showDevice({ ...d, ...fresh, status }, true);
                         detail.dataset.summaryState = 'current';
                     }
                 })
@@ -686,8 +690,10 @@
         });
         alarmTotals();
     });
+    let topologyRefreshPending = false;
     async function refreshTopology() {
         if (
+            topologyRefreshPending ||
             editing ||
             busy ||
             dirty ||
@@ -702,6 +708,7 @@
             site_id: filters.site_id || 0,
         });
         if (filters.poller_id) query.set('poller_id', filters.poller_id);
+        topologyRefreshPending = true;
         try {
             const response = await fetch('dashboard/controllers/topology.php?' + query, {
                 credentials: 'same-origin',
@@ -718,6 +725,12 @@
                     ];
             });
             devices.splice(0, devices.length, ...fresh.devices);
+            const detail = document.querySelector('#topologyDeviceDialog');
+            if (detail.open) {
+                const selected = devices.find(device => String(device.id) === detail.dataset.deviceId);
+                if (selected) updateDeviceStatus(selected.status);
+                else detail.close();
+            }
             data.links = fresh.links;
             data.revision = fresh.revision;
             const ids = new Set(devices.map((device) => String(device.id)));
@@ -729,6 +742,8 @@
             render();
         } catch (error) {
             message.textContent = error.message;
+        } finally {
+            topologyRefreshPending = false;
         }
     }
     let topologyRefreshTimer;

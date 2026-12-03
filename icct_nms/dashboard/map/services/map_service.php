@@ -180,7 +180,7 @@ function icct_nms_map_measurement($host)
     }
     $age = time() - strtotime($job['finished_at'] ?? '');
     if ($age < 0 || $age > 900) {
-        return array_replace($empty, ['state' => 'Stale']);
+        return $empty;
     }
     $output = $result['output'] ?? '';
     if (
