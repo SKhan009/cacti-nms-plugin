@@ -158,7 +158,15 @@ foreach (
             data-device-empty
             hidden>No matching graph templates.</p>
         <div data-device-query-fields hidden>
-        <h3>Associated Data Queries</h3>
+        <h3 class="mib-device-query-heading">
+            Associated Data Queries
+                <span
+                    class="field-info section-help heading-help"
+                    tabindex="0"
+                    role="img"
+                    aria-label="Graph selections and data queries are saved as native Cacti device-template associations."
+                    data-tooltip="Graph selections and data queries are saved as native Cacti device-template associations.">ⓘ</span>
+        </h3>
         <input
             type="hidden"
             name="device_queries"
@@ -192,12 +200,6 @@ foreach (
                 class="button"
                 data-device-query-add>Add</button>
         </div>
-        <span
-            class="field-info section-help mib-prepared-help"
-            tabindex="0"
-            role="img"
-            aria-label="Graph selections and data queries are saved as native Cacti device-template associations."
-            data-tooltip="Graph selections and data queries are saved as native Cacti device-template associations.">ⓘ</span>
         </div>
     </div>
 </div>
