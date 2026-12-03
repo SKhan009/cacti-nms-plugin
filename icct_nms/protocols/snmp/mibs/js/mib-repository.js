@@ -885,6 +885,7 @@
     const canConfigure = !root.closest('[data-mib-view-fields]');
     const selectedSources = new Set();
     const addGraph = root.querySelector('[data-graph-add]');
+    const graphToolbar = addGraph.parentElement;
     load();
     function updateList() {
         list.replaceChildren();
@@ -1096,6 +1097,8 @@
     }
     function render() {
         updateList();
+        editor.before(graphToolbar);
+        graphToolbar.querySelector('.mib-graph-edit')?.remove();
         editor.replaceChildren();
         const group = groups[active];
         if (!group) return;
@@ -1148,7 +1151,10 @@
             editing = !editing;
             render();
         });
-        if (!root.closest('[data-mib-view-fields]')) heading.append(edit);
+        if (canConfigure) {
+            graphToolbar.append(edit);
+            heading.append(graphToolbar);
+        }
         editor.append(heading);
         const title = el(
             'h3',

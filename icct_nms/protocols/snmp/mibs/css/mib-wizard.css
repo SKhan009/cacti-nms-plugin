@@ -3797,3 +3797,22 @@
     padding: 4px 0;
     overflow-wrap: anywhere;
 }
+
+
+.mib-graph-heading > .mib-graph-add-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+}
+.mib-graph-heading > .mib-graph-add-toolbar > .button {
+    white-space: nowrap;
+}
+.mib-graph-heading > .mib-graph-add-toolbar > .mib-graph-edit.saving {
+    align-self: stretch;
+}
+@media (max-width: 600px) {
+    .mib-graph-heading {
+        flex-wrap: wrap;
+    }
+}
