@@ -281,41 +281,17 @@ foreach (
                             type="hidden"
                             name="discovery_protocol"
                             value="<?= $protocolKey ?>" />
-                        <div class="protocol-grid cols-4">
-                            <?php
-    foreach (
-        [
-            'interval_seconds' => 'Collection Interval (Sec)',
-            'refresh_seconds' => 'Display Refresh (Seconds)',
-        ] as $key => $label
-    ) {
-        icct_nms_input(
-            $label,
-            $key,
-            $key === 'interval_seconds' ? max(1, (int) read_config_option('poller_interval')) : (($presetMode ? null : $discovery[$key] ?? null) ??
-                $protocolPresets[$protocolKey][$key] ??
-                [
-                    'interval_seconds' => 300,
-                    'refresh_seconds' => 30,
-                ][$key]),
-            'number',
-            ($key === 'interval_seconds' ? 'readonly ' : '') . 'required min="' .
-                [
-                    'interval_seconds' => 1,
-                    'refresh_seconds' => 10,
-                ][$key] .
-                '" max="' .
-                [
-                    'interval_seconds' => 86400,
-                    'refresh_seconds' => 300,
-                ][$key] .
-                '"',
-        );
-    } ?>
-                        </div>
-                        <div class="protocol-actions">
-                            <button class="button primary">Save</button>
-                        </div>
+                        <?php if ($presetMode): ?>
+                            <label class="field">
+                                <span class="field-label">Status</span>
+                                <span class="select-wrap">
+                                    <select name="enabled" data-discovery-auto-save>
+                                        <option value="1" <?= (string) ($protocolPresets[$protocolKey]['enabled'] ?? '1') === '1' ? 'selected' : '' ?>>Active</option>
+                                        <option value="0" <?= (string) ($protocolPresets[$protocolKey]['enabled'] ?? '1') === '0' ? 'selected' : '' ?>>Inactive</option>
+                                    </select>
+                                </span>
+                            </label>
+                        <?php endif; ?>
                     </form>
                 </div>
             </details>

@@ -33,6 +33,7 @@ function icct_nms_protocol_preset_fields($protocol)
             ];
         case 'cdp':
         case 'lldp':
+            return ['interval_seconds', 'refresh_seconds', 'enabled'];
         case 'snmp_discovery':
             return ['interval_seconds', 'refresh_seconds'];
         case 'ssh':
@@ -157,6 +158,13 @@ function icct_nms_protocol_preset_validate($protocol, $input, array $previous = 
     }
     if ($protocol === 'snmp_notifications') {
         $input['trap_source_mode'] = 'device';
+    }
+    if (in_array($protocol, ['cdp', 'lldp'], true)) {
+        $input['refresh_seconds'] = 30;
+        $input['enabled'] ??= '1';
+        if (!in_array($input['enabled'], [0, 1, '0', '1'], true)) {
+            throw new InvalidArgumentException('Choose Active or Inactive.');
+        }
     }
     $out = [];
     foreach (icct_nms_protocol_preset_fields($protocol) as $field) {

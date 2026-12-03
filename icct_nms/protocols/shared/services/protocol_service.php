@@ -61,7 +61,7 @@ function icct_nms_save_discovery($id, $input)
         'methods' => $methods,
         'enabled' => 1,
         'interval_seconds' => $input['interval_seconds'] ?? '',
-        'refresh_seconds' => $input['refresh_seconds'] ?? '',
+        'refresh_seconds' => $input['refresh_seconds'] ?? 30,
     ]);
     icct_backend_require_management();
     icct_backend_require_device_access($id);

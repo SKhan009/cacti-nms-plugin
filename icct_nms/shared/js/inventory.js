@@ -1148,6 +1148,11 @@ if (availabilityControl) {
     updateAvailabilityFields();
 }
 
+// Discovery defaults persist immediately; collection continues in the background.
+document.querySelectorAll('[data-discovery-auto-save]').forEach((field) => {
+    field.addEventListener('change', () => field.form.requestSubmit());
+});
+
 // Persisted per-device enable controls keep parameters visible but inactive.
 const protocolStatesNode = document.querySelector('#protocol-states');
 if (protocolStatesNode) {
@@ -1162,7 +1167,8 @@ if (protocolStatesNode) {
         checkbox.type = 'checkbox';
         checkbox.className = 'switch-input';
         checkbox.setAttribute('role', 'switch');
-        checkbox.checked = enabled;
+        const newDiscovery = ['cdp', 'lldp'].includes(protocol) && section.dataset.saved !== '1' && !document.querySelector('#device-wizard');
+        checkbox.checked = newDiscovery ? false : enabled;
         checkbox.setAttribute('aria-label', `Enable ${protocol.toUpperCase()} protocol`);
         checkbox.dataset.tooltip = `Enable or disable ${protocol.toUpperCase()} for this device`;
         const track = document.createElement('span');
@@ -1181,6 +1187,10 @@ if (protocolStatesNode) {
         label.addEventListener('click', (event) => event.stopPropagation());
         checkbox.addEventListener('change', async () => {
             const next = checkbox.checked;
+            if (newDiscovery && next) {
+                section.querySelector('form').requestSubmit();
+                return;
+            }
             if (document.querySelector('#device-wizard') || section.dataset.saved !== '1') {
                 fields.disabled = !next;
                 section.classList.toggle('protocol-disabled', !next);

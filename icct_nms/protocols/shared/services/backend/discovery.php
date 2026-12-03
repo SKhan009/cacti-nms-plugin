@@ -76,10 +76,14 @@ function icct_backend_nd_host_methods($host, $active_only = true)
     if (!icct_backend_protocol_enabled($host['host_id'] ?? ($host['id'] ?? 0), 'snmp')) {
         return [];
     }
+    $defaults = json_decode((string) db_fetch_cell_prepared(
+        'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['protocol_defaults']
+    ), true) ?: [];
     return array_values(
-        array_filter($methods, function ($method) use ($host) {
+        array_filter($methods, function ($method) use ($host, $defaults) {
             return !in_array($method, ['cdp', 'lldp'], true) ||
-                icct_backend_protocol_enabled($host['host_id'] ?? ($host['id'] ?? 0), $method);
+                ((string) ($defaults[$method]['enabled'] ?? '1') === '1' &&
+                 icct_backend_protocol_enabled($host['host_id'] ?? ($host['id'] ?? 0), $method));
         }),
     );
 }

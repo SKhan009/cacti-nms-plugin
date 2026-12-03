@@ -67,7 +67,8 @@ function read_config_option($key) { return $GLOBALS['testCadence'] ?? 60; }
 foreach (['cdp', 'lldp', 'snmp_discovery'] as $section) {
     $meta['device_preset_overrides_7_' . $section] = '["interval_seconds","stale_seconds"]';
     $fields = ['interval_seconds' => 60, 'refresh_seconds' => 30];
-    checkState(icct_nms_protocol_preset_validate($section, $fields) === $fields, 'Discovery settings save without a stale threshold');
+    $expected = $fields + ($section === 'snmp_discovery' ? [] : ['enabled' => 1]);
+    checkState(icct_nms_protocol_preset_validate($section, $fields) === $expected, 'Discovery settings save without a stale threshold');
     checkState(icct_nms_protocol_device_overrides(7)[$section] === ['interval_seconds'], 'Legacy overrides still load');
 }
 foreach ([10, 60, 300] as $cadence) {
@@ -77,9 +78,22 @@ foreach ([10, 60, 300] as $cadence) {
             $input = ['refresh_seconds' => 30];
             if ($oldInterval !== null) $input['interval_seconds'] = $oldInterval;
             checkState(icct_nms_protocol_preset_validate($section, $input) ===
-                ['interval_seconds' => $cadence, 'refresh_seconds' => 30],
+                (['interval_seconds' => $cadence, 'refresh_seconds' => 30] + ($section === 'snmp_discovery' ? [] : ['enabled' => 1])),
                 'Discovery must always use the current poller cadence');
         }
     }
 }
 echo "PASS: Discovery intervals follow poller changes and ignore submitted overrides.\n";
+
+foreach (['cdp', 'lldp'] as $protocol) {
+    $settings = icct_nms_protocol_preset_validate($protocol, ['enabled' => '0']);
+    checkState($settings['enabled'] === 0 && $settings['refresh_seconds'] === 30, 'Automatic discovery requires no timing inputs');
+}
+$meta['protocol_defaults'] = '{"cdp":{"enabled":0},"lldp":{"enabled":1}}';
+icct_backend_protocol_state_write(7, 'snmp', true);
+icct_backend_protocol_state_write(7, 'cdp', true);
+icct_backend_protocol_state_write(7, 'lldp', true);
+checkState(icct_backend_nd_host_methods(['host_id'=>7, 'protocol'=>'cdp,lldp']) === ['lldp'], 'Inactive discovery was collected');
+$meta['protocol_defaults'] = '{"cdp":{"enabled":1},"lldp":{"enabled":1}}';
+checkState(icct_backend_nd_host_methods(['host_id'=>7, 'protocol'=>'cdp,lldp']) === ['cdp','lldp'], 'Reactivated discovery did not resume');
+echo "PASS: Automatic discovery status saves without timings and controls background collection.\n";
