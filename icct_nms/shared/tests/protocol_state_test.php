@@ -97,3 +97,15 @@ checkState(icct_backend_nd_host_methods(['host_id'=>7, 'protocol'=>'cdp,lldp']) 
 $meta['protocol_defaults'] = '{"cdp":{"enabled":1},"lldp":{"enabled":1}}';
 checkState(icct_backend_nd_host_methods(['host_id'=>7, 'protocol'=>'cdp,lldp']) === ['cdp','lldp'], 'Reactivated discovery did not resume');
 echo "PASS: Automatic discovery status saves without timings and controls background collection.\n";
+
+foreach (['snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'] as $protocol) {
+    icct_nms_save_protocol_preset(['preset_protocol'=>$protocol, 'preset_switch_only'=>'1', 'enabled'=>'0']);
+    $meta['protocol_default_disabled_' . $protocol] = '1';
+    checkState(!icct_backend_protocol_enabled(0, $protocol), 'Inactive preset did not reach new device state');
+    icct_backend_protocol_state_write(7, $protocol, true);
+    checkState(icct_backend_protocol_enabled(7, $protocol), 'Preset unexpectedly disabled an existing device');
+    icct_nms_save_protocol_preset(['preset_protocol'=>$protocol, 'preset_switch_only'=>'1', 'enabled'=>'1']);
+    $meta['protocol_default_disabled_' . $protocol] = '0';
+    checkState(icct_backend_protocol_enabled(0, $protocol), 'Preset did not re-enable');
+}
+echo "PASS: All protocol preset switches preserve existing device state.\n";

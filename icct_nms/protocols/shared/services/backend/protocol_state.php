@@ -3,6 +3,12 @@
 /** Fresh per-device state shared by UI, scheduled collectors and interactive services. */
 function icct_backend_protocol_enabled($id, $protocol)
 {
+    if (!(int) $id) {
+        return (string) db_fetch_cell_prepared(
+            'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
+            ['protocol_default_disabled_' . $protocol],
+        ) !== '1';
+    }
     return (string) db_fetch_cell_prepared(
         'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
         ['protocol_disabled_' . $protocol . '_' . (int) $id],

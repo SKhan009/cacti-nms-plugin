@@ -134,6 +134,23 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
     // Disabled assignments must remain reachable so they can be re-enabled.
     if (!$presetMode && !$protocolStates[$key] && !in_array($key, $removedProtocols, true)) $protocolDraft[] = $key;
 } ?>
+<?php if ($presetMode): ?>
+    <?php $presetSwitchStates = [];
+    foreach (['snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'] as $presetSwitchProtocol) {
+        $presetSwitchStates[$presetSwitchProtocol] = (string) db_fetch_cell_prepared(
+            'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
+            ['protocol_default_disabled_' . $presetSwitchProtocol]
+        ) !== '1';
+    } ?>
+    <script type="application/json" id="protocol-preset-states"><?= json_encode($presetSwitchStates, JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+    <form method="post" id="toggle-protocol-preset-form" hidden>
+        <?php icct_nms_token(); ?>
+        <input type="hidden" name="action" value="save_protocol_defaults">
+        <input type="hidden" name="preset_switch_only" value="1">
+        <input type="hidden" name="preset_protocol" value="">
+        <input type="hidden" name="enabled" value="">
+    </form>
+<?php endif; ?>
 <?php if (!$presetMode): ?>
     <script
         type="application/json"

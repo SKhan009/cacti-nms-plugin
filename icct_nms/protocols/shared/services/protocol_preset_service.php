@@ -282,6 +282,18 @@ function icct_nms_save_protocol_preset($input)
     if (!is_string($protocol)) {
         throw new InvalidArgumentException('Choose a supported protocol.');
     }
+    if (($input['preset_switch_only'] ?? '') === '1') {
+        icct_backend_require_management(3);
+        if (!in_array($protocol, ['snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'], true) ||
+            !in_array($input['enabled'] ?? null, ['0', '1'], true)) {
+            throw new InvalidArgumentException('Invalid protocol preset state.');
+        }
+        icct_backend_category_execute(
+            'REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',
+            ['protocol_default_disabled_' . $protocol, $input['enabled'] === '1' ? '0' : '1'],
+        );
+        return;
+    }
     $values = icct_nms_protocol_preset_validate($protocol, $input);
     $variant = icct_nms_protocol_variants()[$protocol] ?? null;
     $lock = 'icct_protocol_defaults';

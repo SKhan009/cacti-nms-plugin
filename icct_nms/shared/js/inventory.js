@@ -1163,6 +1163,43 @@ document.querySelectorAll('[data-discovery-switch]').forEach((field) => {
     });
 });
 
+// Preset switches save state independently, preserving all configured parameters.
+const presetStatesNode = document.querySelector('#protocol-preset-states');
+if (presetStatesNode) {
+    Object.entries(JSON.parse(presetStatesNode.textContent)).forEach(([protocol, enabled]) => {
+        const section = document.getElementById('protocol-' + protocol);
+        if (!section) return;
+        const summary = section.querySelector('summary');
+        const label = document.createElement('label');
+        label.className = 'protocol-enable';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'switch-input';
+        checkbox.setAttribute('role', 'switch');
+        checkbox.setAttribute('aria-label', `Enable ${protocol.toUpperCase()} protocol`);
+        checkbox.checked = enabled;
+        const track = document.createElement('span');
+        track.className = 'switch-track';
+        track.setAttribute('aria-hidden', 'true');
+        label.append(checkbox, track);
+        summary.insertBefore(label, summary.querySelector('.delete-protocol'));
+        label.addEventListener('click', event => event.stopPropagation());
+        const content = section.querySelector('.protocol-content');
+        const fields = document.createElement('fieldset');
+        fields.className = 'protocol-parameters';
+        fields.disabled = !enabled;
+        while (content.firstChild) fields.append(content.firstChild);
+        content.append(fields);
+        section.classList.toggle('protocol-disabled', !enabled);
+        checkbox.addEventListener('change', () => {
+            const form = document.getElementById('toggle-protocol-preset-form');
+            form.elements.preset_protocol.value = protocol;
+            form.elements.enabled.value = checkbox.checked ? '1' : '0';
+            form.requestSubmit();
+        });
+    });
+}
+
 // Persisted per-device enable controls keep parameters visible but inactive.
 const protocolStatesNode = document.querySelector('#protocol-states');
 if (protocolStatesNode) {
