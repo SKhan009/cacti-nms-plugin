@@ -59,7 +59,10 @@ function showTypeStep(step) {
     const count = typeShell.querySelectorAll('[data-type-panel]').length;
     step = Number.isInteger(step) && step >= 0 && step < count ? step : 0;
     typeStep = step;
-    history.replaceState(history.state, '', '#type-step-' + step);
+    // The shared <base> points to the plugin root, so use the current document URL.
+    const url = new URL(location.href);
+    url.hash = 'type-step-' + step;
+    history.replaceState(history.state, '', url.href);
     if (step === 4) typeShell.dispatchEvent(new Event('show-port-config'));
     typeShell.querySelectorAll('[data-type-panel]').forEach((panel, index) => {
         panel.hidden = index !== step;
@@ -414,6 +417,7 @@ function openTypeEditor(type = {}) {
 }
 function navigateTypeEditor(id) {
     const url = new URL(location.href);
+    url.hash = '';
     if (id === null) url.searchParams.delete('edit_type');
     else url.searchParams.set('edit_type', id);
     location.assign(url);
