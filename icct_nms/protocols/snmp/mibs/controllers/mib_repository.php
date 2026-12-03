@@ -216,16 +216,22 @@ try {
             );
             unset($_SESSION['icct_mib_generation_' . $_POST['ready_token']]);
             icct_nms_redirect('protocols/snmp/mibs/controllers/mib_repository.php');
-        } elseif ($action === 'unlink_query_graph') {
+        } elseif (in_array($action, ['unlink_query_graph', 'add_device_query'], true)) {
             $id = $_POST['bundle_id'] ?? '';
             $token = $_POST['ready_token'] ?? '';
             $queryReturn = 'protocols/snmp/mibs/controllers/mib_repository.php?generate=' .
                 rawurlencode($id) . '&stage=4&queries=1&review_prepared=1&ready=' . rawurlencode($token);
             try {
-                icct_mib_edit_unlink_query_graph($id, $token, $_POST['graph_name'] ?? '');
-                $_SESSION['icct_mib_query_unlink_notice'] = ['token' => $token, 'success' => true];
+                if ($action === 'add_device_query') {
+                    icct_mib_edit_add_device_query($id, $token, icct_nms_id($_POST['query_id'] ?? 0));
+                    $message = 'Data query associated with the device template.';
+                } else {
+                    icct_mib_edit_unlink_query_graph($id, $token, $_POST['graph_name'] ?? '');
+                    $message = 'Graph unlinked from the device template.';
+                }
+                $_SESSION['icct_mib_query_notice'] = ['token' => $token, 'success' => $message];
             } catch (InvalidArgumentException $error) {
-                $_SESSION['icct_mib_query_unlink_notice'] = ['token' => $token, 'error' => $error->getMessage()];
+                $_SESSION['icct_mib_query_notice'] = ['token' => $token, 'error' => $error->getMessage()];
             }
             icct_nms_redirect($queryReturn);
         } elseif ($action === 'add_generated') {

@@ -772,3 +772,29 @@ function icct_mib_edit_unlink_query_graph(string $id, string $token, string $nam
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', ['icct_mib_templates']);
     }
 }
+
+/** Associate an installed query using the same device-template relation as Cacti core. */
+function icct_mib_edit_add_device_query(string $id, string $token, int $queryId): void
+{
+    icct_backend_require_management(3);
+    $draft = icct_mib_generation_draft_get($token, $id, 'ready');
+    if ((int) db_fetch_cell_prepared('SELECT GET_LOCK(?,10)', ['icct_mib_templates']) !== 1) {
+        throw new RuntimeException('Template saving is busy. Retry shortly.');
+    }
+    try {
+        $bundle = icct_mib_wizard_get($id);
+        $hostId = (int) $bundle['host_template_id'];
+        if (empty($draft['saved_edit']) || !$hostId ||
+            !hash_equals($draft['edit_revision'], icct_mib_edit_revision($bundle))) {
+            throw new InvalidArgumentException('Open the current device template in Edit mode first.');
+        }
+        icct_mib_device_query_selection([$queryId]);
+        icct_mib_write(
+            'REPLACE INTO host_template_snmp_query (host_template_id, snmp_query_id) VALUES (?, ?)',
+            [$hostId, $queryId],
+        );
+        icct_mib_edit_open($bundle, $token);
+    } finally {
+        db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', ['icct_mib_templates']);
+    }
+}
