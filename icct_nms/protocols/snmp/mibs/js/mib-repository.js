@@ -905,14 +905,12 @@
                 el('small', '[' + g.sources.length + ' Data Sources]'),
             );
             button.addEventListener('click', () => {
-                if (i !== active || groups.length > 1) {
-                    active = i === active ? -1 : i;
-                    editing = false;
-                }
+                active = i === active ? -1 : i;
+                editing = false;
                 render();
                 list.querySelectorAll('.mib-graph-list-item')[i]?.focus();
             });
-            const row = el('div', undefined, 'mib-graph-selection-row' + (groups.length > 1 ? ' mib-graph-disclosure' : ''));
+            const row = el('div', undefined, 'mib-graph-selection-row mib-graph-disclosure');
             row.hidden = button.hidden;
             if (canConfigure) {
                 const check = el('input');
@@ -932,6 +930,29 @@
             }
             row.append(button);
             list.append(row);
+            if (canConfigure && i === active && g.sources.length > 1 && !row.hidden) {
+                const members = el('div', undefined, 'mib-graph-disclosure-members');
+                for (const source of g.sources) {
+                    const label = el('label');
+                    const check = el('input');
+                    check.type = 'checkbox';
+                    check.checked = selectedSources.has(source);
+                    check.addEventListener('change', () => {
+                        if (check.checked) selectedSources.add(source);
+                        else selectedSources.delete(source);
+                        const groupCheck = row.querySelector('input');
+                        groupCheck.checked = g.sources.every(member => selectedSources.has(member));
+                        groupCheck.indeterminate = !groupCheck.checked && g.sources.some(member => selectedSources.has(member));
+                        addGraph.disabled = !selectedSources.size;
+                    });
+                    label.append(check, el('span', source.record.label));
+                    members.append(label);
+                }
+                row.querySelector('input').addEventListener('change', event => {
+                    members.querySelectorAll('input').forEach(check => { check.checked = event.target.checked; });
+                });
+                list.append(members);
+            }
         });
         root.querySelector('[data-graph-empty]').hidden = [...list.children].some((n) => !n.hidden);
     }
@@ -1431,7 +1452,7 @@
             used.add(name.toLowerCase());
             return name;
         };
-        const combinedName = uniqueName(displayGraphName(value(selected[0], 'graph_name')));
+        const combinedName = uniqueName(selected.length === 1 ? selected[0].record.data_name : displayGraphName(value(selected[0], 'graph_name')));
         for (const source of selected) {
             set(source, 'graph_name', combinedName);
         }
@@ -1439,7 +1460,9 @@
         active = groups.findIndex(group => group.sources.includes(selected[0]));
         selectedSources.clear();
         addGraph.disabled = true;
+        editing = true;
         render();
+        editor.querySelector('[aria-label="Graph Template Name"]')?.focus({ preventScroll: true });
     });
     search.addEventListener('input', updateList);
     render();
@@ -1520,7 +1543,7 @@
             : 'Device template creation is skipped. Add saves the prepared data source and graph templates.';
         if (!enabled.checked) generate.hidden = true;
         else if (generate.dataset.completed !== '1') generate.hidden = false;
-        document.querySelector('[data-session-save]').hidden = true;
+        if (document.querySelector('[data-session-save]')) document.querySelector('[data-session-save]').hidden = true;
         if (save) {
             try {
                 sessionStorage.setItem(
@@ -1535,7 +1558,7 @@
                 );
             } catch (_) {}
             payload.dispatchEvent(new Event('input', { bubbles: true }));
-            document.querySelector('[data-session-save]').hidden = true;
+            if (document.querySelector('[data-session-save]')) document.querySelector('[data-session-save]').hidden = true;
         }
     }
     choices.forEach((c) => c.addEventListener('change', () => sync()));

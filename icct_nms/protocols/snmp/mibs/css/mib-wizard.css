@@ -3785,3 +3785,15 @@
 .mib-graph-disclosure > .mib-graph-list-item[aria-expanded='true']::after {
     transform: rotate(225deg);
 }
+
+.mib-graph-disclosure-members {
+    padding: 8px 12px 8px 28px;
+    border-bottom: 1px solid #d5d5d5;
+}
+.mib-graph-disclosure-members label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+}

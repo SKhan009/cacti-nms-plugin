@@ -238,7 +238,7 @@ if (!$generationDone && !$generationError) {
     <footer
         class="mib-generation-navigation"
         aria-label="Configuration step navigation">
-        <?php if ($generationStage !== 2): ?>
+        <?php if ($generationStage !== 2 && empty($readyDraft['saved_edit'])): ?>
         <div
             class="mib-session-save"
             data-session-save
@@ -246,9 +246,7 @@ if (!$generationDone && !$generationError) {
             <label>
                 <input
                     type="checkbox"
-                    data-session-save-ack> <?= !empty($readyDraft['saved_edit'])
-                        ? 'Save changes to the existing templates.'
-                        : 'Save changes for the selected OIDs in this session.' ?>
+                    data-session-save-ack> Save changes for the selected OIDs in this session.
             </label>
         </div>
         <?php endif; ?>
