@@ -58,18 +58,23 @@ $renderMethod = function () use ($methods, $defaultMethod) { ?>
         <?php endif; ?>
     <?php endif; ?>
     <?php if ($canUnlink && $availableQueries): ?>
-        <details class="mib-query-add">
-            <summary>+ Add Data Query</summary>
-            <form method="post" action="protocols/snmp/mibs/controllers/mib_repository.php">
+        <details class="mib-query-add data-query-add-control">
+            <summary class="add-data-query-button">+ Add Data Query</summary>
+            <form method="post" class="data-query-add" action="protocols/snmp/mibs/controllers/mib_repository.php">
                 <?php icct_nms_token(); ?>
                 <input type="hidden" name="bundle_id" value="<?= icct_nms_h($generationBundle['id']) ?>">
                 <input type="hidden" name="ready_token" value="<?= icct_nms_h($generationReadyToken) ?>">
-                <select name="query_id" aria-label="Data Query" required>
-                    <option value="">Select Data Query</option>
-                    <?php foreach ($availableQueries as $id => $label): ?>
-                        <option value="<?= (int) $id ?>"><?= icct_nms_h($label) ?></option>
-                    <?php endforeach; ?>
-                </select>
+                <label class="field">
+                    <span class="field-label">Data Query</span>
+                    <span class="select-wrap">
+                        <select name="query_id" required>
+                            <option value="">Select Data Query</option>
+                            <?php foreach ($availableQueries as $id => $label): ?>
+                                <option value="<?= (int) $id ?>"><?= icct_nms_h($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </span>
+                </label>
                 <button class="button primary" type="submit" name="action" value="add_device_query">Add</button>
             </form>
         </details>

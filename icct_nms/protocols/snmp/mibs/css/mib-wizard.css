@@ -3789,26 +3789,44 @@
     gap: 8px;
 }
 
-.mib-query-add {
-    margin-bottom: 12px;
+.mib-query-add > .add-data-query-button {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    list-style: none;
 }
-.mib-query-add > summary {
-    display: block;
-    padding: 12px;
-    border: 1px dashed #999;
-    color: #0f62fe;
-    text-align: center;
-    cursor: pointer;
+.mib-query-add > summary::-webkit-details-marker {
+    display: none;
 }
-.mib-query-add form {
-    display: flex;
-    align-items: center;
+.mib-query-add > .data-query-add {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(760px, 100%);
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
     gap: 12px;
-    padding: 12px 0;
+    margin: 0;
+    padding: 16px;
+    background: #fff;
+    border: 1px solid var(--line);
+    box-shadow: 0 4px 16px #0003;
+    z-index: 95;
 }
-.mib-query-add select {
+.mib-query-add .data-query-add > .button {
     min-width: 0;
-    flex: 1;
+    min-height: 40px;
+}
+@media (max-width: 520px) {
+    .mib-query-add > .data-query-add {
+        grid-template-columns: 1fr;
+    }
+    .mib-query-add .data-query-add > .button {
+        justify-self: end;
+    }
 }
 .mib-query-methods {
     display: inline-flex;
