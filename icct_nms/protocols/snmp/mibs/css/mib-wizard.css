@@ -3384,18 +3384,6 @@
     font: inherit;
     font-size: 14px;
 }
-.mib-device-query-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border: 1px solid #ddd;
-    border-bottom: 0;
-    padding: 10px 12px;
-    font-size: 13px;
-}
-.mib-device-query-row:last-child {
-    border-bottom: 1px solid #ddd;
-}
 @media (max-width: 700px) {
     .mib-device-native-fields {
         grid-template-columns: 1fr;
@@ -3437,13 +3425,6 @@
     .mib-graph-item-editor .mib-core-graph-options {
         grid-template-columns: 1fr;
     }
-}
-.mib-device-query-row {
-    gap: 16px;
-}
-.mib-device-query-row > span:first-child {
-    min-width: 0;
-    overflow-wrap: anywhere;
 }
 .mib-query-delete svg {
     width: 20px;

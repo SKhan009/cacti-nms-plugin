@@ -19,19 +19,30 @@ if ($records) {
 }
 ?>
 <section aria-labelledby="mibDataQueriesHeading">
-    <h2 id="mibDataQueriesHeading">Data Queries</h2>
+    <header class="mib-graph-heading">
+        <h2 id="mibDataQueriesHeading">Data Queries</h2>
+    </header>
     <?php if ($queryGraphs): ?>
-        <div class="mib-device-associated-list">
+        <div>
             <?php foreach ($queryGraphs as $name => $saved): ?>
-                <div class="mib-device-query-row">
-                    <span><?= icct_nms_h(icct_mib_graph_display_name($name)) ?></span>
-                    <span><?= $saved ? 'Saved' : 'Created on save' ?></span>
-                </div>
+                <details class="mib-saved-graph">
+                    <summary><?= icct_nms_h(icct_mib_graph_display_name($name)) ?></summary>
+                    <dl class="mib-saved-graph-content mib-device-counts">
+                        <div>
+                            <dt>Collection Method</dt>
+                            <dd>Get SNMP Data (Indexed)</dd>
+                        </div>
+                        <div>
+                            <dt>Status</dt>
+                            <dd><?= $saved ? 'Saved' : 'Created on save' ?></dd>
+                        </div>
+                    </dl>
+                </details>
             <?php endforeach; ?>
         </div>
     <?php elseif ($records || (isset($viewBundle) && $savedRows)): ?>
-        <p>No data queries are required for these graph templates.</p>
+        <p class="mib-readonly-empty">No data queries are required for these graph templates.</p>
     <?php else: ?>
-        <p>Graph templates must be prepared before data queries can be determined.</p>
+        <p class="mib-readonly-empty">Prepare the graph templates to see which data queries are required.</p>
     <?php endif; ?>
 </section>
