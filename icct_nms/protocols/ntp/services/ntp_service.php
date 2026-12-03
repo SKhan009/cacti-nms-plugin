@@ -34,10 +34,7 @@ function icct_nms_ntp_form_values($input)
         $input['method'] = $input['ntp_method'];
         unset($input['ntp_method']);
     }
-    if (($input['ntp_source_addressing'] ?? '') === 'dhcp') {
-        $input['server_address'] = '';
-        $input['expected_source'] = '';
-    }
+    unset($input['ntp_source_addressing']);
     return $input;
 }
 

@@ -257,7 +257,10 @@ $renderSettings = static function (bool $saved, bool $preset, string $method = '
 };
 $presetHtml = $renderSettings(false, true);
 $deviceHtml = $renderSettings(true, false);
-foreach (['NTP source addressing'] as $label) {
+foreach ([$presetHtml, $deviceHtml] as $html) {
+    checkNtp(!str_contains($html, 'ntp_source_addressing') && !str_contains($html, 'DHCP'), 'NTP form must only use a fixed server');
+}
+foreach (['NTP server IP or hostname'] as $label) {
     checkNtp(str_contains($presetHtml, $label), 'Preset must retain ' . $label);
 }
 foreach (['data-ntp-preset-picker', 'name="maximum_offset_ms"', 'name="maximum_delay_ms"',

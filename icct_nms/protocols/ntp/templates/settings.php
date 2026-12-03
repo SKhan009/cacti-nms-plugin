@@ -32,32 +32,13 @@ if (empty($presetMode)) {
 } else {
     $ntpHelp['method'] .= ' Device chrony over verified SSH uses each device’s assigned SSH profile and verified host key.';
 }
-$ntpStaticSource = ($ntp['server_address'] ?? '') !== '' || ($ntp['expected_source'] ?? '') !== '';
-$ntpDeviceAddress = empty($presetMode) ? ($ntpAssignment['hostname'] ?? $old['hostname'] ?? '') : '';
-$ntpDetectedSources = ['local' => '', 'ssh' => ''];
-if (empty($presetMode) && !empty($id)) {
-    $ntpDetectedReport = icct_nms_ntp_current((int) $id);
-    $ntpDetectedSample = $ntpDetectedReport['sample'] ?? null;
-    if ($ntpDetectedSample && isset($ntpDetectedSources[$ntpDetectedSample['collection_method'] ?? ''])) {
-        $ntpDetectedSources[$ntpDetectedSample['collection_method']] = $ntpDetectedSample['source_address'] ?? '';
-    }
-}
 $ntpSshVerified = !empty($ntpSsh['enabled']) && !empty($ntpSsh['host_key']) &&
     ($ntpSsh['verified_endpoint'] ?? null) === ($ntpSsh['endpoint'] ?? null);
 $ntpSshEnabled = empty($presetMode) && !empty($id) && $ntpSsh &&
     icct_backend_protocol_enabled($id, 'ssh');
 ?>
 <link rel="stylesheet" href="protocols/ntp/css/settings.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../css/settings.css'), 0, 12) ?>">
-<div data-ntp-settings data-device-address="<?= icct_nms_h($ntpDeviceAddress) ?>" data-cacti-address="<?= icct_nms_h(icct_nms_ntp_cacti_address()) ?>">
-    <fieldset class="radio-group" data-ntp-addressing>
-        <legend class="field-label">
-            NTP source addressing
-            <?php $ntpHelpText = 'Use the device address for Direct NTP, or the source already selected by chrony. Choose Static to query a different server or check an expected chrony source.';
-            require __DIR__ . '/help.php'; ?>
-        </legend>
-        <label><input type="radio" name="ntp_source_addressing" value="static" <?= $ntpStaticSource ? 'checked' : '' ?>> Static</label>
-        <label><input type="radio" name="ntp_source_addressing" value="dhcp" <?= $ntpStaticSource ? '' : 'checked' ?>> DHCP</label>
-    </fieldset>
+<div data-ntp-settings data-cacti-address="<?= icct_nms_h(icct_nms_ntp_cacti_address()) ?>">
     <div class="protocol-grid cols-4">
         <label class="field">
             <span class="field-label">Collection method
@@ -70,24 +51,16 @@ $ntpSshEnabled = empty($presetMode) && !empty($id) && $ntpSsh &&
                 <?php endforeach; ?>
             </select>
         </label>
-        <?php foreach (['udp', 'local', 'ssh'] as $ntpDetectedMethod): ?>
-        <label class="field" data-ntp-methods="<?= $ntpDetectedMethod ?>" data-ntp-device-source>
-            <span class="field-label"><?= $ntpDetectedMethod === 'udp' ? 'NTP server IP or hostname' : 'Detected NTP source IP' ?></span>
-            <input type="text" data-ntp-detected="<?= $ntpDetectedMethod ?>" readonly aria-readonly="true"
-                value="<?= icct_nms_h($ntpDetectedMethod === 'udp' ? $ntpDeviceAddress : $ntpDetectedSources[$ntpDetectedMethod]) ?>"
-                placeholder="Not reported yet">
-        </label>
-        <?php endforeach; ?>
-        <label class="field" data-ntp-methods="udp" data-ntp-static-source>
+        <label class="field" data-ntp-methods="udp">
             <span class="field-label">NTP server IP or hostname
-                <?php $ntpHelpText = 'Used with Static addressing and Direct NTP. Queries use the saved port automatically.';
+                <?php $ntpHelpText = 'Enter a fixed NTP server IP or hostname, including a Cacti server running an NTP service. Queries use the saved port automatically.';
                 require __DIR__ . '/help.php'; ?>
             </span>
             <input name="server_address" maxlength="253" value="<?= icct_nms_h($ntp['server_address'] ?? '') ?>"
                 required>
         </label>
 
-        <label class="field" data-ntp-methods="local ssh" data-ntp-static-source>
+        <label class="field" data-ntp-methods="local ssh">
             <span class="field-label">Expected chrony source IP (optional)
                 <?php $ntpHelpText = 'Leave blank to use the source selected by chrony. This optional expected source is for alarm matching; it does not configure chrony or select its time server.';
                 require __DIR__ . '/help.php'; ?>

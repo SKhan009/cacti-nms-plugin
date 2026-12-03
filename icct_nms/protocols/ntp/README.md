@@ -23,9 +23,11 @@ readings without an RRD metric continue to use their existing reading rules.
 Version 1.4.50 removes graph-group checkboxes. Forms automatically select all
 groups; only metrics supported by the effective method appear in Device → Graphs.
 
-Version 1.4.49 restores a flat form with **NTP source addressing → Static / DHCP**.
-There is no inner accordion or explanatory paragraph. The radio values retain
-their existing source-selection behavior.
+NTP settings use a fixed server IP or hostname; there is no DHCP addressing
+selector. Direct NTP defaults an empty field to the Cacti server address and keeps
+saved or inherited server addresses. The selected server must provide NTP on the
+configured port. Local and SSH chrony methods retain their optional expected
+source check; this does not reconfigure the server's clock daemon.
 
 Add/Edit Device uses automatic NTP collection for new unassigned devices and keeps
 saved collection settings for existing devices. Device Type settings can still

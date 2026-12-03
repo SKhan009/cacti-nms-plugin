@@ -36,7 +36,7 @@ foreach(['preset','type','add','edit'] as $mode){
  nativeCheck(!str_contains($html,'<option value="auto"') && !str_contains($html,'ntp_use_as_default'),'Removed choices still present in '.$mode);
  nativeCheck(str_contains($html,'<select name="ntp_method" required>'),'Method dropdown missing in '.$mode);
  foreach(array_diff_key(icct_nms_ntp_methods(), ['auto'=>true]) as $method=>$label)nativeCheck(str_contains($html,'value="'.$method.'"') && str_contains($html,$label),'Missing method '.$method.' in '.$mode);
- foreach(['ntp_source_addressing','ntp_method','timeout','interval_seconds','server_address','server_port','retention_days','ntp_graph_selection'] as $field)
+ foreach(['ntp_method','timeout','interval_seconds','server_address','server_port','retention_days','ntp_graph_selection'] as $field)
   nativeCheck(str_contains($html,'name="'.$field.'"'),'Missing '.$field.' in '.$mode);
  foreach(['timeout','interval_seconds','server_port','retention_days'] as $field)
   nativeCheck(str_contains($html,'type="hidden" name="'.$field.'"'),'Automatic setting exposed or lost: '.$field.' in '.$mode);

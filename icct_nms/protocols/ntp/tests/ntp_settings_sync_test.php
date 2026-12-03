@@ -17,6 +17,6 @@ syncCheck(icct_nms_ntp_alarm_controls($duplicates)['locked']['maximum_offset_ms'
 try{icct_nms_ntp_update_alarm_controls($duplicates,array_replace($values,['maximum_offset_ms'=>'22']),['maximum_offset_ms'=>'22']);throw new RuntimeException('Ambiguous edit accepted');}catch(InvalidArgumentException $e){}
 $custom=$rules;$custom[0]['condition']='below';syncCheck(icct_nms_ntp_alarm_controls($custom)['locked']['maximum_offset_ms'],'Custom condition must use full alarm editor');
 $normalized=icct_nms_ntp_form_values(['ntp_source_addressing'=>'dhcp','server_address'=>'old.example','expected_source'=>'192.0.2.1']);
-syncCheck($normalized['server_address']==='' && $normalized['expected_source']==='','Dynamic source retained stale address');
+syncCheck($normalized['server_address']==='old.example' && $normalized['expected_source']==='192.0.2.1' && !isset($normalized['ntp_source_addressing']),'Legacy addressing flag cleared the fixed server');
 syncCheck(in_array('graphs',icct_nms_ntp_setting_fields(),true) && in_array('retention_days',icct_nms_ntp_setting_fields(),true),'Type settings omit graph/retention values');
-echo "PASS: shared NTP settings, scoped FCAPS updates, no-op preservation, custom-rule protection and source clearing.\n";
+echo "PASS: shared NTP settings, scoped FCAPS updates, no-op preservation, custom-rule protection and fixed server preservation.\n";
