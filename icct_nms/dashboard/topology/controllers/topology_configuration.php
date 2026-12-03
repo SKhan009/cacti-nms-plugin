@@ -105,7 +105,7 @@ try {
                 if ($action === 'save_network') {
                     icct_nms_network_save($_POST);
                 } else {
-                    icct_nms_network_run($_POST['network_id'] ?? '');
+                    $runNotice = icct_nms_network_run($_POST['network_id'] ?? '');
                 }
             } elseif ($action === 'save_link') {
                 icct_nms_connection_save($_POST);
@@ -116,7 +116,7 @@ try {
             }
             $_SESSION['icct_nms_notice'] =
                 $action === 'run_network'
-                    ? 'Discovery requested for the assigned collector.'
+                    ? $runNotice
                     : 'Topology configuration saved.';
             icct_nms_redirect(
                 'dashboard/topology/controllers/topology_configuration.php?tab=' . $tab,

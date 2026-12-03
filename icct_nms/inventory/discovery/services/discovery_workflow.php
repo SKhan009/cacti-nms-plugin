@@ -41,6 +41,8 @@ function icct_nms_scan_ports($text)
     ksort($ports);
     return array_values($ports);
 }
+class IcctNmsSupplementalScanLimit extends InvalidArgumentException {}
+
 function icct_nms_scan_addresses($text)
 {
     if (!is_string($text) || strlen($text) > 4096) {
@@ -60,7 +62,7 @@ function icct_nms_scan_addresses($text)
                 throw new InvalidArgumentException('Invalid address range: ' . $range);
             }
             if ($count > 4096) {
-                throw new InvalidArgumentException('Use at most 4096 addresses per scan.');
+                throw new IcctNmsSupplementalScanLimit('Use at most 4096 addresses per supplemental scan.');
             }
             $items = [];
             for ($i = 0; $i < $count; $i++) {
@@ -74,7 +76,7 @@ function icct_nms_scan_addresses($text)
             $addresses[inet_ntop(inet_pton($ip))] = true;
         }
         if (count($addresses) > 4096) {
-            throw new InvalidArgumentException('Use at most 4096 addresses per scan.');
+            throw new IcctNmsSupplementalScanLimit('Use at most 4096 addresses per supplemental scan.');
         }
     }
     if (!$addresses) {
@@ -87,8 +89,8 @@ function icct_nms_scan_validate($input)
     $addresses = icct_nms_scan_addresses($input['ranges'] ?? '');
     $settings = icct_nms_scan_settings($input);
     if (count($addresses) * max(1, count($settings['ports'])) > 262144) {
-        throw new InvalidArgumentException(
-            'Use at most 262144 address/port combinations per scan. Split larger scans.',
+        throw new IcctNmsSupplementalScanLimit(
+            'Use at most 262144 address/port combinations per supplemental scan.',
         );
     }
     return $settings + ['addresses' => $addresses];

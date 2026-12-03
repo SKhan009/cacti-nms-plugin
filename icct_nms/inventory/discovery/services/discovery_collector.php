@@ -465,19 +465,23 @@ function icct_nms_scan_native_runs($poller)
                     [$n['id']],
                 )
             ) {
-                icct_nms_scan_queue([
-                    'name' => $network['name'],
-                    'ranges' => $network['subnet_range'],
-                    'methods' => $network['scan_methods'],
-                    'ports' => $network['scan_ports'] ?? '',
-                    'timeout_ms' => $network['scan_timeout'] ?? 500,
-                    'run_limit' => min(14400, (int) $network['run_limit']),
-                    'poller_id' => $poller,
-                    'site_id' => $network['site_id'],
-                    'snmp_id' => $network['snmp_id'],
-                    'network_id' => $n['id'],
-                    'native_run' => strtotime($n['last_started']),
-                ]);
+                try {
+                    icct_nms_scan_queue([
+                        'name' => $network['name'],
+                        'ranges' => $network['subnet_range'],
+                        'methods' => $network['scan_methods'],
+                        'ports' => $network['scan_ports'] ?? '',
+                        'timeout_ms' => $network['scan_timeout'] ?? 500,
+                        'run_limit' => min(14400, (int) $network['run_limit']),
+                        'poller_id' => $poller,
+                        'site_id' => $network['site_id'],
+                        'snmp_id' => $network['snmp_id'],
+                        'network_id' => $n['id'],
+                        'native_run' => strtotime($n['last_started']),
+                    ]);
+                } catch (IcctNmsSupplementalScanLimit $limit) {
+                    cacti_log('ICCT supplemental discovery skipped for network ' . (int) $n['id'] . ': ' . $limit->getMessage(), false, 'ICCT NMS');
+                }
             } else {
                 continue;
             }

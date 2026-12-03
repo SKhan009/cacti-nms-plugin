@@ -384,7 +384,7 @@ function icct_nms_network_action($id, $action)
     }
 }
 
-function icct_nms_network_run($id)
+function icct_nms_network_run($id): string
 {
     icct_backend_require_management(23);
     global $config;
@@ -405,6 +405,7 @@ function icct_nms_network_run($id)
                 'Discovery is already running or finishing for this network.',
             );
         }
+        $supplementalSkipped = false;
         if (!empty($network['scan_methods'])) {
             if (
                 db_fetch_cell_prepared(
@@ -414,18 +415,22 @@ function icct_nms_network_run($id)
             ) {
                 throw new InvalidArgumentException('Discovery is already running for this network.');
             }
-            icct_nms_scan_queue([
-                'name' => $network['name'],
-                'ranges' => $network['subnet_range'],
-                'methods' => $network['scan_methods'],
-                'ports' => $network['scan_ports'] ?? '',
-                'timeout_ms' => $network['scan_timeout'] ?? 500,
-                'run_limit' => min(14400, (int) $network['run_limit']),
-                'poller_id' => $network['poller_id'],
-                'site_id' => $network['site_id'],
-                'snmp_id' => $network['snmp_id'],
-                'network_id' => $network['id'],
-            ]);
+            try {
+                icct_nms_scan_queue([
+                    'name' => $network['name'],
+                    'ranges' => $network['subnet_range'],
+                    'methods' => $network['scan_methods'],
+                    'ports' => $network['scan_ports'] ?? '',
+                    'timeout_ms' => $network['scan_timeout'] ?? 500,
+                    'run_limit' => min(14400, (int) $network['run_limit']),
+                    'poller_id' => $network['poller_id'],
+                    'site_id' => $network['site_id'],
+                    'snmp_id' => $network['snmp_id'],
+                    'network_id' => $network['id'],
+                ]);
+            } catch (IcctNmsSupplementalScanLimit $limit) {
+                $supplementalSkipped = true;
+            }
         }
         if ((int) $config['poller_id'] === (int) $network['poller_id']) {
             $script = read_config_option('path_webroot') . '/poller_automation.php';
@@ -442,6 +447,9 @@ function icct_nms_network_run($id)
                 'AUTOM8',
             );
         }
+        return $supplementalSkipped
+            ? 'Native Cacti discovery requested. Supplemental discovery was skipped because this network exceeds its scan limit.'
+            : 'Discovery requested for the assigned collector.';
     } finally {
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
     }
