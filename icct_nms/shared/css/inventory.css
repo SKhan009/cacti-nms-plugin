@@ -9871,3 +9871,30 @@ body:has(#site-editor:not([hidden])) .presets-heading,
     width: 7px;
     flex-shrink: 0;
 }
+
+#protocol-picker {
+    background: #f4f4f4;
+    box-shadow: 0 2px 5px #0003;
+    overflow: hidden;
+}
+#protocol-picker #protocol-options {
+    box-shadow: none;
+}
+#protocol-picker .check-row {
+    font-size: 14px;
+    gap: 10px;
+}
+#protocol-picker .check-row > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#protocol-options input[type='checkbox'] {
+    width: 13px;
+    height: 13px;
+    flex-basis: 13px;
+}
+#protocol-picker > .button {
+    margin-top: 0;
+}

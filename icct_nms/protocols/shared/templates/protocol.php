@@ -228,17 +228,27 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
             class="protocol-picker"
             aria-label="Select protocols"
             <?= !empty($wizard) ? 'data-replace-selection' : '' ?>>
+            <?php
+            $popupLabels = array_replace($pickerChoices, [
+                'netflow' => 'Netflow (V5, V7, V9, & IPFIX)',
+                'ntp' => 'NTP (Network Time Protocol)',
+                'serial' => 'Serial (RS232/RS485)',
+                'snmp' => 'SNMP (Simple Network Management Protocol)',
+            ]);
+            $popupChoices = array_intersect_key($popupLabels, $pickerChoices);
+            uasort($popupChoices, 'strnatcasecmp');
+            ?>
             <div id="protocol-options">
                 <?php foreach (
-                    $pickerChoices as $key => $label
+                    $popupChoices as $key => $label
                 ): ?>
                     <label class="check-row">
                         <input
                             type="checkbox"
-                            <?= $key === array_key_first($pickerChoices) ? 'autofocus' : '' ?>
+                            <?= $key === array_key_first($popupChoices) ? 'autofocus' : '' ?>
                             <?= !empty($wizard) && $key === 'tacacs' ? 'disabled' : '' ?>
                             data-protocol-target="<?= $key ?>" />
-                        <span><?= $label ?></span>
+                        <span title="<?= icct_nms_h($label) ?>"><?= icct_nms_h($label) ?></span>
                     </label>
                 <?php endforeach; ?>
             </div>
