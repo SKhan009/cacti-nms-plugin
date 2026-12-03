@@ -357,7 +357,7 @@ function icct_nms_gnss_readings()
         $row['coordinates'] = $fresh
             ? icct_nms_gnss_coordinates($row['latitude'], $row['longitude'])
             : null;
-        $row['status'] = $fresh ? 'Current' : ($row['last_fix'] ? 'Stale / no fix' : 'No fix');
+        $row['status'] = $fresh ? 'Current' : 'No fix';
         $out[(int) $row['poller_id']] = $row;
     }
     return $out;

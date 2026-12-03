@@ -114,7 +114,7 @@ function icct_nms_connection_save($input)
             }
         }
         if (!$selected) {
-            throw new InvalidArgumentException('Interface collection changed or is stale. Refresh and select the interface again.');
+            throw new InvalidArgumentException('Interface collection changed or is unavailable. Refresh and select the interface again.');
         }
         $ports[$end . '_port'] = $selected['name'];
         $ports[$end . '_identity'] = $identity;
@@ -193,15 +193,15 @@ function icct_nms_connection_delete($key)
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
     }
 }
-function icct_nms_discovery_current($snapshot, $host)
+function icct_nms_discovery_observed($snapshot, $host)
 {
     return $host &&
         !empty($host['enabled']) &&
         !empty($host['collection_enabled']) &&
-        $snapshot['status'] === 'success' &&
+        in_array($snapshot['status'] ?? '', ['success', 'running', 'failed'], true) &&
         in_array($snapshot['protocol'], icct_backend_nd_host_methods($host), true) &&
         hash_equals(icct_backend_nd_hash($host), (string) ($snapshot['config_hash'] ?? '')) &&
-        strtotime($snapshot['succeeded_at'] ?? '') >= time() - (int) $host['stale_seconds'];
+        strtotime($snapshot['succeeded_at'] ?? '') > 0;
 }
 function icct_nms_topology_discovery_rows($devices)
 {
@@ -212,7 +212,6 @@ function icct_nms_topology_discovery_rows($devices)
         if (!$host || empty($host['enabled']) || empty($host['collection_enabled'])) {
             continue;
         }
-        $selectedMethods = icct_backend_nd_host_methods($host);
         foreach (
             db_fetch_assoc_prepared(
                 'SELECT protocol,status,succeeded_at,attempted_at,config_hash,data_json,error FROM ' .
@@ -221,12 +220,11 @@ function icct_nms_topology_discovery_rows($devices)
             )
             as $snapshot
         ) {
-            if (!in_array($snapshot['protocol'], $selectedMethods, true)) {
+            if (!icct_nms_discovery_observed($snapshot, $host)) {
                 continue;
             }
             $data = json_decode($snapshot['data_json'], true) ?? [];
             $items = array_merge($data['neighbors'] ?? [], $data['endpoints'] ?? []);
-            $fresh = icct_nms_discovery_current($snapshot, $hosts[$device['id']] ?? null);
             foreach ($items as $item) {
                 if (isset($item['present']) && !$item['present']) {
                     continue;
@@ -248,7 +246,7 @@ function icct_nms_topology_discovery_rows($devices)
                     'protocol' => strtoupper($snapshot['protocol']),
                     'port' => $item['local_port'] ?? ($item['interface'] ?? ''),
                     'remote_port' => $item['remote_port'] ?? '',
-                    'status' => $fresh ? 'Current' : 'Stale',
+                    'status' => 'Observed',
                     'last_check' => $snapshot['succeeded_at'] ?? '',
                     'detail' => in_array($snapshot['protocol'], ['lldp', 'cdp'])
                         ? 'Neighbour adjacency'
@@ -358,23 +356,19 @@ function icct_nms_device_discovery_summary($id, $host = null)
     foreach ($configured as $method) {
         $snapshot = $snapshots[$method] ?? null;
         $enabled = $active && in_array($method, $selected, true);
-        $current = $enabled && $snapshot && icct_nms_discovery_current($snapshot, $host);
+        $observed = $enabled && $snapshot && icct_nms_discovery_observed($snapshot, $host);
         $pending =
             $snapshot &&
             in_array($snapshot['status'], ['queued', 'running'], true) &&
             hash_equals(icct_backend_nd_hash($host), (string) ($snapshot['config_hash'] ?? ''));
-        $status = !$enabled
-            ? 'Disabled'
-            : (!$snapshot
-                ? 'Not collected'
-                : ($current
-                    ? 'Current'
-                    : ($pending
-                        ? ucfirst($snapshot['status'])
-                        : ($snapshot['status'] === 'failed'
-                            ? 'Failed'
-                            : 'Stale'))));
-        $data = $current ? json_decode($snapshot['data_json'], true) ?? [] : [];
+        $status = match (true) {
+            !$enabled => 'Disabled',
+            $pending => ucfirst($snapshot['status']),
+            ($snapshot['status'] ?? '') === 'failed' => 'Failed',
+            $observed => 'Collected',
+            default => 'Not collected',
+        };
+        $data = $observed ? json_decode($snapshot['data_json'], true) ?? [] : [];
         $items = array_filter(
             array_merge($data['neighbors'] ?? [], $data['endpoints'] ?? []),
             fn($item) => !isset($item['present']) || $item['present'],
@@ -383,7 +377,7 @@ function icct_nms_device_discovery_summary($id, $host = null)
             'method' => $method,
             'label' => icct_backend_nd_method_labels()[$method],
             'status' => $status,
-            'count' => $current ? count($items) : null,
+            'count' => $observed ? count($items) : null,
             'last_check' => $snapshot['succeeded_at'] ?? '',
             'evidence' => in_array($method, ['lldp', 'cdp'], true)
                 ? 'Layer 2 neighbour adjacency'

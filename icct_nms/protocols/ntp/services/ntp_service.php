@@ -154,31 +154,47 @@ function icct_nms_ntp_effective_method($device)
 }
 
 /** Local collection must never relabel the collector's clock as an unrelated device's clock. */
-function icct_nms_ntp_local_device($device)
+function icct_nms_ntp_local_device($device, bool $validatingSave = false)
 {
-    $hostname = strtolower(rtrim($device['hostname'], '.'));
+    $hostname = strtolower(rtrim(trim((string) $device['hostname']), '.'));
     if (in_array($hostname, ['localhost', '127.0.0.1', '::1'], true)) {
         return true;
     }
-    $collectorHostname = gethostname();
-    $matchesHostname = $collectorHostname !== false &&
-        $hostname === strtolower(rtrim($collectorHostname, '.'));
-    if (!$matchesHostname && !filter_var($hostname, FILTER_VALIDATE_IP)) {
+    $pollerId = (int) ($device['poller_id'] ?? 0);
+    if ($hostname === '' || $pollerId < 1) {
         return false;
     }
-    if (
-        !isset($device['poller_id']) ||
-        (int) $device['poller_id'] !== icct_backend_inventory_collector_id()
+    $address = filter_var($hostname, FILTER_VALIDATE_IP) ? inet_pton($hostname) : false;
+    // The native collector address is the inventory identity even when PHP runs
+    // on a separate web server or cannot see the collector's network interfaces.
+    if (!$validatingSave && $pollerId !== icct_backend_inventory_collector_id()) {
+        return false;
+    }
+    $configured = strtolower(rtrim(trim((string) db_fetch_cell_prepared(
+        "SELECT hostname FROM poller WHERE id=? AND disabled=''",
+        [$pollerId],
+    )), '.'));
+    if ($hostname === $configured ||
+        ($address !== false && filter_var($configured, FILTER_VALIDATE_IP) &&
+            inet_pton($configured) === $address)
     ) {
-        return false;
-    }
-    if ($matchesHostname) {
         return true;
     }
-    $address = inet_pton($hostname);
+    if ($validatingSave && $pollerId !== icct_backend_inventory_collector_id()) {
+        return false;
+    }
+    $collectorHostname = gethostname();
+    if ($collectorHostname !== false && $hostname === strtolower(rtrim($collectorHostname, '.'))) {
+        return true;
+    }
+    if ($address === false || !function_exists('net_get_interfaces')) {
+        return false;
+    }
     foreach (net_get_interfaces() ?: [] as $interface) {
         foreach ($interface['unicast'] ?? [] as $entry) {
-            if (isset($entry['address']) && inet_pton($entry['address']) === $address) {
+            if (filter_var($entry['address'] ?? '', FILTER_VALIDATE_IP) &&
+                inet_pton($entry['address']) === $address
+            ) {
                 return true;
             }
         }
@@ -221,9 +237,9 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
     if (icct_nms_ntp_effective_method($host + $values) === 'udp') {
         $values['expected_source'] = '';
     }
-    if ($values['method'] === 'local' && !icct_nms_ntp_local_device($host)) {
+    if ($values['method'] === 'local' && !icct_nms_ntp_local_device($host, true)) {
         throw new InvalidArgumentException(
-            'Local chrony requires the assigned collector’s hostname, a loopback address, or an IP on that collector. Choose Direct NTP for a remote time server or verified SSH for a remote chrony device.',
+            'Local collector chrony requires the device address in Basic Information to identify the assigned collector. Use its configured hostname or IP. To query an NTP server by IP, choose Direct NTP and enter the server address.',
         );
     }
     if ($values['method'] === 'ssh') {
@@ -378,7 +394,7 @@ function icct_nms_ntp_current($id)
         'status' => $state['status'],
         'error' => $state['last_error'],
         'sample' => $sample,
-        'summary' => icct_nms_ntp_summary($sample, $out, $device),
+        'summary' => icct_nms_ntp_summary($sample, array_replace($out, ['error' => $state['last_error']]), $device),
         'collector' => $sample['collector'] ?? $out['collector'],
         'method_used' => icct_nms_ntp_methods()[$sample['collection_method'] ?? ''] ?? $out['method_used'],
         'measured_host' => $sample['measured_host'] ?? $out['measured_host'],
@@ -388,13 +404,14 @@ function icct_nms_ntp_current($id)
 /** Human-facing evidence from the same saved poller observation, never a ticking browser clock. */
 function icct_nms_ntp_summary(?array $sample, array $current, array $device): array
 {
-    $method = $sample['collection_method'] ?? icct_nms_ntp_effective_method($device);
+    $method = $sample['collection_method'] ?? $current['method'] ?? icct_nms_ntp_effective_method($device);
     $clock = static function ($epoch): string {
         return is_numeric($epoch) && (float) $epoch > 0
             ? gmdate('H:i:s', (int) $epoch) . ' UTC · ' . gmdate('d-m-Y', (int) $epoch)
             : 'Not reported';
     };
-    $target = $sample['measured_host'] ?? $current['measured_host'] ?? $device['hostname'];
+    $target = $sample['measured_host'] ?? $current['measured_host'] ??
+        (($method === 'udp' ? ($device['server_address'] ?? '') : '') ?: $device['hostname']);
     $source = $method === 'udp' ? 'Upstream source not reported by Direct NTP'
         : ($sample['source_address'] ?? 'No selected source reported');
     $deviceTime = $method === 'udp' ? ($sample['server_sent_epoch'] ?? null) : ($sample['target_clock_epoch'] ?? null);
@@ -405,7 +422,7 @@ function icct_nms_ntp_summary(?array $sample, array $current, array $device): ar
         'target_time' => $clock($deviceTime),
         'source_time' => $clock($sourceTime),
         'reference_time' => $clock($sample['reference_epoch'] ?? null),
-        'explanation' => !$sample ? 'No current report is available. Check the collection status.'
+        'explanation' => !$sample ? (($current['error'] ?? '') ?: 'No measurement was recorded for this collection attempt.')
             : ($method === 'udp' ? 'Cacti queries this device as an NTP server. Its reply supplies the device time, but does not identify or read its upstream clock.'
             : $target . (!empty($sample['synchronized']) ? ' is synchronized using ' : ' is not synchronized. Reported source: ') . $source . '.'),
         'clock_note' => 'Times are snapshots from the last collection, not continuously running clocks. Source transmit and device read times can differ by network and command delay. Not reported means the clock was not measured; no time is invented.',

@@ -87,6 +87,15 @@ checkNtp(
     'Remote clock relabelled as collector.',
 );
 
+$staticCollector = ['hostname' => '192.0.2.10', 'poller_id' => 1];
+checkNtp(icct_nms_ntp_local_device($staticCollector, true), 'Configured static collector address rejected during save.');
+checkNtp(icct_nms_ntp_local_device($staticCollector), 'Configured static collector address rejected during collection.');
+$remoteCollector = ['hostname' => '2001:db8:0:0:0:0:0:2', 'poller_id' => 2];
+checkNtp(icct_nms_ntp_local_device($remoteCollector, true), 'Canonical static IPv6 address rejected on the central web server.');
+checkNtp(!icct_nms_ntp_local_device($remoteCollector), 'Local read allowed on the wrong collector.');
+checkNtp(!icct_nms_ntp_local_device(array_replace($staticCollector, ['hostname' => '192.0.2.4']), true),
+    'Unrelated IP accepted as the collector.');
+
 foreach (['auto', 'udp'] as $method) {
     checkNtp(
         icct_nms_ntp_validate(array_replace($values, ['method' => $method]))['method'] === $method,
@@ -121,7 +130,8 @@ $unsynced = icct_nms_ntp_udp_sample(
     'ntp.lan',
 );
 checkNtp(
-    !$unsynced['synchronized'] && $unsynced['offset_ms'] === null,
+    !$unsynced['synchronized'] && $unsynced['offset_ms'] === null &&
+        $unsynced['server_sent_epoch'] === $direct['server_sent_epoch'],
     'Unsynchronized reply produced a clock offset.',
 );
 rejectsNtp(
@@ -228,7 +238,10 @@ function icct_nms_h($value)
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
 function db_fetch_assoc($sql) { return []; }
-function db_fetch_cell_prepared($sql, $args) { return false; }
+function db_fetch_cell_prepared($sql, $args)
+{
+    return str_contains($sql, 'SELECT hostname FROM poller') ? ([1 => '192.0.2.10', 2 => '2001:db8::2'][$args[0]] ?? false) : false;
+}
 $renderSettings = static function (bool $saved, bool $preset, string $method = 'udp', array $context = []): string {
     $id = 0;
     $presetMode = $preset;

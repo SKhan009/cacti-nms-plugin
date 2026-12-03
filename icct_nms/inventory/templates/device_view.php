@@ -349,13 +349,19 @@ $display = static function ($value) {
             id="device-graph-count"
             role="status"
             aria-live="polite"></p>
+        <?php
+        require_once __DIR__ . '/../../protocols/ntp/services/ntp_graph_view.php';
+        $viewGraphs = icct_nms_ntp_filter_device_graphs((int) $id, icct_nms_device_graphs($id));
+        if (array_filter(array_column($viewGraphs, 'ntp_graph'))):
+            $graphNtp = icct_nms_ntp_current($id);
+            ?>
+            <p id="ntp-graph-collection-status" role="status" <?= empty($graphNtp['error']) ? 'hidden' : '' ?>><?= icct_nms_h($graphNtp['error']) ?></p>
+        <?php endif; ?>
         <div
             class="device-view-graphs"
             id="device-view-graphs"
             data-columns="2">
             <?php
-            require_once __DIR__ . '/../../protocols/ntp/services/ntp_graph_view.php';
-            $viewGraphs = icct_nms_ntp_filter_device_graphs((int) $id, icct_nms_device_graphs($id));
 foreach ($viewGraphs as $graph):
     $graphId = (int) $graph['local_graph_id']; ?>
                 <figure<?= !empty($graph['ntp_graph']) ? ' data-ntp-graph' : '' ?>>

@@ -24,12 +24,15 @@ try {
     icct_backend_require_management(3);
     icct_backend_require_management(23);
     if ($submitted) icct_nms_post();
-    $ids = icct_nms_discovery_selection_ids(
-        $submitted ? ($_POST['discovery_results'] ?? []) : ($_GET['discovery_results'] ?? []),
-    );
-    if (!$submitted && count($ids) === 1) {
-        icct_nms_redirect('inventory/controllers/device.php?discovery_result=' . $ids[0]);
+    $selection = $submitted ? $_POST : $_GET;
+    $scanInput = $selection['discovery_results'] ?? [];
+    $nativeInput = $selection['automation_devices'] ?? [];
+    $ids = $scanInput === [] ? [] : icct_nms_discovery_selection_ids($scanInput);
+    $nativeIds = $nativeInput === [] ? [] : icct_nms_discovery_selection_ids($nativeInput);
+    if (count($ids) + count($nativeIds) < 1 || count($ids) + count($nativeIds) > 100) {
+        throw new InvalidArgumentException('Select between 1 and 100 devices.');
     }
+    if (count($ids) + count($nativeIds) === 1) $title = 'Add Discovered Device';
     foreach ($ids as $resultId) {
         $item = ['id' => $resultId, 'name' => '-', 'address' => '-', 'type' => '-', 'error' => '', 'saved' => 0, 'details' => []];
         try {
@@ -41,6 +44,30 @@ try {
             $job = icct_nms_scan_job($result['job_id']);
             $item['details'] = icct_nms_discovery_selection_details($result, $job, $values);
             if ($submitted) $item['saved'] = icct_nms_scan_wizard_save($values);
+        } catch (Throwable $failure) {
+            $item['error'] = $failure->getMessage();
+        }
+        $items[] = $item;
+    }
+    foreach ($nativeIds as $nativeId) {
+        $item = [
+            'id' => $nativeId, 'native' => true, 'name' => '-', 'address' => '-',
+            'type' => '-', 'error' => '', 'saved' => 0, 'details' => [],
+        ];
+        try {
+            $native = icct_nms_native_discovery_candidate($nativeId);
+            $item['address'] = $native['ip'];
+            $item['name'] = $native['sysName'] ?: ($native['hostname'] ?: $native['ip']);
+            [$type, $protocols] = icct_nms_automation_defaults((int) $native['network_id']);
+            $item['type'] = $type['name'] ?? '-';
+            $template = icct_nms_native_discovery_template($native);
+            $item['details'] = [
+                'Device template' => $template['name'] ?? '-',
+                'Configured protocols' => icct_nms_discovery_protocol_labels($protocols),
+                'Network' => $native['network_name'],
+                'Discovery protocols' => $native['snmp'] ? 'SNMP' : '-',
+            ];
+            if ($submitted) $item['saved'] = icct_nms_native_discovery_add($nativeId);
         } catch (Throwable $failure) {
             $item['error'] = $failure->getMessage();
         }

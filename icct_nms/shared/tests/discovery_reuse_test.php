@@ -87,8 +87,8 @@ checkDiscovery(!$reads&&$r['icmp']===true,'ICMP-only discovery must not collect 
 $allowed=false;checkDiscovery(icct_nms_scan_known_host($host['hostname'],$v)===null,'Device ACL must apply');$allowed=true;
 $other=$v;$other['poller_id']=9;checkDiscovery(icct_nms_scan_known_host($host['hostname'],$other)===null,'Collector isolation');
 $assigned=[['id'=>43,'enabled'=>1,'collection_enabled'=>1,'stale_seconds'=>60]];
-$snapshot=['status'=>'success','config_hash'=>'actual-profile','succeeded_at'=>date('Y-m-d H:i:s'),'data_json'=>'{"neighbors":[{"name":"peer"}]}'];
-checkDiscovery(count(icct_nms_scan_neighbours($host,'lldp',microtime(true)+10)['neighbors'])===1,'Fresh neighbour snapshot reused');
+$snapshot=['status'=>'success','config_hash'=>'actual-profile','succeeded_at'=>date('Y-m-d H:i:s', time() - 3600),'data_json'=>'{"neighbors":[{"name":"peer"}]}'];
+checkDiscovery(count(icct_nms_scan_neighbours($host,'lldp',microtime(true)+10)['neighbors'])===1,'Last successful neighbour snapshot reused regardless of age');
 $snapshot['status']='running';checkDiscovery(isset(icct_nms_scan_neighbours($host,'lldp',microtime(true)+10)['warning']),'Assigned worker owns pending evidence');
 echo "PASS: Native run barriers, credential changes, missing-only discovery, failure/unknown states, ICMP-only mode, ACL/collector isolation and neighbour ownership.\n";
 

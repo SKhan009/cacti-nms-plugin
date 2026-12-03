@@ -77,6 +77,11 @@
     }
     function refreshNtpGraphs(ntp) {
         if (!hasNtpGraphs || graphPanel.hidden || document.hidden || !ntp) return;
+        const status = graphPanel.querySelector('#ntp-graph-collection-status');
+        if (status) {
+            status.textContent = ntp.error || '';
+            status.hidden = !ntp.error;
+        }
         const attempt = String(ntp.attempted_epoch || 0);
         if (graphAttempt === attempt) return;
         graphAttempt = attempt;

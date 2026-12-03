@@ -16,7 +16,7 @@ if ($ntpRetry && is_scalar($ntpRetry['retention_days'] ?? null)) {
     $ntpOptions['retention_days'] = $ntpRetry['retention_days'];
 }
 $ntpHelp = [
-    'method' => 'Choose Direct NTP to monitor a time server or Local collector chrony to check the collector’s clock.',
+    'method' => 'Direct NTP queries the server address you enter. Local collector chrony reads the assigned collector’s clock and requires its address in Basic Information.',
 ];
 $ntpSsh = [];
 $ntpChoices = array_diff_key(icct_nms_ntp_methods(), ['auto' => true]);

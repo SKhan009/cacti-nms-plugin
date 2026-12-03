@@ -41,6 +41,8 @@ function icct_nms_scan_ports($text)
     ksort($ports);
     return array_values($ports);
 }
+class IcctNmsSupplementalScanLimit extends InvalidArgumentException {}
+
 function icct_nms_scan_addresses($text)
 {
     if (!is_string($text) || strlen($text) > 4096) {
@@ -60,7 +62,7 @@ function icct_nms_scan_addresses($text)
                 throw new InvalidArgumentException('Invalid address range: ' . $range);
             }
             if ($count > 4096) {
-                throw new InvalidArgumentException('Use at most 4096 addresses per scan.');
+                throw new IcctNmsSupplementalScanLimit('Use at most 4096 addresses per supplemental scan.');
             }
             $items = [];
             for ($i = 0; $i < $count; $i++) {
@@ -74,7 +76,7 @@ function icct_nms_scan_addresses($text)
             $addresses[inet_ntop(inet_pton($ip))] = true;
         }
         if (count($addresses) > 4096) {
-            throw new InvalidArgumentException('Use at most 4096 addresses per scan.');
+            throw new IcctNmsSupplementalScanLimit('Use at most 4096 addresses per supplemental scan.');
         }
     }
     if (!$addresses) {
@@ -84,12 +86,24 @@ function icct_nms_scan_addresses($text)
 }
 function icct_nms_scan_validate($input)
 {
+    $addresses = icct_nms_scan_addresses($input['ranges'] ?? '');
+    $settings = icct_nms_scan_settings($input);
+    if (count($addresses) * max(1, count($settings['ports'])) > 262144) {
+        throw new IcctNmsSupplementalScanLimit(
+            'Use at most 262144 address/port combinations per supplemental scan.',
+        );
+    }
+    return $settings + ['addresses' => $addresses];
+}
+
+/** Validate settings independently of a concrete supplemental scan's target list. */
+function icct_nms_scan_settings($input)
+{
     $name = mb_substr(
         icct_backend_config_text($input['name'] ?? '', 250, 'Scan name', true),
         0,
         128,
     );
-    $addresses = icct_nms_scan_addresses($input['ranges'] ?? '');
     $methods = $input['methods'] ?? [];
     if (
         !is_array($methods) ||
@@ -110,11 +124,6 @@ function icct_nms_scan_validate($input)
     $ports = in_array('ports', $methods, true) ? icct_nms_scan_ports($input['ports'] ?? '') : [];
     if (in_array('ports', $methods, true) && !$ports) {
         throw new InvalidArgumentException('Enter TCP ports to scan.');
-    }
-    if (count($addresses) * max(1, count($ports)) > 262144) {
-        throw new InvalidArgumentException(
-            'Use at most 262144 address/port combinations per scan. Split larger scans.',
-        );
     }
     $poller = icct_backend_topology_integer($input['poller_id'] ?? '', 1, 4294967295, 'Collector');
     if (!db_fetch_cell_prepared("SELECT id FROM poller WHERE id=? AND disabled=''", [$poller])) {
@@ -138,7 +147,6 @@ function icct_nms_scan_validate($input)
     }
     return [
         'name' => $name,
-        'addresses' => $addresses,
         'methods' => $methods,
         'ports' => $ports,
         'poller_id' => $poller,

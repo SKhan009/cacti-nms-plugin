@@ -323,3 +323,28 @@ foreach ($typed as $port) {
 }
 expectPorts(icct_nms_port_type_label(['type' => 71]) === 'Wi-Fi', 'SNMP Wi-Fi type');
 expectPorts(icct_nms_port_type_label(['type' => 999]) === 'Unclassified', 'Unknown types retained without guessing');
+
+$before = [
+    'signature' => 'profile', 'source' => 'SNMP IF-MIB / IF-X-MIB', 'time' => 100, 'error' => '',
+    'ports' => [['index' => 1, 'name' => 'Gi1/0/1', 'admin' => 1, 'oper' => 1]],
+];
+$partial = array_replace($before, [
+    'time' => 160,
+    'ports' => [['index' => 1, 'name' => 'Gi1/0/1', 'admin' => 1, 'oper' => null]],
+]);
+$partial = icct_backend_ports_keep_last_states($partial, $before);
+expectPorts($partial['ports'][0]['oper'] === null, 'A missing operational sample stays missing for alarms');
+expectPorts($partial['ports'][0]['last_reported'] === ['admin' => 1, 'oper' => 1], 'Partial polls retain the displayed state');
+$missed = icct_backend_ports_keep_last_states(array_replace($partial, ['time' => 220, 'ports' => []]), $partial);
+expectPorts($missed['time'] === 160 && $missed['error'] !== '', 'A missed poll keeps the last successful observation time');
+$changed = $partial;
+$changed['ports'][0]['oper'] = 2;
+$changed = icct_backend_ports_keep_last_states($changed, $missed);
+expectPorts($changed['ports'][0]['last_reported']['oper'] === 2, 'A reported down state replaces the previous up state');
+$partial['ports'][0]['name'] = 'Gi1/0/2';
+unset($partial['ports'][0]['last_reported']);
+expectPorts(!isset(icct_backend_ports_keep_last_states($partial, $before)['ports'][0]['last_reported']['oper']), 'A reused ifIndex does not inherit the previous port state');
+$partial['ports'][0]['name'] = 'Gi1/0/1';
+$partial['signature'] = 'changed';
+expectPorts(!isset(icct_backend_ports_keep_last_states($partial, $before)['ports'][0]['last_reported']['oper']), 'A changed profile does not inherit the previous state');
+echo "PASS: missed and partial polls, real transitions, and port identity isolation.\n";

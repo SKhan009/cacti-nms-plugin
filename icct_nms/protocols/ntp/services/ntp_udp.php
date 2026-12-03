@@ -42,6 +42,7 @@ function icct_nms_ntp_udp_sample($packet, $origin, $sent, $received, $host)
     }
     $synchronized = $leap !== 3 && $stratum >= 1 && $stratum <= 15;
     $offset = $delay = $reference = null;
+    $serverSent = $serverReceived = null;
     if ($synchronized) {
         $timestamps = str_split(substr($packet, 32, 16), 8);
         if (in_array(str_repeat("\0", 8), $timestamps, true)) {
@@ -60,6 +61,10 @@ function icct_nms_ntp_udp_sample($packet, $origin, $sent, $received, $host)
         if ($referenceBytes !== str_repeat("\0", 8)) {
             $reference = icct_nms_ntp_timestamp_read($referenceBytes, $sent);
         }
+    }
+    if (!$synchronized && substr($packet, 40, 8) !== str_repeat("\0", 8)) {
+        // Even an unsynchronized server can report its transmit time.
+        $serverSent = icct_nms_ntp_timestamp_read(substr($packet, 40, 8), $sent);
     }
     $rootDelay = unpack('N', substr($packet, 4, 4))[1];
     if ($rootDelay >= 0x80000000) $rootDelay -= 0x100000000;
@@ -131,14 +136,14 @@ function icct_nms_ntp_udp_read($host, $timeout, int $port = 123)
             ) !== 1
         ) {
             throw new RuntimeException(
-                'No direct NTP response. Check that the server serves NTP on UDP ' . $port . '.',
+                'No direct NTP reply on UDP ' . $port . '. Verify that the server listens on this address and allows NTP requests from the assigned poller.',
             );
         }
         $packet = @stream_socket_recvfrom($socket, 2048);
         $received = microtime(true);
         if ($packet === false || $packet === '' || hrtime(true) > $deadline) {
             throw new RuntimeException(
-                'No direct NTP response. Check that the server serves NTP on UDP ' . $port . '.',
+                'No direct NTP reply on UDP ' . $port . '. Verify that the server listens on this address and allows NTP requests from the assigned poller.',
             );
         }
         return icct_nms_ntp_udp_sample($packet, $origin, $sent, $received, $host) + ['server_port' => $port];

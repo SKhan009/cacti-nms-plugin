@@ -112,24 +112,27 @@ $physicalPorts = array_values(
 $visualHardware = icct_nms_visual_hardware_ports($portView['ports']);
 $usbPanel = icct_nms_usb_panel_ports($portView['usb_hosts'] ?? [], $visualHardware);
 $physicalPorts = array_merge($physicalPorts, $visualHardware);
-$softwarePorts = array_values(array_filter(
+$otherInterfaces = array_values(array_filter(
     $slots['ports'],
-    static fn ($port) => empty($port['hardware']) && icct_nms_port_kind($port) === 'Software',
+    static fn ($port) => empty($port['hardware']) && icct_nms_port_kind($port) !== 'Physical',
 ));
-$allPorts = array_merge($physicalPorts, $softwarePorts);
+$allPorts = array_merge($physicalPorts, $otherInterfaces);
 $portTab = ($_GET['ports_tab'] ?? 'interfaces') === 'history' ? 'history' : 'interfaces';
 $portHistoryActive = $portTab === 'history';
 $portView['ports'] = $portHistoryActive ? [] : $allPorts;
 $isPhysicalTab = false;
-$portConnections = $portHistoryActive || !$portView['fresh']
+$portConnections = $portHistoryActive
     ? [] : icct_nms_port_connections($id, $portView['ports'], true);
 $portBanks = $portHistoryActive ? [] : array_merge(
     array_chunk($slots['chassis'], 16),
     array_chunk($usbPanel, 16),
 );
 $portTabs = ['interfaces' => 'Interface/Port', 'history' => 'Port alarm history'];
-$portAvailability = static function ($port) use ($portView) {
-    if (!empty($port['placeholder']) || !($port['fresh'] ?? $portView['fresh'])) {
+$portDisplayState = static function ($port) {
+    return array_replace($port, $port['last_reported'] ?? []);
+};
+$portAvailability = static function ($port) {
+    if (!empty($port['placeholder'])) {
         return 'Unknown';
     }
     if (!empty($port['hardware'])) {
@@ -140,14 +143,14 @@ $portAvailability = static function ($port) use ($portView) {
             default => 'Unknown',
         };
     }
-    return match ($port['status'] ?? '') {
+    return match (icct_backend_ports_status($port, true)) {
         'In use', 'connected' => 'In use',
         'Available (link down)', 'Disabled', 'disconnected', 'Not present', 'Dormant', 'Lower layer down' => 'Not in use',
         default => 'Unknown',
     };
 };
-$portTone = static function ($port) use ($portView) {
-    if (!empty($port['placeholder']) || !($port['fresh'] ?? $portView['fresh'])) {
+$portTone = static function ($port) {
+    if (!empty($port['placeholder'])) {
         return 'unknown';
     }
     return match ($port['oper'] ?? null) {
@@ -180,6 +183,11 @@ $portTone = static function ($port) use ($portView) {
                 <?= $key === $portTab ? 'aria-current="page"' : '' ?>><?= $label ?></a>
         <?php endforeach; ?>
     </nav>
+    <?php if (!$portHistoryActive && $portView['collected']): ?>
+        <p>Interfaces last collected <?= icct_nms_time_cell(date('Y-m-d H:i:s', $portView['collected'])) ?></p>
+    <?php elseif (!$portHistoryActive): ?>
+        <p role="status"><?= icct_nms_h($portView['message']) ?></p>
+    <?php endif; ?>
     <?php if ($portBanks): ?>
         <div
             class="device-port-chassis"
@@ -193,23 +201,23 @@ $portTone = static function ($port) use ($portView) {
                         <div class="device-port-pair <?= count($pair) === 1 && count($bank) === 1 ? 'single' : '' ?>">
                             <?php
                             foreach ($pair as $port):
+                                $port = $portDisplayState($port);
                                 $label = !empty($port['placeholder'])
                                         ? (!empty($port['usb_slot']) ? 'USB port ' : 'Slot ') . $port['panel_port']
                                         : $port['name'];
                                 $shortLabel = !empty($port['hardware']) || !empty($port['usb_slot'])
-                                    ? $port['panel_port'] : $label; ?>
+                                    ? $port['panel_port'] : $label;
+                                $stateLabel = !empty($port['placeholder']) ? 'Not discovered'
+                                    : (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN'));
+                                $description = $label . ' · ' . $portAvailability($port) . ' · ' . $stateLabel; ?>
                                 <button
                                     type="button"
                                     class="device-port-jack <?= $portTone($port) ?>"
                                     data-port-index="<?= (int) $port['index'] ?>"
                                     <?= !empty($port['placeholder']) ? 'disabled' : '' ?>
 
-                                    aria-label="<?= icct_nms_h(
-                                        $label . ' · ' . $portAvailability($port) . ' · ' . (!empty($port['placeholder']) ? 'Not discovered' : (!($port['fresh'] ?? $portView['fresh']) ? 'Unknown (stale reading)' : (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN')))),
-                                    ) ?>"
-                                    title="<?= icct_nms_h(
-                                        $label . ' · ' . $portAvailability($port) . ' · ' . (!empty($port['placeholder']) ? 'Not discovered' : (!($port['fresh'] ?? $portView['fresh']) ? 'Unknown (stale reading)' : (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN')))),
-                                    ) ?>">
+                                    aria-label="<?= icct_nms_h($description) ?>"
+                                    title="<?= icct_nms_h($description) ?>">
                                     <span><?= icct_nms_h($shortLabel) ?></span>
                                     <svg
                                         viewBox="0 0 40 30"
@@ -280,17 +288,18 @@ $portTone = static function ($port) use ($portView) {
                 </thead>
                 <tbody id="device-port-rows">
                     <?php foreach ($portView['ports'] as $port):
-                        $fresh = ($port['fresh'] ?? $portView['fresh']) && empty($port['placeholder']);
+                        $reported = empty($port['placeholder']);
+                        $port = $portDisplayState($port);
                         [$device, $address, $vlan] = icct_nms_port_connection_cells(
                             $port,
                             $portConnections[$port['index']] ?? [],
-                            $fresh,
+                            $reported,
                         );
                         $speed = ($port['high_speed_mbps'] ?? 0) * 1000000 ?: $port['speed_bps'] ?? 0;
                         $lastChange = 'Not reported';
                         $ticks = $port['last_change_ticks'] ?? null;
                         $uptime = $portView['uptime_ticks'];
-                        if ($fresh && $ticks !== null) {
+                        if ($reported && $ticks !== null) {
                             if ($ticks === 0) {
                                 $lastChange = 'Before last agent restart';
                             } elseif ($uptime !== null && $uptime >= $ticks) {
@@ -305,12 +314,12 @@ $portTone = static function ($port) use ($portView) {
                             $port['name'],
                             $port['panel_port'] ?? 'Not reported',
                             $availability,
-                            $fresh ? (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN')) : 'UNKNOWN',
+                            !empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN'),
                             $device,
                             $address,
                             $vlan,
-                            !empty($port['hardware']) ? '—' : ($fresh ? $states[$port['admin'] ?? 0] ?? 'UNKNOWN' : 'UNKNOWN'),
-                            !empty($port['hardware']) ? '—' : ($fresh && $speed > 0
+                            !empty($port['hardware']) ? '—' : ($states[$port['admin'] ?? 0] ?? 'UNKNOWN'),
+                            !empty($port['hardware']) ? '—' : ($speed > 0
                                         ? rtrim(rtrim(number_format($speed / 1e9, 6, '.', ''), '0'), '.')
                                         : 'Not reported'),
                             !empty($port['hardware']) ? '—' : $lastChange,
@@ -322,17 +331,15 @@ $portTone = static function ($port) use ($portView) {
                             ): ?>
                                 <td<?php if (in_array($column, [4, 8], true)): ?>
 
-                                    class="port-state <?= $fresh
-                                        ? (in_array($cell, ['UP', 'connected'], true)
+                                    class="port-state <?= in_array($cell, ['UP', 'connected'], true)
                                             ? 'up'
                                             : (in_array($cell, ['DOWN', 'LOWER LAYER DOWN', 'disconnected', 'Not present'], true)
                                                 ? 'down'
-                                                : 'unknown'))
-                                        : 'unknown' ?>"
+                                                : 'unknown') ?>"
                                     <?php endif; ?>><?= $column === 10 && $cell !== '—' && $cell !== 'Not reported' && $cell !== 'Before last agent restart' ? icct_nms_time_cell($cell) : icct_nms_h($cell) ?></td>
                             <?php endforeach; ?>
                             <?php if ($isPhysicalTab): ?>
-                                <?php $learned = $fresh ? ($portConnections[$port['index']]['endpoints'] ?? []) : []; ?>
+                                <?php $learned = $portConnections[$port['index']]['endpoints'] ?? []; ?>
                                 <td class="device-port-endpoints">
                                     <?php if ($learned): ?>
                                         <details>

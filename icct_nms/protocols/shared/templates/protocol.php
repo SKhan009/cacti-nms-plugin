@@ -13,12 +13,12 @@ $protocolPresetHelp = static function (string $key, string $label) use ($presetM
     $help = [
         'cdp' =>
                     (
-                        'Preset collection, stale and refresh intervals. On the device, enable CDP and configure '
+                        'Preset collection and display refresh intervals. On the device, enable CDP and configure '
         . 'SNMP access; saved device settings stay independent.'
                     ),
         'lldp' =>
                     (
-                        'Preset collection, stale and refresh intervals. On the device, enable LLDP and '
+                        'Preset collection and display refresh intervals. On the device, enable LLDP and '
         . 'configure SNMP access; saved device settings stay independent.'
                     ),
         'snmp' =>
@@ -209,10 +209,8 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
         <dialog
             id="protocol-picker"
             class="protocol-picker"
-            aria-label="Select protocols">
-            <?php if (!empty($wizard)): ?>
-                <label class="check-row"><input type="checkbox" id="select-all-protocols"> Select all protocols</label>
-            <?php endif; ?>
+            aria-label="Select protocols"
+            <?= !empty($wizard) ? 'data-replace-selection' : '' ?>>
             <div id="protocol-options">
                 <?php foreach (
                     $pickerChoices as $key => $label
@@ -294,30 +292,27 @@ foreach (
     foreach (
         [
             'interval_seconds' => 'Collection Interval (Sec)',
-            'stale_seconds' => 'Stale (Seconds)',
             'refresh_seconds' => 'Display Refresh (Seconds)',
         ] as $key => $label
     ) {
         icct_nms_input(
             $label,
             $key,
-            ($presetMode ? $protocolPresets[$protocolKey][$key] ?? null : $discovery[$key] ?? null) ??
+            ($presetMode ? null : $discovery[$key] ?? null) ??
+                $protocolPresets[$protocolKey][$key] ??
                 [
                     'interval_seconds' => 300,
-                    'stale_seconds' => 900,
                     'refresh_seconds' => 30,
                 ][$key],
             'number',
             'required min="' .
                 [
-                    'interval_seconds' => 300,
-                    'stale_seconds' => 600,
+                    'interval_seconds' => 60,
                     'refresh_seconds' => 10,
                 ][$key] .
                 '" max="' .
                 [
                     'interval_seconds' => 86400,
-                    'stale_seconds' => 604800,
                     'refresh_seconds' => 300,
                 ][$key] .
                 '"',
@@ -406,7 +401,6 @@ $readonly = false; ?>
                         <?php foreach (
                             [
                                 'interval_seconds' => 'Collection Interval (Sec)',
-                                'stale_seconds' => 'Stale (Seconds)',
                                 'refresh_seconds' => 'Display Refresh (Seconds)',
                             ] as $key => $label
                         ) {
@@ -417,20 +411,17 @@ $readonly = false; ?>
                                     $snmpDiscoveryDefaults[$key] ??
                                     [
                                         'interval_seconds' => 300,
-                                        'stale_seconds' => 900,
                                         'refresh_seconds' => 30,
                                     ][$key],
                                 'number',
                                 'required min="' .
                                     [
-                                        'interval_seconds' => 300,
-                                        'stale_seconds' => 600,
+                                        'interval_seconds' => 60,
                                         'refresh_seconds' => 10,
                                     ][$key] .
                                     '" max="' .
                                     [
                                         'interval_seconds' => 86400,
-                                        'stale_seconds' => 604800,
                                         'refresh_seconds' => 300,
                                     ][$key] .
                                     '"',

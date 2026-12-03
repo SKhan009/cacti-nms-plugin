@@ -61,6 +61,15 @@ echo "PASS: Counter64 precision, zero rates, reboot/reset/identity/gap guards, s
 
 // Exercise the real save boundary with isolated database/authorization adapters.
 require __DIR__ . '/../../dashboard/topology/services/topology_configuration_service.php';
+function icct_backend_nd_host_methods($host) { return ['lldp', 'cdp']; }
+$olderDiscovery = [
+    'protocol' => 'cdp', 'status' => 'success',
+    'succeeded_at' => date('Y-m-d H:i:s', time() - 3600), 'config_hash' => 'current',
+];
+verifyInterface(icct_nms_discovery_observed($olderDiscovery, $host), 'Keep the last CDP observation after the measurement age limit.');
+verifyInterface(icct_nms_discovery_observed(array_replace($olderDiscovery, ['status' => 'failed']), $host), 'A failed retry retains the last successful observation.');
+verifyInterface(!icct_nms_discovery_observed(array_replace($olderDiscovery, ['config_hash' => 'old']), $host), 'A changed configuration invalidates old neighbour evidence.');
+verifyInterface(!icct_nms_discovery_observed(array_replace($olderDiscovery, ['status' => 'queued', 'succeeded_at' => null]), $host), 'A queued discovery without a successful observation does not create a link.');
 function icct_backend_require_management($realm=0) {}
 function icct_backend_require_device_access($id) {}
 function icct_backend_current_user_id() { return 1; }

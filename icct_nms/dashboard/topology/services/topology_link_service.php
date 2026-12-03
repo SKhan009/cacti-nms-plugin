@@ -43,9 +43,9 @@ function icct_nms_link_snapshot($id)
             'measurement_message' => 'Waiting for collection with the current device settings.']);
     }
     $age = time() - strtotime($snapshot['succeeded_at'] ?? '');
-    if ($age < 0 || $age > (int) $host['stale_seconds']) {
+    if ($age < 0 || $age > 3 * (int) $host['interval_seconds']) {
         return array_replace($empty, ['measurement_state' => 'collection_stale',
-            'measurement_message' => 'Collection stale. Waiting for a fresh interface snapshot.',
+            'measurement_message' => 'Waiting for new interface measurements.',
             'collected' => $snapshot['succeeded_at'] ?? null]);
     }
     if ($snapshot['status'] !== 'success') {

@@ -88,7 +88,7 @@ function icct_backend_nd_hosts($include_disabled = false)
 {
     return db_fetch_assoc(
         'SELECT h.*,d.preset_id,d.last_attempt,d.methods,d.collection_enabled,p.name AS ' .
-            'preset_name,p.protocol,p.enabled,p.interval_seconds,p.stale_seconds,p.refresh_seconds ' .
+            'preset_name,p.protocol,p.enabled,p.interval_seconds,p.refresh_seconds ' .
             'FROM host h JOIN plugin_icct_nms_discovery_devices d ON d.host_id=h.id JOIN ' .
             'plugin_icct_nms_discovery_presets p ON p.id=d.preset_id WHERE h.deleted=\'\'' .
             ($include_disabled ? '' : " AND h.disabled=''"),
@@ -201,7 +201,7 @@ function icct_backend_nd_poll()
                 $identity = icct_backend_interface_rates(
                     $identity,
                     is_array($previousData) ? $previousData : [],
-                    (int) ($host['stale_seconds'] ?? 600),
+                    3 * (int) $host['interval_seconds'],
                 );
                 icct_backend_category_execute(
                     'UPDATE plugin_icct_nms_discovery_snapshots SET ' .
@@ -321,8 +321,7 @@ function icct_backend_nd_preset_validate($input)
     ];
     foreach (
         [
-            'interval_seconds' => [300, 86400],
-            'stale_seconds' => [600, 604800],
+            'interval_seconds' => [60, 86400],
             'refresh_seconds' => [10, 300],
         ]
         as $key => $range
@@ -340,10 +339,9 @@ function icct_backend_nd_preset_validate($input)
         }
         $out[$key] = (int) $v;
     }
-    if ($out['stale_seconds'] < 2 * $out['interval_seconds']) {
-        throw new InvalidArgumentException(
-            'Stale threshold must be at least twice the collection interval.',
-        );
+    $cadence = (int) read_config_option('poller_interval');
+    if ($cadence < 1 || $out['interval_seconds'] % $cadence !== 0) {
+        throw new InvalidArgumentException('Collection interval must be a multiple of the poller interval.');
     }
     return $out;
 }

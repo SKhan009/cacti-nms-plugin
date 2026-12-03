@@ -282,7 +282,7 @@
             .replace(/[1-7]\/7/, '')
             .trim();
         const icon = document.createElement('span');
-        icon.className = 'wizard-step-icon';
+        icon.className = 'step-marker';
         icon.setAttribute('aria-hidden', 'true');
         const label = document.createElement('span');
         label.className = 'wizard-step-label';

@@ -83,7 +83,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
     <?php } elseif ($d['reachable']) { ?>
         <a
             class="icon-button"
-            href="inventory/controllers/device.php?discovery_result=<?= (int) $d['id'] ?>"
+            href="inventory/controllers/discovery_selection.php?discovery_results%5B%5D=<?= (int) $d['id'] ?>"
             aria-label="Review / Add"
             title="Review / Add">
             <?php $rowIcon('add'); ?>
@@ -200,7 +200,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         ?>
                         <div class="field">
                             <label for="<?= $end ?>_port"><?= $label ?> <?php $connectionFieldHelp(
-                                $label, 'Select an interface from the latest successful device collection. Leave unmapped when unknown. Changed or stale interfaces must be selected again.',
+                                $label, 'Select an interface from the latest successful device collection. Leave unmapped when unknown. If the interface selection changes, select it again.',
                             ); ?></label>
                             <select id="<?= $end ?>_port" name="<?= $end ?>_ifindex"
                                 title="<?= icct_nms_h($choices['message']) ?>"
@@ -325,7 +325,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             </td>
                             <td>Automatic</td>
                             <td>
-                                <span class="device-status <?= $d['status'] === 'Current' ? 'online' : 'other' ?>"><?= icct_nms_h($d['status']) ?></span>
+                                <span class="device-status <?= $d['status'] === 'Collected' ? 'online' : 'other' ?>"><?= icct_nms_h($d['status']) ?></span>
                             </td>
                             <td><?= icct_nms_h($d['last_check']) ?></td>
                             <td>
@@ -531,8 +531,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
             class="field-info section-help"
             tabindex="0"
             role="img"
-            aria-label="Current LLDP/CDP neighbours that uniquely match an accessible Cacti device appear as dashboard connections. ARP/FDB entries remain observations. Add unknown devices to Cacti before including them in the device topology."
-            data-tooltip="Current LLDP/CDP neighbours that uniquely match an accessible Cacti device appear as dashboard connections. ARP/FDB entries remain observations. Add unknown devices to Cacti before including them in the device topology.">ⓘ</span></h2>
+            aria-label="Last reported LLDP/CDP neighbours that uniquely match an accessible Cacti device appear as dashboard connections. ARP/FDB entries remain observations. Add unknown devices to Cacti before including them in the device topology."
+            data-tooltip="Last reported LLDP/CDP neighbours that uniquely match an accessible Cacti device appear as dashboard connections. ARP/FDB entries remain observations. Add unknown devices to Cacti before including them in the device topology.">ⓘ</span></h2>
             <div class="topology-heading-actions">
                 <?php if ($automation): ?>
                     <a
@@ -579,7 +579,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 <label for="discoveredStatus">Status</label>
                 <select id="discoveredStatus">
                     <option value="">All statuses</option>
-                    <?php foreach (['Detected', 'No response', 'Up', 'Down', 'Fresh observation', 'Stale observation'] as $statusLabel): ?>
+                    <?php foreach (['Detected', 'No response', 'Up', 'Down', 'Observed'] as $statusLabel): ?>
                         <option><?= $statusLabel ?></option>
                     <?php endforeach; ?>
                 </select>
@@ -610,7 +610,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 id="discoveredTable">
                 <thead>
                     <tr>
-                        <?php if ($management): ?><th class="manual-device-choice" scope="col"><button type="button" id="discoveredSelectAll" aria-label="Select all eligible devices on this page" aria-pressed="false">Select all</button></th><?php endif; ?>
+                        <?php if ($management): ?><th class="manual-device-choice" scope="col">Select</th><?php endif; ?>
                         <th>Hostname / IP Address</th>
                         <th>Operating System</th>
                         <th>MAC Address</th>
@@ -670,7 +670,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
                                     <?php if (!$d['known'] && !$d['host_id'] && filter_var($d['ip'], FILTER_VALIDATE_IP)): ?>
-                                        <input type="checkbox" form="manual-device-form" name="automation_device"
+                                        <input type="checkbox" form="manual-device-form" name="automation_devices[]"
                                             value="<?= (int) $d['id'] ?>" aria-label="Select <?= icct_nms_h($d['ip']) ?> for manual addition">
                                     <?php endif; ?>
                                 </td>
@@ -729,7 +729,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             </td>
                             <td>
                                 <?php foreach ($sources as $i => $source): ?>
-                                    <span class="observation-value"><?= icct_nms_h($sourceLabels[$i] ?? '') ?><span class="device-status <?= $source['status'] === 'Current' ? 'online' : 'other' ?>"><?= $source['status'] === 'Current' ? 'Fresh observation' : 'Stale observation' ?></span></span>
+                                    <span class="observation-value"><?= icct_nms_h($sourceLabels[$i] ?? '') ?><span class="device-status online">Observed</span></span>
                                 <?php endforeach; ?>
                             </td>
                             <td>

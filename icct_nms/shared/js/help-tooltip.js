@@ -34,7 +34,6 @@
             'Enable polling for this device, or disable it while retaining its saved configuration.',
         mode: 'Collect neighbours using SNMP.',
         interval_seconds: 'Use a multiple of the poller interval.',
-        stale_seconds: 'At least twice the collection interval.',
         refresh_seconds: 'Refresh displayed discovery data.',
         snmp_version: 'Choose the version supported by the device.',
         snmp_security_level:

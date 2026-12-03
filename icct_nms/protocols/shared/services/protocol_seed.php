@@ -7,10 +7,10 @@ require_once __DIR__ . '/../../../fcaps/services/ntp_fault_service.php';
 function icct_nms_protocol_starters()
 {
     $pollerCadence = max(1, (int) read_config_option('poller_interval'));
-    $cadence = max(60, $pollerCadence);
     $ntpInterval = intdiv(300 + $pollerCadence - 1, $pollerCadence) * $pollerCadence;
     $ntpFaultDefaults = icct_nms_ntp_fault_default_preset();
-    $snmpDiscoveryInterval = intdiv(300 + $cadence - 1, $cadence) * $cadence;
+    $neighbourInterval = intdiv(60 + $pollerCadence - 1, $pollerCadence) * $pollerCadence;
+    $snmpDiscoveryInterval = intdiv(300 + $pollerCadence - 1, $pollerCadence) * $pollerCadence;
     $hostname = gethostname() ?: 'localhost';
     if (!filter_var($hostname, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
         $hostname = 'localhost';
@@ -37,17 +37,14 @@ function icct_nms_protocol_starters()
         ],
         'snmp_discovery' => [
             'interval_seconds' => $snmpDiscoveryInterval,
-            'stale_seconds' => 3 * $snmpDiscoveryInterval,
             'refresh_seconds' => 30,
         ],
         'cdp' => [
-            'interval_seconds' => $cadence,
-            'stale_seconds' => 3 * $cadence,
+            'interval_seconds' => $neighbourInterval,
             'refresh_seconds' => 30,
         ],
         'lldp' => [
-            'interval_seconds' => $cadence,
-            'stale_seconds' => 3 * $cadence,
+            'interval_seconds' => $neighbourInterval,
             'refresh_seconds' => 30,
         ],
         'ssh' => [
