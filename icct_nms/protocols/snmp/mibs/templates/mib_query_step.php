@@ -35,7 +35,6 @@ $linkedQueryIds = $queryDraft['device_template']['queries'] ?? [];
 $nativeQueries = ($canUnlink || $linkedQueryIds) ? icct_mib_device_queries() : [];
 $availableQueries = array_diff_key($nativeQueries, array_flip($linkedQueryIds));
 $extraQueries = array_diff($linkedQueryIds, $savedQueryIds);
-$corePath = $GLOBALS['config']['url_path'];
 $defaultMethod = (int) read_config_option('reindex_method');
 $methods = $GLOBALS['reindex_types'];
 $rowNumber = 0;
@@ -87,38 +86,13 @@ $renderMethod = function () use ($methods, $defaultMethod) { ?>
                         </summary>
                         <dl class="mib-saved-graph-content mib-device-counts mib-query-details">
                             <div>
-                                <dt>Collection Method</dt>
-                                <dd>Get SNMP Data (Indexed)</dd>
-                            </div>
-                            <div>
-                                <dt>Cacti Default Re-index Method</dt>
-                                <dd><?= icct_nms_h($methods[$defaultMethod] ?? '—') ?></dd>
-                            </div>
-                            <div>
-                                <dt>Status</dt>
-                                <dd><?= isset($savedQueries[$name]) ? 'Saved' : 'Created on save' ?></dd>
-                            </div>
-                            <div>
                                 <dt>Graph Template</dt>
                                 <dd><?= icct_nms_h(icct_mib_graph_display_name($name)) ?></dd>
-                                <?php if ($queryEditUrl && isset($savedQueryIds[$name])): ?>
-                                    <dd><a href="<?= icct_nms_h($corePath . 'data_queries.php?action=edit&id=' . $savedQueryIds[$name]) ?>">Open in Cacti</a></dd>
-                                <?php endif; ?>
-                                <?php if ($queryEditUrl): ?>
-                                    <dd><a href="<?= icct_nms_h($queryEditUrl . '&stage=3&edit_graph=' . rawurlencode($name)) ?>">Edit graph template</a></dd>
-                                <?php endif; ?>
                             </div>
                             <div>
                                 <dt>Data Source Templates</dt>
                                 <?php foreach ($sources as $source): ?>
-                                    <dd>
-                                        <?php if ($queryEditUrl && isset($source['symbol'])): ?>
-                                            <a href="<?= icct_nms_h($queryEditUrl . '&stage=2&edit_source=' . rawurlencode($source['symbol'])) ?>"
-                                                aria-label="Edit data source <?= icct_nms_h($source['data_name']) ?>"><?= icct_nms_h($source['data_name']) ?></a>
-                                        <?php else: ?>
-                                            <?= icct_nms_h($source['data_name']) ?>
-                                        <?php endif; ?>
-                                    </dd>
+                                    <dd><?= icct_nms_h($source['data_name']) ?></dd>
                                 <?php endforeach; ?>
                             </div>
                         </dl>
@@ -143,11 +117,7 @@ $renderMethod = function () use ($methods, $defaultMethod) { ?>
                 <div class="mib-query-summary mib-query-native-row">
                     <span><?= ++$rowNumber ?>) &nbsp;<?= icct_nms_h($nativeQueries[$id] ?? 'Data Query ' . $id) ?></span>
                     <?php $renderMethod(); ?>
-                    <span>Associated
-                        <?php if ($queryEditUrl): ?>
-                            <a href="<?= icct_nms_h($corePath . 'data_queries.php?action=edit&id=' . (int) $id) ?>">Open in Cacti</a>
-                        <?php endif; ?>
-                    </span>
+                    <span>Associated</span>
                 </div>
             <?php endforeach; ?>
         </div>
