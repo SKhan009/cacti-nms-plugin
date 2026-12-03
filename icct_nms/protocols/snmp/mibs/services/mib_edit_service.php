@@ -356,9 +356,8 @@ function icct_mib_edit_save($id, $token, $stage)
     try {
         $bundle = icct_mib_wizard_get($id);
         if (!hash_equals($draft['edit_revision'], icct_mib_edit_revision($bundle))) {
-            throw new InvalidArgumentException(
-                'Reopen Edit before saving.',
-            );
+            // Reject stale edits without adding a message to the editor.
+            throw new InvalidArgumentException();
         }
         $plan = icct_mib_staging_plan($bundle, $draft, $stage);
         $existing = array_column($bundle['rows'], null, 'object_index');

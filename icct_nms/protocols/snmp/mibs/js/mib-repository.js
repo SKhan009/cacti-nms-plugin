@@ -309,7 +309,7 @@
             ) {
                 if (response.headers.get('content-type')?.includes('application/json')) {
                     const failure = await response.json();
-                    throw Error(failure.error || 'Could not save this step.');
+                    throw Error(failure.error ?? 'Could not save this step.');
                 }
                 throw Error(
                     'Could not read generation progress. Reopen the MIB Repository to check your session.',
@@ -383,7 +383,7 @@
             progress.hidden = true;
             progress.setAttribute('aria-busy', 'false');
             error.textContent = failure.message;
-            error.hidden = false;
+            error.hidden = !failure.message;
         }
     });
 })();
