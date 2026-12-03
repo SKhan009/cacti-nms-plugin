@@ -801,6 +801,7 @@ if (diagnosticsPicker) {
         option.type = 'checkbox';
         const caption = document.createElement('span');
         caption.textContent = row.querySelector('.diagnostic-primary').textContent.trim();
+        caption.title = caption.textContent;
         label.append(option, caption);
         diagnosticsPicker.querySelector('.diagnostics-options').append(label);
         return {row, option, methods: [...row.querySelectorAll('[name="diagnostic_tools[]"]')]};
