@@ -76,64 +76,68 @@ $renderMethod = function () use ($methods, $defaultMethod) { ?>
         </details>
     <?php endif; ?>
     <?php if ($queryGraphs || $extraQueries): ?>
-        <div>
+        <div class="mib-query-list<?= $canUnlink ? ' mib-query-list-editable' : '' ?>">
             <?php foreach ($queryGraphs as $name => $sources): ?>
-                <details class="mib-saved-graph">
-                    <summary class="mib-query-summary">
-                        <span><?= ++$rowNumber ?>) &nbsp;<?= icct_nms_h(icct_mib_graph_display_name($name)) ?></span>
-                        <?php $renderMethod(); ?>
-                        <span><?= isset($savedQueries[$name]) ? (in_array($name, $linkedGraphs, true) ? 'Associated' : 'Saved') : 'Created on save' ?></span>
-                    </summary>
-                    <dl class="mib-saved-graph-content mib-device-counts">
-                        <div>
-                            <dt>Collection Method</dt>
-                            <dd>Get SNMP Data (Indexed)</dd>
-                        </div>
-                        <div>
-                            <dt>Cacti Default Re-index Method</dt>
-                            <dd><?= icct_nms_h($methods[$defaultMethod] ?? '—') ?></dd>
-                        </div>
-                        <div>
-                            <dt>Status</dt>
-                            <dd><?= isset($savedQueries[$name]) ? 'Saved' : 'Created on save' ?></dd>
-                        </div>
-                        <div>
-                            <dt>Graph Template</dt>
-                            <dd><?= icct_nms_h(icct_mib_graph_display_name($name)) ?></dd>
-                            <?php if ($queryEditUrl && isset($savedQueryIds[$name])): ?>
-                                <dd><a href="<?= icct_nms_h($corePath . 'data_queries.php?action=edit&id=' . $savedQueryIds[$name]) ?>">Open in Cacti</a></dd>
-                            <?php endif; ?>
-                            <?php if ($queryEditUrl): ?>
-                                <dd><a href="<?= icct_nms_h($queryEditUrl . '&stage=3&edit_graph=' . rawurlencode($name)) ?>">Edit graph template</a></dd>
-                            <?php endif; ?>
-                        </div>
-                        <div>
-                            <dt>Data Source Templates</dt>
-                            <?php foreach ($sources as $source): ?>
-                                <dd>
-                                    <?php if ($queryEditUrl && isset($source['symbol'])): ?>
-                                        <a href="<?= icct_nms_h($queryEditUrl . '&stage=2&edit_source=' . rawurlencode($source['symbol'])) ?>"
-                                            aria-label="Edit data source <?= icct_nms_h($source['data_name']) ?>"><?= icct_nms_h($source['data_name']) ?></a>
-                                    <?php else: ?>
-                                        <?= icct_nms_h($source['data_name']) ?>
-                                    <?php endif; ?>
-                                </dd>
-                            <?php endforeach; ?>
-                        </div>
-                    </dl>
+                <div class="mib-query-entry">
+                    <details class="mib-saved-graph">
+                        <summary class="mib-query-summary">
+                            <span><?= ++$rowNumber ?>) &nbsp;<?= icct_nms_h(icct_mib_graph_display_name($name)) ?></span>
+                            <?php $renderMethod(); ?>
+                            <span><?= isset($savedQueries[$name]) ? (in_array($name, $linkedGraphs, true) ? 'Associated' : 'Saved') : 'Created on save' ?></span>
+                        </summary>
+                        <dl class="mib-saved-graph-content mib-device-counts mib-query-details">
+                            <div>
+                                <dt>Collection Method</dt>
+                                <dd>Get SNMP Data (Indexed)</dd>
+                            </div>
+                            <div>
+                                <dt>Cacti Default Re-index Method</dt>
+                                <dd><?= icct_nms_h($methods[$defaultMethod] ?? '—') ?></dd>
+                            </div>
+                            <div>
+                                <dt>Status</dt>
+                                <dd><?= isset($savedQueries[$name]) ? 'Saved' : 'Created on save' ?></dd>
+                            </div>
+                            <div>
+                                <dt>Graph Template</dt>
+                                <dd><?= icct_nms_h(icct_mib_graph_display_name($name)) ?></dd>
+                                <?php if ($queryEditUrl && isset($savedQueryIds[$name])): ?>
+                                    <dd><a href="<?= icct_nms_h($corePath . 'data_queries.php?action=edit&id=' . $savedQueryIds[$name]) ?>">Open in Cacti</a></dd>
+                                <?php endif; ?>
+                                <?php if ($queryEditUrl): ?>
+                                    <dd><a href="<?= icct_nms_h($queryEditUrl . '&stage=3&edit_graph=' . rawurlencode($name)) ?>">Edit graph template</a></dd>
+                                <?php endif; ?>
+                            </div>
+                            <div>
+                                <dt>Data Source Templates</dt>
+                                <?php foreach ($sources as $source): ?>
+                                    <dd>
+                                        <?php if ($queryEditUrl && isset($source['symbol'])): ?>
+                                            <a href="<?= icct_nms_h($queryEditUrl . '&stage=2&edit_source=' . rawurlencode($source['symbol'])) ?>"
+                                                aria-label="Edit data source <?= icct_nms_h($source['data_name']) ?>"><?= icct_nms_h($source['data_name']) ?></a>
+                                        <?php else: ?>
+                                            <?= icct_nms_h($source['data_name']) ?>
+                                        <?php endif; ?>
+                                    </dd>
+                                <?php endforeach; ?>
+                            </div>
+                        </dl>
+                    </details>
                     <?php if ($canUnlink && isset($savedQueries[$name]) && in_array($name, $linkedGraphs, true)): ?>
-                        <form method="post" class="mib-saved-graph-content"
+                        <form method="post" class="mib-query-unlink"
                             action="protocols/snmp/mibs/controllers/mib_repository.php">
                             <?php icct_nms_token(); ?>
                             <input type="hidden" name="bundle_id" value="<?= icct_nms_h($generationBundle['id']) ?>">
                             <input type="hidden" name="ready_token" value="<?= icct_nms_h($generationReadyToken) ?>">
                             <input type="hidden" name="graph_name" value="<?= icct_nms_h($name) ?>">
-                            <button type="submit" name="action" value="unlink_query_graph" class="button"
+                            <button type="submit" name="action" value="unlink_query_graph" class="button mib-query-delete"
                                 aria-label="Delete device association for <?= icct_nms_h(icct_mib_graph_display_name($name)) ?>"
-                                data-tooltip="Unlink this graph from the device template">Delete</button>
+                                data-tooltip="Unlink this graph from the device template">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>
+                            </button>
                         </form>
                     <?php endif; ?>
-                </details>
+                </div>
             <?php endforeach; ?>
             <?php foreach ($extraQueries as $id): ?>
                 <div class="mib-query-summary mib-query-native-row">

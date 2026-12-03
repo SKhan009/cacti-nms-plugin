@@ -3846,3 +3846,37 @@
         grid-row: 2;
     }
 }
+
+.mib-query-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border-top: 1px solid #c6c6c6;
+}
+.mib-query-entry:last-child {
+    border-bottom: 1px solid #c6c6c6;
+}
+.mib-query-list-editable .mib-query-entry {
+    grid-template-columns: minmax(0, 1fr) 52px;
+}
+.mib-query-entry > .mib-saved-graph {
+    border: 0;
+    min-width: 0;
+}
+.mib-query-unlink {
+    justify-self: center;
+    align-self: start;
+    margin-top: 10px;
+}
+.mib-query-unlink > .mib-query-delete {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    min-width: 0;
+    padding: 0;
+}
+.mib-query-details {
+    margin: 0;
+    padding-block: 20px;
+    overflow-wrap: anywhere;
+}
