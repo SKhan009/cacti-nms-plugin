@@ -381,18 +381,11 @@ function icct_backend_collect_ports()
                 'Interface discovery failed. Check saved SNMP settings and device IF-MIB access.';
         }
         $snapshot['time'] = icct_nms_snmp_observation_time($host, $observation);
-        if (!$snapshot['ports']) {
-            $snapshot['error'] = $snapshot['error'] ?:
-                'The collector received no readable IF-MIB or IF-X-MIB rows. Check the saved SNMP connection and access to interface tables.';
-            $previous = json_decode((string) db_fetch_cell_prepared(
-                'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
-                ['ports_snapshot_' . $host['id']],
-            ), true);
-            if (($previous['signature'] ?? '') === $snapshot['signature'] && !empty($previous['ports'])) {
-                // Keep the most recent successful interface snapshot for display.
-                $snapshot = array_replace($previous, ['error' => $snapshot['error']]);
-            }
-        }
+        $previous = json_decode((string) db_fetch_cell_prepared(
+            'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
+            ['ports_snapshot_' . $host['id']],
+        ), true);
+        $snapshot = icct_backend_ports_keep_last_states($snapshot, $previous ?? []);
         icct_backend_category_execute(
             'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON ' .
                 'DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
@@ -400,6 +393,41 @@ function icct_backend_collect_ports()
         );
     }
 }
+/** Keep display state separate from the raw sample used by alarm evaluation. */
+function icct_backend_ports_keep_last_states(array $snapshot, array $previous): array
+{
+    $sameSource = ($previous['signature'] ?? '') === $snapshot['signature'] &&
+        ($previous['source'] ?? 'SNMP IF-MIB / IF-X-MIB') === $snapshot['source'];
+    if (!$snapshot['ports']) {
+        $error = $snapshot['error'] ?:
+            'The collector received no readable IF-MIB or IF-X-MIB rows. Check the saved SNMP connection and access to interface tables.';
+        return $sameSource && !empty($previous['ports'])
+            ? array_replace($previous, ['error' => $error])
+            : array_replace($snapshot, ['error' => $error]);
+    }
+    $previousPorts = $sameSource ? array_column($previous['ports'] ?? [], null, 'index') : [];
+    foreach ($snapshot['ports'] as &$port) {
+        $old = $previousPorts[$port['index']] ?? [];
+        $samePort = ($old['name'] ?? null) === $port['name'] &&
+            (empty($old['description']) || empty($port['description']) ||
+                $old['description'] === $port['description']) &&
+            (empty($old['type']) || empty($port['type']) || $old['type'] === $port['type']);
+        foreach (['admin' => 3, 'oper' => 7] as $field => $max) {
+            $value = $port[$field] ?? null;
+            if (is_int($value) && $value >= 1 && $value <= $max) {
+                $port['last_reported'][$field] = $value;
+            } elseif ($samePort) {
+                $last = $old['last_reported'][$field] ?? $old[$field] ?? null;
+                if (is_int($last) && $last >= 1 && $last <= $max) {
+                    $port['last_reported'][$field] = $last;
+                }
+            }
+        }
+    }
+    unset($port);
+    return $snapshot;
+}
+
 function icct_backend_ports_status($port, $fresh)
 {
     if (!$fresh) {
@@ -538,11 +566,8 @@ function icct_backend_ports_view($host)
         true,
     );
     if (
-        !is_array($snapshot) ||
+        empty($snapshot['ports']) ||
         ($snapshot['signature'] ?? '') !== icct_backend_ports_signature($host) ||
-        !empty($snapshot['error']) ||
-        time() - (int) ($snapshot['time'] ?? 0) >
-            2 * max(60, (int) read_config_option('poller_interval')) ||
         (($snapshot['source'] ?? 'SNMP IF-MIB / IF-X-MIB') === 'SNMP IF-MIB / IF-X-MIB' &&
             ((int) $host['snmp_version'] < 1 ||
                 !icct_backend_protocol_enabled($host['id'], 'snmp')))
@@ -554,11 +579,8 @@ function icct_backend_ports_view($host)
             ),
             true,
         );
-        if (is_array($ssh) && ($ssh['signature'] ?? '') === icct_backend_ports_signature($host) &&
-            !empty($ssh['ports']) && icct_nms_ssh_ports_permitted($host, $ssh) &&
-            (empty($snapshot['ports']) || (int) ($ssh['time'] ?? 0) >= (int) ($snapshot['time'] ?? 0) ||
-                ($snapshot['signature'] ?? '') !== icct_backend_ports_signature($host) ||
-                (int) $host['snmp_version'] < 1 || !icct_backend_protocol_enabled($host['id'], 'snmp'))
+        if (!empty($ssh['ports']) && ($ssh['signature'] ?? '') === icct_backend_ports_signature($host) &&
+            icct_nms_ssh_ports_permitted($host, $ssh)
         ) {
             $snapshot = $ssh;
         }
