@@ -65,6 +65,12 @@ $cfTypes = array_intersect_key($consolidation_functions, array_flip([1, 2, 3, 4]
                 data-graph-search
                 placeholder="Search With Template Name">
         </label>
+        <fieldset class="mib-graph-grouping" data-graph-edit-only hidden>
+            <legend>Group data sources</legend>
+            <div class="mib-graph-members" data-grouping-sources></div>
+            <label><input type="checkbox" data-grouping-combine> Combine selected sources</label>
+            <button type="button" class="button" data-grouping-apply disabled>Apply grouping</button>
+        </fieldset>
         <div data-graph-list></div>
         <p
             data-graph-empty
@@ -75,14 +81,6 @@ $cfTypes = array_intersect_key($consolidation_functions, array_flip([1, 2, 3, 4]
             class="mib-graph-toolbar"
             data-graph-edit-only
             hidden>
-            <button
-                type="button"
-                class="button"
-                data-graphs-separate>Separate Graphs</button>
-            <button
-                type="button"
-                class="button"
-                data-graphs-combine>Combine All Sources</button>
             <button
                 type="button"
                 class="button"

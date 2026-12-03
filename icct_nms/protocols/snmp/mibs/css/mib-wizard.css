@@ -3717,3 +3717,32 @@
 .mib-upload-heading button {
     flex: 0 0 24px;
 }
+
+.mib-graph-grouping {
+    min-width: 0;
+    margin: 12px;
+    padding: 12px;
+    border: 1px solid #ddd;
+}
+.mib-graph-grouping .mib-graph-members {
+    display: grid;
+    max-height: 12rem;
+    overflow-y: auto;
+    margin: 0 0 12px;
+    padding: 0;
+    border: 0;
+}
+.mib-graph-grouping label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-wrap: anywhere;
+}
+.mib-graph-grouping input[type='checkbox'] {
+    appearance: auto;
+    flex-shrink: 0;
+    accent-color: #0f62fe;
+}
+.mib-graph-grouping > .button {
+    margin-top: 12px;
+}

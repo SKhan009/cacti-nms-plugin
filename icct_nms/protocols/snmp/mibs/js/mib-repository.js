@@ -1381,17 +1381,46 @@
             grid.append(item);
         });
     }
-    root.querySelector('[data-graphs-combine]').addEventListener('click', () => {
-        const name = groups[active]?.name || sources[0].record.data_name;
-        sources.forEach((s) => set(s, 'graph_name', name));
+    const groupingList = root.querySelector('[data-grouping-sources]');
+    const combine = root.querySelector('[data-grouping-combine]');
+    const applyGrouping = root.querySelector('[data-grouping-apply]');
+    const selectedSources = new Set();
+    for (const source of sources) {
+        const label = el('label');
+        const checkbox = el('input');
+        checkbox.type = 'checkbox';
+        checkbox.addEventListener('change', () => {
+            if (checkbox.checked) selectedSources.add(source);
+            else selectedSources.delete(source);
+            applyGrouping.disabled = selectedSources.size === 0;
+        });
+        label.append(checkbox, el('span', source.record.data_name));
+        groupingList.append(label);
+    }
+    applyGrouping.addEventListener('click', () => {
+        const selected = sources.filter(source => selectedSources.has(source));
+        if (!editing || !selected.length) return;
+        // Group identity is the graph name. Reserve names used by unselected sources.
+        const used = new Set(sources.filter(source => !selectedSources.has(source))
+            .map(source => value(source, 'graph_name').trim().toLowerCase()));
+        const uniqueName = (preferred) => {
+            const base = preferred.trim().slice(0, 190);
+            let name = base;
+            for (let number = 2; used.has(name.toLowerCase()); number++) {
+                const suffix = ' (' + number + ')';
+                name = base.slice(0, 190 - suffix.length) + suffix;
+            }
+            used.add(name.toLowerCase());
+            return name;
+        };
+        const combinedName = combine.checked
+            ? uniqueName(groups[active]?.name || selected[0].record.data_name)
+            : null;
+        for (const source of selected) {
+            set(source, 'graph_name', combinedName ?? uniqueName(source.record.data_name));
+        }
         load();
-        active = 0;
-        render();
-    });
-    root.querySelector('[data-graphs-separate]').addEventListener('click', () => {
-        sources.forEach((s) => set(s, 'graph_name', s.record.data_name));
-        load();
-        active = 0;
+        active = groups.findIndex(group => group.sources.includes(selected[0]));
         render();
     });
     root.querySelector('[data-graph-add]').addEventListener('click', () => {
