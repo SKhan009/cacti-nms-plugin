@@ -25,7 +25,6 @@ $deviceSourceCount = count(array_unique($deviceSources)); ?>
     data-prepared-review
     data-graph-review
     data-device-review
-    data-device-key="<?= icct_nms_h($generationReadyToken) ?>"
     data-graphs-ready="<?= $deviceGraphs ? '1' : '0' ?>">
     <input
         type="hidden"
@@ -47,7 +46,18 @@ $deviceSourceCount = count(array_unique($deviceSources)); ?>
             templates for devices that expose the required MIB objects.</span>
     </div>
     <div class="mib-device-details">
-        <h2><?= icct_nms_h($deviceName) ?></h2>
+        <header class="mib-graph-heading">
+            <h2 data-device-title><?= icct_nms_h($deviceName) ?></h2>
+            <div class="mib-device-edit-actions">
+                <button type="button" class="button mib-graph-edit" aria-label="Edit device template"
+                    data-tooltip="Edit device template" data-device-edit>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L20 8l-4-4L4 16zm10-10 4 4"/></svg>
+                </button>
+                <button type="button" class="button" data-device-cancel hidden>Cancel</button>
+                <button type="submit" form="mibAddForm" name="action" value="add_generated"
+                    class="button primary" data-device-save hidden>Save</button>
+            </div>
+        </header>
         <div class="mib-device-native-fields" hidden>
             <label class="field">
                 <span
@@ -59,7 +69,6 @@ $deviceSourceCount = count(array_unique($deviceSources)); ?>
                     value="<?= icct_nms_h($deviceName) ?>"
                     maxlength="<?= $deviceFields['name']['max_length'] ?>"
                     required>
-                <small>Saved in Cacti → Templates → Device when you choose Add or Save.</small>
             </label>
             <?php if (
                 isset($deviceFields['class'])
@@ -147,7 +156,7 @@ foreach (
         <p
             data-device-empty
             hidden>No matching graph templates.</p>
-        <div hidden>
+        <div data-device-query-fields hidden>
         <h3>Associated Data Queries</h3>
         <input
             type="hidden"
@@ -188,15 +197,6 @@ foreach (
             role="img"
             aria-label="Graph selections and data queries are saved as native Cacti device-template associations."
             data-tooltip="Graph selections and data queries are saved as native Cacti device-template associations.">ⓘ</span>
-        <div class="mib-device-save-actions">
-            <button
-                type="submit"
-                form="mibAddForm"
-                name="action"
-                value="add_generated"
-                class="button primary"
-                data-device-save>Save Device Template</button>
-        </div>
         </div>
     </div>
 </div>

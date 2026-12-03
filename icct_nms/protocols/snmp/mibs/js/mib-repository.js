@@ -1483,28 +1483,51 @@
         name = root.querySelector('[name=device_name]'),
         all = root.querySelector('[data-device-all]'),
         generate = document.querySelector('#mibGenerate'),
-        add = document.querySelector('#mibAddForm [value=add_generated]');
+        add = document.querySelector('#mibAddForm > [value=add_generated]');
     const classField = root.querySelector('[name=device_class]'),
         queriesField = root.querySelector('[name=device_queries]'),
         queryChoice = root.querySelector('[data-device-query-choice]'),
         queryList = root.querySelector('[data-device-query-list]'),
         saveButton = root.querySelector('[data-device-save]');
+    const editButton = root.querySelector('[data-device-edit]'),
+        cancelButton = root.querySelector('[data-device-cancel]'),
+        search = root.querySelector('[data-device-search]'),
+        title = root.querySelector('[data-device-title]'),
+        editFields = root.querySelectorAll(
+            '.mib-device-native-fields, .mib-device-select-all, .mib-device-search, [data-device-query-fields], [data-device-graph]',
+        );
     let queryIds = JSON.parse(queriesField.value);
-    const original = payload.value,
-        originalName = name.value,
-        originalClass = classField?.value ?? '',
-        originalQueries = queriesField.value,
-        key = 'icct-mib-device-' + root.dataset.deviceKey,
-        enabled = { checked: true };
+    let editSnapshot = null;
+    function filterGraphs() {
+        const query = search.value.trim().toLowerCase();
+        choices.forEach((choice) => {
+            choice.closest('label').hidden = editSnapshot
+                ? !choice.dataset.deviceSearchName.toLowerCase().includes(query)
+                : !choice.checked;
+        });
+        root.querySelector('[data-device-empty]').hidden = choices.some(
+            (choice) => !choice.closest('label').hidden,
+        );
+    }
+    function setEditing(editing) {
+        editFields.forEach((field) => (field.hidden = !editing));
+        editButton.hidden = editing;
+        cancelButton.hidden = saveButton.hidden = !editing;
+        search.value = '';
+        filterGraphs();
+        (editing ? name : editButton).focus();
+    }
     const include = document.createElement('input');
     include.type = 'hidden';
     include.name = 'include_device';
     include.value = '1';
     document.querySelector('#mibAddForm')?.append(include);
-    function sync(save = true) {
+    function sync() {
         const selected = choices.filter((c) => c.checked).map((c) => c.value);
         renderQueries();
         payload.value = JSON.stringify(selected);
+        title.textContent = name.value;
+        filterGraphs();
         root.querySelector('[data-device-count]').textContent = selected.length;
         root.querySelector('[data-device-source-count]').textContent = new Set(
             choices.filter((c) => c.checked).flatMap((c) => JSON.parse(c.dataset.deviceSources)),
@@ -1515,56 +1538,23 @@
             (row) => (row.hidden = !selected.includes(row.dataset.deviceSummary)),
         );
         if (!generate) return;
-        const dirty =
-            payload.value !== original ||
-            name.value !== originalName ||
-            (classField?.value ?? '') !== originalClass ||
-            queriesField.value !== originalQueries;
-        if (generate.dataset.completed === '1') {
-            generate.hidden = !dirty;
-            generate.textContent = 'Update Device Template';
-        }
-        generate.disabled = !selected.length && !queryIds.length;
+        const hasAssociations = selected.length > 0 || JSON.parse(queriesField.value).length > 0;
+        generate.disabled = !hasAssociations;
         if (add) {
             add.disabled =
                 generate.dataset.completed !== '1' ||
-                (!selected.length && !queryIds.length) ||
+                !hasAssociations ||
                 !name.value.trim();
-            add.textContent = dirty ? 'Save' : add.dataset.defaultLabel || 'Add';
         }
         if (saveButton) saveButton.disabled = add?.disabled ?? true;
         if (classField)
             root.querySelector('[data-device-class-label]').textContent =
                 classField.selectedOptions[0]?.textContent || '—';
-        include.value = enabled.checked ? '1' : '0';
-        name.disabled = !enabled.checked;
-        choices.forEach((c) => (c.disabled = !enabled.checked));
-        all.disabled = !enabled.checked;
-        root.querySelector('[data-device-template-count]').textContent = enabled.checked
-            ? '1'
-            : '0';
-        root.querySelector('[data-device-information]').textContent = enabled.checked
-            ? 'This device template is suitable for SNMP-enabled devices that expose the selected MIB objects.'
-            : 'Device template creation is skipped. Add saves the prepared data source and graph templates.';
-        if (!enabled.checked) generate.hidden = true;
-        else if (generate.dataset.completed !== '1') generate.hidden = false;
-        if (document.querySelector('[data-session-save]')) document.querySelector('[data-session-save]').hidden = true;
-        if (save) {
-            try {
-                sessionStorage.setItem(
-                    key,
-                    JSON.stringify({
-                        graphs: selected,
-                        name: name.value,
-                        class: classField?.value ?? '',
-                        queries: queryIds,
-                        enabled: enabled.checked,
-                    }),
-                );
-            } catch (_) {}
-            payload.dispatchEvent(new Event('input', { bubbles: true }));
-            if (document.querySelector('[data-session-save]')) document.querySelector('[data-session-save]').hidden = true;
-        }
+        root.querySelector('[data-device-information]').textContent =
+            'This device template is suitable for SNMP-enabled devices that expose the selected MIB objects.';
+        payload.dispatchEvent(new Event('input', { bubbles: true }));
+        const sessionSave = document.querySelector('[data-session-save]');
+        if (sessionSave) sessionSave.hidden = true;
     }
     choices.forEach((c) => c.addEventListener('change', () => sync()));
     all.addEventListener('change', () => {
@@ -1573,36 +1563,25 @@
     });
     name.addEventListener('input', () => sync());
     classField?.addEventListener('change', () => sync());
-    root.querySelector('[data-device-search]').addEventListener('input', (event) => {
-        const q = event.target.value.toLowerCase().trim();
-        choices.forEach(
-            (c) =>
-                (c.closest('label').hidden = !c.dataset.deviceSearchName.toLowerCase().includes(q)),
-        );
-        root.querySelector('[data-device-empty]').hidden = choices.some(
-            (c) => !c.closest('label').hidden,
-        );
+    search.addEventListener('input', filterGraphs);
+    editButton.addEventListener('click', () => {
+        editSnapshot = {
+            name: name.value,
+            deviceClass: classField?.value,
+            choices: choices.map((choice) => choice.checked),
+            queryIds: [...queryIds],
+        };
+        setEditing(true);
     });
-    try {
-        const saved = generate ? JSON.parse(sessionStorage.getItem(key) || 'null') : null;
-        if (saved) {
-            const known = new Set(choices.map((c) => c.value));
-            choices.forEach((c) => (c.checked = saved.graphs.includes(c.value)));
-            if (!saved.graphs.some((key) => known.has(key)))
-                choices.forEach((c) => (c.checked = JSON.parse(original).includes(c.value)));
-            name.value = saved.name;
-            if (
-                classField &&
-                saved.class &&
-                [...classField.options].some((o) => o.value === saved.class)
-            )
-                classField.value = saved.class;
-            if (Array.isArray(saved.queries)) {
-                const knownQueries = new Set([...queryChoice.options].map((o) => o.value));
-                queryIds = saved.queries.filter((id) => knownQueries.has(String(id)));
-            }
-        }
-    } catch (_) {}
+    cancelButton.addEventListener('click', () => {
+        name.value = editSnapshot.name;
+        if (classField) classField.value = editSnapshot.deviceClass;
+        choices.forEach((choice, index) => (choice.checked = editSnapshot.choices[index]));
+        queryIds = editSnapshot.queryIds;
+        editSnapshot = null;
+        setEditing(false);
+        sync();
+    });
     function queryRow(name, status, dependent, removeQuery) {
         const row = document.createElement('div');
         row.className = 'mib-device-query-row';
@@ -1700,8 +1679,7 @@
         form.dataset.commitAfterSave = '1';
         form.requestSubmit();
     });
-    renderQueries();
-    sync(false);
+    sync();
 })();
 
 document.querySelectorAll('[data-mib-view-fields] input:not([data-prepared-radio]):not([type="search"]), [data-mib-view-fields] select, [data-mib-view-fields] textarea')

@@ -3851,3 +3851,9 @@
     min-width: 0;
     padding: 16px;
 }
+
+.mib-device-edit-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
