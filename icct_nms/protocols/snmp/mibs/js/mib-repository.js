@@ -1452,7 +1452,11 @@
             used.add(name.toLowerCase());
             return name;
         };
-        const combinedName = uniqueName(selected.length === 1 ? selected[0].record.data_name : displayGraphName(value(selected[0], 'graph_name')));
+        const existingGroup = groups.find(group => group.sources.length === selected.length &&
+            group.sources.every(source => selectedSources.has(source)));
+        const combinedName = existingGroup?.name ?? uniqueName(selected.length === 1
+            ? selected[0].record.data_name
+            : displayGraphName(value(selected[0], 'graph_name')));
         for (const source of selected) {
             set(source, 'graph_name', combinedName);
         }
