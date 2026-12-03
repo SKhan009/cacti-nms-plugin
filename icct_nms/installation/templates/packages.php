@@ -83,6 +83,7 @@
                                     type="button"
                                     class="button"
                                     data-package-action="uninstall"
+                                    disabled
                                     data-target="<?= icct_nms_h($id) ?>"
                                     aria-label="Uninstall <?= icct_nms_h($profile['label']) ?>">Uninstall</button>
                             </div>
@@ -128,6 +129,7 @@
                                                         type="button"
                                                         class="button"
                                                         data-package-action="uninstall"
+                                    disabled
                                                         data-target="rpm:<?= icct_nms_h($name) ?>"
                                                         aria-label="Uninstall <?= icct_nms_h($name) ?>">Uninstall</button>
                                                 </div>

@@ -141,7 +141,7 @@
                 const missing = selected.filter((name) => !hasPackage(name));
                 const removable = selected.some((name) => state.removable?.includes(name));
                 let reason = '';
-                if (install && !state.inventory_available) reason = 'Checking installed packages…';
+                if (!state.inventory_available) reason = 'Checking installed packages…';
                 else if (!state.available) reason = state.message || 'Package runner unavailable.';
                 else if (busy) reason = 'A package operation is in progress.';
                 else if (install && !missing.length) reason = 'Already installed.';
@@ -155,7 +155,8 @@
                 }
                 if (install) button.textContent = state.inventory_available && !missing.length ? 'Installed' : 'Install';
                 button.hidden = false;
-                button.disabled = install && Boolean(reason);
+                button.disabled = install ? Boolean(reason)
+                    : !state.inventory_available || !selected.some(hasPackage);
                 button.dataset.reason = reason;
                 button.title = reason || (install ? 'Install missing packages' : 'Review package removal');
 
@@ -297,7 +298,7 @@
             const message = 'Could not read Offline Packages status. Reload this page or sign in again if your session expired.';
             if (availability.textContent !== message) availability.textContent = message;
             page.querySelectorAll('[data-package-action]').forEach((button) => {
-                button.disabled = button.dataset.packageAction === 'install';
+                button.disabled = ['install', 'uninstall'].includes(button.dataset.packageAction);
             });
         }
         window.setTimeout(refresh, watchedJob ? 1200 : 5000);

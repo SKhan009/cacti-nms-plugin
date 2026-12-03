@@ -32,12 +32,13 @@ function element() {
         : selector === '[data-package-availability]' ? availability
         : selector === '[data-package-action="verify"]' ? actions[0] : element();
     const profileInstall = Object.assign(element(), { dataset: { packageAction: 'install', target: 'bandwidth' } });
+    const profileUninstall = Object.assign(element(), { dataset: { packageAction: 'uninstall', target: 'bandwidth' } });
     const profile = element();
     profile.dataset.packageVersionProfile = 'bandwidth';
     profile.querySelectorAll = selector => selector === '[data-rpm]'
         ? ['iperf3', 'netperf'].map(rpm => Object.assign(element(), {dataset: {rpm}}))
-        : [actions[1], actions[2], profileInstall];
-    page.querySelectorAll = selector => selector === '[data-package-action]' ? [...actions, profileInstall]
+        : [actions[1], actions[2], profileInstall, profileUninstall];
+    page.querySelectorAll = selector => selector === '[data-package-action]' ? [...actions, profileInstall, profileUninstall]
         : selector === '[data-package-profile]' ? [profile] : [];
     let state = { available: false, message: 'Missing media' };
     let failure = false;
@@ -54,7 +55,7 @@ function element() {
     const refresh = async () => { await timers.shift()(); await settle(); };
     await settle();
     assert.ok(actions[1].disabled && profileInstall.disabled, 'Unknown inventory must disable install');
-    assert.ok(!actions[0].disabled && !actions[2].disabled, 'Other actions retain their behavior');
+    assert.ok(!actions[0].disabled && actions[2].disabled, 'Verification remains available while unknown inventory disables uninstall');
     failure = true; await refresh();
     assert.ok(actions[1].disabled && profileInstall.disabled, 'Status errors must disable install');
     failure = false;
@@ -62,12 +63,15 @@ function element() {
         versions: {bandwidth: {iperf3: {installed: ['1'], bundled: ['1']}, netperf: {installed: ['1'], bundled: ['1']}}} };
     await refresh();
     assert.ok(actions[1].disabled && profileInstall.disabled, 'Installed RPM and complete profile are disabled');
-    state.installed = {iperf3: '1'};
+    assert.ok(!actions[2].disabled && !profileUninstall.disabled, 'Installed packages permit uninstall review');
+    state.installed = {netperf: '1'};
     await refresh();
-    assert.ok(actions[1].disabled && !profileInstall.disabled, 'Partial profile enables install only for missing packages');
+    assert.ok(!actions[1].disabled && !profileInstall.disabled, 'Partial profile enables install for missing packages');
+    assert.ok(actions[2].disabled && !profileUninstall.disabled, 'Removed RPM disables uninstall while remaining profile packages allow review');
     state.installed = {};
     await refresh();
     assert.ok(!actions[1].disabled && !profileInstall.disabled, 'Missing bundled packages enable install');
+    assert.ok(actions[2].disabled && profileUninstall.disabled, 'Empty profiles and missing RPMs disable uninstall');
     state.versions.bandwidth.iperf3.bundled = [];
     await refresh();
     assert.ok(actions[1].disabled && profileInstall.disabled, 'Missing offline media disables install');
@@ -82,7 +86,13 @@ function element() {
     assert.equal(posts, 1, 'Click during an operation must not submit a duplicate');
     dialog.close();
     state.job = { ...state.job, action: 'uninstall', status: 'complete', steps: ['Removed iperf3'], completed: 4 };
+    state.inventory_available = true;
+    state.installed = {};
     await refresh();
+    assert.ok(actions[2].disabled && profileUninstall.disabled, 'Completed uninstall refresh disables both uninstall controls');
+    state.installed = {iperf3: '1'};
+    await refresh();
+    assert.ok(!actions[2].disabled && !profileUninstall.disabled, 'Reinstallation re-enables uninstall');
     assert.equal(notification.textContent, 'Uninstall complete.');
     assert.equal(notification.hidden, false, 'Completion remains visible after closing the dialog');
     console.log('PASS: Install eligibility follows package inventory and media; duplicate jobs are prevented and uninstall completion is announced.');
