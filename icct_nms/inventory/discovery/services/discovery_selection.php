@@ -85,3 +85,19 @@ function icct_nms_discovery_selection_details(array $result, array $job, array $
         ), 'is_scalar'))),
     ];
 }
+
+/** Read a native result that is still available for individual onboarding. */
+function icct_nms_native_discovery_candidate($id)
+{
+    $native = db_fetch_row_prepared(
+        "SELECT d.ip,d.sysName,d.hostname,n.poller_id,n.site_id FROM automation_devices d
+         JOIN automation_networks n ON n.id=d.network_id
+         WHERE d.id=? AND d.known=0 AND NOT EXISTS
+         (SELECT 1 FROM host h WHERE h.deleted='' AND h.poller_id=n.poller_id AND h.hostname=d.ip)",
+        [$id],
+    );
+    if (!$native || !filter_var($native['ip'], FILTER_VALIDATE_IP)) {
+        throw new InvalidArgumentException('This discovery entry is unavailable for manual addition.');
+    }
+    return $native;
+}

@@ -670,7 +670,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
                                     <?php if (!$d['known'] && !$d['host_id'] && filter_var($d['ip'], FILTER_VALIDATE_IP)): ?>
-                                        <input type="checkbox" form="manual-device-form" name="automation_device"
+                                        <input type="checkbox" form="manual-device-form" name="automation_devices[]"
                                             value="<?= (int) $d['id'] ?>" aria-label="Select <?= icct_nms_h($d['ip']) ?> for manual addition">
                                     <?php endif; ?>
                                 </td>

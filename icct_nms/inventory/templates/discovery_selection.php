@@ -1,4 +1,4 @@
-<?php $ready = count(array_filter($items, static fn($item) => !$item['error'])); ?>
+<?php $ready = count(array_filter($items, static fn($item) => !$item['error'] && empty($item['native']))); ?>
 <div class="titlebar">
     <h1><?= icct_nms_h($title) ?></h1>
     <div class="title-actions">
@@ -28,7 +28,7 @@
     </div>
     <?php if ($error): ?><p class="discovery-preview-error" role="alert"><?= icct_nms_h($error) ?></p><?php endif; ?>
     <?php if ($items): ?>
-        <?php if ($submitted): ?><p role="status"><?= count(array_filter($items, static fn($item) => $item['saved'] > 0)) ?> of <?= count($items) ?> selections added or linked to existing devices.</p><?php endif; ?>
+        <?php if ($submitted): ?><p role="status"><?= count(array_filter($items, static fn($item) => $item['saved'] > 0)) ?> of <?= count(array_filter($items, static fn($item) => empty($item['native']))) ?> scan selections added or linked to existing devices.</p><?php endif; ?>
         <form method="post" id="discovery-preview-form">
             <?php icct_nms_token(); ?>
             <div class="discovery-preview-list">
@@ -42,9 +42,13 @@
                                 <div><dt>Device template</dt><dd><?= icct_nms_h($item['details']['Device template'] ?? '-') ?></dd></div>
                             </dl>
                             <div class="discovery-preview-item-actions">
-                                <span class="discovery-preview-status <?= $item['error'] ? 'needs-review' : '' ?>"><?= $item['error'] ? 'Needs review' : ($item['saved'] ? 'Added / linked' : 'Ready to add') ?></span>
+                                <span class="discovery-preview-status <?= $item['error'] ? 'needs-review' : '' ?>"><?= $item['error'] ? 'Needs review' : ($item['saved'] ? 'Added / linked' : (!empty($item['native']) ? 'Configure individually' : 'Ready to add')) ?></span>
                                 <?php if ($item['saved']): ?>
                                     <a href="inventory/controllers/device.php?id=<?= (int) $item['saved'] ?>">View device</a>
+                                <?php elseif (!empty($item['native'])): ?>
+                                    <?php if (!$item['error']): ?>
+                                        <a href="inventory/controllers/device.php?automation_device=<?= (int) $item['id'] ?>">Configure</a>
+                                    <?php endif; ?>
                                 <?php else: ?>
                                     <a href="inventory/controllers/device.php?discovery_result=<?= (int) $item['id'] ?>" aria-label="Configure device <?= $index + 1 ?>">Configure</a>
                                 <?php endif; ?>
@@ -69,7 +73,7 @@
                 <?php endforeach; ?>
             </div>
             <?php foreach ($items as $item): ?>
-                <?php if (!$submitted && !$item['error']): ?><input type="hidden" name="discovery_results[]" value="<?= (int) $item['id'] ?>"><?php endif; ?>
+                <?php if (!$item['error'] && (!$submitted || !empty($item['native']))): ?><input type="hidden" name="<?= empty($item['native']) ? 'discovery_results[]' : 'automation_devices[]' ?>" value="<?= (int) $item['id'] ?>"><?php endif; ?>
             <?php endforeach; ?>
 
         </form>
