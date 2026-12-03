@@ -75,7 +75,6 @@ $cfTypes = array_intersect_key($consolidation_functions, array_flip([1, 2, 3, 4]
             class="mib-graph-toolbar"
             data-graph-edit-only
             hidden>
-            <label class="mib-graph-statistics"><input type="checkbox" data-grouping-combine> Combine selected sources</label>
             <button
                 type="button"
                 class="button"

@@ -883,7 +883,6 @@
     const graphHelp = root.querySelector('[aria-label="Graph selection information"]');
     const displayGraphName = name => name.replace(/(?: \(group \d+\))+$/i, '');
     const selectedSources = new Set();
-    const combine = root.querySelector('[data-grouping-combine]');
     const addGraph = root.querySelector('[data-graph-add]');
     load();
     function updateList() {
@@ -1427,11 +1426,9 @@
             used.add(name.toLowerCase());
             return name;
         };
-        const combinedName = combine.checked
-            ? uniqueName(groups[active]?.name || selected[0].record.data_name)
-            : null;
+        const combinedName = uniqueName(displayGraphName(value(selected[0], 'graph_name')));
         for (const source of selected) {
-            set(source, 'graph_name', combinedName ?? uniqueName(source.record.data_name));
+            set(source, 'graph_name', combinedName);
         }
         load();
         active = groups.findIndex(group => group.sources.includes(selected[0]));

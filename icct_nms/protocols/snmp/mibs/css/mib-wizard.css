@@ -3720,16 +3720,27 @@
 
 .mib-graph-selection-row:not([hidden]) {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
+    border-bottom: 1px solid #d5d5d5;
+}
+.mib-graph-selection-row:has(> button.selected) {
+    background: #dedede;
+    box-shadow: inset 3px 0 #155cff;
 }
 .mib-graph-selection-row > input {
     flex-shrink: 0;
-    margin: 0 0 0 12px;
+    width: 16px;
+    height: 16px;
+    margin: 15px 0 0 12px;
     accent-color: #0f62fe;
 }
-.mib-graph-selection-row > button {
+.mib-graph-selection-row > button,
+.mib-graph-selection-row > button.selected {
     flex: 1;
     min-width: 0;
+    border: 0;
+    background: transparent;
+    padding-left: 12px;
 }
 
 .mib-view-fields button:not([data-prepared-open]):not([data-editor-tab]):not(.mib-graph-list-item) {
