@@ -19,7 +19,7 @@
     <div class="protocol-grid cols-4">
         <label class="field">
             <span class="field-label" data-field-help="Select an SNMP option set from Cacti. Save updates the shared Cacti preset. Options are listed in polling sequence.">Cacti SNMP preset</span>
-            <select id="type-core-snmp-preset" data-multi-key="snmp_ids" data-multi-label="SNMP Presets" data-multi-selected="<?= icct_nms_h(json_encode(isset($typeValues['snmp_ids_present']) ? ($typeValues['snmp_ids'] ?? []) : icct_nms_type_selected_ids(($editingType ?? []), 'snmp_ids', 'snmp_id'))) ?>" name="snmp_id" form="device-type-editor">
+            <select id="type-core-snmp-preset" name="snmp_id" form="device-type-editor">
                 <option value="0">Unassigned</option>
                 <?php foreach ($groups as $group): ?>
                     <option value="<?= (int) $group['id'] ?>" <?= (int) $group['id'] === $selectedId ? 'selected' : '' ?>><?= icct_nms_h($group['name']) ?></option>

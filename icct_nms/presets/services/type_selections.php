@@ -22,6 +22,9 @@ function icct_nms_type_validate_selection($values, string $table): array
         }
         $ids[$id] = $id;
     }
+    if ($table === 'automation_snmp' && count($ids) > 1) {
+        throw new InvalidArgumentException('Choose one SNMP preset per device type.');
+    }
     return array_values($ids);
 }
 

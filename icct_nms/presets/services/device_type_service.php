@@ -590,8 +590,8 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 $draft = json_decode($input['graph_rule'], true, 32, JSON_THROW_ON_ERROR);
                 if (($draft['choice'] ?? '') === 'new') $input['graph_rule_ids'][] = icct_nms_save_graph_rule($input['graph_rule']);
             }
-            if (isset($input['snmp_ids_present'], $input['new_snmp'])) $input['snmp_ids'][] = $types[$id]['snmp_id'];
-            if (!isset($input['snmp_ids_present']) && isset($input['snmp_id'])) $types[$id]['snmp_ids'] = array_values(array_filter([$snmpId]));
+            if (isset($input['snmp_ids_present'], $input['new_snmp'])) $input['snmp_ids'] = [$types[$id]['snmp_id']];
+            if (!isset($input['snmp_ids_present']) && isset($input['snmp_id'])) $types[$id]['snmp_ids'] = array_values(array_filter([$types[$id]['snmp_id']]));
             $types[$id] = icct_nms_type_store_selections($types[$id], $input);
             icct_nms_type_save_selected_edits($types[$id], $input);
             $types[$id]['snmp_id'] = icct_nms_type_snmp_bundle($id, $types[$id]);
