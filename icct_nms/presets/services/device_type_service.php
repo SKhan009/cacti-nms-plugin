@@ -150,6 +150,14 @@ function icct_nms_device_types()
     }
     foreach ($types as &$type) {
         $type['shape'] = icct_nms_type_shape($type);
+        foreach (['protocols', 'configured_protocols'] as $field) {
+            if (isset($type[$field])) {
+                $type[$field] = array_values(array_diff($type[$field], ['cdp', 'lldp']));
+            }
+        }
+        if (isset($type['protocol_settings'])) {
+            unset($type['protocol_settings']['cdp'], $type['protocol_settings']['lldp']);
+        }
     }
     unset($type);
     return $types;

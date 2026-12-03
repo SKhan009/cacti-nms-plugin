@@ -17,5 +17,5 @@ function icct_nms_protocol_choices(): array
 
 function icct_nms_device_type_protocol_choices(): array
 {
-    return icct_nms_protocol_choices();
+    return array_diff_key(icct_nms_protocol_choices(), array_flip(['cdp', 'lldp']));
 }
