@@ -889,75 +889,42 @@
     load();
     function updateList() {
         list.replaceChildren();
-        root.querySelector('[data-graph-count]').textContent = groups.length;
-        groups.forEach((g, i) => {
-            const button = el(
-                'button',
-                undefined,
-                'mib-graph-list-item' + (i === active ? ' selected' : ''),
-            );
+        root.querySelector('[data-graph-count]').textContent = sources.length;
+        const query = search.value.trim().toLowerCase();
+        sources.forEach(source => {
+            const groupIndex = groups.findIndex(group => group.sources.includes(source));
+            const name = source.record.data_name;
+            const button = el('button', undefined,
+                'mib-graph-list-item' + (groupIndex === active ? ' selected' : ''));
             button.type = 'button';
-            button.title = displayGraphName(g.name);
-            button.hidden = !g.name.toLowerCase().includes(search.value.trim().toLowerCase());
-            button.setAttribute('aria-expanded', String(i === active));
+            button.title = name;
+            button.setAttribute('aria-pressed', String(groupIndex === active));
             button.setAttribute('aria-controls', editor.id);
-            button.append(
-                el('span', displayGraphName(g.name)),
-                el('small', '[' + g.sources.length + ' Data Sources]'),
-            );
+            button.append(el('span', name));
             button.addEventListener('click', () => {
-                active = i === active ? -1 : i;
-                editing = false;
-                render();
-                list.querySelectorAll('.mib-graph-list-item')[i]?.focus();
+                if (active !== groupIndex) {
+                    active = groupIndex;
+                    editing = false;
+                    render();
+                }
+                list.querySelectorAll('.mib-graph-list-item')[sources.indexOf(source)]?.focus();
             });
-            const row = el('div', undefined, 'mib-graph-selection-row mib-graph-disclosure');
-            row.hidden = button.hidden;
+            const row = el('div', undefined, 'mib-graph-selection-row');
+            row.hidden = !name.toLowerCase().includes(query);
             if (canConfigure) {
                 const check = el('input');
                 check.type = 'checkbox';
-                check.setAttribute('aria-label', 'Select ' + displayGraphName(g.name));
-                const selectedCount = g.sources.filter(source => selectedSources.has(source)).length;
-                check.checked = selectedCount === g.sources.length;
-                check.indeterminate = selectedCount > 0 && !check.checked;
+                check.setAttribute('aria-label', 'Select ' + name);
+                check.checked = selectedSources.has(source);
                 check.addEventListener('change', () => {
-                    for (const source of g.sources) {
-                        if (check.checked) selectedSources.add(source);
-                        else selectedSources.delete(source);
-                    }
+                    if (check.checked) selectedSources.add(source);
+                    else selectedSources.delete(source);
                     addGraph.disabled = !selectedSources.size;
                 });
                 row.append(check);
             }
             row.append(button);
             list.append(row);
-            if (i === active && g.sources.length > 1 && !row.hidden) {
-                const members = el('div', undefined, 'mib-graph-disclosure-members');
-                for (const source of g.sources) {
-                    if (!canConfigure) {
-                        members.append(el('div', source.record.label));
-                        continue;
-                    }
-                    const label = el('label');
-                    const check = el('input');
-                    check.type = 'checkbox';
-                    check.checked = selectedSources.has(source);
-                    check.addEventListener('change', () => {
-                        if (check.checked) selectedSources.add(source);
-                        else selectedSources.delete(source);
-                        const groupCheck = row.querySelector('input');
-                        groupCheck.checked = g.sources.every(member => selectedSources.has(member));
-                        groupCheck.indeterminate = !groupCheck.checked && g.sources.some(member => selectedSources.has(member));
-                        addGraph.disabled = !selectedSources.size;
-                    });
-                    label.append(check, el('span', source.record.label));
-                    members.append(label);
-                }
-                row.querySelector('input')?.addEventListener('change', event => {
-                    members.querySelectorAll('input').forEach(check => { check.checked = event.target.checked; });
-                });
-                list.append(members);
-            }
         });
         root.querySelector('[data-graph-empty]').hidden = [...list.children].some((n) => !n.hidden);
     }
@@ -1205,11 +1172,11 @@
             details.append(item);
         }
         editor.append(details);
-        const itemHeading = el(
-            'h3',
-            'Graph Template Items' + (editing ? ' [' + displayGraphName(group.name) + ']' : ''),
-        );
-        editor.append(itemHeading);
+        const itemsSection = el('details', undefined, 'mib-graph-body-section');
+        itemsSection.open = true;
+        const itemHeading = el('summary', 'Graph Template Items');
+        itemsSection.append(itemHeading);
+        editor.append(itemsSection);
         if (editing) {
             const addItem = el('button', '+ Add Item', 'button');
             addItem.type = 'button';
@@ -1217,7 +1184,7 @@
             addItem.addEventListener('click', () => editItem(group));
             const actions = el('div', undefined, 'mib-graph-toolbar mib-graph-item-add-actions');
             actions.append(addItem);
-            editor.append(actions);
+            itemsSection.append(actions);
         }
         const scroll = el('div', undefined, 'mib-graph-table-scroll'),
             table = el('table', undefined, 'mib-graph-items'),
@@ -1359,8 +1326,10 @@
         if (editing) head.append(el('th', 'Actions'));
         table.append(tbody);
         scroll.append(table);
-        editor.append(scroll);
-        const inputsHeading = el('h3', 'Graph Item Inputs');
+        itemsSection.append(scroll);
+        const inputsSection = el('details', undefined, 'mib-graph-body-section');
+        inputsSection.open = true;
+        inputsSection.append(el('summary', 'Graph Item Inputs'));
         const mappings = el('div', undefined, 'mib-core-graph-options');
         group.sources.forEach((source) => {
             const item = el('div');
@@ -1368,8 +1337,8 @@
             mappings.append(item);
         });
         mappings.classList.add('mib-graph-input-list');
-        editor.insertBefore(inputsHeading, itemHeading);
-        editor.insertBefore(mappings, itemHeading);
+        inputsSection.append(mappings);
+        editor.insertBefore(inputsSection, itemsSection);
         let section = null,
             grid = null;
         Object.entries(model.graphFields).forEach(([key, definition]) => {

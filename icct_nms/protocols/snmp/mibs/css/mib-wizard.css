@@ -3767,38 +3767,6 @@
 .mib-view-fields .mib-graph-add-toolbar {
     display: none;
 }
-.mib-graph-disclosure > .mib-graph-list-item {
-    position: relative;
-    padding-right: 30px;
-}
-.mib-graph-disclosure > .mib-graph-list-item::after {
-    content: '';
-    position: absolute;
-    right: 13px;
-    top: 18px;
-    width: 7px;
-    height: 7px;
-    border-right: 1px solid currentColor;
-    border-bottom: 1px solid currentColor;
-    transform: rotate(45deg);
-}
-.mib-graph-disclosure > .mib-graph-list-item[aria-expanded='true']::after {
-    transform: rotate(225deg);
-}
-
-.mib-graph-disclosure-members {
-    padding: 8px 12px 8px 28px;
-    border-bottom: 1px solid #d5d5d5;
-}
-.mib-graph-disclosure-members label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 0;
-    overflow-wrap: anywhere;
-}
-
-
 .mib-graph-heading > .mib-graph-add-toolbar {
     display: flex;
     align-items: center;
@@ -3815,4 +3783,26 @@
     .mib-graph-heading {
         flex-wrap: wrap;
     }
+}
+
+.mib-graph-body-section {
+    border-top: 1px solid #d5d5d5;
+    padding-bottom: 12px;
+}
+.mib-graph-body-section > summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 0;
+    font-weight: 600;
+    cursor: pointer;
+}
+.mib-graph-body-section > summary::-webkit-details-marker {
+    display: none;
+}
+.mib-graph-body-section > summary::after {
+    content: '+';
+}
+.mib-graph-body-section[open] > summary::after {
+    content: '−';
 }

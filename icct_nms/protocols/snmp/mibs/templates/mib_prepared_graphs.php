@@ -56,19 +56,19 @@ $cfTypes = array_intersect_key($consolidation_functions, array_flip([1, 2, 3, 4]
     data-graph-review>
     <aside
         class="mib-prepared-sidebar"
-        aria-label="Graph templates">
-        <h2>Graph Templates (<span data-graph-count></span>)</h2>
+        aria-label="Data sources">
+        <h2>Data Sources (<span data-graph-count></span>)</h2>
         <label class="field">
-            <span class="sr-only">Search graph templates</span>
+            <span class="sr-only">Search data sources</span>
             <input
                 type="search"
                 data-graph-search
-                placeholder="Search With Template Name">
+                placeholder="Search by data source name">
         </label>
         <div data-graph-list></div>
         <p
             data-graph-empty
-            hidden>No matching templates.</p>
+            hidden>No matching data sources.</p>
     </aside>
     <div class="mib-graph-details">
         <div
