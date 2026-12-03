@@ -19,15 +19,12 @@
             ?>
         </section>
     <?php else: ?>
-    <p>Enter an IP address and select diagnostic methods to run from <?= icct_nms_h($collectorName ?: 'this collector') ?>.</p>
     <form id="general-diagnosis-form" method="post" action="inventory/diagnostics/controllers/general_diagnosis.php">
         <?php icct_nms_token(); ?>
         <input type="hidden" name="action" value="queue">
         <fieldset>
-            <legend class="sr-only">Diagnostic target and methods</legend>
             <?php icct_nms_input('IP address (IPv4 or IPv6)', 'address', '', 'text',
-                'required maxlength="45" autocomplete="off" spellcheck="false" placeholder="192.0.2.10 or 2001:db8::10" aria-describedby="diagnosis-address-help"'); ?>
-            <p id="diagnosis-address-help" class="general-diagnosis-help">Test an address without adding a device. ARP checks the collector’s cached IPv4 neighbour entry for this address.</p>
+                'required maxlength="45" autocomplete="off" spellcheck="false" placeholder="192.0.2.10 or 2001:db8::10"'); ?>
             <label class="field diagnosis-protocol-picker">
                 <span class="field-label">Add Protocol</span>
                 <select id="diagnosis-add-protocol" aria-label="Add Protocol">
