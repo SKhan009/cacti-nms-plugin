@@ -357,7 +357,7 @@ function icct_mib_edit_save($id, $token, $stage)
         $bundle = icct_mib_wizard_get($id);
         if (!hash_equals($draft['edit_revision'], icct_mib_edit_revision($bundle))) {
             throw new InvalidArgumentException(
-                'These templates changed in another session. Reopen Edit to load the latest values.',
+                'Reopen Edit before saving.',
             );
         }
         $plan = icct_mib_staging_plan($bundle, $draft, $stage);
