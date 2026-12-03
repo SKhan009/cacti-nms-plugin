@@ -15,6 +15,14 @@ $viewEditUrl =
     rawurlencode($viewBundle['id']) .
     ($viewStage === 1 ? '' : '&stage=' . $viewStage . '&review_prepared=1&tab=1');
 $viewRows = $viewBundle['rows'] ?? [];
+$viewReview = null;
+if ($viewStage > 1 && $viewRows && ($viewStage !== 4 || !empty($viewBundle['host_template_id']))) {
+    try {
+        $viewReview = icct_mib_saved_review($viewBundle);
+    } catch (InvalidArgumentException $error) {
+        // Older bundles can still display their stored summaries below.
+    }
+}
 $viewObjects = icct_mib_objects($viewBundle);
 $viewProfiles = array_column(icct_mib_profiles(), 'name', 'id');
 $viewMethods = icct_mib_collection_names();
@@ -97,7 +105,20 @@ $renderViewDetails = function ($details) { ?>
             class="notice success"
             role="status">Templates saved successfully. Choose Finish to return to the repository.</div>
     <?php endif; ?>
-    <?php if ($viewStage === 1): ?>
+    <?php if ($viewReview): ?>
+        <div class="mib-view-fields" data-mib-view-fields>
+            <?php
+            $generationBundle = $viewBundle;
+            $generationStage = $viewStage;
+            $generationWork = $viewReview['work'];
+            $readyDraft = $viewReview;
+            $generationDone = true;
+            $generationReadyToken = '';
+            $generationDisplayName = $viewBundle['name'];
+            require __DIR__ . '/mib_prepared_review.php';
+            ?>
+        </div>
+    <?php elseif ($viewStage === 1): ?>
         <h2>Uploaded MIBs</h2>
         <?php foreach ($viewBundle['files'] as $file): ?>
             <article class="mib-readonly-card">

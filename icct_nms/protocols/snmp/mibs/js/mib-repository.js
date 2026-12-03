@@ -500,7 +500,7 @@
         (review.hasAttribute('data-graph-review') ||
             document.querySelector('#mibGenerationForm')?.dataset.savedEdit === '1')
     )
-        document.querySelector('#mibAddForm').addEventListener('submit', (event) => {
+        document.querySelector('#mibAddForm')?.addEventListener('submit', (event) => {
             if (
                 event.submitter !== add ||
                 (!isDirty() &&
@@ -1090,7 +1090,7 @@
             editing = !editing;
             render();
         });
-        heading.append(edit);
+        if (!root.closest('[data-mib-view-fields]')) heading.append(edit);
         editor.append(heading);
         const title = el(
             'h3',
@@ -1510,7 +1510,7 @@
     include.type = 'hidden';
     include.name = 'include_device';
     include.value = '1';
-    document.querySelector('#mibAddForm').append(include);
+    document.querySelector('#mibAddForm')?.append(include);
     function sync(save = true) {
         const selected = choices.filter((c) => c.checked).map((c) => c.value);
         renderQueries();
@@ -1524,6 +1524,7 @@
         root.querySelectorAll('[data-device-summary]').forEach(
             (row) => (row.hidden = !selected.includes(row.dataset.deviceSummary)),
         );
+        if (!generate) return;
         const dirty =
             payload.value !== original ||
             name.value !== originalName ||
@@ -1593,7 +1594,7 @@
         );
     });
     try {
-        const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+        const saved = generate ? JSON.parse(sessionStorage.getItem(key) || 'null') : null;
         if (saved) {
             const known = new Set(choices.map((c) => c.value));
             choices.forEach((c) => (c.checked = saved.graphs.includes(c.value)));
@@ -1701,7 +1702,7 @@
         renderQueries();
         sync();
     });
-    document.querySelector('#mibAddForm').addEventListener('submit', (event) => {
+    document.querySelector('#mibAddForm')?.addEventListener('submit', (event) => {
         if (event.submitter?.value !== 'add_generated') return;
         event.preventDefault();
         const form = document.querySelector('#mibGenerationForm');
@@ -1712,3 +1713,6 @@
     renderQueries();
     sync(false);
 })();
+
+document.querySelectorAll('[data-mib-view-fields] input:not([data-prepared-radio]):not([type="search"]), [data-mib-view-fields] select, [data-mib-view-fields] textarea')
+    .forEach(field => { field.disabled = true; });

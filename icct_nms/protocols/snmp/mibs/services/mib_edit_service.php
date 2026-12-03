@@ -58,6 +58,17 @@ function icct_mib_edit_revision($bundle)
 function icct_mib_edit_open($bundle, $token = null)
 {
     icct_backend_require_management(3);
+    $draft = icct_mib_saved_review($bundle);
+    $token ??= icct_mib_generation_draft_put($bundle['id'], 'ready', $draft['review']);
+    $existing = icct_mib_generation_draft_get($token, $bundle['id'], 'ready');
+    unset($existing['saved_readonly'], $existing['committed']);
+    $_SESSION['icct_mib_generation_' . $token] = array_replace($existing, $draft);
+    return $token;
+}
+
+/** Build the saved configuration for either editor without writing session state. */
+function icct_mib_saved_review($bundle)
+{
     $selected = [];
     $records = [];
     foreach ($bundle['rows'] as $row) {
@@ -117,13 +128,7 @@ function icct_mib_edit_open($bundle, $token = null)
     if (!$records) {
         throw new InvalidArgumentException('No saved templates are available to edit.');
     }
-    $token =
-        $token ??
-        icct_mib_generation_draft_put($bundle['id'], 'ready', [
-            'values' => ['selected' => $selected, 'records' => $records],
-            'object' => null,
-        ]);
-    $draft = icct_mib_generation_draft_get($token, $bundle['id'], 'ready');
+    $draft = [];
     $draft['review'] = [
         'values' => ['selected' => $selected, 'records' => $records],
         'object' => null,
@@ -194,8 +199,7 @@ function icct_mib_edit_open($bundle, $token = null)
         $work['results'][$stage] = icct_mib_generation_results($bundle, $stage);
     }
     $draft['work'] = $work;
-    $_SESSION['icct_mib_generation_' . $token] = $draft;
-    return $token;
+    return $draft;
 }
 
 function icct_mib_edit_name($name, $table, $id)

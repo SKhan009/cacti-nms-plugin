@@ -3746,3 +3746,10 @@
 .mib-graph-grouping > .button {
     margin-top: 12px;
 }
+
+.mib-view-fields button:not([data-prepared-open]):not([data-editor-tab]):not(.mib-graph-list-item) {
+    display: none;
+}
+.mib-view-fields :disabled {
+    opacity: 1;
+}
