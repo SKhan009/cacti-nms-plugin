@@ -275,7 +275,7 @@ echo "PASS: Automatic device NTP controls preserve presets and delegate alarms t
 
 foreach ([$presetHtml,$deviceHtml,$renderSettings(false,false)] as $html) {
  checkNtp(substr_count($html,'name="ntp_method"')===1 && str_contains($html,'<select name="ntp_method" required>'),'Each form needs exactly one visible method selector');
- foreach (array_diff_key(icct_nms_ntp_methods(), ['auto'=>true]) as $value=>$label) checkNtp(str_contains($html,'value="'.$value.'"') && str_contains($html,$label),'Missing method '.$value);
+ foreach (['udp'=>'Direct NTP (UDP 123)'] as $value=>$label) checkNtp(str_contains($html,'value="'.$value.'"') && str_contains($html,$label),'Missing method '.$value);
 }
 
 foreach ([$presetHtml, $deviceHtml, $renderSettings(false, false)] as $html) {
@@ -295,5 +295,5 @@ foreach ([$presetHtml, $deviceHtml] as $html) {
     checkNtp(!str_contains($html, '<option value="auto"'), 'Automatic option must be removed.');
     checkNtp(!str_contains($html, 'ntp_use_as_default'), 'Default checkbox must be removed.');
 }
-checkNtp(str_contains($renderSettings(true, false, 'auto', ['hostname'=>'127.0.0.1']), 'value="local" selected'), 'Legacy local Automatic device must display Local chrony.');
+checkNtp(str_contains($renderSettings(true, false, 'auto', ['hostname'=>'127.0.0.1']), 'value="udp" selected'), 'Editor must offer Direct NTP for legacy settings.');
 checkNtp(str_contains($renderSettings(true, false, 'auto', ['hostname'=>'remote.example.test']), 'value="udp" selected'), 'Legacy remote Automatic device must display Direct NTP.');

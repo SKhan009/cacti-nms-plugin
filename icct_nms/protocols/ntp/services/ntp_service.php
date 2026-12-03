@@ -31,7 +31,7 @@ function icct_nms_ntp_methods()
 function icct_nms_ntp_form_values($input)
 {
     if (array_key_exists('ntp_method', $input)) {
-        $input['method'] = $input['ntp_method'];
+        $input['method'] = is_scalar($input['ntp_method']) ? 'udp' : $input['ntp_method'];
         unset($input['ntp_method']);
     }
     unset($input['ntp_source_addressing']);

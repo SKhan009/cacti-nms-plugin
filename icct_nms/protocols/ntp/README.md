@@ -251,3 +251,8 @@ Protocol Presets, Device Types, Add Device and Edit Device all render the same
 the fixed address on initial render, and shared `js/settings.js` handles method
 changes and inherited settings. All save paths normalize through
 `icct_nms_ntp_form_values()`; obsolete DHCP flags cannot clear a saved address.
+
+The shared configuration editor offers only Direct NTP (UDP 123). Saving any of
+these forms uses direct collection with the specified fixed server address.
+Existing local/SSH assignments and historical reports remain readable until those
+assignments are edited and saved; no device settings are silently migrated.

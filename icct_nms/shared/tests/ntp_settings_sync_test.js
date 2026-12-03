@@ -17,17 +17,13 @@ const detected=['udp','local','ssh'].map(method=>Object.assign(field(method==='l
 const detectedGroups=detected.map(input=>group(input.dataset.ntpDetected,input,['data-ntp-device-source']));
 const settings={dataset:{cactiAddress:'10.0.2.15',deviceAddress:'192.0.2.5'},querySelector:s=>s==='[data-ntp-advanced]'?advanced:s==='[data-ntp-addressing]'?addressing:s==='[data-ntp-preset-picker]'?picker:controls[s.match(/name="([^"]+)"/)?.[1]],querySelectorAll:s=>s==='[data-ntp-methods]'?[server,port,expected]:s==='[data-ntp-detected]'?detected:graphs};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../protocols/ntp/js/settings.js'),'utf8'),{document:{querySelector:()=>endpoint,querySelectorAll:()=>[settings],getElementById:()=>null}});
-assert.equal(server.hidden,false);assert.equal(controls.server_address.disabled,false);
-assert.equal(controls.server_address.value,'10.0.2.15','Fixed server defaults to Cacti address');
-controls.server_address.value='time.example.test';form.events['ntp-settings-loaded']();
-assert.equal(controls.server_address.value,'time.example.test','Inherited server preserved');
-controls.ntp_method.value='local';controls.ntp_method.events.change();
-assert.equal(server.hidden,true);assert.equal(controls.server_address.disabled,true);
-assert.equal(expected.hidden,false);
-controls.ntp_method.value='udp';controls.ntp_method.events.change();
-assert.equal(controls.server_address.value,'time.example.test','Method switching preserves fixed server');
-assert.equal(server.hidden,false);assert.equal(controls.server_address.disabled,false);
-console.log('PASS: fixed NTP server defaults, inheritance and method switching.');
+assert.equal(controls.ntp_method.value,'udp');
+assert.equal(controls.server_address.value,'10.0.2.15','Default fixed server');
+controls.server_address.value='time.example.test';
+controls.ntp_method.value='ssh';form.events['ntp-settings-loaded']();
+assert.equal(controls.ntp_method.value,'udp','Inherited legacy method becomes Direct NTP');
+assert.equal(controls.server_address.value,'time.example.test','Fixed address preserved');
+console.log('PASS: shared direct-only NTP editor and inherited address.');
 
 // Exercise the old global copier against saved and inherited NTP values.
 const inventory=fs.readFileSync(path.join(__dirname,'../js/inventory.js'),'utf8');
