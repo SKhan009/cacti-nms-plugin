@@ -28,8 +28,8 @@ function db_fetch_assoc_prepared($sql, $args)
             return [
                 [
                     'host_id' => 7,
-                    'source_address' => '192.0.2.10',
-                    'hostname' => 'router1',
+                    'source_address' => '192.0.2.99', // Legacy sender must not override the device IP.
+                    'hostname' => '192.0.2.10',
                     'max_severity' => 7,
                     'transport' => 'both',
                     'severity_codes' => '[0,1,2,3,4,5,6,7]',

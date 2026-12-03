@@ -158,17 +158,12 @@ function icct_nms_save_trap_sender($id, $input)
         icct_backend_category_execute('DELETE FROM plugin_icct_nms_meta WHERE meta_key=?', [$key]);
         return;
     }
-    $source = trim((string) ($input['trap_source_address'] ?? ''));
-    if ($source === '') {
-        $source = db_fetch_cell_prepared('SELECT hostname FROM host WHERE id=? AND deleted=\'\'', [
-            (int) $id,
-        ]);
-    }
+    $source = db_fetch_cell_prepared('SELECT hostname FROM host WHERE id=? AND deleted=\'\'', [(int) $id]);
     try {
         $address = icct_nms_syslog_ip($source);
     } catch (InvalidArgumentException $error) {
         throw new InvalidArgumentException(
-            'Enter a numeric IP address for the trap sender.',
+            'Enter a numeric IPv4 or IPv6 address in device Basic Information.',
             0,
             $error,
         );
@@ -258,7 +253,7 @@ function icct_nms_trap_bound_hosts($collector, $source)
 {
     return db_fetch_assoc_prepared(
         "SELECT h.id FROM host h JOIN plugin_icct_nms_meta m ON m.meta_key=CONCAT('trap_sender_',h.id) " .
-            "WHERE h.deleted='' AND h.disabled='' AND h.poller_id=? AND INET6_ATON(m.meta_value)=INET6_ATON(?)",
+            "WHERE h.deleted='' AND h.disabled='' AND h.poller_id=? AND INET6_ATON(h.hostname)=INET6_ATON(?)",
         [(int) $collector, $source],
     );
 }

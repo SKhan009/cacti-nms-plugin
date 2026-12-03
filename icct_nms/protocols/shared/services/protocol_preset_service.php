@@ -155,6 +155,9 @@ function icct_nms_protocol_preset_validate($protocol, $input, array $previous = 
     if ($protocol === 'serial') {
         $input['serial_interval'] = max(1, (int) read_config_option('poller_interval'));
     }
+    if ($protocol === 'snmp_notifications') {
+        $input['trap_source_mode'] = 'device';
+    }
     $out = [];
     foreach (icct_nms_protocol_preset_fields($protocol) as $field) {
         if (!isset($input[$field]) && $field !== 'monitoring') {

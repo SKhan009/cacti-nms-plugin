@@ -177,7 +177,7 @@ function icct_backend_syslog_match_device($source_ip, $source_host, ?array $reco
     $rows = db_fetch_assoc_prepared(
         'SELECT d.*,h.description,h.hostname,h.poller_id FROM plugin_icct_nms_syslog_devices d ' .
             "JOIN host h ON h.id=d.host_id WHERE h.deleted='' AND h.disabled='' AND d.enabled=1 " .
-            'AND INET6_ATON(d.source_address)=INET6_ATON(?) AND h.poller_id=? ORDER BY h.id',
+            'AND INET6_ATON(h.hostname)=INET6_ATON(?) AND h.poller_id=? ORDER BY h.id',
         [$source_ip, icct_backend_inventory_collector_id()],
     );
     if ($rows === false) {
@@ -189,7 +189,7 @@ function icct_backend_syslog_match_device($source_ip, $source_host, ?array $reco
         array_filter(
             $rows,
             static fn($row) => icct_backend_protocol_enabled((int) $row['host_id'], 'syslog') &&
-                icct_nms_syslog_ip($row['source_address']) === $source_ip,
+                icct_nms_syslog_ip($row['hostname']) === $source_ip,
         ),
     );
     // A sender-controlled hostname is display data, never authorization to claim another device.
