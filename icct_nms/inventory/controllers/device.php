@@ -213,6 +213,11 @@ try {
         $values['description'] = $native['sysName'] ?: ($native['hostname'] ?: $native['ip']);
         $values['poller_id'] = $native['poller_id'];
         $values['site_id'] = $native['site_id'];
+        [$type, $prefill['onboard_protocols']] = icct_nms_automation_defaults((int) $native['network_id']);
+        if ($type) {
+            $values['category_id'] = $type['category_id'];
+            $values['device_type'] = $type['name'];
+        }
     }
     if ($shortNameAuto && $values['description'] !== '') {
         $values['short_name'] = icct_backend_short_name_generate(
@@ -305,7 +310,7 @@ try {
         if (!empty($prefill['onboard_protocols'])) {
             $protocolDraft = array_unique(array_merge($protocolDraft ?? [], $prefill['onboard_protocols']));
         }
-        $networkProtocolChoices = array_values(array_diff($networkProtocolChoices ?? [], $removedProtocols ?? []));
+        $networkProtocolChoices = array_values(array_diff($networkProtocolChoices ?? ($prefill['onboard_protocols'] ?? []), $removedProtocols ?? []));
         $protocolDraft = array_values(array_diff($protocolDraft ?? [], $removedProtocols ?? []));
         echo '<script type="application/json" id="protocol-default-values">' .
             json_encode(

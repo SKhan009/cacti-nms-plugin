@@ -91,25 +91,6 @@ body.icct-inventory:has(table) {
     }
 }
 
-/* Text-only table selection action; row checkboxes remain unchanged. */
-#discoveredSelectAll {
-    appearance: none;
-    background: none;
-    border: 0;
-    box-shadow: none;
-    padding: 0;
-    min-width: 0;
-    min-height: 0;
-    width: auto;
-    height: auto;
-    font: inherit;
-    color: #0f62fe;
-    cursor: pointer;
-}
-#discoveredSelectAll:hover { text-decoration: underline; }
-#discoveredSelectAll:focus-visible { outline: 2px solid #0f62fe; outline-offset: 3px; }
-#discoveredSelectAll:disabled { color: #6f6f6f; cursor: default; text-decoration: none; }
-
 /* Let discovery columns size to their contents and scroll within the table at narrow widths. */
 .icct-inventory .discovered-list:has(> #discoveredTable) {
     overflow: auto !important;
@@ -120,7 +101,7 @@ body.icct-inventory:has(table) {
     min-width: 64rem !important;
 }
 
-.icct-inventory #discoveredTable :is(.manual-device-choice, .manual-device-choice button) {
+.icct-inventory #discoveredTable .manual-device-choice {
     white-space: nowrap !important;
     overflow-wrap: normal !important;
 }

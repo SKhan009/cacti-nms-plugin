@@ -61,7 +61,7 @@ function showTypeStep(step) {
     });
     typeEditor.querySelectorAll('.steps li').forEach((item, index) => {
         item.classList.toggle('current', index === step);
-        item.classList.toggle('complete', index < step);
+        item.classList.toggle('completed', index < step);
         const button = item.querySelector('button');
         if (index === step) button.setAttribute('aria-current', 'step');
         else button.removeAttribute('aria-current');

@@ -353,7 +353,6 @@
     ]));
     const addDevice = document.querySelector('#manual-device-add');
     const choices = document.querySelectorAll('input[form="manual-device-form"]');
-    const selectAll = document.querySelector('#discoveredSelectAll');
     const eligibleChoices = () => Array.from(choices).filter(choice =>
         !choice.disabled && !choice.closest('tr').hidden);
     function updateSelection() {
@@ -363,19 +362,8 @@
             addDevice.disabled = selected.length === 0;
             addDevice.textContent = selected.length > 1 ? `Review Devices (${selected.length})` : 'Add Device';
         }
-        if (selectAll) {
-            selectAll.disabled = eligible.length === 0;
-            selectAll.setAttribute('aria-pressed', selected.length === 0 ? 'false' :
-                selected.length === eligible.length ? 'true' : 'mixed');
-        }
     }
     for (const choice of choices) choice.addEventListener('change', updateSelection);
-    if (selectAll) selectAll.addEventListener('click', () => {
-        const eligible = eligibleChoices();
-        const checked = !eligible.every(choice => choice.checked);
-        for (const choice of eligible) choice.checked = checked;
-        updateSelection();
-    });
     let page = 1,
         filtered = [];
     function render() {

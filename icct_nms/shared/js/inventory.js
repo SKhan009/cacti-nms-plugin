@@ -490,21 +490,11 @@ if (picker) {
     const trigger = document.querySelector('#add-protocol');
     const options = Array.from(picker.querySelectorAll('[data-protocol-target]'));
     const confirm = picker.querySelector('#confirm-protocols');
-    const selectAll = picker.querySelector('#select-all-protocols');
+    const replaceSelection = picker.hasAttribute('data-replace-selection');
     const available = options.filter(option => !option.disabled);
     const updatePicker = () => {
-        if (selectAll) {
-            const count = available.filter(option => option.checked).length;
-            selectAll.checked = count === available.length;
-            selectAll.indeterminate = count > 0 && count < available.length;
-            return;
-        }
-        confirm.disabled = !options.some((option) => option.checked);
+        confirm.disabled = !replaceSelection && !available.some(option => option.checked);
     };
-    selectAll?.addEventListener('change', () => {
-        available.forEach(option => { option.checked = selectAll.checked; });
-        updatePicker();
-    });
     trigger.addEventListener('click', () => {
         options.forEach((option) => {
             option.checked = !document.querySelector(
@@ -535,7 +525,7 @@ if (picker) {
     });
     options.forEach((option) => option.addEventListener('change', updatePicker));
     confirm.addEventListener('click', () => {
-        if (selectAll) {
+        if (replaceSelection) {
             available.filter(option => !option.checked).forEach(option => {
                 document.getElementById('protocol-' + option.dataset.protocolTarget).hidden = true;
             });

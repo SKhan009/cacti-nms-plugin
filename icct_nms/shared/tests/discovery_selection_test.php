@@ -21,8 +21,9 @@ function icct_nms_display_time($time) { return $time; }
 $d=icct_nms_discovery_selection_details([
     'evidence'=>['icmp'=>true, 'snmp'=>true, 'ports'=>['open'=>[22,443]], 'sysDescr'=>'Red Hat Enterprise Linux 9', 'credential_hash'=>'SECRET', 'snmp_community'=>'SECRET'],
     'observed_at'=>'2026-12-01 20:00:00',
-], ['network_id'=>1,'name'=>'Lab','config_json'=>'{"methods":["icmp","snmp","ports"]}'], ['host_template_id'=>2,'poller_id'=>1,'site_id'=>1]);
+], ['network_id'=>1,'name'=>'Lab','config_json'=>'{"methods":["icmp","snmp","ports"]}'], ['host_template_id'=>2,'poller_id'=>1,'site_id'=>1,'onboard_protocols'=>['snmp','ntp']]);
 checkSelection($d['Discovery protocols']==='ICMP / SNMP / TCP');
+checkSelection($d['Configured protocols']==='SNMP / NTP');
 checkSelection($d['Device template']==='Linux template' && $d['Operating system']==='Red Hat Enterprise Linux (RHEL)');
 checkSelection(!str_contains(json_encode($d),'SECRET'));
 checkSelection($d['System contact']==='-' && $d['Open TCP ports']==='22, 443');

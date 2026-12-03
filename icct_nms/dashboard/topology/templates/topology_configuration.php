@@ -83,7 +83,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
     <?php } elseif ($d['reachable']) { ?>
         <a
             class="icon-button"
-            href="inventory/controllers/device.php?discovery_result=<?= (int) $d['id'] ?>"
+            href="inventory/controllers/discovery_selection.php?discovery_results%5B%5D=<?= (int) $d['id'] ?>"
             aria-label="Review / Add"
             title="Review / Add">
             <?php $rowIcon('add'); ?>
@@ -610,7 +610,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 id="discoveredTable">
                 <thead>
                     <tr>
-                        <?php if ($management): ?><th class="manual-device-choice" scope="col"><button type="button" id="discoveredSelectAll" aria-label="Select all eligible devices on this page" aria-pressed="false">Select all</button></th><?php endif; ?>
+                        <?php if ($management): ?><th class="manual-device-choice" scope="col">Select</th><?php endif; ?>
                         <th>Hostname / IP Address</th>
                         <th>Operating System</th>
                         <th>MAC Address</th>

@@ -209,10 +209,8 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
         <dialog
             id="protocol-picker"
             class="protocol-picker"
-            aria-label="Select protocols">
-            <?php if (!empty($wizard)): ?>
-                <label class="check-row"><input type="checkbox" id="select-all-protocols"> Select all protocols</label>
-            <?php endif; ?>
+            aria-label="Select protocols"
+            <?= !empty($wizard) ? 'data-replace-selection' : '' ?>>
             <div id="protocol-options">
                 <?php foreach (
                     $pickerChoices as $key => $label

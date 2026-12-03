@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../protocols/shared/services/protocol_choices.php';
+
 /** Validate the bounded, page-scoped selection before loading or saving any result. */
 function icct_nms_discovery_selection_ids($input)
 {
@@ -62,6 +64,7 @@ function icct_nms_discovery_selection_details(array $result, array $job, array $
     }
     $requested = array_map(static fn($v) => $v === 'ports' ? 'TCP' : strtoupper((string) $v), $config['methods'] ?? []);
     return [
+        'Configured protocols' => icct_nms_discovery_protocol_labels($values['onboard_protocols'] ?? []),
         'Discovery protocols' => $protocols ? implode(' / ', $protocols) : '-',
         'Device template' => $lookup('template', $values['host_template_id'] ?? 0),
         'Operating system' => $text(icct_nms_discovery_operating_system(['sysDescr' => $e['sysDescr'] ?? ''])),
@@ -90,7 +93,8 @@ function icct_nms_discovery_selection_details(array $result, array $job, array $
 function icct_nms_native_discovery_candidate($id)
 {
     $native = db_fetch_row_prepared(
-        "SELECT d.ip,d.sysName,d.hostname,n.poller_id,n.site_id FROM automation_devices d
+        "SELECT d.*,n.name AS network_name,n.poller_id,n.site_id,n.ping_method,n.ping_port,n.ping_timeout,n.ping_retries
+         FROM automation_devices d
          JOIN automation_networks n ON n.id=d.network_id
          WHERE d.id=? AND d.known=0 AND NOT EXISTS
          (SELECT 1 FROM host h WHERE h.deleted='' AND h.poller_id=n.poller_id AND h.hostname=d.ip)",
@@ -100,4 +104,58 @@ function icct_nms_native_discovery_candidate($id)
         throw new InvalidArgumentException('This discovery entry is unavailable for manual addition.');
     }
     return $native;
+}
+
+
+function icct_nms_discovery_protocol_labels(array $protocols): string
+{
+    $labels = icct_nms_protocol_choices();
+    $names = array_intersect_key($labels, array_flip($protocols));
+    return $names ? implode(' / ', $names) : '-';
+}
+
+/** Use the Cacti template match when native discovery retained enough identity evidence. */
+function icct_nms_native_discovery_template(array $native): array
+{
+    global $config;
+    if (empty($native['sysDescr']) && empty($native['sysName'])) {
+        return [];
+    }
+    require_once $config['base_path'] . '/lib/api_automation.php';
+    return automation_find_os($native['sysDescr'], '', $native['sysName']) ?: [];
+}
+
+/** Add a reviewed native result through Cacti, then apply its network onboarding preset. */
+function icct_nms_native_discovery_add(int $id): int
+{
+    global $config;
+    icct_backend_require_management(3);
+    icct_backend_require_management(23);
+    require_once $config['base_path'] . '/lib/api_device.php';
+    require_once $config['base_path'] . '/lib/api_automation.php';
+    $lock = 'icct_discovery_onboard';
+    if ((int) db_fetch_cell_prepared('SELECT GET_LOCK(?,10)', [$lock]) !== 1) {
+        throw new RuntimeException('Another device is being added. Retry shortly.');
+    }
+    try {
+        $native = icct_nms_native_discovery_candidate($id);
+        $networkId = (int) $native['network_id'];
+        if (db_fetch_cell_prepared('SELECT COUNT(*) FROM automation_processes WHERE network_id=?', [$networkId])) {
+            throw new InvalidArgumentException('Wait for native Cacti discovery to finish before adding this device.');
+        }
+        $native['snmp_sysName'] = $native['sysName'];
+        $template = icct_nms_native_discovery_template($native);
+        $native['host_template'] = (int) ($template['host_template'] ?? 0);
+        if (isset($template['availability_method'])) {
+            $native['availability_method'] = $template['availability_method'];
+        }
+        $saved = (int) automation_add_device($native, true);
+        if (!$saved) {
+            throw new RuntimeException('Cacti could not add this discovered device.');
+        }
+        icct_nms_automation_host_created(icct_nms_device($saved), $networkId);
+        return $saved;
+    } finally {
+        db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
+    }
 }
