@@ -200,7 +200,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         ?>
                         <div class="field">
                             <label for="<?= $end ?>_port"><?= $label ?> <?php $connectionFieldHelp(
-                                $label, 'Select an interface from the latest successful device collection. Leave unmapped when unknown. Changed or stale interfaces must be selected again.',
+                                $label, 'Select an interface from the latest successful device collection. Leave unmapped when unknown. If the interface selection changes, select it again.',
                             ); ?></label>
                             <select id="<?= $end ?>_port" name="<?= $end ?>_ifindex"
                                 title="<?= icct_nms_h($choices['message']) ?>"
@@ -325,7 +325,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             </td>
                             <td>Automatic</td>
                             <td>
-                                <span class="device-status <?= $d['status'] === 'Current' ? 'online' : 'other' ?>"><?= icct_nms_h($d['status']) ?></span>
+                                <span class="device-status <?= $d['status'] === 'Collected' ? 'online' : 'other' ?>"><?= icct_nms_h($d['status']) ?></span>
                             </td>
                             <td><?= icct_nms_h($d['last_check']) ?></td>
                             <td>
@@ -531,8 +531,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
             class="field-info section-help"
             tabindex="0"
             role="img"
-            aria-label="Current LLDP/CDP neighbours that uniquely match an accessible Cacti device appear as dashboard connections. ARP/FDB entries remain observations. Add unknown devices to Cacti before including them in the device topology."
-            data-tooltip="Current LLDP/CDP neighbours that uniquely match an accessible Cacti device appear as dashboard connections. ARP/FDB entries remain observations. Add unknown devices to Cacti before including them in the device topology.">ⓘ</span></h2>
+            aria-label="Last reported LLDP/CDP neighbours that uniquely match an accessible Cacti device appear as dashboard connections. ARP/FDB entries remain observations. Add unknown devices to Cacti before including them in the device topology."
+            data-tooltip="Last reported LLDP/CDP neighbours that uniquely match an accessible Cacti device appear as dashboard connections. ARP/FDB entries remain observations. Add unknown devices to Cacti before including them in the device topology.">ⓘ</span></h2>
             <div class="topology-heading-actions">
                 <?php if ($automation): ?>
                     <a
@@ -579,7 +579,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 <label for="discoveredStatus">Status</label>
                 <select id="discoveredStatus">
                     <option value="">All statuses</option>
-                    <?php foreach (['Detected', 'No response', 'Up', 'Down', 'Fresh observation', 'Stale observation'] as $statusLabel): ?>
+                    <?php foreach (['Detected', 'No response', 'Up', 'Down', 'Observed'] as $statusLabel): ?>
                         <option><?= $statusLabel ?></option>
                     <?php endforeach; ?>
                 </select>
@@ -729,7 +729,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             </td>
                             <td>
                                 <?php foreach ($sources as $i => $source): ?>
-                                    <span class="observation-value"><?= icct_nms_h($sourceLabels[$i] ?? '') ?><span class="device-status <?= $source['status'] === 'Current' ? 'online' : 'other' ?>"><?= $source['status'] === 'Current' ? 'Fresh observation' : 'Stale observation' ?></span></span>
+                                    <span class="observation-value"><?= icct_nms_h($sourceLabels[$i] ?? '') ?><span class="device-status online">Observed</span></span>
                                 <?php endforeach; ?>
                             </td>
                             <td>

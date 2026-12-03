@@ -350,23 +350,27 @@ function icct_backend_collect_ports()
                     ]
                     as $field => $oid
                 ) {
-                    if ($field === 'uptime') {
-                        $value = icct_nms_snmp_typed_get($host, $oid . '.0');
-                        if ($value !== false) $columns[$field]['0'] = $value;
+                    try {
+                        if ($field === 'uptime') {
+                            $value = icct_nms_snmp_typed_get($host, $oid . '.0');
+                            if ($value !== false) $columns[$field]['0'] = $value;
+                            continue;
+                        }
+                        $indexes = in_array($field, ['index', 'bridge_ifindex', 'pvid'], true)
+                            ? [] : array_keys($columns['index'] ?? []);
+                        $rows = icct_nms_snmp_column(
+                            $host, $oid, static fn() => icct_nms_snmp_walk_plain($host, $oid),
+                            static fn($missing) => icct_nms_snmp_typed_get($host, $missing), $indexes,
+                        );
+                    } catch (RuntimeException $error) {
+                        // An unreadable MIB column must not discard the other interface fields.
                         continue;
                     }
-                    $indexes = in_array($field, ['index','bridge_ifindex','pvid'], true)
-                        ? [] : array_keys($columns['index'] ?? []);
-                    $rows = icct_nms_snmp_column($host, $oid,
-                        static fn() => icct_nms_snmp_walk_plain($host, $oid), static fn($missing) => icct_nms_snmp_typed_get($host, $missing), $indexes);
                     foreach ($rows as $returned => $value) {
                         $prefix = $oid . '.';
                         if (str_starts_with($returned, $prefix)) {
                             $columns[$field][substr($returned, strlen($prefix))] = $value;
                         }
-                    }
-                    if ($field === 'type' && !icct_backend_ports_parse($columns)) {
-                        break;
                     }
                 }
                 $snapshot['uptime_ticks'] = icct_backend_ports_ticks($columns['uptime']['0'] ?? '');
@@ -385,7 +389,7 @@ function icct_backend_collect_ports()
                 ['ports_snapshot_' . $host['id']],
             ), true);
             if (($previous['signature'] ?? '') === $snapshot['signature'] && !empty($previous['ports'])) {
-                // Preserve the last observed identities without presenting them as live readings.
+                // Keep the most recent successful interface snapshot for display.
                 $snapshot = array_replace($previous, ['error' => $snapshot['error']]);
             }
         }
@@ -493,6 +497,20 @@ function icct_nms_port_slots($ports, $count)
         'physical_count' => count($physical),
     ];
 }
+function icct_nms_ssh_ports_permitted($host, $snapshot)
+{
+    try {
+        $device = icct_backend_ssh_device((int) $host['id']);
+        return !empty($device['monitoring']) &&
+            ($snapshot['device_revision'] ?? null) === $device['device_revision'] &&
+            ($snapshot['preset_revision'] ?? null) === $device['preset_revision'] &&
+            ($snapshot['endpoint'] ?? null) === $device['endpoint'] &&
+            icct_backend_protocol_enabled($host['id'], 'ssh');
+    } catch (Throwable $error) {
+        return false;
+    }
+}
+
 function icct_backend_ports_view($host)
 {
     // Dashboard inventory summaries omit SNMP settings required for permissions
@@ -536,7 +554,12 @@ function icct_backend_ports_view($host)
             ),
             true,
         );
-        if (is_array($ssh) && ($ssh['signature'] ?? '') === icct_backend_ports_signature($host)) {
+        if (is_array($ssh) && ($ssh['signature'] ?? '') === icct_backend_ports_signature($host) &&
+            !empty($ssh['ports']) && icct_nms_ssh_ports_permitted($host, $ssh) &&
+            (empty($snapshot['ports']) || (int) ($ssh['time'] ?? 0) >= (int) ($snapshot['time'] ?? 0) ||
+                ($snapshot['signature'] ?? '') !== icct_backend_ports_signature($host) ||
+                (int) $host['snmp_version'] < 1 || !icct_backend_protocol_enabled($host['id'], 'snmp'))
+        ) {
             $snapshot = $ssh;
         }
     }
@@ -547,17 +570,7 @@ function icct_backend_ports_view($host)
         $permitted = icct_backend_identity_local_endpoint($host['hostname']);
     }
     if ($source === 'SSH Linux interfaces') {
-        $permitted = false;
-        try {
-            $d = icct_backend_ssh_device((int) $host['id']);
-            $permitted =
-                !empty($d['monitoring']) &&
-                ($snapshot['device_revision'] ?? null) === $d['device_revision'] &&
-                ($snapshot['preset_revision'] ?? null) === $d['preset_revision'] &&
-                ($snapshot['endpoint'] ?? null) === $d['endpoint'] &&
-                icct_backend_protocol_enabled($host['id'], 'ssh');
-        } catch (Throwable $e) {
-        }
+        $permitted = icct_nms_ssh_ports_permitted($host, $snapshot);
     }
     $age = time() - (int) ($snapshot['time'] ?? 0);
     $fresh =
@@ -569,7 +582,7 @@ function icct_backend_ports_view($host)
         $host['disabled'] === '' &&
         $permitted;
     $same =
-        is_array($snapshot) &&
+        $permitted && is_array($snapshot) &&
         ($snapshot['signature'] ?? '') === icct_backend_ports_signature($host);
     $ports = $same && is_array($snapshot['ports'] ?? null) ? $snapshot['ports'] : [];
     foreach ($ports as &$port) {
@@ -612,7 +625,7 @@ function icct_nms_port_connections($id, $ports, $includeEndpoints = false)
         )
         as $snapshot
     ) {
-        if (!icct_nms_discovery_current($snapshot, $host)) {
+        if (!icct_nms_discovery_observed($snapshot, $host)) {
             continue;
         }
         $payload = json_decode($snapshot['data_json'], true) ?? [];

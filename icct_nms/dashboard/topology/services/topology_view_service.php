@@ -152,12 +152,11 @@ function icct_nms_topology_data($mapData)
         }
         $rows = db_fetch_assoc_prepared(
             'SELECT data_json,protocol,status,succeeded_at,config_hash FROM ' .
-                'plugin_icct_nms_discovery_snapshots WHERE host_id=? AND protocol IN (\'cdp\',\'lldp\') AND ' .
-                'status=\'success\'',
+                'plugin_icct_nms_discovery_snapshots WHERE host_id=? AND protocol IN (\'cdp\',\'lldp\')',
             [$device['id']],
         );
         foreach ($rows as $row) {
-            if (!icct_nms_discovery_current($row, $discoveryHosts[$device['id']] ?? null)) {
+            if (!icct_nms_discovery_observed($row, $discoveryHosts[$device['id']] ?? null)) {
                 continue;
             }
             $payload = json_decode($row['data_json'], true) ?? [];
@@ -165,7 +164,7 @@ function icct_nms_topology_data($mapData)
             foreach ([$payload['name'] ?? '', $payload['identity'] ?? ''] as $value) {
                 $addIdentity($value, $device['id']);
             }
-            $snapshots[$device['id']][] = ['protocol' => $row['protocol'], 'data' => $payload];
+            $snapshots[$device['id']][] = ['protocol' => $row['protocol'], 'data' => $payload, 'collected' => $row['succeeded_at']];
         }
     }
     unset($device);
@@ -220,7 +219,8 @@ function icct_nms_topology_data($mapData)
                         ' · ' .
                         ($neighbor['local_port'] ?? '?') .
                         ' / ' .
-                        ($neighbor['remote_port'] ?? '?'),
+                        ($neighbor['remote_port'] ?? '?') .
+                        ' · Last observed ' . icct_nms_display_time($row['collected']),
                 ];
                 icct_nms_topology_store_link($links, $link);
             }

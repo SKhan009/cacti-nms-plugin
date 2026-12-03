@@ -112,16 +112,16 @@ $physicalPorts = array_values(
 $visualHardware = icct_nms_visual_hardware_ports($portView['ports']);
 $usbPanel = icct_nms_usb_panel_ports($portView['usb_hosts'] ?? [], $visualHardware);
 $physicalPorts = array_merge($physicalPorts, $visualHardware);
-$softwarePorts = array_values(array_filter(
+$otherInterfaces = array_values(array_filter(
     $slots['ports'],
-    static fn ($port) => empty($port['hardware']) && icct_nms_port_kind($port) === 'Software',
+    static fn ($port) => empty($port['hardware']) && icct_nms_port_kind($port) !== 'Physical',
 ));
-$allPorts = array_merge($physicalPorts, $softwarePorts);
+$allPorts = array_merge($physicalPorts, $otherInterfaces);
 $portTab = ($_GET['ports_tab'] ?? 'interfaces') === 'history' ? 'history' : 'interfaces';
 $portHistoryActive = $portTab === 'history';
 $portView['ports'] = $portHistoryActive ? [] : $allPorts;
 $isPhysicalTab = false;
-$portConnections = $portHistoryActive || !$portView['fresh']
+$portConnections = $portHistoryActive
     ? [] : icct_nms_port_connections($id, $portView['ports'], true);
 $portBanks = $portHistoryActive ? [] : array_merge(
     array_chunk($slots['chassis'], 16),
@@ -129,7 +129,7 @@ $portBanks = $portHistoryActive ? [] : array_merge(
 );
 $portTabs = ['interfaces' => 'Interface/Port', 'history' => 'Port alarm history'];
 $portAvailability = static function ($port) use ($portView) {
-    if (!empty($port['placeholder']) || !($port['fresh'] ?? $portView['fresh'])) {
+    if (!empty($port['placeholder'])) {
         return 'Unknown';
     }
     if (!empty($port['hardware'])) {
@@ -140,7 +140,7 @@ $portAvailability = static function ($port) use ($portView) {
             default => 'Unknown',
         };
     }
-    return match ($port['status'] ?? '') {
+    return match (icct_backend_ports_status($port, true)) {
         'In use', 'connected' => 'In use',
         'Available (link down)', 'Disabled', 'disconnected', 'Not present', 'Dormant', 'Lower layer down' => 'Not in use',
         default => 'Unknown',
@@ -180,6 +180,11 @@ $portTone = static function ($port) use ($portView) {
                 <?= $key === $portTab ? 'aria-current="page"' : '' ?>><?= $label ?></a>
         <?php endforeach; ?>
     </nav>
+    <?php if (!$portHistoryActive && $portView['collected']): ?>
+        <p>Interfaces last collected <?= icct_nms_time_cell(date('Y-m-d H:i:s', $portView['collected'])) ?></p>
+    <?php elseif (!$portHistoryActive): ?>
+        <p role="status"><?= icct_nms_h($portView['message']) ?></p>
+    <?php endif; ?>
     <?php if ($portBanks): ?>
         <div
             class="device-port-chassis"
@@ -205,10 +210,10 @@ $portTone = static function ($port) use ($portView) {
                                     <?= !empty($port['placeholder']) ? 'disabled' : '' ?>
 
                                     aria-label="<?= icct_nms_h(
-                                        $label . ' · ' . $portAvailability($port) . ' · ' . (!empty($port['placeholder']) ? 'Not discovered' : (!($port['fresh'] ?? $portView['fresh']) ? 'Unknown (stale reading)' : (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN')))),
+                                        $label . ' · ' . $portAvailability($port) . ' · ' . (!empty($port['placeholder']) ? 'Not discovered' : (!($port['fresh'] ?? $portView['fresh']) ? 'UNKNOWN' : (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN')))),
                                     ) ?>"
                                     title="<?= icct_nms_h(
-                                        $label . ' · ' . $portAvailability($port) . ' · ' . (!empty($port['placeholder']) ? 'Not discovered' : (!($port['fresh'] ?? $portView['fresh']) ? 'Unknown (stale reading)' : (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN')))),
+                                        $label . ' · ' . $portAvailability($port) . ' · ' . (!empty($port['placeholder']) ? 'Not discovered' : (!($port['fresh'] ?? $portView['fresh']) ? 'UNKNOWN' : (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN')))),
                                     ) ?>">
                                     <span><?= icct_nms_h($shortLabel) ?></span>
                                     <svg
@@ -280,17 +285,18 @@ $portTone = static function ($port) use ($portView) {
                 </thead>
                 <tbody id="device-port-rows">
                     <?php foreach ($portView['ports'] as $port):
-                        $fresh = ($port['fresh'] ?? $portView['fresh']) && empty($port['placeholder']);
+                        $reported = empty($port['placeholder']);
+                        $fresh = ($port['fresh'] ?? $portView['fresh']) && $reported;
                         [$device, $address, $vlan] = icct_nms_port_connection_cells(
                             $port,
                             $portConnections[$port['index']] ?? [],
-                            $fresh,
+                            $reported,
                         );
                         $speed = ($port['high_speed_mbps'] ?? 0) * 1000000 ?: $port['speed_bps'] ?? 0;
                         $lastChange = 'Not reported';
                         $ticks = $port['last_change_ticks'] ?? null;
                         $uptime = $portView['uptime_ticks'];
-                        if ($fresh && $ticks !== null) {
+                        if ($reported && $ticks !== null) {
                             if ($ticks === 0) {
                                 $lastChange = 'Before last agent restart';
                             } elseif ($uptime !== null && $uptime >= $ticks) {
@@ -305,12 +311,12 @@ $portTone = static function ($port) use ($portView) {
                             $port['name'],
                             $port['panel_port'] ?? 'Not reported',
                             $availability,
-                            $fresh ? (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN')) : 'UNKNOWN',
+                            !empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN'),
                             $device,
                             $address,
                             $vlan,
-                            !empty($port['hardware']) ? '—' : ($fresh ? $states[$port['admin'] ?? 0] ?? 'UNKNOWN' : 'UNKNOWN'),
-                            !empty($port['hardware']) ? '—' : ($fresh && $speed > 0
+                            !empty($port['hardware']) ? '—' : ($states[$port['admin'] ?? 0] ?? 'UNKNOWN'),
+                            !empty($port['hardware']) ? '—' : ($speed > 0
                                         ? rtrim(rtrim(number_format($speed / 1e9, 6, '.', ''), '0'), '.')
                                         : 'Not reported'),
                             !empty($port['hardware']) ? '—' : $lastChange,

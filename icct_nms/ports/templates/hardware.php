@@ -8,7 +8,7 @@
         <tbody>
         <?php foreach ($hardware['ports'] as $item): ?>
             <tr><?php foreach (['type', 'name', 'description', 'status'] as $key): ?>
-                <td><?= icct_nms_h($item[$key] ?? '') ?><?= $key === 'status' && !$hardware['fresh'] ? ' (stale)' : '' ?></td>
+                <td><?= icct_nms_h($item[$key] ?? '') ?></td>
             <?php endforeach; ?></tr>
         <?php endforeach; ?>
         <?php if (!$hardware['ports']): ?><tr><td colspan="4">No hardware inventory reported. Empty sockets and unsupported drivers may not expose inventory.</td></tr><?php endif; ?>

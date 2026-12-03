@@ -45,7 +45,7 @@ function icct_nms_link_snapshot($id)
     $age = time() - strtotime($snapshot['succeeded_at'] ?? '');
     if ($age < 0 || $age > (int) $host['stale_seconds']) {
         return array_replace($empty, ['measurement_state' => 'collection_stale',
-            'measurement_message' => 'Collection stale. Waiting for a fresh interface snapshot.',
+            'measurement_message' => 'Waiting for new interface measurements.',
             'collected' => $snapshot['succeeded_at'] ?? null]);
     }
     if ($snapshot['status'] !== 'success') {

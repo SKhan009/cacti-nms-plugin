@@ -13,12 +13,12 @@ $protocolPresetHelp = static function (string $key, string $label) use ($presetM
     $help = [
         'cdp' =>
                     (
-                        'Preset collection, stale and refresh intervals. On the device, enable CDP and configure '
+                        'Preset collection, measurement age limit and refresh intervals. On the device, enable CDP and configure '
         . 'SNMP access; saved device settings stay independent.'
                     ),
         'lldp' =>
                     (
-                        'Preset collection, stale and refresh intervals. On the device, enable LLDP and '
+                        'Preset collection, measurement age limit and refresh intervals. On the device, enable LLDP and '
         . 'configure SNMP access; saved device settings stay independent.'
                     ),
         'snmp' =>
@@ -294,7 +294,7 @@ foreach (
     foreach (
         [
             'interval_seconds' => 'Collection Interval (Sec)',
-            'stale_seconds' => 'Stale (Seconds)',
+            'stale_seconds' => 'Measurement age limit (seconds)',
             'refresh_seconds' => 'Display Refresh (Seconds)',
         ] as $key => $label
     ) {
@@ -406,7 +406,7 @@ $readonly = false; ?>
                         <?php foreach (
                             [
                                 'interval_seconds' => 'Collection Interval (Sec)',
-                                'stale_seconds' => 'Stale (Seconds)',
+                                'stale_seconds' => 'Measurement age limit (seconds)',
                                 'refresh_seconds' => 'Display Refresh (Seconds)',
                             ] as $key => $label
                         ) {
