@@ -1067,8 +1067,25 @@
         editor.before(graphToolbar);
         graphToolbar.querySelector('.mib-graph-edit')?.remove();
         editor.replaceChildren();
+        const panels = groups.map((template, index) => {
+            const panel = el('details', undefined, 'mib-saved-graph');
+            panel.open = index === active;
+            const summary = el('summary', displayGraphName(template.name));
+            summary.addEventListener('click', event => {
+                event.preventDefault();
+                active = index === active ? -1 : index;
+                editing = false;
+                render();
+                editor.querySelectorAll('.mib-saved-graph > summary')[index]?.focus();
+            });
+            panel.append(summary);
+            return panel;
+        });
         const group = groups[active];
-        if (!group) return;
+        if (!group) {
+            editor.append(...panels);
+            return;
+        }
         const options = {
             ...Object.fromEntries(
                 Object.entries(model.graphFields).map(([key, definition]) => [
@@ -1140,6 +1157,7 @@
             group.name = name.value;
             group.sources.forEach((s) => set(s, 'graph_name', name.value));
             editor.querySelector('h2').textContent = name.value;
+            panels[active].firstElementChild.textContent = name.value;
             updateList();
         });
         if (editing) label.append(name);
@@ -1414,6 +1432,8 @@
             }
             grid.append(item);
         });
+        panels[active].append(...editor.children);
+        editor.append(...panels);
     }
     addGraph.addEventListener('click', () => {
         const selected = sources.filter(source => selectedSources.has(source));

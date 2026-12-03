@@ -3806,3 +3806,18 @@
 .mib-graph-body-section[open] > summary::after {
     content: '−';
 }
+
+.mib-saved-graph {
+    border: 1px solid #d5d5d5;
+    margin-bottom: 12px;
+    padding: 0 16px;
+}
+.mib-saved-graph > summary {
+    padding: 12px 0;
+    font-weight: 600;
+    cursor: pointer;
+}
+.mib-saved-graph[open] > summary {
+    border-bottom: 1px solid #d5d5d5;
+    margin-bottom: 12px;
+}
