@@ -52,9 +52,14 @@ const typeList = document.querySelector('.device-types-list');
 const typeAdd = document.querySelector('#add-device-type');
 const typeShell = document.querySelector('#device-type-shell');
 let typeStep = 0;
+const initialTypeStep = /^#type-step-[0-5]$/.test(location.hash)
+    ? Number(location.hash.slice(-1)) : 0;
 
 function showTypeStep(step) {
+    const count = typeShell.querySelectorAll('[data-type-panel]').length;
+    step = Number.isInteger(step) && step >= 0 && step < count ? step : 0;
     typeStep = step;
+    history.replaceState(history.state, '', '#type-step-' + step);
     if (step === 4) typeShell.dispatchEvent(new Event('show-port-config'));
     typeShell.querySelectorAll('[data-type-panel]').forEach((panel, index) => {
         panel.hidden = index !== step;
@@ -391,7 +396,7 @@ function openTypeEditor(type = {}) {
         ? 'Edit Device Type'
         : 'Add Device Type';
     typeShell.hidden = false;
-    showTypeStep(0);
+    showTypeStep(initialTypeStep);
     const preview = document.querySelector('#type-upload-preview');
     const validImage = /^(?:uploads\/[a-f0-9]{32}\.(?:png|jpg|webp)|defaults\/[a-z0-9][a-z0-9_-]*\.svg)$/.test(type.image ?? '');
     preview.hidden = !validImage;
@@ -481,7 +486,7 @@ const initialType = document.querySelector('#initial-device-type');
 if (initialType) openTypeEditor(JSON.parse(initialType.textContent));
 else if (typeShell && !typeShell.hidden) {
     selectTypeProtocols(JSON.parse(typeProtocolPanel.dataset.selected || '[]'), JSON.parse(typeProtocolPanel.dataset.enabled || '[]'));
-    showTypeStep(0);
+    showTypeStep(initialTypeStep);
     updateTypeIcon();
 }
 document

@@ -225,7 +225,7 @@
     const currentStep = () =>
         steps.includes(location.hash.slice(1))
             ? location.hash.slice(1)
-            : wizard.dataset.initialStep || 'basic';
+            : steps.includes(wizard.dataset.initialStep) ? wizard.dataset.initialStep : 'basic';
     const headerSave = basic.querySelector('[data-wizard-save]');
     const faultPanel = document.querySelector('#fcaps-fault');
     const syncHeaderSave = () => {
@@ -241,6 +241,8 @@
     function showStep() {
         const step = currentStep(),
             index = Math.max(0, steps.indexOf(step));
+        // Persist even a server-selected initial step in the URL for reloads.
+        if (location.hash !== '#' + step) history.replaceState(history.state, '', '#' + step);
         basic.querySelector('.device-fields').hidden = index !== 0;
         basic.querySelector('.clone-instructions')?.toggleAttribute('hidden', index !== 0);
         panels.hidden = index === 0;
