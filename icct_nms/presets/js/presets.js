@@ -813,6 +813,7 @@ if (diagnosticsPicker) {
     trigger.addEventListener('click', () => {
         for (const {option, methods} of choices) option.checked = methods.some(input => input.checked);
         diagnosticsPicker.showModal();
+        diagnosticsPicker.querySelector('.diagnostics-options').scrollTop = 0;
         trigger.setAttribute('aria-expanded', 'true');
     });
     diagnosticsPicker.addEventListener('close', () => trigger.setAttribute('aria-expanded', 'false'));

@@ -9898,3 +9898,12 @@ body:has(#site-editor:not([hidden])) .presets-heading,
 .protocol-picker > .button {
     margin-top: 0;
 }
+
+.protocol-picker-title {
+    flex: none;
+    margin: 0;
+    padding: 12px 16px;
+    border-bottom: 1px solid #c6c6c6;
+    font-size: 16px;
+    font-weight: 600;
+}

@@ -264,7 +264,8 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                 ?>
                 <button type="button" class="add-protocol" id="add-diagnostics" aria-haspopup="dialog"
                     aria-controls="diagnostics-picker" aria-expanded="false">+ Add Diagnostics</button>
-                <dialog id="diagnostics-picker" class="protocol-picker" aria-label="Select diagnostics">
+                <dialog id="diagnostics-picker" class="protocol-picker" aria-labelledby="diagnostics-picker-title">
+                    <h2 class="protocol-picker-title" id="diagnostics-picker-title" tabindex="-1" autofocus>Select diagnostics</h2>
                     <div class="diagnostics-options"></div>
                     <button type="button" class="button" data-apply-diagnostics>Add</button>
                 </dialog>

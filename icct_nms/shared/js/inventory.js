@@ -509,6 +509,7 @@ if (picker) {
         });
         updatePicker();
         picker.showModal();
+        picker.querySelector('#protocol-options').scrollTop = 0;
         trigger.setAttribute('aria-expanded', 'true');
     });
     picker.addEventListener('close', () => {

@@ -226,7 +226,7 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
         <dialog
             id="protocol-picker"
             class="protocol-picker"
-            aria-label="Select protocols"
+            aria-labelledby="protocol-picker-title"
             <?= !empty($wizard) ? 'data-replace-selection' : '' ?>>
             <?php
             $popupLabels = array_replace($pickerChoices, [
@@ -238,6 +238,7 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
             $popupChoices = array_intersect_key($popupLabels, $pickerChoices);
             uasort($popupChoices, 'strnatcasecmp');
             ?>
+            <h2 class="protocol-picker-title" id="protocol-picker-title" tabindex="-1" autofocus>Select protocols</h2>
             <div id="protocol-options">
                 <?php foreach (
                     $popupChoices as $key => $label
@@ -245,7 +246,6 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
                     <label class="check-row">
                         <input
                             type="checkbox"
-                            <?= $key === array_key_first($popupChoices) ? 'autofocus' : '' ?>
                             <?= !empty($wizard) && $key === 'tacacs' ? 'disabled' : '' ?>
                             data-protocol-target="<?= $key ?>" />
                         <span title="<?= icct_nms_h($label) ?>"><?= icct_nms_h($label) ?></span>
