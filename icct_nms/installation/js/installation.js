@@ -157,16 +157,7 @@
                 button.disabled = false;
                 button.dataset.reason = reason;
                 button.title = reason || (install ? 'Install missing packages' : 'Review package removal');
-                const note = button.closest('td').querySelector('[data-package-action-note]');
-                if (note) {
-                    const installButton = button.closest('td').querySelector('[data-package-action="install"]');
-                    const uninstallButton = button.closest('td').querySelector('[data-package-action="uninstall"]');
-                    note.textContent = [installButton, uninstallButton]
-                        .filter((action) => action.dataset.reason)
-                        .map((action) => action.title)
-                        .filter((text, index, all) => all.indexOf(text) === index)
-                        .join(' ');
-                }
+
             });
         });
     }

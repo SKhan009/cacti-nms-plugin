@@ -12,6 +12,25 @@ import package_runner as runner
 
 
 class RuntimeInventory(unittest.TestCase):
+    def test_matching_external_rpm_requires_verified_recovery_media(self):
+        actual = {'python3-websockets': ['0:14.2-2.el9.noarch:123'],
+                  'php-cli': ['0:8.0-1.el9.aarch64:123']}
+        versions = {'base': {name: {'installed': ['14.2-2.el9.noarch'],
+                                   'bundled': ['14.2-2.el9.noarch']}
+                             for name in actual}}
+        with (patch.object(runner, 'require_private_media'),
+              patch.object(runner, 'verified_media') as verify):
+            self.assertEqual(runner.removable_packages(
+                actual, {}, {'php-cli'}, versions, Path('/media'), {}), ['python3-websockets'])
+            verify.assert_called_once()
+            verify.side_effect = ValueError('Hash mismatch')
+            self.assertEqual(runner.removable_packages(
+                actual, {}, {'php-cli'}, versions, Path('/media'), {}), [])
+            verify.side_effect = None
+            versions['base']['python3-websockets']['installed'] = ['15.0-1.el9.noarch']
+            self.assertEqual(runner.removable_packages(
+                actual, {}, {'php-cli'}, versions, Path('/media'), {}), [])
+
     def test_request_permissions_restore_only_submission_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)

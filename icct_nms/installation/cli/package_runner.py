@@ -417,6 +417,28 @@ def package_versions(media, target, grouped, installed):
     return result
 
 
+def removable_packages(actual, receipts, protected, versions, media, target):
+    """Accept unchanged runner installs or exact RPM matches from verified offline media."""
+    eligible = {name for name, installed in actual.items()
+                if name not in protected and installed == receipts.get(name)}
+    if media is not None:
+        for profile, packages in versions.items():
+            matching = {name for name, version in packages.items()
+                        if name in actual and name not in protected
+                        and version["installed"] and len(version["bundled"]) == 1
+                        and version["installed"] == version["bundled"]}
+            if not matching - eligible:
+                continue
+            try:
+                require_private_media(media)
+                verified_media(media, target, profile)
+            except (OSError, ValueError, KeyError) as error:
+                LOGGER.warning("Cannot verify removal recovery media for %s: %s", profile, error)
+                continue
+            eligible.update(matching)
+    return sorted(eligible)
+
+
 def package_scope(target):
     grouped = profiles(target)
     tools = {name: profile for profile, names in reversed(list(grouped.items())) for name in names}
@@ -651,14 +673,10 @@ def work(target, inventory_only=False):
         state["installed"] = actual
         state["external"] = external_installations(target, actual)
         state.pop("native", None)
-        state["removable"] = sorted(
-            name for name, versions in actual.items()
-            if name not in protected and versions == receipts.get(name)
-        )
-        if media is None:
-            state["versions"] = inventory_versions(grouped, actual)
-            return
-        state["versions"] = package_versions(media, target, grouped, actual)
+        state["versions"] = (inventory_versions(grouped, actual) if media is None
+                             else package_versions(media, target, grouped, actual))
+        state["removable"] = removable_packages(
+            actual, receipts, protected, state["versions"], media, target)
 
     if inventory_only:
         refresh()
@@ -771,7 +789,7 @@ def work(target, inventory_only=False):
                  else "All requested packages are already installed.")
         else:
             files = []
-            step("Verified installation receipts for: " + ", ".join(selected))
+            step("Verified removal eligibility for: " + ", ".join(selected))
         if selected:
             apply_transaction(job["action"], selected, files, target, step)
             if job["action"] == "install" and "icct-nms-pathchar" in selected:

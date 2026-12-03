@@ -433,3 +433,19 @@ Install, Uninstall and Verify media remain clickable even when inventory or medi
 The runner restores ownership, the PHP account ACL and the existing SELinux label on its fixed request directory each cycle. Source code, runner configuration, receipts and package media remain administrator-owned. Do not grant recursive world-write permissions to Cacti or its plugin directory.
 
 An Install request for packages already present succeeds without requiring offline media. Missing packages still require a verified bundle for the actual RHEL release and architecture; file permissions cannot supply absent RPMs or convert ARM64 packages to x86_64. Uninstall reviews remain available without media. Dependency, active-use and installation-receipt checks continue to protect the running Cacti server.
+
+### Offline package removal and recovery
+
+All offline installation assets live under
+`<cacti-root>/plugins/icct_nms/installation/bundles/media/`.
+Keep `packages/`, `components/`, and `native/` together beneath this folder;
+their manifests and hashes are required, including for Guacamole. Do not flatten
+these verified bundles or move system-installed binaries into the media folder.
+
+Optional RPMs installed by the main installer or another RPM installer can be
+removed through Offline Packages when their exact installed version matches
+verified media for this collector. An unchanged package installed by the runner
+also remains eligible. Removal previews check active use and RPM dependencies;
+Cacti runtime dependencies remain protected. After removal, use Install on the
+same selection to restore it from the local media. Completion and failure appear
+in the operation dialog and page notification.

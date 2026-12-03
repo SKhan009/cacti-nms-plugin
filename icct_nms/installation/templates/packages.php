@@ -85,7 +85,6 @@
                                     data-target="<?= icct_nms_h($id) ?>"
                                     aria-label="Uninstall <?= icct_nms_h($profile['label']) ?>">Uninstall</button>
                             </div>
-                            <small data-package-action-note></small>
                         </td>
                     </tr>
                     <tr
@@ -130,7 +129,6 @@
                                                         data-target="rpm:<?= icct_nms_h($name) ?>"
                                                         aria-label="Uninstall <?= icct_nms_h($name) ?>">Uninstall</button>
                                                 </div>
-                                                <small data-package-action-note></small>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
