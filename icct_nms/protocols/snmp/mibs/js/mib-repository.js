@@ -880,6 +880,9 @@
             group.sources.push(source);
         });
     }
+    const selectedSources = new Set();
+    const combine = root.querySelector('[data-grouping-combine]');
+    const addGraph = root.querySelector('[data-graph-add]');
     load();
     function updateList() {
         list.replaceChildren();
@@ -902,7 +905,26 @@
                 active = i;
                 render();
             });
-            list.append(button);
+            const row = el('div', undefined, 'mib-graph-selection-row');
+            row.hidden = button.hidden;
+            if (editing) {
+                const check = el('input');
+                check.type = 'checkbox';
+                check.setAttribute('aria-label', 'Select ' + g.name);
+                const selectedCount = g.sources.filter(source => selectedSources.has(source)).length;
+                check.checked = selectedCount === g.sources.length;
+                check.indeterminate = selectedCount > 0 && !check.checked;
+                check.addEventListener('change', () => {
+                    for (const source of g.sources) {
+                        if (check.checked) selectedSources.add(source);
+                        else selectedSources.delete(source);
+                    }
+                    addGraph.disabled = !selectedSources.size;
+                });
+                row.append(check);
+            }
+            row.append(button);
+            list.append(row);
         });
         root.querySelector('[data-graph-empty]').hidden = [...list.children].some((n) => !n.hidden);
     }
@@ -1383,23 +1405,7 @@
             grid.append(item);
         });
     }
-    const groupingList = root.querySelector('[data-grouping-sources]');
-    const combine = root.querySelector('[data-grouping-combine]');
-    const applyGrouping = root.querySelector('[data-grouping-apply]');
-    const selectedSources = new Set();
-    for (const source of sources) {
-        const label = el('label');
-        const checkbox = el('input');
-        checkbox.type = 'checkbox';
-        checkbox.addEventListener('change', () => {
-            if (checkbox.checked) selectedSources.add(source);
-            else selectedSources.delete(source);
-            applyGrouping.disabled = selectedSources.size === 0;
-        });
-        label.append(checkbox, el('span', source.record.data_name));
-        groupingList.append(label);
-    }
-    applyGrouping.addEventListener('click', () => {
+    addGraph.addEventListener('click', () => {
         const selected = sources.filter(source => selectedSources.has(source));
         if (!editing || !selected.length) return;
         // Group identity is the graph name. Reserve names used by unselected sources.
@@ -1423,61 +1429,9 @@
         }
         load();
         active = groups.findIndex(group => group.sources.includes(selected[0]));
+        selectedSources.clear();
+        addGraph.disabled = true;
         render();
-    });
-    root.querySelector('[data-graph-add]').addEventListener('click', () => {
-        editor.querySelector('[data-graph-compose]')?.remove();
-        const compose = el('fieldset', undefined, 'mib-graph-compose');
-        compose.dataset.graphCompose = '';
-        compose.append(el('legend', 'Add Graph Template'));
-        const label = el('label', undefined, 'field');
-        label.append(el('span', 'Graph Template Name', 'field-label'));
-        const name = el('input');
-        name.maxLength = 190;
-        name.setAttribute('aria-label', 'New Graph Template Name');
-        label.append(name);
-        compose.append(label);
-        const choices = el('div', undefined, 'mib-graph-members');
-        sources.forEach((source) => {
-            const label = el('label'),
-                box = el('input');
-            box.type = 'checkbox';
-            box.dataset.sourceIndex = source.index;
-            label.append(box, el('span', source.record.data_name));
-            choices.append(label);
-        });
-        compose.append(choices);
-        const error = el('p', undefined, 'notice error');
-        error.hidden = true;
-        compose.append(error);
-        const create = el('button', 'Create Graph Template', 'button'),
-            cancel = el('button', 'Cancel', 'button');
-        create.type = cancel.type = 'button';
-        create.addEventListener('click', () => {
-            const selected = sources.filter(
-                    (source) =>
-                        choices.querySelector('[data-source-index="' + source.index + '"]').checked,
-                ),
-                title = name.value.trim();
-            if (
-                !title ||
-                !selected.length ||
-                groups.some((g) => g.name.toLowerCase() === title.toLowerCase())
-            ) {
-                error.textContent =
-                    'Enter a unique graph name and select at least one data source.';
-                error.hidden = false;
-                return;
-            }
-            selected.forEach((source) => set(source, 'graph_name', title));
-            load();
-            active = groups.findIndex((g) => g.name === title);
-            render();
-        });
-        cancel.addEventListener('click', () => compose.remove());
-        compose.append(create, cancel);
-        editor.prepend(compose);
-        name.focus();
     });
     search.addEventListener('input', updateList);
     render();
