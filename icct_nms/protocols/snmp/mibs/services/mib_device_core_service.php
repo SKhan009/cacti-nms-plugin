@@ -18,10 +18,6 @@ function icct_mib_device_graph_options($bundle, $records)
             'source' => 'User Defined',
             'sources' => array_map(fn($r) => 'prepared:' . $r['symbol'], $group['records']),
             'queries' => [],
-            'pending_queries' =>
-                ($group['records'][0]['resolved_method'] ?? '') === 'indexed'
-                    ? [$group['name']]
-                    : [],
         ];
     }
     $native = db_fetch_assoc('SELECT id,name FROM graph_templates ORDER BY name,id') ?: [];
@@ -38,7 +34,6 @@ function icct_mib_device_graph_options($bundle, $records)
             'source' => 'User Defined',
             'sources' => [],
             'queries' => [],
-            'pending_queries' => [],
         ];
     }
     foreach (

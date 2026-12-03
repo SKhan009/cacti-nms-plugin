@@ -1473,7 +1473,7 @@
     render();
 })();
 
-// Step 4 selects graph templates for one device template, independently of OID selection.
+// Device Template selects graph templates for one device template, independently of OID selection.
 (() => {
     'use strict';
     const root = document.querySelector('[data-device-review]');
@@ -1486,17 +1486,15 @@
         add = document.querySelector('#mibAddForm > [value=add_generated]');
     const classField = root.querySelector('[name=device_class]'),
         queriesField = root.querySelector('[name=device_queries]'),
-        queryChoice = root.querySelector('[data-device-query-choice]'),
-        queryList = root.querySelector('[data-device-query-list]'),
         saveButton = root.querySelector('[data-device-save]');
     const editButton = root.querySelector('[data-device-edit]'),
         cancelButton = root.querySelector('[data-device-cancel]'),
         search = root.querySelector('[data-device-search]'),
         title = root.querySelector('[data-device-title]'),
         editFields = root.querySelectorAll(
-            '.mib-device-native-fields, .mib-device-select-all, .mib-device-search, [data-device-query-fields], [data-device-graph]',
+            '.mib-device-native-fields, .mib-device-select-all, .mib-device-search, [data-device-graph]',
         );
-    let queryIds = JSON.parse(queriesField.value);
+    const existingQueries = JSON.parse(queriesField.value);
     let editSnapshot = null;
     function filterGraphs() {
         const query = search.value.trim().toLowerCase();
@@ -1524,7 +1522,9 @@
     document.querySelector('#mibAddForm')?.append(include);
     function sync() {
         const selected = choices.filter((c) => c.checked).map((c) => c.value);
-        renderQueries();
+        const requiredQueries = choices.filter((choice) => choice.checked)
+            .flatMap((choice) => JSON.parse(choice.dataset.deviceQueries));
+        queriesField.value = JSON.stringify([...new Set([...existingQueries, ...requiredQueries])]);
         payload.value = JSON.stringify(selected);
         title.textContent = name.value;
         filterGraphs();
@@ -1569,7 +1569,6 @@
             name: name.value,
             deviceClass: classField?.value,
             choices: choices.map((choice) => choice.checked),
-            queryIds: [...queryIds],
         };
         setEditing(true);
     });
@@ -1577,98 +1576,8 @@
         name.value = editSnapshot.name;
         if (classField) classField.value = editSnapshot.deviceClass;
         choices.forEach((choice, index) => (choice.checked = editSnapshot.choices[index]));
-        queryIds = editSnapshot.queryIds;
         editSnapshot = null;
         setEditing(false);
-        sync();
-    });
-    function queryRow(name, status, dependent, removeQuery) {
-        const row = document.createElement('div');
-        row.className = 'mib-device-query-row';
-        const label = document.createElement('span');
-        label.textContent = name;
-        const actions = document.createElement('span');
-        actions.className = 'mib-device-query-actions';
-        if (status) {
-            const badge = document.createElement('span');
-            badge.textContent = status;
-            actions.append(badge);
-        }
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'button mib-query-delete';
-        remove.setAttribute('aria-label', 'Delete data query ' + name);
-        remove.dataset.tooltip = 'Remove data query association';
-        remove.innerHTML =
-            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';
-        remove.addEventListener('click', async () => {
-            const text =
-                'Remove “' +
-                name +
-                '” from this device template?' +
-                (dependent.length ? ' Its dependent graph selection will also be removed.' : '') +
-                ' The Cacti query definition will be kept.';
-            if (
-                !(await icctShowMessage({
-                    title: 'Delete query association',
-                    text,
-                    confirm: true,
-                    danger: true,
-                    accept: 'Delete',
-                }))
-            )
-                return;
-            dependent.forEach((choice) => (choice.checked = false));
-            removeQuery();
-            sync();
-        });
-        actions.append(remove);
-        row.append(label, actions);
-        queryList.append(row);
-    }
-    function renderQueries() {
-        const required = new Set(
-            choices
-                .filter((c) => c.checked)
-                .flatMap((c) => JSON.parse(c.dataset.deviceQueries || '[]')),
-        );
-        const effective = [...new Set([...queryIds, ...required])].sort((a, b) => a - b);
-        queriesField.value = JSON.stringify(effective);
-        queryList.replaceChildren();
-        effective.forEach((id) => {
-            const name =
-                [...queryChoice.options].find((o) => o.value === String(id))?.textContent ||
-                String(id);
-            const dependent = choices.filter(
-                (c) => c.checked && JSON.parse(c.dataset.deviceQueries || '[]').includes(id),
-            );
-            queryRow(name, required.has(id) ? 'Required by selected graph' : '', dependent, () => {
-                queryIds = queryIds.filter((value) => value !== id);
-            });
-        });
-        const pending = [
-            ...new Set(
-                choices
-                    .filter((c) => c.checked)
-                    .flatMap((c) => JSON.parse(c.dataset.devicePendingQueries || '[]')),
-            ),
-        ];
-        pending.forEach((name) => {
-            const dependent = choices.filter(
-                (c) =>
-                    c.checked && JSON.parse(c.dataset.devicePendingQueries || '[]').includes(name),
-            );
-            queryRow(name, 'MIB query · Created on save', dependent, () => {});
-        });
-        root.querySelector('[data-device-query-empty]').hidden =
-            effective.length > 0 || pending.length > 0;
-    }
-    root.querySelector('[data-device-query-add]').addEventListener('click', () => {
-        const id = Number(queryChoice.value);
-        if (!id || queryIds.includes(id)) return;
-        queryIds.push(id);
-        queryIds.sort((a, b) => a - b);
-        renderQueries();
         sync();
     });
     document.querySelector('#mibAddForm')?.addEventListener('submit', (event) => {

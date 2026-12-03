@@ -534,7 +534,7 @@ try {
                     '&stage=' .
                     $generationStage .
                     '&review_prepared=1&ready=' .
-                    $token,
+                    $token . (isset($_GET['queries']) ? '&queries=1' : ''),
             );
         }
         if (isset($_GET['ready'])) {
@@ -557,7 +557,7 @@ try {
                         '&stage=' .
                         $generationStage .
                         '&review_prepared=1&ready=' .
-                        $token,
+                        $token . (isset($_GET['queries']) ? '&queries=1' : ''),
                 );
             }
             $readyDraft['work'] = icct_mib_staging_work($readyDraft);

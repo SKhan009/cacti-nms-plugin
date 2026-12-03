@@ -1,4 +1,5 @@
 <?php /** Generation controls submit the reviewed wizard state to the MIB controller. */
+$queryStep = $generationStage === 4 && isset($_GET['queries']);
 $generationReview = isset($_GET['review_prepared']) || isset($_GET['tab']);
 $generationStaged = isset($generationReadyToken);
 $generationWork = isset($readyDraft)
@@ -59,7 +60,7 @@ if (!$generationDone && !$generationError) {
     <header class="mib-generation-heading">
         <h1>Automatic MIB Configuration (<?= icct_nms_h($generationDisplayName) ?>)</h1>
         <div>
-            <?php if ($generationStaged): ?>
+            <?php if ($generationStaged && !$queryStep): ?>
                 <form
                     method="post"
                     id="mibAddForm"
@@ -98,6 +99,21 @@ if (!$generationDone && !$generationError) {
         </div>
     </header>
     <?php require __DIR__ . '/mib_stepper.php'; ?>
+    <?php if ($queryStep):
+        require __DIR__ . '/mib_query_step.php';
+        $queryNavigation = 'protocols/snmp/mibs/controllers/mib_repository.php?generate=' .
+            rawurlencode($generationBundle['id']) . '&tab=1' .
+            ($generationStaged ? '&review_prepared=1&ready=' . rawurlencode($generationReadyToken) : '');
+        ?>
+        <footer class="mib-generation-navigation" aria-label="Configuration step navigation">
+            <a class="button mib-generation-previous" href="<?= icct_nms_h($queryNavigation . '&stage=3') ?>">Previous ←</a>
+            <?php if (isset($generationWork['plans'][3])): ?>
+                <a class="button primary mib-generation-next" href="<?= icct_nms_h($queryNavigation . '&stage=4') ?>">Next →</a>
+            <?php endif; ?>
+        </footer>
+</section>
+        <?php return; ?>
+    <?php endif; ?>
     <?php if (!empty($readyDraft['saved_edit']) && isset($_GET['edit_saved'])): ?>
         <div
             class="notice success"
@@ -255,7 +271,7 @@ if (!$generationDone && !$generationError) {
                 class="button mib-generation-previous"
                 href="protocols/snmp/mibs/controllers/mib_repository.php?<?= $generationStage === 2 ? 'select=' : 'generate=' ?><?= icct_nms_h($generationBundle['id']) ?><?= $generationStage === 2
                     ? ''
-                    : '&amp;stage=' . ($generationStage - 1) . '&amp;review_prepared=1' ?>&amp;ready=<?= icct_nms_h($generationReadyToken) ?>">
+                    : '&amp;stage=' . ($generationStage === 4 ? '4&amp;queries=1' : $generationStage - 1) . '&amp;review_prepared=1' ?>&amp;ready=<?= icct_nms_h($generationReadyToken) ?>">
                 <span>Previous</span>
                 <span aria-hidden="true">←</span>
             </a>
@@ -283,7 +299,7 @@ if (!$generationDone && !$generationError) {
         <?php elseif ($generationDone && (!$generationReview || $generationStage < 4)): ?>
             <a
                 class="button primary mib-generation-next"
-                href="protocols/snmp/mibs/controllers/mib_repository.php?generate=<?= icct_nms_h($generationBundle['id']) ?>&amp;stage=<?= $generationReview ? $generationStage + 1 : $generationStage ?>&amp;review_prepared=1<?= $generationStaged ? '&amp;ready=' . icct_nms_h($generationReadyToken) : '' ?><?= $generationReview ? '&amp;step_saved=' . $generationStage : '' ?>">
+                href="protocols/snmp/mibs/controllers/mib_repository.php?generate=<?= icct_nms_h($generationBundle['id']) ?>&amp;stage=<?= $generationReview && $generationStage === 3 ? '4&amp;queries=1' : ($generationReview ? $generationStage + 1 : $generationStage) ?>&amp;review_prepared=1<?= $generationStaged ? '&amp;ready=' . icct_nms_h($generationReadyToken) : '' ?><?= $generationReview ? '&amp;step_saved=' . $generationStage : '' ?>">
                 <span>Next</span>
                 <span aria-hidden="true">→</span>
             </a>

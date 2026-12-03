@@ -9,8 +9,10 @@ $deviceChosen = array_values(array_intersect($readyDraft['device_template']['gra
 $deviceName = $readyDraft['device_template']['name'] ?? $deviceDefaults['name'];
 $deviceFields = icct_mib_device_core_fields();
 $deviceClass = $readyDraft['device_template']['class'] ?? '' ?: $deviceDefaults['class'];
-$deviceQueryChoices = icct_mib_device_queries();
-$deviceSelectedQueries = $readyDraft['device_template']['queries'] ?? $deviceDefaults['queries'];
+$deviceSelectedQueries = array_values(array_diff(
+    $readyDraft['device_template']['queries'] ?? $deviceDefaults['queries'],
+    array_column($generationBundle['rows'] ?? [], 'snmp_query_id'),
+));
 $deviceSources = [];
 foreach ($deviceChosen as $key) {
     $deviceSources = array_merge($deviceSources, $deviceOptions[$key]['sources'] ?? []);
@@ -144,7 +146,6 @@ foreach (
                         value="<?= icct_nms_h($option['key']) ?>"
                         data-device-graph
                         data-device-queries="<?= icct_nms_h(json_encode($option['queries'])) ?>"
-                        data-device-pending-queries="<?= icct_nms_h(json_encode($option['pending_queries'])) ?>"
                         data-device-sources="<?= icct_nms_h(json_encode($option['sources'])) ?>"
                         data-device-search-name="<?= icct_nms_h($graphDisplayName) ?>"
                         <?= in_array($option['key'], $deviceChosen, true) ? 'checked' : '' ?>>
@@ -157,49 +158,9 @@ foreach (
         <p
             data-device-empty
             hidden>No matching graph templates.</p>
-        <div data-device-query-fields hidden>
-        <h3 class="mib-device-query-heading">
-            Associated Data Queries
-                <span
-                    class="field-info section-help heading-help"
-                    tabindex="0"
-                    role="img"
-                    aria-label="Graph selections and data queries are saved as native Cacti device-template associations."
-                    data-tooltip="Graph selections and data queries are saved as native Cacti device-template associations.">ⓘ</span>
-        </h3>
         <input
             type="hidden"
             name="device_queries"
             value="<?= icct_nms_h(json_encode($deviceSelectedQueries)) ?>">
-        <div data-device-query-list></div>
-        <span
-            class="field-info section-help"
-            data-device-query-empty
-            tabindex="0"
-            role="img"
-            aria-label="Selected graphs use direct SNMP polling; no data query is required."
-            data-tooltip="Selected graphs use direct SNMP polling; no data query is required.">ⓘ</span>
-        <div class="mib-device-query-add">
-            <label class="field">
-                <span
-                    class="field-label"
-                    data-field-help="Associate an installed Cacti data query with this prepared device template.">Add Data Query</span>
-                <select
-                    data-device-query-choice
-                    aria-label="Add Data Query">
-                    <option value="">Select Data Query</option>
-                    <?php foreach (
-                        $deviceQueryChoices as $key => $label
-                    ): ?>
-                        <option value="<?= $key ?>"><?= icct_nms_h($label) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <button
-                type="button"
-                class="button"
-                data-device-query-add>Add</button>
-        </div>
-        </div>
     </div>
 </div>

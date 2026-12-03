@@ -1,10 +1,13 @@
 <?php
 /** Pure read-only navigation: no forms, draft tokens or generation actions. */
 $finishMode = isset($_GET['finish']) && icct_mib_can_finish($viewBundle);
+$queryStep = $viewStage === 4 && isset($_GET['queries']);
+$viewPosition = 0;
 $viewSteps = [
     1 => 'Uploaded MIBs / OIDs',
     2 => 'Data Sources',
     3 => 'Graph Templates',
+    'queries' => 'Data Queries',
     4 => 'Device Template',
 ];
 $viewUrl =
@@ -16,7 +19,7 @@ $viewEditUrl =
     ($viewStage === 1 ? '' : '&stage=' . $viewStage . '&review_prepared=1&tab=1');
 $viewRows = $viewBundle['rows'] ?? [];
 $viewReview = null;
-if ($viewStage > 1 && $viewRows && ($viewStage !== 4 || !empty($viewBundle['host_template_id']))) {
+if ($viewStage > 1 && $viewRows && ($viewStage !== 4 || $queryStep || !empty($viewBundle['host_template_id']))) {
     try {
         $viewReview = icct_mib_saved_review($viewBundle);
     } catch (InvalidArgumentException $error) {
@@ -65,7 +68,7 @@ $renderViewDetails = function ($details) { ?>
             <a
                 class="button"
                 href="protocols/snmp/mibs/controllers/mib_repository.php">Back to Repository</a>
-            <?php if ($management): ?>
+            <?php if ($management && !$queryStep): ?>
                 <a
                     class="button mib-readonly-edit"
                     href="<?= icct_nms_h($viewEditUrl) ?>"
@@ -86,26 +89,34 @@ $renderViewDetails = function ($details) { ?>
     <nav
         class="mib-generation-stepper"
         aria-label="Configuration steps">
-        <?php foreach ($viewSteps as $number => $label): ?>
-            <div class="<?= $viewStage === $number ? 'active' : '' ?>">
+        <?php foreach ($viewSteps as $number => $label):
+            ++$viewPosition;
+            $viewActive = $number === 'queries' ? $queryStep : !$queryStep && $viewStage === $number;
+            $viewRoute = $number === 'queries' ? '4&queries=1' : $number;
+            ?>
+            <div class="<?= $viewActive ? 'active' : '' ?>">
                 <a
-                    href="<?= icct_nms_h($viewUrl . '&stage=' . $number) ?>"
-                    <?= $viewStage === $number ? 'aria-current="step"' : '' ?>>
+                    href="<?= icct_nms_h($viewUrl . '&stage=' . $viewRoute) ?>"
+                    <?= $viewActive ? 'aria-current="step"' : '' ?>>
                     <span
                         class="mib-generation-step-icon"
                         aria-hidden="true"></span>
                     <strong><?= $label ?></strong>
-                    <small><?= $number ?>/4</small>
+                    <small><?= $viewPosition ?>/5</small>
                 </a>
             </div>
         <?php endforeach; ?>
     </nav>
-    <?php if ($finishMode): ?>
+    <?php if ($finishMode && !$queryStep): ?>
         <div
             class="notice success"
             role="status">Templates saved successfully. Choose Finish to return to the repository.</div>
     <?php endif; ?>
-    <?php if ($viewReview): ?>
+    <?php if ($queryStep):
+        $generationBundle = $viewBundle;
+        $generationWork = $viewReview['work'] ?? [];
+        require __DIR__ . '/mib_query_step.php';
+    elseif ($viewReview): ?>
         <div class="mib-view-fields" data-mib-view-fields>
             <?php
             $generationBundle = $viewBundle;
@@ -290,14 +301,14 @@ elseif ($viewStage === 2): ?>
         <?php if ($viewStage > 1): ?>
             <a
                 class="button"
-                href="<?= icct_nms_h($viewUrl . '&stage=' . ($viewStage - 1)) ?>">Previous ←</a>
+                href="<?= icct_nms_h($viewUrl . '&stage=' . ($viewStage === 4 && !$queryStep ? '4&queries=1' : $viewStage - 1)) ?>">Previous ←</a>
         <?php endif; ?>
-        <?php if ($viewStage < 4): ?>
+        <?php if ($viewStage < 4 || $queryStep): ?>
             <a
                 class="button primary"
-                href="<?= icct_nms_h($viewUrl . '&stage=' . ($viewStage + 1)) ?>">Next →</a>
+                href="<?= icct_nms_h($viewUrl . '&stage=' . ($viewStage === 3 ? '4&queries=1' : ($queryStep ? 4 : $viewStage + 1))) ?>">Next →</a>
         <?php endif; ?>
-        <?php if ($finishMode && $viewStage === 4): ?>
+        <?php if ($finishMode && $viewStage === 4 && !$queryStep): ?>
             <a
                 class="button primary mib-generation-next"
                 href="protocols/snmp/mibs/controllers/mib_repository.php?saved=1"
