@@ -930,9 +930,13 @@
             }
             row.append(button);
             list.append(row);
-            if (canConfigure && i === active && g.sources.length > 1 && !row.hidden) {
+            if (i === active && g.sources.length > 1 && !row.hidden) {
                 const members = el('div', undefined, 'mib-graph-disclosure-members');
                 for (const source of g.sources) {
+                    if (!canConfigure) {
+                        members.append(el('div', source.record.label));
+                        continue;
+                    }
                     const label = el('label');
                     const check = el('input');
                     check.type = 'checkbox';
@@ -948,7 +952,7 @@
                     label.append(check, el('span', source.record.label));
                     members.append(label);
                 }
-                row.querySelector('input').addEventListener('change', event => {
+                row.querySelector('input')?.addEventListener('change', event => {
                     members.querySelectorAll('input').forEach(check => { check.checked = event.target.checked; });
                 });
                 list.append(members);
