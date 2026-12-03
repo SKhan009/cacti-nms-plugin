@@ -67,7 +67,9 @@ function showTypeStep(step) {
         else button.removeAttribute('aria-current');
     });
     document.querySelector('#type-previous').disabled = step === 0;
-    document.querySelector('#type-next').hidden = step === typeShell.querySelectorAll('[data-type-panel]').length - 1;
+    const lastStep = step === typeShell.querySelectorAll('[data-type-panel]').length - 1;
+    document.querySelector('#type-next').hidden = lastStep;
+    document.querySelector('#type-done').hidden = !lastStep;
     typeList.hidden = true;
     typeAdd.hidden = true;
 }

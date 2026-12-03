@@ -300,6 +300,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
         <div class="form-footer wizard-footer type-editor-actions">
             <button type="button" class="button previous" id="type-previous" disabled>Previous ←</button>
             <button type="button" class="button" id="type-next">Next →</button>
+            <button type="submit" form="device-type-editor" class="button primary" id="type-done" hidden>Done</button>
         </div>
     </div>
 <?php if ($openType && !$typeEditing): ?>
