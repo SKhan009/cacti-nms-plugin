@@ -115,17 +115,48 @@
                 }
                 if (job.status !== 'complete') failures++;
                 progress.textContent = job.status === 'complete' ? 'Complete' : `Result: ${job.status}`;
-                const summary = document.createElement('div');
-                // Same-origin server template escapes every diagnostic value.
-                summary.innerHTML = job.summary_html || '';
-                const raw = document.createElement('details');
-                raw.open = job.status !== 'complete';
-                const label = document.createElement('summary');
-                label.textContent = 'Raw data';
-                const output = document.createElement('pre');
-                output.textContent = job.output || 'No output was returned.';
-                raw.append(label, output);
-                card.append(summary, raw);
+                const reading = document.createElement('div');
+                reading.className = 'diagnostic-reading';
+                const tabs = document.createElement('div');
+                tabs.className = 'device-view-tabs diagnostic-reading-tabs';
+                tabs.setAttribute('role', 'tablist');
+                tabs.setAttribute('aria-label', `${labels[tool]} result`);
+                reading.append(tabs);
+                const readingId = `general-diagnosis-result-${index}`;
+                for (const [key, caption] of [['summary', 'Summary'], ['raw', 'Raw data']]) {
+                    const selected = key === (job.status === 'complete' ? 'summary' : 'raw');
+                    const tab = document.createElement('button');
+                    tab.type = 'button';
+                    tab.id = `${readingId}-${key}-tab`;
+                    tab.textContent = caption;
+                    tab.setAttribute('role', 'tab');
+                    tab.setAttribute('aria-selected', String(selected));
+                    tab.setAttribute('aria-controls', `${readingId}-${key}`);
+                    tab.tabIndex = selected ? 0 : -1;
+                    tabs.append(tab);
+                    const panel = document.createElement('div');
+                    panel.id = `${readingId}-${key}`;
+                    panel.className = 'diagnostic-reading-panel';
+                    panel.setAttribute('role', 'tabpanel');
+                    panel.setAttribute('aria-labelledby', tab.id);
+                    panel.tabIndex = 0;
+                    panel.hidden = !selected;
+                    if (key === 'summary') {
+                        // Same-origin server template escapes every diagnostic value.
+                        panel.innerHTML = job.summary_html || '<p>No summary was returned.</p>';
+                    } else {
+                        const output = document.createElement('pre');
+                        output.className = 'device-record-output';
+                        output.tabIndex = 0;
+                        output.setAttribute('aria-label', 'Raw diagnostic output');
+                        output.textContent = job.output || 'No output was returned.';
+                        panel.append(output);
+                    }
+                    reading.append(panel);
+                }
+                card.append(reading);
+                // Reuse the Records view's click and keyboard navigation behavior.
+                initDiagnosticReadingTabs(reading);
             }
             status.textContent = failures ? `Diagnosis finished. ${failures} of ${methods.length} tests did not complete successfully; see results.` : `Diagnosis complete. ${methods.length} ${methods.length === 1 ? 'test' : 'tests'} finished successfully.`;
         } catch (error) {

@@ -8,8 +8,6 @@
 .general-diagnosis-result { margin: 16px 0; padding: 20px; border: 1px solid #e0e0e0; }
 .general-diagnosis-result h3 { margin: 0 0 12px; overflow-wrap: anywhere; }
 .general-diagnosis-result pre { padding: 16px; background: #f4f4f4; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 480px; overflow: auto; }
-.general-diagnosis-result details { margin-top: 16px; }
-.general-diagnosis-result summary { cursor: pointer; padding: 8px 0; }
 @media (max-width: 640px) { .general-diagnosis-result { padding: 12px; } }
 
 .general-diagnosis > .device-view-tabs { margin: 0 16px; }
