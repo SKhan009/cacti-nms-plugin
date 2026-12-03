@@ -123,10 +123,10 @@ function icct_nms_scan_neighbours(array $host, string $method, float $deadline):
                 empty($assigned['collection_enabled']) || !in_array($method,icct_backend_nd_host_methods($assigned),true)) continue;
             $snapshot = db_fetch_row_prepared('SELECT * FROM plugin_icct_nms_discovery_snapshots WHERE host_id=? AND protocol=?',[$host['id'],$method]);
             if ($snapshot && $snapshot['status'] === 'success' && hash_equals(icct_backend_nd_hash($assigned),$snapshot['config_hash']) &&
-                strtotime($snapshot['succeeded_at'] ?? '') >= time() - (int) $assigned['stale_seconds']) {
+                strtotime($snapshot['succeeded_at'] ?? '') > 0) {
                 return json_decode($snapshot['data_json'],true,512,JSON_THROW_ON_ERROR);
             }
-            return ['neighbors'=>[],'warning'=>'Waiting for the assigned collector to publish fresh '.strtoupper($method).' evidence.'];
+            return ['neighbors'=>[],'warning'=>'Waiting for the assigned collector to publish '.strtoupper($method).' evidence.'];
         }
     }
     // An explicit range-scan request keeps its existing semantics for unassigned methods.

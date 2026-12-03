@@ -1481,7 +1481,7 @@ if (protocolDefaultEditor) {
     protocolDefaultEditor.querySelector('.ssh-private-key')?.setAttribute('hidden', '');
 }
 // Discovery timings belong to the device and are shared by its protocol forms.
-const discoveryTimingNames = new Set(['interval_seconds', 'stale_seconds', 'refresh_seconds']);
+const discoveryTimingNames = new Set(['interval_seconds', 'refresh_seconds']);
 const syncDiscoveryTiming = (field) => {
     document.querySelectorAll('#protocol-workspace form').forEach((form) => {
         if (

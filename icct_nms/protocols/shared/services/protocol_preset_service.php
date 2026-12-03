@@ -34,7 +34,7 @@ function icct_nms_protocol_preset_fields($protocol)
         case 'cdp':
         case 'lldp':
         case 'snmp_discovery':
-            return ['interval_seconds', 'stale_seconds', 'refresh_seconds'];
+            return ['interval_seconds', 'refresh_seconds'];
         case 'ssh':
             return [
                 'port',
@@ -212,12 +212,6 @@ function icct_nms_protocol_preset_validate($protocol, $input, array $previous = 
                 'enabled' => 1,
             ],
         );
-        $cadence = (int) read_config_option('poller_interval');
-        if ($cadence < 1 || $validated['interval_seconds'] % $cadence !== 0) {
-            throw new InvalidArgumentException(
-                'Collection interval must be a multiple of the poller interval.',
-            );
-        }
         foreach ($out as $field => $value) {
             $out[$field] = $validated[$field];
         }
@@ -355,6 +349,9 @@ function icct_nms_protocol_device_overrides($id)
             continue;
         }
         $names = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
+        if (is_array($names) && in_array($protocol, ['cdp', 'lldp', 'snmp_discovery'], true)) {
+            $names = array_values(array_diff($names, ['stale_seconds']));
+        }
         if (!is_array($names) || array_diff($names, icct_nms_protocol_preset_fields($protocol))) {
             throw new RuntimeException('Invalid device preset overrides.');
         }

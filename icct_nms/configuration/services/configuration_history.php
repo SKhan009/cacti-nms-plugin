@@ -87,7 +87,7 @@ function icct_nms_configuration_snapshot($id)
     );
     icct_nms_configuration_pick(
         icct_nms_discovery_assignment($id) ?: [],
-        ['protocol', 'interval_seconds', 'stale_seconds', 'refresh_seconds'],
+        ['protocol', 'interval_seconds', 'refresh_seconds'],
         'discovery',
         $out,
     );

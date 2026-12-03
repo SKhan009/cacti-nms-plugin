@@ -156,16 +156,18 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
         try {
             db_fetch_cell_prepared('SELECT id FROM host WHERE id=? FOR UPDATE', [$id]);
             if (!icct_nms_discovery_assignment($id)) {
-                $interval = max(300, (int) read_config_option('poller_interval'));
+                $cadence = max(1, (int) read_config_option('poller_interval'));
+                $interval = intdiv(60 + $cadence - 1, $cadence) * $cadence;
                 // CDP and LLDP share one native neighbour assignment; LLDP owns timing when both are selected.
-                $timing = $type['protocol_settings'][in_array('lldp', $methods, true) ? 'lldp' : 'cdp'] ?? [];
+                $timingProtocol = in_array('lldp', $methods, true) ? 'lldp' : 'cdp';
+                $timing = ($type['protocol_settings'][$timingProtocol] ?? []) +
+                    (icct_nms_protocol_presets()[$timingProtocol] ?? []);
                 $preset = icct_backend_nd_preset_validate([
                     'name' => 'ICCT device ' . $id . ' neighbours',
                     'methods' => $methods,
                     'enabled' => 1,
                     'interval_seconds' => $timing['interval_seconds'] ?? $interval,
-                    'stale_seconds' => $timing['stale_seconds'] ?? max(900, 2 * $interval),
-                    'refresh_seconds' => $timing['refresh_seconds'] ?? 60,
+                    'refresh_seconds' => $timing['refresh_seconds'] ?? 30,
                 ]);
                 icct_nms_store_discovery_preset($id, $preset, true);
             }

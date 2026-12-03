@@ -11,7 +11,7 @@ function icct_nms_discovery_assignment($id)
 {
     return db_fetch_row_prepared(
         'SELECT ' .
-            'd.*,p.name,p.protocol,p.enabled,p.interval_seconds,p.stale_seconds,p.refresh_seconds ' .
+            'd.*,p.name,p.protocol,p.enabled,p.interval_seconds,p.refresh_seconds ' .
             'FROM plugin_icct_nms_discovery_devices d LEFT JOIN plugin_icct_nms_discovery_presets p ' .
             'ON p.id=d.preset_id WHERE d.host_id=?',
         [$id],
@@ -59,15 +59,8 @@ function icct_nms_save_discovery($id, $input)
         'methods' => $methods,
         'enabled' => 1,
         'interval_seconds' => $input['interval_seconds'] ?? '',
-        'stale_seconds' => $input['stale_seconds'] ?? '',
         'refresh_seconds' => $input['refresh_seconds'] ?? '',
     ]);
-    $cadence = (int) read_config_option('poller_interval');
-    if ($cadence < 1 || $preset['interval_seconds'] % $cadence !== 0) {
-        throw new InvalidArgumentException(
-            'Collection interval must be a multiple of the poller interval.',
-        );
-    }
     icct_backend_require_management();
     icct_backend_require_device_access($id);
     if (!db_fetch_cell_prepared("SELECT id FROM host WHERE id=? AND deleted=''", [$id])) {
@@ -81,9 +74,12 @@ function icct_nms_store_discovery_preset($id, $preset, bool $enabled)
     // Create a device-specific snapshot, never mutate a preset used by other devices.
     icct_backend_category_execute(
         'INSERT INTO ' .
-            'plugin_icct_nms_discovery_presets(name,protocol,enabled,interval_seconds,stale_seconds,refresh_seconds,updated_by,updated_at) ' .
-            'VALUES(?,?,?,?,?,?,?,NOW())',
-        array_merge(array_values($preset), [icct_backend_current_user_id()]),
+            'plugin_icct_nms_discovery_presets(name,protocol,enabled,interval_seconds,refresh_seconds,updated_by,updated_at) ' .
+            'VALUES(?,?,?,?,?,?,NOW())',
+        [
+            $preset['name'], $preset['protocol'], $preset['enabled'],
+            $preset['interval_seconds'], $preset['refresh_seconds'], icct_backend_current_user_id(),
+        ],
     );
     $presetId = (int) db_fetch_cell('SELECT LAST_INSERT_ID()');
     icct_backend_nd_store_assignment($id, [
@@ -246,7 +242,6 @@ function icct_nms_remove_protocol($id, $host, $input)
                 'methods' => $methods,
                 'collection_enabled' => !empty($assignment['collection_enabled']),
                 'interval_seconds' => $assignment['interval_seconds'],
-                'stale_seconds' => $assignment['stale_seconds'],
                 'refresh_seconds' => $assignment['refresh_seconds'],
             ]);
         case 'discovery':
