@@ -1,21 +1,23 @@
-.general-diagnosis { max-width: 1600px; margin: 0 auto; padding: 24px; }
+.general-diagnosis { width: 100%; min-width: 0; margin: 0; }
+.general-diagnosis-content { padding: 16px; }
 .general-diagnosis h1 { margin-top: 0; }
 .general-diagnosis fieldset { min-width: 0; border: 0; padding: 0; margin: 24px 0; }
 .general-diagnosis fieldset > .field { max-width: 560px; }
 .general-diagnosis-help { color: #525252; margin: 8px 0 24px; font-size: 14px; }
-.general-diagnosis .protocol-actions { margin-top: 24px; }
+.general-diagnosis .protocol-actions { margin-top: 24px; justify-content: flex-start; }
 .general-diagnosis-result { margin: 16px 0; padding: 20px; border: 1px solid #e0e0e0; }
 .general-diagnosis-result h3 { margin: 0 0 12px; overflow-wrap: anywhere; }
 .general-diagnosis-result pre { padding: 16px; background: #f4f4f4; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 480px; overflow: auto; }
 .general-diagnosis-result details { margin-top: 16px; }
 .general-diagnosis-result summary { cursor: pointer; padding: 8px 0; }
-@media (max-width: 640px) { .general-diagnosis { padding: 16px 8px; } .general-diagnosis-result { padding: 12px; } }
+@media (max-width: 640px) { .general-diagnosis-result { padding: 12px; } }
 
-.general-diagnosis .device-view-tabs { margin-bottom: 24px; }
+.general-diagnosis > .device-view-tabs { margin: 0 16px; }
 .general-diagnosis .diagnosis-protocol-picker { max-width: 560px; }
 .general-diagnosis .diagnostic-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 560px) auto;
+    justify-content: start;
     gap: 8px 24px;
     margin-top: 16px;
 }

@@ -1,10 +1,11 @@
 <link rel="stylesheet" href="inventory/diagnostics/css/general-diagnosis.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../css/general-diagnosis.css'), 0, 12) ?>">
 <div class="general-diagnosis">
-    <h1>General Diagnosis</h1>
+    <div class="titlebar"><h1>General Diagnosis</h1></div>
     <nav class="device-view-tabs" aria-label="General Diagnosis">
         <a class="<?= $diagnosisTab === 'diagnosis' ? 'current' : '' ?>" <?= $diagnosisTab === 'diagnosis' ? 'aria-current="page"' : '' ?> href="inventory/diagnostics/controllers/general_diagnosis.php">Diagnosis</a>
         <a class="<?= $diagnosisTab === 'records' ? 'current' : '' ?>" <?= $diagnosisTab === 'records' ? 'aria-current="page"' : '' ?> href="inventory/diagnostics/controllers/general_diagnosis.php?tab=records#view-diagnostics">Records</a>
     </nav>
+    <div class="general-diagnosis-content">
     <?php if ($diagnosisTab === 'records'): ?>
         <section id="view-diagnostics" class="general-diagnosis-records">
             <h2>Diagnostic readings</h2>
@@ -48,6 +49,7 @@
         <div data-diagnosis-results></div>
     </section>
     <?php endif; ?>
+    </div>
 </div>
 <script id="general-diagnosis-labels" type="application/json"><?= json_encode($labels, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <script src="inventory/diagnostics/js/general-diagnosis.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../js/general-diagnosis.js'), 0, 12) ?>" defer></script>
