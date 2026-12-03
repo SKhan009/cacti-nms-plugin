@@ -7,6 +7,7 @@
         data-package-token>
         <?php icct_nms_token(); ?>
     </form>
+    <p data-package-notification role="status" aria-live="polite" hidden></p>
     <div class="installation-package-toolbar">
         <p
             data-package-availability
@@ -24,8 +25,7 @@
                 class="button"
                 data-package-action="verify"
                 data-target="media"
-                aria-label="Verify package media"
-                <?= !$status['available'] ? 'disabled' : '' ?>>Verify media</button>
+                aria-label="Verify package media">Verify media</button>
         </div>
     </div>
     <div class="installation-package-help" data-package-help <?= empty($status['next_step']) ? 'hidden' : '' ?>>
@@ -53,8 +53,6 @@
                 $versionProfile = $profile['version_profile'] ?? $id;
                 $versions = $status['versions'][$versionProfile] ?? [];
                 $missing = array_diff($names, $installed);
-                $removable = array_intersect($names, $status['removable'] ?? []);
-                $canInstall = $missing && !array_filter($missing, static fn ($name) => empty($versions[$name]['bundled']));
                 ?>
                 <tbody data-package-profile="<?= icct_nms_h($id) ?>" data-package-version-profile="<?= icct_nms_h($versionProfile) ?>">
                     <tr class="installation-profile-row">
@@ -79,15 +77,13 @@
                                     class="button primary"
                                     data-package-action="install"
                                     data-target="<?= icct_nms_h($id) ?>"
-                                    aria-label="Install <?= icct_nms_h($profile['label']) ?>"
-                                    <?= !$status['available'] || !$canInstall ? 'disabled' : '' ?>><?= !$missing && !empty($status['inventory_available']) ? 'Installed' : 'Install' ?></button>
+                                    aria-label="Install <?= icct_nms_h($profile['label']) ?>"><?= !$missing && !empty($status['inventory_available']) ? 'Installed' : 'Install' ?></button>
                                 <button
                                     type="button"
                                     class="button"
                                     data-package-action="uninstall"
                                     data-target="<?= icct_nms_h($id) ?>"
-                                    aria-label="Uninstall <?= icct_nms_h($profile['label']) ?>"
-                                    <?= !$status['available'] || !$removable ? 'disabled' : '' ?>>Uninstall</button>
+                                    aria-label="Uninstall <?= icct_nms_h($profile['label']) ?>">Uninstall</button>
                             </div>
                             <small data-package-action-note></small>
                         </td>
@@ -126,15 +122,13 @@
                                                         class="button primary"
                                                         data-package-action="install"
                                                         data-target="rpm:<?= icct_nms_h($name) ?>"
-                                                        aria-label="Install <?= icct_nms_h($name) ?>"
-                                                        <?= !$status['available'] || $present || empty($version['bundled']) ? 'disabled' : '' ?>><?= $present && !empty($status['inventory_available']) ? 'Installed' : 'Install' ?></button>
+                                                        aria-label="Install <?= icct_nms_h($name) ?>"><?= $present && !empty($status['inventory_available']) ? 'Installed' : 'Install' ?></button>
                                                     <button
                                                         type="button"
                                                         class="button"
                                                         data-package-action="uninstall"
                                                         data-target="rpm:<?= icct_nms_h($name) ?>"
-                                                        aria-label="Uninstall <?= icct_nms_h($name) ?>"
-                                                        <?= !$status['available'] || !in_array($name, $status['removable'] ?? [], true) ? 'disabled' : '' ?>>Uninstall</button>
+                                                        aria-label="Uninstall <?= icct_nms_h($name) ?>">Uninstall</button>
                                                 </div>
                                                 <small data-package-action-note></small>
                                             </td>

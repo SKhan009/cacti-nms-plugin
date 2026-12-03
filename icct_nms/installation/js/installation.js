@@ -85,6 +85,8 @@
     const packageHelp = page.querySelector('[data-package-help]');
     const nextStep = packageHelp.querySelector('[data-package-next-step]');
     const command = packageHelp.querySelector('[data-package-command]');
+    const notification = page.querySelector('[data-package-notification]');
+    let notifiedJob;
     let selection;
     let watchedJob;
     let latestJob;
@@ -113,7 +115,7 @@
         nextStep.textContent = state.next_step || '';
         command.hidden = !state.command;
         command.querySelector('code').textContent = state.command || '';
-        if (verify) verify.disabled = busy || !state.available;
+        if (verify) verify.disabled = false;
         page.querySelectorAll('[data-package-profile]').forEach((profile) => {
             const rows = Array.from(profile.querySelectorAll('[data-rpm]'));
             const names = rows.map((row) => row.dataset.rpm);
@@ -152,14 +154,15 @@
                 }
                 if (install) button.textContent = state.inventory_available && !missing.length ? 'Installed' : 'Install';
                 button.hidden = false;
-                button.disabled = reason !== '';
+                button.disabled = false;
+                button.dataset.reason = reason;
                 button.title = reason || (install ? 'Install missing packages' : 'Review package removal');
                 const note = button.closest('td').querySelector('[data-package-action-note]');
                 if (note) {
                     const installButton = button.closest('td').querySelector('[data-package-action="install"]');
                     const uninstallButton = button.closest('td').querySelector('[data-package-action="uninstall"]');
                     note.textContent = [installButton, uninstallButton]
-                        .filter((action) => action.disabled)
+                        .filter((action) => action.dataset.reason)
                         .map((action) => action.title)
                         .filter((text, index, all) => all.indexOf(text) === index)
                         .join(' ');
@@ -274,6 +277,12 @@
                 ? (job.action === 'syslog-port' ? 'Syslog port updated.' :
                     job.action === 'uninstall' ? 'Uninstall complete.' : 'Package operation complete.') :
                 (job.steps[job.steps.length - 1] || 'Package operation stopped.');
+            if (notification && notifiedJob !== job.id) {
+                notification.textContent = summary.textContent;
+                notification.dataset.status = job.status;
+                notification.hidden = false;
+                notifiedJob = job.id;
+            }
             if (job.id === watchedJob) watchedJob = null;
         }
     }
@@ -291,10 +300,11 @@
             updatePackages(state);
         } catch {
             availability.dataset.state = 'unavailable';
+            availability.hidden = false;
             const message = 'Could not read Offline Packages status. Reload this page or sign in again if your session expired.';
             if (availability.textContent !== message) availability.textContent = message;
             page.querySelectorAll('[data-package-action]').forEach((button) => {
-                button.disabled = true;
+                button.disabled = false;
             });
         }
         window.setTimeout(refresh, watchedJob ? 1200 : 5000);
@@ -316,7 +326,18 @@
             return;
         }
         const button = event.target.closest('[data-package-action]');
-        if (button && !submitting && !watchedJob) {
+        if (button && (submitting || watchedJob || latestJob?.status === 'running')) {
+            title.textContent = 'Package operation in progress';
+            if (latestJob?.status === 'running') {
+                watchedJob = latestJob.id;
+                showJob(latestJob);
+            }
+            else summary.textContent = 'Waiting for the current package request…';
+            confirm.hidden = true;
+            if (!dialog.open) dialog.showModal();
+            return;
+        }
+        if (button) {
             const action = button.dataset.packageAction;
             selection = button;
             title.textContent = button.getAttribute('aria-label');
@@ -371,6 +392,11 @@
         } catch (error) {
             summary.textContent = error.message;
             summary.dataset.status = 'failed';
+            if (notification) {
+                notification.textContent = error.message;
+                notification.dataset.status = 'failed';
+                notification.hidden = false;
+            }
         } finally {
             submitting = false;
         }

@@ -12,6 +12,52 @@ import package_runner as runner
 
 
 class RuntimeInventory(unittest.TestCase):
+    def test_request_permissions_restore_only_submission_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            requests = state / 'requests'
+            requests.mkdir(mode=0o777)
+            with (patch.object(runner, 'STATE', state),
+                  patch.object(runner.os, 'chown') as owner,
+                  patch.object(runner.pwd, 'getpwuid') as account,
+                  patch.object(runner, 'run') as run,
+                  patch.object(runner.shutil, 'which', return_value='/usr/sbin/restorecon')):
+                account.return_value.pw_name = 'apache'
+                runner.repair_request_permissions({'uid': 48})
+                owner.assert_called_once_with(requests, 0, 0)
+                self.assertEqual(requests.stat().st_mode & 0o777, 0o730)
+                self.assertEqual(run.call_args_list[0].args[0], [
+                    '/usr/bin/setfacl', '--set', 'u::rwx,u:apache:rwx,g::---,m::rwx,o::---', requests])
+                requests.rmdir()
+                requests.symlink_to(state, target_is_directory=True)
+                with self.assertRaisesRegex(ValueError, 'symlink'):
+                    runner.repair_request_permissions({'uid': 48})
+
+    def test_install_without_media_checks_actual_inventory_before_requiring_rpms(self):
+        for present in (True, False):
+            with self.subTest(present=present), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                (state / 'public').mkdir()
+                (state / 'requests').mkdir()
+                (state / 'config.json').write_text(json.dumps({'root': '/cacti', 'media': None, 'uid': 48}))
+                request = dict(id='b' * 32, action='install', target='rpm:iperf3')
+                (state / 'requests/pending.json').write_text(json.dumps(request))
+                installed = {'iperf3': ['0:3.9-1.el9.x86_64:123']} if present else {}
+                with (patch.object(runner, 'STATE', state),
+                      patch.object(runner, 'adopt_bundled_media'),
+                      patch.object(runner, 'package_scope', return_value=({'base': ['iperf3']}, {'iperf3': 'base'}, set())),
+                      patch.object(runner, 'installed_packages', return_value=installed),
+                      patch.object(runner, 'external_installations', return_value={}),
+                      patch.object(runner, 'current_syslog_port', return_value=514),
+                      patch.object(runner, 'read_request', return_value=request),
+                      patch.object(runner, 'apply_transaction') as transaction):
+                    runner.work(dict(family='rhel', id='rhel', version='9.4', arch='x86_64'))
+                result = json.loads((state / 'public/status.json').read_text())['job']
+                self.assertEqual(result['status'], 'complete' if present else 'failed')
+                if not present:
+                    self.assertIn('Required packages: iperf3', result['steps'][-1])
+                transaction.assert_not_called()
+
     def test_provision_waits_for_the_existing_lock_without_replacing_it(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'lock'

@@ -592,6 +592,26 @@ def adopt_bundled_media(config, target):
     config.update(updated)
 
 
+def repair_request_permissions(config):
+    """Restore only the fixed submission directory for the configured PHP account."""
+    uid = int(config["uid"])
+    if uid <= 0:
+        raise ValueError("The package runner requires an unprivileged PHP account.")
+    account = pwd.getpwuid(uid)
+    directory = STATE / "requests"
+    if directory.is_symlink():
+        raise ValueError("The package request directory must not be a symlink.")
+    directory.mkdir(exist_ok=True)
+    os.chown(directory, 0, 0)
+    directory.chmod(0o730)
+    run(["/usr/bin/setfacl", "--set", "u::rwx,u:" + account.pw_name +
+         ":rwx,g::---,m::rwx,o::---", directory])
+    # Reapply the already-provisioned SELinux label without widening policy.
+    restorecon = shutil.which("restorecon")
+    if restorecon:
+        run([restorecon, str(directory)])
+
+
 def work(target, inventory_only=False):
     config = json.loads((STATE / "config.json").read_text())
     media_error = None
@@ -681,7 +701,7 @@ def work(target, inventory_only=False):
             job["status"] = "complete"
             step(f"TCP, UDP and enabled local forwarding use Syslog port {selection}.")
             return
-        if media is None and job["action"] in ("verify", "install"):
+        if media is None and job["action"] == "verify":
             raise ValueError(media_error or "Matching offline media has not been provisioned. Install requires verified media for this collector's OS release and CPU architecture.")
         if job["action"] == "verify":
             if selection != "media":
@@ -742,7 +762,11 @@ def work(target, inventory_only=False):
         )
         step("Checked installed RPMs for this selection.", "Requested: " + ", ".join(requested))
         if job["action"] == "install":
-            files = verified_media(Path(config["media"]), target, profile) if selected else []
+            if selected and media is None:
+                raise ValueError((media_error or "Matching offline media is missing.") +
+                                 " Required packages: " + ", ".join(selected) +
+                                 ". Provide verified media matching this collector's OS release and CPU architecture.")
+            files = verified_media(media, target, profile) if selected else []
             step("Verified local RPM hashes and OS release and architecture." if files
                  else "All requested packages are already installed.")
         else:
@@ -813,6 +837,7 @@ def main():
         if args.action == "provision":
             provision(args, target)
         else:
+            repair_request_permissions(json.loads((STATE / "config.json").read_text()))
             work(target)
 
 

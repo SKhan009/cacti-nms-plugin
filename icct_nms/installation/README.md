@@ -57,7 +57,7 @@ corresponding verified offline media.
 Offline Packages also requires its runner and complete media with
 `packages/bundle.json` and the required component bundles. A folder containing
 assorted tools without bundle manifests cannot provision the runner. See
-**Offline Packages in the browser** below for provisioning and disabled-button
+**Offline Packages in the browser** below for provisioning and runner
 recovery.
 
 If Installation Checks reports writable source files, inspect their ownership,
@@ -305,7 +305,7 @@ With complete media the runner verifies all bundles, installs missing runner pre
 
 **Uninstall** applies to eligible tools installed by this runner. It protects pre-existing packages and core dependencies and rejects transactions that would remove additional packages. Runner failures appear in the progress dialog and in `journalctl -u icct-nms-package-runner.service`.
 
-### If Verify media and Install are disabled on RHEL
+### If package actions report an unavailable runner on RHEL
 
 **Not checked** means the page has no usable runner status. The message above the package list identifies the condition and shows the appropriate command.
 
@@ -324,7 +324,7 @@ With complete media the runner verifies all bundles, installs missing runner pre
    sudo journalctl -u icct-nms-package-runner.service -n 30 --no-pager
    ```
 
-Reopen **Installation → Offline Packages** after the runner is ready and select **Verify media**. An individual **Install** button can still be disabled if the verified offline bundle does not contain the required RPM.
+Reopen **Installation → Offline Packages** after the runner is ready and select **Verify media**. All package action buttons remain clickable. If required RPMs are absent, the operation reports the missing media rather than disabling the button.
 
 In **Presets → Protocols → Syslog**, enter the receiver port and select **Save**. This control requires the updated RHEL offline
 runner, provisioned by the complete offline installer. The default is 514.
@@ -423,3 +423,13 @@ Read-only verification after installation:
 ```sh
 php /path/to/cacti/plugins/icct_nms/installation/cli/check_protocol_templates.php
 ```
+
+## Package actions without terminal commands
+
+After the complete installer provisions the root-owned package runner, authorized Cacti administrators use **Installation → Offline Packages** to install, review uninstall, and verify media. These actions do not require entering a sudo command in the browser or terminal. The initial system service installation still requires administrator privileges; copying PHP files into a web directory cannot grant those privileges.
+
+Install, Uninstall and Verify media remain clickable even when inventory or media is unavailable. Actions return their actual result or an explanation in the operation dialog. Clicking during an operation shows its progress rather than queuing a duplicate transaction. Uninstall keeps its affected-package review and confirmation, and a completion or failure notification remains on the page even if the progress dialog was closed.
+
+The runner restores ownership, the PHP account ACL and the existing SELinux label on its fixed request directory each cycle. Source code, runner configuration, receipts and package media remain administrator-owned. Do not grant recursive world-write permissions to Cacti or its plugin directory.
+
+An Install request for packages already present succeeds without requiring offline media. Missing packages still require a verified bundle for the actual RHEL release and architecture; file permissions cannot supply absent RPMs or convert ARM64 packages to x86_64. Uninstall reviews remain available without media. Dependency, active-use and installation-receipt checks continue to protect the running Cacti server.
