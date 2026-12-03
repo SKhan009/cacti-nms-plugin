@@ -91,13 +91,17 @@ foreach ($preparedRecords as $position => $record) {
                                     class="mib-tree-select-row"
                                     data-prepared-row="<?= $position ?>">
                                     <label class="mib-tree-checkbox">
-                                        <input
-                                            type="checkbox"
-                                            data-prepared-select="<?= $preparedIndex ?>"
-                                            data-prepared-choice="<?= $position ?>"
-                                            aria-label="Include <?= icct_nms_h($record['label']) ?>"
-                                            checked
-                                            <?= $generationStage === 2 && empty($readyDraft['saved_edit']) ? '' : 'disabled' ?>>
+                                        <?php if ($generationStage === 2 && empty($readyDraft['saved_edit'])): ?>
+                                            <input type="checkbox"
+                                                data-prepared-select="<?= $preparedIndex ?>"
+                                                data-prepared-choice="<?= $position ?>"
+                                                aria-label="Include <?= icct_nms_h($record['label']) ?>" checked>
+                                        <?php else: ?>
+                                            <input type="radio" name="prepared_oid_view" data-prepared-radio
+                                                data-prepared-choice="<?= $position ?>"
+                                                aria-label="View <?= icct_nms_h($record['label']) ?>"
+                                                <?= $position === $preparedDefaultPosition ? 'checked' : '' ?>>
+                                        <?php endif; ?>
                                     </label>
                                     <button
                                         type="button"

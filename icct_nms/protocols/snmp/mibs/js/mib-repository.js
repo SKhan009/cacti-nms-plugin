@@ -410,6 +410,8 @@
                 close();
                 button.classList.add('selected');
                 button.setAttribute('aria-pressed', 'true');
+                const radio = button.closest('[data-prepared-row]').querySelector('[data-prepared-radio]');
+                if (radio) radio.checked = true;
                 panels.find(
                     (panel) => panel.dataset.preparedPanel === button.dataset.preparedOpen,
                 ).hidden = false;
