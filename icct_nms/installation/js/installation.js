@@ -258,6 +258,7 @@
             item.textContent = message;
             steps.append(item);
         }
+        if (!previousSteps && job.steps.length) log.open = true;
         previousSteps = job.steps.length;
         log.hidden = !previousSteps;
         if (job.status === 'running') {

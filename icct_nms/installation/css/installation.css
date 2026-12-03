@@ -172,6 +172,9 @@
 }
 
 .installation-runner-dialog {
+    color-scheme: light;
+    color: #161616;
+    background: #fff;
     width: min(44rem, calc(100% - 2rem));
     max-height: calc(100vh - 2rem);
     padding: 0;
@@ -185,6 +188,7 @@
     gap: .75rem;
     padding: 1rem 1.25rem;
     background: #f4f4f4;
+    color: #161616;
 }
 
 .installation-runner-header {
@@ -196,6 +200,8 @@
 }
 
 .installation-runner-body {
+    color: #161616;
+    background: #fff;
     max-height: min(55vh, 28rem);
     padding: 1rem 1.25rem;
     overflow: auto;
@@ -250,4 +256,20 @@
     margin-top: 6px;
     max-width: 36rem;
     color: #525252;
+}
+
+/* Keep this popup readable independently of native GTK/Firefox dialog colors. */
+.installation-runner-dialog .installation-runner-log,
+.installation-runner-dialog .installation-runner-log summary,
+.installation-runner-dialog [data-package-steps],
+.installation-runner-dialog [data-package-review] {
+    color: #161616;
+}
+.installation-runner-header [data-package-close] {
+    color: #161616;
+    background: #f4f4f4;
+    border: 1px solid #8d8d8d;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
 }
