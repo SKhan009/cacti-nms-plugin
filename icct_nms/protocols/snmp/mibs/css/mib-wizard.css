@@ -3329,6 +3329,9 @@
 .mib-device-associated-list .mib-device-graph-row:has(input:checked) {
     background: #fff;
 }
+.mib-device-associated-list .mib-device-graph-row:has(input:disabled) {
+    cursor: default;
+}
 .mib-device-graph-name {
     flex: 1;
     min-width: 0;

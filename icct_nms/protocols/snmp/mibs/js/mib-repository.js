@@ -1501,9 +1501,8 @@
     function filterGraphs() {
         const query = search.value.trim().toLowerCase();
         choices.forEach((choice) => {
-            choice.closest('label').hidden = editSnapshot
-                ? !choice.dataset.deviceSearchName.toLowerCase().includes(query)
-                : !choice.checked;
+            choice.closest('label').hidden =
+                Boolean(editSnapshot) && !choice.dataset.deviceSearchName.toLowerCase().includes(query);
         });
         root.querySelector('[data-device-empty]').hidden = choices.some(
             (choice) => !choice.closest('label').hidden,
@@ -1511,6 +1510,7 @@
     }
     function setEditing(editing) {
         editFields.forEach((field) => (field.hidden = !editing));
+        choices.forEach((choice) => (choice.disabled = !editing));
         editButton.hidden = editing;
         cancelButton.hidden = saveButton.hidden = !editing;
         search.value = '';

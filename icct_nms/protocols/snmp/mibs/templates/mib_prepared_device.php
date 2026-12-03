@@ -139,6 +139,7 @@ foreach (
                     <input
                         type="checkbox"
                         hidden
+                        disabled
                         value="<?= icct_nms_h($option['key']) ?>"
                         data-device-graph
                         data-device-queries="<?= icct_nms_h(json_encode($option['queries'])) ?>"
