@@ -711,3 +711,64 @@ function icct_mib_edit_save($id, $token, $stage)
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', ['icct_mib_templates']);
     }
 }
+
+/** Remove a device-template association while retaining its native definitions. */
+function icct_mib_edit_unlink_query_graph(string $id, string $token, string $name): void
+{
+    icct_backend_require_management(3);
+    $draft = icct_mib_generation_draft_get($token, $id, 'ready');
+    if (empty($draft['saved_edit'])) {
+        throw new InvalidArgumentException('Open a saved device template in Edit mode first.');
+    }
+    if ((int) db_fetch_cell_prepared('SELECT GET_LOCK(?,10)', ['icct_mib_templates']) !== 1) {
+        throw new RuntimeException('Template saving is busy. Retry shortly.');
+    }
+    try {
+        $bundle = icct_mib_wizard_get($id);
+        if (!hash_equals($draft['edit_revision'], icct_mib_edit_revision($bundle))) {
+            throw new InvalidArgumentException('The device template changed. Reopen Edit and try again.');
+        }
+        $hostId = (int) $bundle['host_template_id'];
+        $rows = array_filter($bundle['rows'], fn($row) => ($row['settings']['graph_name'] ?? null) === $name);
+        $graphIds = array_unique(array_map('intval', array_column($rows, 'graph_template_id')));
+        $queryIds = array_values(array_filter(array_unique(array_map('intval', array_column($rows, 'snmp_query_id')))));
+        if (!$hostId || !$queryIds || !in_array($name, $draft['device_template']['graphs'] ?? [], true)) {
+            throw new InvalidArgumentException('This graph is already unlinked from the device template.');
+        }
+        if (!db_execute('START TRANSACTION')) {
+            throw new RuntimeException('Could not start saving the device template.');
+        }
+        try {
+            foreach ($queryIds as $queryId) {
+                $mappedGraphs = array_map('intval', array_column(db_fetch_assoc_prepared(
+                    'SELECT graph_template_id FROM snmp_query_graph WHERE snmp_query_id=?',
+                    [$queryId],
+                ), 'graph_template_id'));
+                if (array_diff($mappedGraphs, $graphIds)) {
+                    throw new InvalidArgumentException('This query serves multiple graph templates. Cacti links them to the device template together.');
+                }
+                icct_mib_write('DELETE FROM host_template_snmp_query WHERE host_template_id=? AND snmp_query_id=?', [$hostId, $queryId]);
+            }
+            foreach ($graphIds as $graphId) {
+                icct_mib_write('DELETE FROM host_template_graph WHERE host_template_id=? AND graph_template_id=?', [$hostId, $graphId]);
+            }
+            if (isset($bundle['device_template'])) {
+                $device = &$bundle['device_template'];
+                $device['graphs'] = array_values(array_diff($device['graphs'] ?? [], [$name]));
+                $device['core_graphs'] = array_values(array_diff($device['core_graphs'] ?? [], $graphIds));
+                $device['queries'] = array_values(array_diff($device['queries'] ?? [], $queryIds));
+                unset($device);
+                icct_mib_wizard_store($bundle);
+            }
+            if (!db_execute('COMMIT')) {
+                throw new RuntimeException('Could not save the device template association.');
+            }
+        } catch (Throwable $error) {
+            db_execute('ROLLBACK');
+            throw $error;
+        }
+        icct_mib_edit_open($bundle, $token);
+    } finally {
+        db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', ['icct_mib_templates']);
+    }
+}

@@ -216,6 +216,18 @@ try {
             );
             unset($_SESSION['icct_mib_generation_' . $_POST['ready_token']]);
             icct_nms_redirect('protocols/snmp/mibs/controllers/mib_repository.php');
+        } elseif ($action === 'unlink_query_graph') {
+            $id = $_POST['bundle_id'] ?? '';
+            $token = $_POST['ready_token'] ?? '';
+            $queryReturn = 'protocols/snmp/mibs/controllers/mib_repository.php?generate=' .
+                rawurlencode($id) . '&stage=4&queries=1&review_prepared=1&ready=' . rawurlencode($token);
+            try {
+                icct_mib_edit_unlink_query_graph($id, $token, $_POST['graph_name'] ?? '');
+                $_SESSION['icct_mib_query_unlink_notice'] = ['token' => $token, 'success' => true];
+            } catch (InvalidArgumentException $error) {
+                $_SESSION['icct_mib_query_unlink_notice'] = ['token' => $token, 'error' => $error->getMessage()];
+            }
+            icct_nms_redirect($queryReturn);
         } elseif ($action === 'add_generated') {
             $saveDraft = icct_mib_generation_draft_get(
                 $_POST['ready_token'] ?? '',
