@@ -7,10 +7,10 @@ require_once __DIR__ . '/../../../fcaps/services/ntp_fault_service.php';
 function icct_nms_protocol_starters()
 {
     $pollerCadence = max(1, (int) read_config_option('poller_interval'));
-    $ntpInterval = intdiv(300 + $pollerCadence - 1, $pollerCadence) * $pollerCadence;
+    $ntpInterval = $pollerCadence;
     $ntpFaultDefaults = icct_nms_ntp_fault_default_preset();
-    $neighbourInterval = intdiv(60 + $pollerCadence - 1, $pollerCadence) * $pollerCadence;
-    $snmpDiscoveryInterval = intdiv(300 + $pollerCadence - 1, $pollerCadence) * $pollerCadence;
+    $neighbourInterval = $pollerCadence;
+    $snmpDiscoveryInterval = $pollerCadence;
     $hostname = gethostname() ?: 'localhost';
     if (!filter_var($hostname, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
         $hostname = 'localhost';
@@ -66,7 +66,7 @@ function icct_nms_protocol_starters()
             'flow_control' => 'none',
             'response_timeout' => 3,
             'serial_retries' => 2,
-            'serial_interval' => 60,
+            'serial_interval' => $pollerCadence,
             'serial_protocol' => 'modbus_rtu',
         ],
         'syslog' => [

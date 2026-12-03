@@ -13,11 +13,11 @@ function rejectsNative($operation) {
 checkNative(icct_nms_ntp_attempt_due(null, 0, 60, 120), 'First attempt must run');
 checkNative(!icct_nms_ntp_attempt_due(120, 0, 60, 179), 'Duplicate poll bucket ran');
 checkNative(icct_nms_ntp_attempt_due(179, 0, 60, 180), 'Next native poll bucket skipped');
-checkNative(!icct_nms_ntp_attempt_due(120, 300, 60, 419), 'Saved longer interval ignored');
+checkNative(icct_nms_ntp_attempt_due(120, 300, 60, 180), 'Legacy interval blocked the next poll');
 checkNative(icct_nms_ntp_attempt_due(120, 300, 60, 420), 'Saved interval did not run');
 checkNative(icct_nms_ntp_attempt_due(180, 0, 60, 120), 'Clock rollback blocked collection');
 checkNative(icct_nms_ntp_attempt_due(302, 300, 300, 601), 'Poller start jitter skipped a graph slot');
-checkNative(!icct_nms_ntp_attempt_due(302, 600, 300, 601), 'Longer interval ran a slot early');
+checkNative(icct_nms_ntp_attempt_due(302, 600, 300, 601), 'Legacy interval blocked the next poller slot');
 checkNative(icct_nms_ntp_attempt_due(302, 600, 300, 901), 'Longer interval skipped its due slot');
 
 $current = ['status' => 'Synchronized', 'attempted_epoch' => time(), 'sample' => [

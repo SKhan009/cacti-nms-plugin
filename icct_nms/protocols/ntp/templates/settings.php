@@ -33,7 +33,7 @@ if ($ntpRetry && is_scalar($ntpRetry['retention_days'] ?? null)) {
     <?php // Keep persisted values in form submissions, including device-type drafts and preset changes.
     $ntpAutomaticValues = [
         'timeout' => $ntp['timeout'] ?? 5,
-        'interval_seconds' => $ntp['interval_seconds'] ?? max(60, (int) read_config_option('poller_interval')),
+        'interval_seconds' => max(1, (int) read_config_option('poller_interval')),
         'server_port' => $ntp['server_port'] ?? 123,
         'retention_days' => $ntpOptions['retention_days'] ?? 30,
     ];

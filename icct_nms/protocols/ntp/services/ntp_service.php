@@ -41,6 +41,7 @@ function icct_nms_ntp_form_values($input)
 function icct_nms_ntp_validate($input)
 {
     $input = icct_nms_ntp_form_values($input);
+    $input['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
     foreach (icct_nms_ntp_fields() as $field) {
         if (!array_key_exists($field, $input) || !is_scalar($input[$field])) {
             throw new InvalidArgumentException('Missing or invalid NTP field: ' . $field);
@@ -61,13 +62,7 @@ function icct_nms_ntp_validate($input)
             'NTP ' . $field,
         );
     }
-    $cadence = (int) read_config_option('poller_interval');
-    if ($cadence < 1 || ($values['interval_seconds'] !== 0 &&
-        ($values['interval_seconds'] < 60 || $values['interval_seconds'] % $cadence !== 0))) {
-        throw new InvalidArgumentException(
-            'NTP collection interval must be a multiple of the Cacti poller interval.',
-        );
-    }
+    $cadence = max(1, (int) read_config_option('poller_interval'));
     // Retain the legacy column for compatibility; freshness is calculated at read time.
     $values['stale_seconds'] = icct_nms_ntp_stale_window($values, $cadence);
     foreach (icct_nms_ntp_optional_fields() as $field) {
@@ -120,7 +115,7 @@ function icct_nms_ntp_data_source_interval(int $id): int
 function icct_nms_ntp_stale_window(array $device, int $step): int
 {
     $step = max(1, $step);
-    $interval = $step * max(1, (int) ceil((int) ($device['interval_seconds'] ?? 0) / $step));
+    $interval = $step;
     return 2 * $interval + max(1, (int) ($device['timeout'] ?? 5));
 }
 
@@ -129,7 +124,7 @@ function icct_nms_ntp_assignment($id)
     if (!$id || !icct_nms_ntp_ready()) {
         return [];
     }
-    return db_fetch_row_prepared(
+    $assignment = db_fetch_row_prepared(
         'SELECT d.*,h.hostname,h.poller_id,h.disabled,h.deleted,COALESCE(m.meta_value,\'\') AS server_address,COALESCE(p.meta_value,\'123\') AS server_port ' .
             'FROM plugin_icct_nms_ntp_monitors d JOIN host h ON h.id=d.host_id ' .
             'LEFT JOIN plugin_icct_nms_meta m ON m.meta_key=CONCAT(\'ntp_server_\',d.host_id) ' .
@@ -137,6 +132,8 @@ function icct_nms_ntp_assignment($id)
             'WHERE d.host_id=? AND h.deleted=\'\'',
         [(int) $id],
     );
+    if ($assignment) $assignment['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
+    return $assignment;
 }
 
 function icct_nms_ntp_effective_method($device)
@@ -211,6 +208,7 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
     }
     $explicitForm = array_key_exists('ntp_method', $input);
     $input = icct_nms_ntp_form_values($input);
+    $input['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
     $binding = icct_nms_ntp_binding((int) $id);
     $defaults = $binding ? $binding['settings'] : icct_nms_ntp_new_device_defaults();
     // An empty checkbox selection is intentional and must fail validation, not re-enable graphs.

@@ -282,13 +282,7 @@ foreach (
                             name="discovery_protocol"
                             value="<?= $protocolKey ?>" />
                         <div class="protocol-grid cols-4">
-                            <?php icct_nms_input(
-                                'Collection Mode',
-                                'mode',
-                                $GLOBALS['input_types'][DATA_INPUT_TYPE_SNMP_QUERY],
-                                'text',
-                                'readonly disabled',
-                            );
+                            <?php
     foreach (
         [
             'interval_seconds' => 'Collection Interval (Sec)',
@@ -298,16 +292,16 @@ foreach (
         icct_nms_input(
             $label,
             $key,
-            ($presetMode ? null : $discovery[$key] ?? null) ??
+            $key === 'interval_seconds' ? max(1, (int) read_config_option('poller_interval')) : (($presetMode ? null : $discovery[$key] ?? null) ??
                 $protocolPresets[$protocolKey][$key] ??
                 [
                     'interval_seconds' => 300,
                     'refresh_seconds' => 30,
-                ][$key],
+                ][$key]),
             'number',
-            'required min="' .
+            ($key === 'interval_seconds' ? 'readonly ' : '') . 'required min="' .
                 [
-                    'interval_seconds' => 60,
+                    'interval_seconds' => 1,
                     'refresh_seconds' => 10,
                 ][$key] .
                 '" max="' .
@@ -407,16 +401,16 @@ $readonly = false; ?>
                             icct_nms_input(
                                 $label,
                                 $key,
-                                ($presetMode ? null : $discovery[$key] ?? null) ??
+                                $key === 'interval_seconds' ? max(1, (int) read_config_option('poller_interval')) : (($presetMode ? null : $discovery[$key] ?? null) ??
                                     $snmpDiscoveryDefaults[$key] ??
                                     [
                                         'interval_seconds' => 300,
                                         'refresh_seconds' => 30,
-                                    ][$key],
+                                    ][$key]),
                                 'number',
-                                'required min="' .
+                                ($key === 'interval_seconds' ? 'readonly ' : '') . 'required min="' .
                                     [
-                                        'interval_seconds' => 60,
+                                        'interval_seconds' => 1,
                                         'refresh_seconds' => 10,
                                     ][$key] .
                                     '" max="' .

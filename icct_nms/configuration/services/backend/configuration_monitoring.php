@@ -88,7 +88,7 @@ function icct_backend_config_monitor_once($collector)
                             hash_equals($target['signature'], $row['signature']) &&
                             (int) $row['age_seconds'] >= 0 &&
                             (int) $row['age_seconds'] <
-                                (int) $target['assignment']['interval_seconds']
+                                max(1, (int) read_config_option('poller_interval'))
                         ) {
                             continue;
                         }
@@ -154,7 +154,7 @@ function icct_backend_config_reading($host_id, $key, $authorize = true)
     $status = $row['status'] === 'complete' ? 'current' : 'failed';
     if (
         (int) $row['age_seconds'] < 0 ||
-        (int) $row['age_seconds'] > max(120, 2 * (int) $target['assignment']['interval_seconds'])
+        (int) $row['age_seconds'] > max(120, 2 * max(1, (int) read_config_option('poller_interval')))
     ) {
         $status = 'stale';
     }

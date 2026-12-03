@@ -149,6 +149,12 @@ function icct_nms_protocol_preset_validate($protocol, $input, array $previous = 
         );
         $input += ['no_flow_timeout' => 0];
     }
+    if (in_array($protocol, ['lldp', 'cdp', 'snmp_discovery', 'ntp'], true)) {
+        $input['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
+    }
+    if ($protocol === 'serial') {
+        $input['serial_interval'] = max(1, (int) read_config_option('poller_interval'));
+    }
     $out = [];
     foreach (icct_nms_protocol_preset_fields($protocol) as $field) {
         if (!isset($input[$field]) && $field !== 'monitoring') {

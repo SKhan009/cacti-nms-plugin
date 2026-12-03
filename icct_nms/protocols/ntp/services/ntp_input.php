@@ -9,8 +9,8 @@ function icct_nms_ntp_attempt_due(?int $attempt, int $interval, int $cadence, in
     if ($attempt === null || $attempt > $now) return true;
     // Poller processes can start a few seconds earlier or later each cycle.
     // Count scheduled slots so that this jitter cannot skip an entire graph interval.
-    $slots = max(1, (int) ceil($interval / $cadence));
-    return intdiv($now, $cadence) - intdiv($attempt, $cadence) >= $slots;
+    $cadence = max(1, $cadence);
+    return intdiv($now, $cadence) > intdiv($attempt, $cadence);
 }
 
 /** Cacti owns scheduling and reads the configured NTP server directly. */

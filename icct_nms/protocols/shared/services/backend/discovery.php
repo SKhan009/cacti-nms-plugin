@@ -86,13 +86,18 @@ function icct_backend_nd_host_methods($host, $active_only = true)
 
 function icct_backend_nd_hosts($include_disabled = false)
 {
-    return db_fetch_assoc(
+    $hosts = db_fetch_assoc(
         'SELECT h.*,d.preset_id,d.last_attempt,d.methods,d.collection_enabled,p.name AS ' .
             'preset_name,p.protocol,p.enabled,p.interval_seconds,p.refresh_seconds ' .
             'FROM host h JOIN plugin_icct_nms_discovery_devices d ON d.host_id=h.id JOIN ' .
             'plugin_icct_nms_discovery_presets p ON p.id=d.preset_id WHERE h.deleted=\'\'' .
             ($include_disabled ? '' : " AND h.disabled=''"),
     );
+    foreach ($hosts as &$host) {
+        $host['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
+    }
+    unset($host);
+    return $hosts;
 }
 
 function icct_backend_nd_method_labels()
@@ -321,7 +326,6 @@ function icct_backend_nd_preset_validate($input)
     ];
     foreach (
         [
-            'interval_seconds' => [60, 86400],
             'refresh_seconds' => [10, 300],
         ]
         as $key => $range
@@ -339,10 +343,8 @@ function icct_backend_nd_preset_validate($input)
         }
         $out[$key] = (int) $v;
     }
-    $cadence = (int) read_config_option('poller_interval');
-    if ($cadence < 1 || $out['interval_seconds'] % $cadence !== 0) {
-        throw new InvalidArgumentException('Collection interval must be a multiple of the poller interval.');
-    }
+    // Collection is owned by Cacti; ignore old or submitted per-protocol overrides.
+    $out['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
     return $out;
 }
 

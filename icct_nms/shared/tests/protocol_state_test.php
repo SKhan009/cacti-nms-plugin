@@ -63,15 +63,23 @@ echo "PASS: protocol write guards, disable/re-enable state and network onboardin
 
 require_once __DIR__ . '/../../protocols/shared/services/backend/discovery.php';
 require_once __DIR__ . '/../../protocols/shared/services/protocol_preset_service.php';
-function read_config_option($key) { return 60; }
+function read_config_option($key) { return $GLOBALS['testCadence'] ?? 60; }
 foreach (['cdp', 'lldp', 'snmp_discovery'] as $section) {
     $meta['device_preset_overrides_7_' . $section] = '["interval_seconds","stale_seconds"]';
     $fields = ['interval_seconds' => 60, 'refresh_seconds' => 30];
     checkState(icct_nms_protocol_preset_validate($section, $fields) === $fields, 'Discovery settings save without a stale threshold');
     checkState(icct_nms_protocol_device_overrides(7)[$section] === ['interval_seconds'], 'Legacy overrides still load');
 }
-try {
-    icct_nms_protocol_preset_validate('lldp', ['interval_seconds' => 61, 'refresh_seconds' => 30]);
-    throw new LogicException('Misaligned discovery interval accepted');
-} catch (InvalidArgumentException $expected) {}
-echo "PASS: Discovery settings share poller cadence validation and ignore legacy age overrides.\n";
+foreach ([10, 60, 300] as $cadence) {
+    $GLOBALS['testCadence'] = $cadence;
+    foreach (['lldp', 'cdp', 'snmp_discovery'] as $section) {
+        foreach ([null, 61, 3600, []] as $oldInterval) {
+            $input = ['refresh_seconds' => 30];
+            if ($oldInterval !== null) $input['interval_seconds'] = $oldInterval;
+            checkState(icct_nms_protocol_preset_validate($section, $input) ===
+                ['interval_seconds' => $cadence, 'refresh_seconds' => 30],
+                'Discovery must always use the current poller cadence');
+        }
+    }
+}
+echo "PASS: Discovery intervals follow poller changes and ignore submitted overrides.\n";

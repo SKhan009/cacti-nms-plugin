@@ -36,13 +36,13 @@ $values = [
 ];
 checkNtp(icct_nms_ntp_validate($values)['timeout'] === 5, 'Collection settings conversion failed.');
 checkNtp(icct_nms_ntp_validate(array_diff_key($values, ['stale_seconds' => true]))['stale_seconds'] === 125, 'Stale timing must be derived without a submitted setting.');
-checkNtp(icct_nms_ntp_validate($values + [])['stale_seconds'] === 125, 'Legacy stale override must be ignored.');
+checkNtp(icct_nms_ntp_validate(array_replace($values, ['interval_seconds' => 999]))['stale_seconds'] === 125, 'Legacy stale override must be ignored.');
 checkNtp(icct_nms_ntp_stale_window(['interval_seconds'=>0, 'timeout'=>5], 300) === 605, 'Native 300 second data source cadence ignored.');
-checkNtp(icct_nms_ntp_stale_window(['interval_seconds'=>600, 'timeout'=>5], 300) === 1205, 'Slower collection interval must not go stale prematurely.');
+checkNtp(icct_nms_ntp_stale_window(['interval_seconds'=>600, 'timeout'=>5], 300) === 605, 'Legacy collection override must not extend freshness.');
 $perPoll = icct_nms_ntp_validate(array_replace($values, [
     'method' => 'udp', 'interval_seconds' => 0, 'server_address' => '2001:db8::123', 'maximum_delay_ms' => '35',
 ]));
-checkNtp($perPoll['interval_seconds'] === 0 && $perPoll['maximum_delay_ms'] === '35' &&
+checkNtp($perPoll['interval_seconds'] === 60 && $perPoll['maximum_delay_ms'] === '35' &&
     icct_nms_ntp_effective_method($perPoll + ['hostname' => '127.0.0.1']) === 'udp',
     'A configured server must take precedence over collector chrony in automatic mode.');
 checkNtp(icct_nms_ntp_effective_method(['method' => 'ssh', 'hostname' => '127.0.0.1']) === 'udp',
@@ -68,7 +68,6 @@ foreach (
     [
         'method' => 'invalid',
         'timeout' => 0,
-        'interval_seconds' => 61,
     ]
     as $field => $invalid
 ) {

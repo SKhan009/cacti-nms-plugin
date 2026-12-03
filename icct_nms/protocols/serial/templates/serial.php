@@ -136,9 +136,9 @@ icct_nms_input(
 icct_nms_input(
     'Polling Interval (Sec) *',
     'serial_interval',
-    $serialInterval ?: 60,
+    max(1, (int) read_config_option('poller_interval')),
     'number',
-    'required min="1" max="86400"',
+    'readonly required min="1" max="86400"',
 ); ?>
     </div>
     <h3>4. Serial Protocol *</h3>

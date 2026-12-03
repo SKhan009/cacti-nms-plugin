@@ -9,13 +9,15 @@
  */
 function icct_nms_discovery_assignment($id)
 {
-    return db_fetch_row_prepared(
+    $assignment = db_fetch_row_prepared(
         'SELECT ' .
             'd.*,p.name,p.protocol,p.enabled,p.interval_seconds,p.refresh_seconds ' .
             'FROM plugin_icct_nms_discovery_devices d LEFT JOIN plugin_icct_nms_discovery_presets p ' .
             'ON p.id=d.preset_id WHERE d.host_id=?',
         [$id],
     );
+    if ($assignment) $assignment['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
+    return $assignment;
 }
 
 /**
