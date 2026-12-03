@@ -319,9 +319,8 @@ function icct_nms_network_save($input)
         : (int) ($existing['snmp_id'] ?? array_key_first($options['snmp_id']) ?? 0);
     $extended = null;
     if (!empty($input['scan_methods_present'])) {
-        $extended = icct_nms_scan_validate([
+        $extended = icct_nms_scan_settings([
             'name' => $save['name'],
-            'ranges' => $save['subnet_range'],
             'methods' => $input['scan_methods'] ?? [],
             'ports' => $input['scan_ports'] ?? '',
             'poller_id' => $save['poller_id'],
