@@ -156,7 +156,7 @@
         if (sourcePicker) {
             badge.classList.add('fault-oid-rule-count');
             badge.classList.toggle('has-rules', count > 0);
-            badge.textContent = count ? `✓ ${count}` : '0';
+            badge.textContent = String(count);
             badge.title = `${count} configured alarm rules`;
             badge.setAttribute('aria-label', badge.title);
             return;
