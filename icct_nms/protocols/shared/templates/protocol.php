@@ -239,6 +239,9 @@ foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as
             uasort($popupChoices, 'strnatcasecmp');
             ?>
             <h2 class="protocol-picker-title" id="protocol-picker-title" tabindex="-1" autofocus>Select protocols</h2>
+            <?php if (!empty($typeProtocolEditor)): ?>
+                <input type="search" data-protocol-search aria-label="Search protocols" placeholder="Search protocols">
+            <?php endif; ?>
             <div id="protocol-options">
                 <?php foreach (
                     $popupChoices as $key => $label

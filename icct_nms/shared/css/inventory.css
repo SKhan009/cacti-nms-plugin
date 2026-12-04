@@ -9300,6 +9300,33 @@ h6 {
     color: #d0d0d0;
 }
 
+.type-editor-subtitle {
+    margin: 4px 0 0;
+    color: var(--muted);
+}
+
+#type-save-error {
+    margin: 12px 16px;
+    padding: 12px 16px;
+    border-left: 3px solid #da1e28;
+    background: #fff1f1;
+    color: #750e13;
+}
+
+.type-list-search {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0 0 16px;
+}
+
+.type-list-search .field {
+    flex: 1 1 240px;
+    max-width: 440px;
+    margin: 0;
+}
+
 .device-type-editor .steps li {
     border-top: 0;
 }

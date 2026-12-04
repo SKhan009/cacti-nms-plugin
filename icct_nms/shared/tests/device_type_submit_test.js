@@ -31,3 +31,39 @@ port.validity.valid = true; prevented = false; context.validateTypeSubmission(ev
 assert.equal(prevented, false, 'Valid configuration submits to the existing save handler');
 elements.type_id.value = '12'; context.updateTypeSaveState(); assert.equal(button.textContent, 'Save'); assert.equal(button.disabled, false);
 console.log('PASS: Add/Save stay enabled; validation focuses the first incomplete step and valid forms submit.');
+
+
+async function verifyRejectedSaveKeepsDraft() {
+    const start = source.indexOf('let typeSavePending = false;');
+    const end = source.indexOf('function updateTypeIcon()', start);
+    const feedback = { hidden: true, focus() { this.focused = true; } };
+    const form = { draft: { name: 'Switch', selectedRules: [2, 7], image: {} },
+        addEventListener(name, callback) { this.submit = callback; } };
+    const shell = {};
+    let attempts = 0;
+    const runtime = {
+        typeEditor: form,
+        typeShell: shell,
+        document: { querySelector: () => feedback },
+        location: { href: 'https://cacti.example/presets.php' },
+        FormData: class { constructor(editor) { this.draft = editor.draft; } },
+        fetch: async (url, request) => {
+            attempts++;
+            assert.equal(request.body.draft, form.draft);
+            return { ok: false, headers: { get: () => 'application/json' },
+                json: async () => ({ error: 'Choose a topology icon.' }) };
+        },
+    };
+    vm.runInNewContext(source.slice(start, end), runtime);
+    const first = form.submit({ preventDefault() {} });
+    await form.submit({ preventDefault() {} });
+    await first;
+    assert.equal(attempts, 1);
+    assert.equal(shell.inert, false);
+    assert.equal(feedback.hidden, false);
+    assert.equal(feedback.textContent, 'Choose a topology icon.');
+    assert.equal(feedback.focused, true);
+    assert.deepEqual(form.draft.selectedRules, [2, 7]);
+    console.log('PASS: server validation keeps the form and upload available for correction.');
+}
+verifyRejectedSaveKeepsDraft().catch(error => { console.error(error); process.exitCode = 1; });

@@ -501,6 +501,15 @@ if (picker) {
     const updatePicker = () => {
         confirm.disabled = !replaceSelection && !available.some(option => option.checked);
     };
+    const search = picker.querySelector('[data-protocol-search]');
+    const filterProtocols = () => {
+        const query = search.value.trim().toLocaleLowerCase();
+        options.forEach((option) => {
+            const row = option.closest('label');
+            row.hidden = !row.textContent.toLocaleLowerCase().includes(query);
+        });
+    };
+    search?.addEventListener('input', filterProtocols);
     trigger.addEventListener('click', () => {
         options.forEach((option) => {
             option.checked = !document.querySelector(
@@ -508,6 +517,10 @@ if (picker) {
             ).hidden;
         });
         updatePicker();
+        if (search) {
+            search.value = '';
+            filterProtocols();
+        }
         picker.showModal();
         picker.querySelector('#protocol-options').scrollTop = 0;
         trigger.setAttribute('aria-expanded', 'true');

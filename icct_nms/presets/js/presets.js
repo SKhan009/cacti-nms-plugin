@@ -351,6 +351,42 @@ typeEditor?.elements.type_name.addEventListener('input', () => {
     typeEditor.elements.type_name.setCustomValidity('');
 });
 typeEditor?.addEventListener('submit', validateTypeSubmission);
+let typeSavePending = false;
+typeEditor?.addEventListener('submit', async (event) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    if (typeSavePending) return;
+    const feedback = document.querySelector('#type-save-error');
+    const payload = new FormData(typeEditor);
+    feedback.hidden = true;
+    typeSavePending = true;
+    typeShell.inert = true;
+    let leaving = false;
+    try {
+        const response = await fetch(location.href, {
+            method: 'POST',
+            body: payload,
+            headers: { Accept: 'application/json' },
+        });
+        if (!response.headers.get('content-type')?.includes('application/json')) {
+            throw new Error('Could not confirm the save. Your entries are still in this form.');
+        }
+        const result = await response.json();
+        if (!response.ok || !result.redirect) throw new Error(result.error || 'Could not save the device type.');
+        location.assign(new URL(result.redirect, document.baseURI));
+        leaving = true;
+    } catch (error) {
+        feedback.textContent = error.message;
+        feedback.hidden = false;
+    } finally {
+        if (!leaving) {
+            typeSavePending = false;
+            typeShell.inert = false;
+            if (!feedback.hidden) feedback.focus();
+        }
+    }
+});
+
 function updateTypeIcon() {
     if (!typeEditor) return;
     const option = [...iconGrid.querySelectorAll('[data-icon]')].find(
@@ -398,6 +434,9 @@ function openTypeEditor(type = {}) {
     document.querySelector('#type-editor-title').textContent = type.type_id
         ? 'Edit Device Type'
         : 'Add Device Type';
+    const subtitle = document.querySelector('#type-editor-name');
+    subtitle.textContent = type.type_id ? type.name ?? '' : '';
+    subtitle.hidden = !subtitle.textContent;
     typeShell.hidden = false;
     showTypeStep(initialTypeStep);
     const preview = document.querySelector('#type-upload-preview');

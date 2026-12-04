@@ -8,16 +8,19 @@ uasort($deviceTypes, static function ($a, $b) use ($sort) {
 $perPage = in_array((int) ($_GET['per_page'] ?? 10), [10, 25, 50, 100], true)
     ? (int) ($_GET['per_page'] ?? 10)
     : 10;
-$total = count($deviceTypes);
+$typeSearch = is_string($_GET['type_search'] ?? null) ? mb_substr(trim($_GET['type_search']), 0, 150) : '';
+$matchingTypes = $typeSearch === '' ? $deviceTypes : array_filter(
+    $deviceTypes,
+    static fn($type) => mb_stripos($type['name'] . ' ' . ($segmentNames[$type['category_id']] ?? 'None'), $typeSearch) !== false,
+);
+$total = count($matchingTypes);
 $pages = max(1, (int) ceil($total / $perPage));
 $page = max(1, min($pages, (int) ($_GET['page'] ?? 1)));
-$rows = array_slice($deviceTypes, ($page - 1) * $perPage, $perPage, true);
-$pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&per_page=' .
-    $perPage .
-    '&sort=' .
-    $sort .
-    '&page=' .
-    $n; ?>
+$rows = array_slice($matchingTypes, ($page - 1) * $perPage, $perPage, true);
+$listUrl = static fn ($params) => 'presets/controllers/presets.php?' . http_build_query($params + [
+    'tab' => 'device-type', 'per_page' => $perPage, 'sort' => $sort, 'type_search' => $typeSearch,
+]);
+$pageUrl = static fn ($n) => $listUrl(['page' => $n]); ?>
 <?php if ($management): ?>
     <?php
     $editorId = $typeValues['type_id'] ?? ($_GET['edit_type'] ?? '');
@@ -44,12 +47,16 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             name="type_id"
             value="<?= icct_nms_h($typeValues['type_id'] ?? '') ?>">
         <div class="titlebar">
-            <h2 id="type-editor-title"><?= empty($typeValues['type_id']) ? 'Add Device Type' : 'Edit Device Type' ?></h2>
+            <div>
+                <h2 id="type-editor-title"><?= $editingType ? 'Edit Device Type' : 'Add Device Type' ?></h2>
+                <p id="type-editor-name" class="type-editor-subtitle" <?= $editingType ? '' : 'hidden' ?>><?= icct_nms_h($editingType['name'] ?? '') ?></p>
+            </div>
             <div class="title-actions">
                 <button type="button" class="button" id="cancel-device-type">Cancel</button>
                 <button type="submit" class="button primary" id="save-device-type">Save</button>
             </div>
         </div>
+        <p id="type-save-error" class="preset-error" role="alert" tabindex="-1" hidden></p>
         <nav class="steps" aria-label="Device type configuration">
             <ol>
                 <?php foreach (['Basic Information', 'Protocol Config', 'Device Rule', 'Graph Rule', 'Port Config', 'Alarms'] as $index => $stepName): ?>
@@ -81,7 +88,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                     class="field-label"
                     data-field-help="Segment this device type belongs to. Choose None to leave it unassigned.">Segment</span>
                 <span class="select-wrap">
-                <select name="category_id">
+                <select name="category_id" data-searchable-template="Segment">
                     <option value="0">None</option>
                     <?php foreach (
                         $segments as $segment
@@ -159,7 +166,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
             foreach (($typeRacks ?? []) as $rack) {
                 $rackOptions[$rack['id']] = $rack['name'];
             }
-            icct_nms_select('Rack Name', 'rack_id', $rackOptions, $typeValues['rack_id'] ?? 0);
+            icct_nms_select('Rack Name', 'rack_id', $rackOptions, $typeValues['rack_id'] ?? 0, 'data-searchable-template="Rack"');
             icct_nms_input('Cross Launch URL', 'cross_launch_url', $typeValues['cross_launch_url'] ?? '', 'url', 'maxlength="2048" placeholder="https://device-hostname"');
             ?>
         </div>
@@ -309,16 +316,23 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
 <?php endif; ?>
 <?php endif; ?>
 <div class="device-types-list" <?= !empty($openType) ? 'hidden' : '' ?>>
+    <form method="get" class="type-list-search" role="search" aria-label="Device types">
+        <input type="hidden" name="tab" value="device-type">
+        <input type="hidden" name="sort" value="<?= $sort ?>">
+        <input type="hidden" name="per_page" value="<?= $perPage ?>">
+        <label class="field"><span class="field-label">Search device types</span>
+            <input type="search" name="type_search" maxlength="150" value="<?= icct_nms_h($typeSearch) ?>" placeholder="Device type or segment">
+        </label>
+        <button type="submit" class="button">Search</button>
+        <?php if ($typeSearch !== ''): ?><a class="button" href="<?= icct_nms_h($listUrl(['type_search' => ''])) ?>">Clear</a><?php endif; ?>
+    </form>
     <table class="action-table device-types-table">
         <thead>
             <tr>
                 <th>
                     <a
                         href="<?= icct_nms_h(
-                            'presets/controllers/presets.php?tab=device-type&per_page=' .
-                                $perPage .
-                                '&sort=' .
-                                ($sort === 'asc' ? 'desc' : 'asc'),
+                            $listUrl(['sort' => $sort === 'asc' ? 'desc' : 'asc']),
                         ) ?>"
                         aria-label="Sort device types <?= $sort === 'asc' ? 'descending' : 'ascending' ?>">Device Type Name &amp; Segment <span aria-hidden="true"><?= $sort === 'asc' ? '↑' : '↓' ?></span>
                     </a>
@@ -410,7 +424,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
                 !$rows
             ): ?>
                 <tr>
-                    <td colspan="6">No device types yet. Add a device type to get started.</td>
+                    <td colspan="6"><?= $typeSearch === '' ? 'No device types yet. Add a device type to get started.' : 'No device types match your search.' ?></td>
                 </tr>
             <?php endif; ?>
         </tbody>
@@ -419,6 +433,7 @@ $pageUrl = static fn ($n) => 'presets/controllers/presets.php?tab=device-type&pe
         method="get"
         class="inventory-pagination"
         id="device-type-pagination">
+            <input type="hidden" name="type_search" value="<?= icct_nms_h($typeSearch) ?>">
             <input
                 type="hidden"
                 name="tab"

@@ -1,5 +1,9 @@
 <?php
 
+$typeSaveJson = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' &&
+    ($_POST['action'] ?? '') === 'save_type' &&
+    ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json';
+if ($typeSaveJson) $auth_json = true;
 require dirname(__DIR__, 2) . '/../../include/auth.php';
 require_once dirname(__DIR__, 2) . '/shared/services/bootstrap.php';
 require_once dirname(__DIR__, 2) . '/presets/services/segment_service.php';
@@ -240,8 +244,21 @@ try {
                 $message = icct_nms_save_segment($_POST);
             }
             $_SESSION['icct_nms_notice'] = $message;
+            if ($typeSaveJson) {
+                header('Content-Type: application/json; charset=utf-8');
+                header('Cache-Control: no-store');
+                echo json_encode(['redirect' => $redirect], JSON_THROW_ON_ERROR);
+                exit;
+            }
             icct_nms_redirect($redirect);
         } catch (Throwable $failure) {
+            if ($typeSaveJson) {
+                header('Content-Type: application/json; charset=utf-8');
+                header('Cache-Control: no-store');
+                http_response_code(422);
+                echo json_encode(['error' => $failure->getMessage()], JSON_INVALID_UTF8_SUBSTITUTE);
+                exit;
+            }
             $error = $failure->getMessage();
         }
     }
