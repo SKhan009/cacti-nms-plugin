@@ -22,7 +22,9 @@ if ($protocol !== '' && $ipVersion !== '') {
 ?>
 <div class="diagnostic-summary-heading">
     <strong><?= $display($status . ' · ' . ucfirst($run['status'])) ?></strong>
-    <?php if (!empty($result['self_test'])): ?>
+    <?php if (!empty($result['arp_local_interfaces'])): ?>
+        <p>This IP address belongs to the collector. ARP cache entries are for other devices on the local link.</p>
+    <?php elseif (!empty($result['self_test'])): ?>
         <p>This test ran within the collector. Use a remote device to measure speed across the network.</p>
     <?php elseif ($receiver && $run['status'] === 'complete'): ?>
         <p>The receiving device got data at <?= $display($receiver['speed']) ?> during this test.</p>
@@ -54,6 +56,12 @@ if ($metrics): ?>
 <section class="diagnostic-summary-section">
     <h5>Test details</h5>
     <dl class="diagnostic-summary-grid">
+        <?php foreach ($result['arp_local_interfaces'] ?? [] as $interface): ?>
+            <div><dt>Local interface</dt><dd><?= $display($interface['name']) ?></dd></div>
+            <?php if (!empty($interface['mac'])): ?>
+                <div><dt>Interface MAC address</dt><dd><?= $display($interface['mac']) ?></dd></div>
+            <?php endif; ?>
+        <?php endforeach; ?>
         <?php foreach ([
             'Started' => icct_nms_display_time($run['started_at']),
             'Finished' => icct_nms_display_time($run['finished_at']),

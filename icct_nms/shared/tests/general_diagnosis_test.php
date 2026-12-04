@@ -2,6 +2,7 @@
 if (PHP_SAPI !== 'cli') exit(1);
 set_error_handler(static function ($n, $m, $f, $l) { throw new ErrorException($m, 0, $n, $f, $l); });
 require __DIR__ . '/../../inventory/diagnostics/services/backend/diagnostics.php';
+require __DIR__ . '/../../inventory/diagnostics/services/backend/diagnostic_bandwidth.php';
 require __DIR__ . '/../../inventory/diagnostics/services/backend/diagnostics_queue.php';
 require __DIR__ . '/../../inventory/diagnostics/services/backend/general_diagnosis.php';
 function check($ok, $why) { if (!$ok) throw new RuntimeException($why); }
@@ -48,6 +49,19 @@ rejects(fn() => icct_backend_general_diagnosis_context(['address' => '::1', 'dia
 check($args[0] === '-6' && end($args) === '2001:db8::1', 'IPv6 UDP traceroute');
 [$args] = icct_backend_diag_arguments($row, 'arp', 'ip');
 check($args === ['-4', 'neigh', 'show', 'to', '192.0.2.10'], 'General ARP targets the supplied address');
+$localAddresses = [
+    ['ifname' => 'eno1', 'link_type' => 'ether', 'address' => '02:00:00:00:00:01',
+        'addr_info' => [['local' => '192.0.2.10']]],
+    ['ifname' => 'lo', 'link_type' => 'loopback', 'address' => '00:00:00:00:00:00',
+        'addr_info' => [['local' => '127.0.0.1']]],
+];
+check(icct_backend_diag_arp_local_interfaces('192.0.2.10', $localAddresses) === [
+    ['name' => 'eno1', 'mac' => '02:00:00:00:00:01'],
+], 'Collector target returns its assigned interface and MAC');
+check(icct_backend_diag_arp_local_interfaces('127.0.0.1', $localAddresses) === [
+    ['name' => 'lo', 'mac' => ''],
+], 'Loopback has no Ethernet MAC');
+check(icct_backend_diag_arp_local_interfaces('192.0.2.20', $localAddresses) === [], 'Remote address remains a cache lookup');
 $device = $row; unset($device['scope']); $device['host_id'] = 12;
 [$args] = icct_backend_diag_arguments($device, 'arp', 'ip');
 check($args === ['-4', 'neigh', 'show'], 'Device ARP retains its existing behaviour');

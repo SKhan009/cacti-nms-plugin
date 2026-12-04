@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../../protocols/shared/services/protocol_choices.php';
+require_once __DIR__ . '/../../../presets/services/type_selections.php';
 
 /** Validate the bounded, page-scoped selection before loading or saving any result. */
 function icct_nms_discovery_selection_ids($input)
@@ -65,7 +66,8 @@ function icct_nms_discovery_selection_details(array $result, array $job, array $
     $requested = array_map(static fn($v) => $v === 'ports' ? 'TCP' : strtoupper((string) $v), $config['methods'] ?? []);
     return [
         'Configured protocols' => icct_nms_discovery_protocol_labels($values['onboard_protocols'] ?? []),
-        'Discovery protocols' => $protocols ? implode(' / ', $protocols) : '-',
+        'Discovery protocols' => $protocols ? implode(' / ', $protocols)
+            : ($requested ? 'Configured: ' . implode(' / ', $requested) : 'No detection reported'),
         'Device template' => $lookup('template', $values['host_template_id'] ?? 0),
         'Operating system' => $text(icct_nms_discovery_operating_system(['sysDescr' => $e['sysDescr'] ?? ''])),
         'Network' => $lookup('network', $job['network_id'] ?? 0),
@@ -114,10 +116,46 @@ function icct_nms_discovery_protocol_labels(array $protocols): string
     return $names ? implode(' / ', $names) : '-';
 }
 
+function icct_nms_native_discovery_protocols(array $native): string
+{
+    $labels = !empty($native['snmp']) ? ['SNMP'] : [];
+    $configured = [
+        PING_ICMP => 'ICMP', PING_TCP => 'TCP', PING_TCP_CLOSED => 'TCP',
+        PING_UDP => 'UDP', PING_SNMP => 'SNMP',
+    ][(int) ($native['ping_method'] ?? 0)] ?? null;
+    if ($configured && !in_array($configured, $labels, true)) {
+        $labels[] = 'Configured: ' . $configured;
+    }
+    return $labels ? implode(' / ', $labels) : 'No detection reported';
+}
+
 /** Use the Cacti template match when native discovery retained enough identity evidence. */
-function icct_nms_native_discovery_template(array $native): array
+function icct_nms_native_discovery_template(array $native, array $type): array
 {
     global $config;
+    $rules = icct_nms_type_selected_ids($type, 'automation_rule_ids', 'automation_rule_id');
+    if ($rules) {
+        $templates = db_fetch_assoc_prepared(
+            'SELECT ht.id AS host_template,ht.name,
+                    IF(MIN(at.availability_method)=MAX(at.availability_method),MIN(at.availability_method),NULL) AS availability_method
+             FROM automation_templates at JOIN host_template ht ON ht.id=at.host_template
+             WHERE at.id IN (' . implode(',', array_fill(0, count($rules), '?')) . ')
+             GROUP BY ht.id,ht.name',
+            $rules,
+        );
+        if (count($templates ?: []) === 1) {
+            return $templates[0];
+        }
+    }
+    if (!empty($native['os'])) {
+        $saved = db_fetch_row_prepared(
+            'SELECT at.host_template,ht.name,at.availability_method FROM automation_templates at
+             JOIN host_template ht ON ht.id=at.host_template
+             WHERE ht.name=? ORDER BY at.sequence,at.id LIMIT 1',
+            [$native['os']],
+        );
+        if ($saved) return $saved;
+    }
     if (empty($native['sysDescr']) && empty($native['sysName'])) {
         return [];
     }
@@ -144,7 +182,8 @@ function icct_nms_native_discovery_add(int $id): int
             throw new InvalidArgumentException('Wait for native Cacti discovery to finish before adding this device.');
         }
         $native['snmp_sysName'] = $native['sysName'];
-        $template = icct_nms_native_discovery_template($native);
+        [$type] = icct_nms_automation_defaults($networkId);
+        $template = icct_nms_native_discovery_template($native, $type);
         $native['host_template'] = (int) ($template['host_template'] ?? 0);
         if (isset($template['availability_method'])) {
             $native['availability_method'] = $template['availability_method'];

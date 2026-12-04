@@ -9646,7 +9646,7 @@ h6 {
 /* Carbon-style controls, positioned above the preview at the user's requested alignment. */
 .discovery-preview-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; margin-bottom: 16px; }
 .discovery-preview-top .discovery-preview-intro { flex: 1 1 300px; margin: 0; }
-.discovery-preview-pagination { flex: 0 1 auto; margin-left: auto; padding: 0; min-height: 48px; background: #f4f4f4; border-top: 1px solid #e0e0e0; border-bottom: 1px solid #e0e0e0; gap: 0; font-size: 14px; color: #161616; }
+.discovery-preview-pagination { width: 100%; margin-top: 16px; padding: 0; min-height: 48px; background: #f4f4f4; border-top: 1px solid #e0e0e0; border-bottom: 1px solid #e0e0e0; gap: 0; font-size: 14px; color: #161616; }
 .discovery-preview-pagination .preview-size-label { display: flex; align-items: center; gap: 8px; padding-left: 16px; min-height: 48px; }
 .discovery-preview-pagination select {
     appearance: none;
@@ -9671,7 +9671,7 @@ h6 {
 .discovery-preview-pagination .preview-page-label { display: flex; align-items: center; margin: 0; }
 .discovery-preview-top .discovery-preview-intro h2 { margin-bottom: 0; }
 .discovery-preview-pagination #previewRange { padding: 0 16px; line-height: 48px; border-left: 1px solid #e0e0e0; white-space: nowrap; }
-.discovery-preview-page-actions { display: flex; align-items: center; gap: 0; margin: 0; border-left: 1px solid #e0e0e0; }
+.discovery-preview-page-actions { display: flex; align-items: center; gap: 0; margin-left: auto; border-left: 1px solid #e0e0e0; }
 .discovery-preview-page-actions #previewPage { padding: 0 16px 0 8px; white-space: nowrap; }
 .discovery-preview-pagination button, .preview-accordion-toggle { appearance: none; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 48px; width: 48px; height: 48px; min-width: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; color: #161616; cursor: pointer; }
 .discovery-preview-pagination button { border-left: 1px solid #e0e0e0; }
@@ -9690,7 +9690,7 @@ h6 {
 .discovery-preview-footer { margin-top: 20px; justify-content: flex-end; }
 @media (max-width: 700px) {
     .discovery-preview-top { gap: 16px; }
-    .discovery-preview-pagination { max-width: 100%; justify-content: flex-end; }
+    .discovery-preview-pagination { max-width: 100%; }
     .discovery-preview-pagination #previewRange { padding: 0 10px; }
     .discovery-preview-summary { position: relative; padding: 12px 16px; }
     .discovery-preview-summary-fields { padding-right: 40px; }

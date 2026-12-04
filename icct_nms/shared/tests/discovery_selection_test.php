@@ -28,3 +28,19 @@ checkSelection($d['Device template']==='Linux template' && $d['Operating system'
 checkSelection(!str_contains(json_encode($d),'SECRET'));
 checkSelection($d['System contact']==='-' && $d['Open TCP ports']==='22, 443');
 echo "PASS: 100-device selection, protocol evidence, template/OS names, missing fields and secret exclusion.\n";
+
+define('PING_ICMP', 1);
+define('PING_TCP', 2);
+define('PING_TCP_CLOSED', 3);
+define('PING_UDP', 4);
+define('PING_SNMP', 5);
+checkSelection(icct_nms_native_discovery_protocols(['snmp' => 0, 'ping_method' => PING_ICMP]) === 'Configured: ICMP');
+checkSelection(icct_nms_native_discovery_protocols(['snmp' => 1, 'ping_method' => PING_SNMP]) === 'SNMP');
+checkSelection(icct_nms_native_discovery_protocols([]) === 'No detection reported');
+function db_fetch_assoc_prepared($sql, $args) {
+    if ($args === [4]) return [['host_template'=>3, 'name'=>'Windows Device', 'availability_method'=>1]];
+    return [];
+}
+checkSelection(icct_nms_native_discovery_template([], ['automation_rule_ids'=>[4]])['name'] === 'Windows Device');
+checkSelection(icct_nms_native_discovery_template([], []) === []);
+echo "PASS: native discovery labels and the selected device type's template.\n";

@@ -13,18 +13,6 @@
     <div class="discovery-preview-intro">
         <h2 id="discovery-preview-title"><?= $submitted ? 'Device results' : 'Preview details' ?> <span class="discovery-preview-count"><?= count($items) ?> <?= count($items) === 1 ? 'device' : 'devices' ?></span></h2>
     </div>
-        <?php if ($items): ?>
-            <nav class="discovery-preview-pagination" aria-label="Device preview pages">
-                <label class="preview-size-label">Items per page: <select id="previewSize"><option selected>10</option><option>25</option><option>50</option><option>100</option></select></label>
-                <span id="previewRange" aria-live="polite"></span>
-                <div class="discovery-preview-page-actions">
-                    <label class="preview-page-label"><span class="discovery-preview-sr-only">Page</span><select id="previewPageNumber"><option>1</option></select></label>
-                    <span id="previewPage"></span>
-                    <button type="button" id="previewPrevious" aria-label="Previous page" title="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.25"/></svg></button>
-                    <button type="button" id="previewNext" aria-label="Next page" title="Next page"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.25"/></svg></button>
-                </div>
-            </nav>
-        <?php endif; ?>
     </div>
     <?php if ($error): ?><p class="discovery-preview-error" role="alert"><?= icct_nms_h($error) ?></p><?php endif; ?>
     <?php if ($items): ?>
@@ -40,7 +28,7 @@
                                 <div><dt>Device type</dt><dd><?= icct_nms_h($item['type']) ?></dd></div>
                                 <div><dt>Configured protocols</dt><dd><?= icct_nms_h($item['details']['Configured protocols'] ?? '-') ?></dd></div>
                                 <div><dt>Discovery protocols</dt><dd><?= icct_nms_h($item['details']['Discovery protocols'] ?? '-') ?></dd></div>
-                                <div><dt>Device template</dt><dd><?= icct_nms_h($item['details']['Device template'] ?? '-') ?></dd></div>
+                                <div><dt>Device template</dt><dd><?= icct_nms_h($item['details']['Device template'] ?? 'No matching template') ?></dd></div>
                             </dl>
                             <div class="discovery-preview-item-actions">
                                 <span class="discovery-preview-status <?= $item['error'] ? 'needs-review' : '' ?>"><?= $item['error'] ? 'Needs review' : ($item['saved'] ? 'Added / linked' : 'Ready to add') ?></span>
@@ -78,6 +66,16 @@
             <?php endforeach; ?>
 
         </form>
+        <nav class="discovery-preview-pagination" aria-label="Device preview pages">
+            <label class="preview-size-label">Items per page: <select id="previewSize"><option selected>10</option><option>25</option><option>50</option><option>100</option></select></label>
+            <span id="previewRange" aria-live="polite"></span>
+            <div class="discovery-preview-page-actions">
+                <label class="preview-page-label"><span class="discovery-preview-sr-only">Page</span><select id="previewPageNumber"><option>1</option></select></label>
+                <span id="previewPage"></span>
+                <button type="button" id="previewPrevious" aria-label="Previous page" title="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.25"/></svg></button>
+                <button type="button" id="previewNext" aria-label="Next page" title="Next page"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.25"/></svg></button>
+            </div>
+        </nav>
         <script src="inventory/js/discovery-preview.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../js/discovery-preview.js'), 0, 12) ?>" defer></script>
     <?php endif; ?>
 </section>

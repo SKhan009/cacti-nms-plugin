@@ -303,6 +303,26 @@ function icct_backend_diag_executable($tool, $lookup = null)
     return [$name, $binary];
 }
 
+/** A collector's own address is assigned to an interface and has no ARP entry. */
+function icct_backend_diag_arp_local_interfaces(string $target, array $interfaces): array
+{
+    $matches = [];
+    foreach ($interfaces as $interface) {
+        $name = $interface['ifname'] ?? '';
+        if ($name === '' || !icct_backend_diag_address_in_interfaces($target, [$interface])) {
+            continue;
+        }
+        $mac = $interface['address'] ?? '';
+        $matches[] = [
+            'name' => $name,
+            'mac' => ($interface['link_type'] ?? '') === 'ether' &&
+                preg_match('/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/iD', $mac) &&
+                $mac !== '00:00:00:00:00:00' ? strtolower($mac) : '',
+        ];
+    }
+    return $matches;
+}
+
 function icct_backend_diag_execute($row, $tool)
 {
     if (PHP_SAPI !== 'cli') {
@@ -315,12 +335,29 @@ function icct_backend_diag_execute($row, $tool)
     if (icct_backend_inventory_collector_id() !== (int) $row['poller_id']) {
         throw new RuntimeException('Diagnostic belongs to another collector.');
     }
+    [$command, $timeout] = icct_backend_diag_command($row, $tool);
+    if ($tool === 'arp' && ($row['scope'] ?? '') === 'general') {
+        $addressCommand = [$command[0], '-j', 'address', 'show'];
+        $addresses = icct_backend_diag_run_command($addressCommand, $timeout);
+        if ($addresses['exit'] === 0 && !$addresses['truncated']) {
+            $interfaces = json_decode($addresses['stdout'], true);
+            $local = icct_backend_diag_arp_local_interfaces($row['hostname'], is_array($interfaces) ? $interfaces : []);
+            if ($local) {
+                $addresses['arp_local_interfaces'] = $local;
+                $addresses['output'] = 'This IPv4 address belongs to the collector. Local addresses do not have ARP cache entries.' .
+                    "\n" . implode("\n", array_map(static fn($entry) =>
+                        $entry['name'] . ($entry['mac'] !== '' ? ' · MAC ' . $entry['mac'] : ''),
+                        $local,
+                    ));
+                return icct_backend_diag_result($row, $tool, $addressCommand, $addresses);
+            }
+        }
+    }
     $arpNames = [];
     if ($tool === 'arp') {
         $arpNames = icct_backend_diag_arp_resolve($row['arp_interface'] ?? '', icct_backend_diag_arp_interfaces());
         if (!$arpNames) throw new RuntimeException('No ARP-capable interfaces match the selection on this collector.');
     }
-    [$command, $timeout] = icct_backend_diag_command($row, $tool);
 
     if (
         in_array($tool, ['iperf3', 'iperf3_udp'], true) &&
@@ -499,7 +536,9 @@ function icct_backend_diag_result($row, $tool, $command, $result)
         trim($result['stdout']) === '' &&
         trim($result['stderr']) === ''
     ) {
-        $result['output'] = 'No IPv4 ARP neighbours are cached on the selected collector interfaces.';
+        $result['output'] = ($row['scope'] ?? '') === 'general'
+            ? 'No ARP entry for this IPv4 address is cached on the collector. ARP only maps neighbours on the local link.'
+            : 'No IPv4 ARP neighbours are cached on the selected collector interfaces.';
     }
     if (
         in_array($tool, ['iperf3', 'iperf3_udp', 'netperf'], true) &&

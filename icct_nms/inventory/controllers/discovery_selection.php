@@ -60,12 +60,12 @@ try {
             $item['name'] = $native['sysName'] ?: ($native['hostname'] ?: $native['ip']);
             [$type, $protocols] = icct_nms_automation_defaults((int) $native['network_id']);
             $item['type'] = $type['name'] ?? '-';
-            $template = icct_nms_native_discovery_template($native);
+            $template = icct_nms_native_discovery_template($native, $type);
             $item['details'] = [
-                'Device template' => $template['name'] ?? '-',
+                'Device template' => $template['name'] ?? 'No matching template',
                 'Configured protocols' => icct_nms_discovery_protocol_labels($protocols),
                 'Network' => $native['network_name'],
-                'Discovery protocols' => $native['snmp'] ? 'SNMP' : '-',
+                'Discovery protocols' => icct_nms_native_discovery_protocols($native),
             ];
             if ($submitted) $item['saved'] = icct_nms_native_discovery_add($nativeId);
         } catch (Throwable $failure) {
