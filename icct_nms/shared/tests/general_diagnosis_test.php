@@ -23,6 +23,7 @@ function db_fetch_cell_prepared($sql, $args) {
     return 1;
 }
 function db_fetch_row_prepared($sql, $args) {
+    if (str_contains($sql, 'plugin_icct_nms_discovery_snapshots')) return $GLOBALS['discoverySnapshot'];
     if (str_contains($sql, 'plugin_icct_nms_meta')) return [
         'meta_value' => json_encode(['tools' => ['ping' => true]]), 'updated_at' => date('Y-m-d H:i:s'),
     ];
@@ -84,3 +85,24 @@ check(str_contains($insert[0], 'request_json') && $insert[1][0] === 0 && json_de
 $pending = true;
 rejects(fn() => icct_backend_general_diagnosis_run($input, 'ping'), 'pending diagnostic');
 echo "PASS: IPv4/IPv6 validation, method limits, safe arguments, target-specific ARP, queue snapshots, tamper detection and permission checks.\n";
+
+function icct_backend_nd_hosts() { return [['id'=>28, 'hostname'=>'192.0.2.10', 'poller_id'=>1, 'enabled'=>1, 'collection_enabled'=>1]]; }
+function icct_backend_nd_hash($host) { return 'current'; }
+function icct_backend_nd_host_methods($host) { return ['cdp', 'lldp', 'arp', 'fdb']; }
+function icct_backend_protocol_enabled($id, $protocol) { return true; }
+function icct_backend_require_device_access($id) { check($GLOBALS['deviceAllowed'], 'Device access denied'); }
+$discoverySnapshot = [
+    'status'=>'success', 'config_hash'=>'current', 'succeeded_at'=>'2026-12-04 10:00:00',
+    'data_json'=>json_encode(['neighbors'=>[
+        ['present'=>true, 'remote_name'=>'Peer switch', 'local_port'=>'Gi1', 'remote_port'=>'Gi8'],
+        ['present'=>false, 'remote_name'=>'Old peer'],
+    ], 'private_metadata'=>'DO NOT EXPOSE']),
+];
+rejects(fn() => icct_nms_general_discovery_read('192.0.2.10', 'discovery_cdp'), 'accessible device');
+$deviceAllowed = true;
+$reading = icct_nms_general_discovery_read('192.0.2.10', 'discovery_cdp');
+check(count($reading['discovery_table'][2]) === 1 && str_contains($reading['output'], 'Peer switch'), 'Saved CDP reading is displayed');
+check(!str_contains($reading['output'], 'Old peer') && !str_contains($reading['output'], 'DO NOT EXPOSE'), 'Only selected evidence is returned');
+$discoverySnapshot['config_hash'] = 'changed';
+check(icct_nms_general_discovery_read('192.0.2.10', 'discovery_cdp')['discovery_table'][2] === [], 'Different settings suppress old evidence');
+echo "PASS: saved discovery readings enforce device permissions and expose selected evidence only.\n";

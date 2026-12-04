@@ -60,6 +60,9 @@
             30,
         ],
     ];
+    foreach ($generalDiscoveryLabels ?? [] as $key => $label) {
+        $groups[] = [$label, [$key => $label], '', '', 0, 0];
+    }
     foreach ($groups as [$group, $methods, $parameter, $caption, $min, $max]):
         $isGroup = count($methods) > 1;
         $key = array_key_first($methods);

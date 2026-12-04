@@ -95,10 +95,16 @@
                 card.append(heading, progress);
                 list.append(card);
                 status.textContent = `Running ${index + 1} of ${methods.length}: ${labels[tool]}`;
-                snapshot.set('tool', tool);
+                const discovery = tool.startsWith('discovery_');
+                const payload = new FormData();
+                for (const [name, value] of snapshot) {
+                    if (name !== 'diagnostic_tools[]' || !String(value).startsWith('discovery_')) payload.append(name, value);
+                }
+                payload.set('action', discovery ? 'discovery' : 'queue');
+                payload.set('tool', tool);
                 let job;
                 try {
-                    job = await request(endpoint, {method: 'POST', body: snapshot});
+                    job = await request(endpoint, {method: 'POST', body: payload});
                     const started = Date.now();
                     while (['queued', 'running'].includes(job.status)) {
                         progress.textContent = job.status === 'queued' ? 'Waiting for collector…' : 'Running…';
@@ -111,7 +117,9 @@
                     }
                 } catch (error) {
                     progress.textContent = error.message;
-                    throw error;
+                    if (!discovery) throw error;
+                    failures++;
+                    continue;
                 }
                 if (job.status !== 'complete') failures++;
                 progress.textContent = job.status === 'complete' ? 'Complete' : `Result: ${job.status}`;

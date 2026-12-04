@@ -22,7 +22,10 @@ if ($protocol !== '' && $ipVersion !== '') {
 ?>
 <div class="diagnostic-summary-heading">
     <strong><?= $display($status . ' · ' . ucfirst($run['status'])) ?></strong>
-    <?php if (!empty($result['arp_local_interfaces'])): ?>
+    <?php if (!empty($result['discovery_message'])): ?>
+        <p><?= $display($result['discovery_message']) ?></p>
+        <?php if (!empty($result['discovery_error'])): ?><p><?= $display($result['discovery_error']) ?></p><?php endif; ?>
+    <?php elseif (!empty($result['arp_local_interfaces'])): ?>
         <p>This IP address belongs to the collector. ARP cache entries are for other devices on the local link.</p>
     <?php elseif (!empty($result['self_test'])): ?>
         <p>This test ran within the collector. Use a remote device to measure speed across the network.</p>
@@ -66,6 +69,7 @@ if ($metrics): ?>
             'Started' => icct_nms_display_time($run['started_at']),
             'Finished' => icct_nms_display_time($run['finished_at']),
             'Collector' => $result['execution_host'] ?? '',
+            'Last collected' => !empty($result['discovery_collected']) ? icct_nms_display_time($result['discovery_collected']) : '',
             'Target' => $reading['endpoint'] ?? $result['target'] ?? '',
             'Source IP' => $reading['source_ip'] ?? '',
             'Destination IP' => $ip,
@@ -133,6 +137,7 @@ if ($metrics): ?>
 <?php endif; ?>
 <?php
 $tables = $reading['tables'] ?? [];
+if (isset($result['discovery_table'])) $tables[] = $result['discovery_table'];
 if (!empty($reading['table_rows'])) {
     $tables[] = [$reading['table_title'], $reading['table_headers'], $reading['table_rows']];
 }
