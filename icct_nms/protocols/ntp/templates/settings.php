@@ -22,7 +22,7 @@ if ($ntpRetry && is_scalar($ntpRetry['retention_days'] ?? null)) {
         </label>
         <label class="field" data-ntp-methods="udp">
             <span class="field-label">NTP server IP address (IPv4 or IPv6)
-                <?php $ntpHelpText = 'Enter a fixed NTP server IP address (IPv4 or IPv6), including a Cacti server running an NTP service. Queries use the saved port automatically.';
+                <?php $ntpHelpText = 'Enter the IP address of the NTP server. To test against this Cacti host, enter its interface IP and make sure Chrony is serving NTP and allows the assigned poller. Queries use the saved port.';
                 require __DIR__ . '/help.php'; ?>
             </span>
             <input name="server_address" maxlength="45" autocomplete="off" spellcheck="false" placeholder="192.0.2.10 or 2001:db8::10" value="<?= icct_nms_h(icct_nms_ntp_form_server_address($ntp ?? [])) ?>"

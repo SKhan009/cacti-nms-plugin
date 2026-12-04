@@ -4,6 +4,37 @@ NTP settings now show a read-only **Direct NTP (UDP 123)** method and an editabl
 
 The lifecycle upgrade converts legacy monitor/default/type methods to direct UDP, retaining each target, existing observation history, alarm policy, graph IDs and shared data-source identity. It selects the ten graph templates supported by Direct NTP; the established 17-field RRD format remains unchanged so historical files survive. Unsupported chrony statistics remain unknown and are not shown as current direct-NTP readings. Historical records keep their original method labels.
 
+### Test Direct NTP on the RHEL Cacti server
+
+On a test host with `chronyd` running and the assigned Cacti poller on the
+same machine, an administrator can temporarily serve the host's local clock.
+Use the Cacti server's interface IPv4 address in place of the example
+`192.0.2.10`.
+
+```bash
+cacti_ip=192.0.2.10
+ip route get "$cacti_ip"
+sudo chronyc local stratum 10 &&
+  sudo chronyc allow "$cacti_ip/32"
+sudo ss -lunp 'sport = :123'
+chronyc tracking
+```
+
+Check that the route output identifies the address as local before enabling
+the test. Both Chrony commands should report `200 OK`. Verify that
+`chronyd` is listening on UDP 123 and that tracking reports stratum 10 and
+`Leap status: Normal`. If the listener is absent, check the active Chrony
+configuration for `port 0` and review `journalctl -u chronyd -b`.
+
+Enter that same address in the plugin's **NTP server IP address** field and
+check for a fresh Direct NTP reading after the next poll. The `allow` rule
+matches the poller's source address. Keep the Cacti server's own address
+out of Chrony's upstream sources.
+
+This test uses the host clock without an external time reference. After the
+test, restart `chronyd` to discard the runtime settings and restore the
+saved configuration. Schedule the restart with anyone using the test host.
+
 # NTP presets and native Cacti monitoring — 1.4.54
 
 Version 1.4.54 removes Automatic from the collection selector and removes the
