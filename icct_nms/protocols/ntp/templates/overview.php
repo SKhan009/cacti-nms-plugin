@@ -9,7 +9,6 @@ $graphReadings = icct_nms_ntp_graph_readings((int) $id, $range);
     <p class="ntp-last-poll">Last polled <strong class="ntp-time-lines" data-ntp-overview-value="polled"><?= icct_nms_h($overview['polled']) ?></strong>
         · Cacti data source every <?= icct_nms_ntp_data_source_interval((int) $id) ?> seconds</p>
     <p id="ntp-live-refresh-status" role="status"></p>
-    <p class="ntp-reading-notice" data-ntp-overview-value="reading_notice"><?= icct_nms_h($overview['reading_notice']) ?></p>
     <p role="alert" data-ntp-live="error" <?= $ntpCurrent['error'] === '' ? 'hidden' : '' ?>><?= icct_nms_h($ntpCurrent['error']) ?></p>
     <dl class="ntp-clock-grid">
         <?php foreach ([
@@ -59,7 +58,7 @@ $graphReadings = icct_nms_ntp_graph_readings((int) $id, $range);
             <article>
                 <h4><?= icct_nms_h($label) ?></h4>
                 <dl>
-                    <?php foreach (['current' => 'Latest recent', 'last_recorded' => 'Last in range', 'recorded_at' => 'Recorded at', 'minimum' => 'Minimum', 'average' => 'Average', 'maximum' => 'Maximum'] as $key => $caption): ?>
+                    <?php foreach (['last_recorded' => 'Latest in range', 'recorded_at' => 'Recorded at', 'minimum' => 'Minimum', 'average' => 'Average', 'maximum' => 'Maximum'] as $key => $caption): ?>
                         <div><dt><?= $caption ?></dt><dd class="ntp-time-lines" data-ntp-performance="<?= $metric ?>.<?= $key ?>"><?= icct_nms_h($graphReadings[$metric][$key] ?? 'Unavailable') ?></dd></div>
                     <?php endforeach; ?>
                 </dl>

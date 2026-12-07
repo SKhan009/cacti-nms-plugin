@@ -63,33 +63,22 @@ function icct_nms_ntp_graph_readings(int $id, string $range): array
 
     $end = time();
     $start = $end - (icct_nms_ntp_graph_ranges()[$range][1] ?? 3600);
-    $step = icct_nms_ntp_data_source_interval($id);
     $path = get_data_source_path($sourceId, true);
     if (!$path) {
         return [];
     }
     $fetch = icct_nms_rrd_fetch($sourceId, $start, $end, 0, true, $path);
-    $recentFetch = icct_nms_rrd_fetch($sourceId, $end - 3 * $step, $end, $step, true, $path);
     $readings = [];
     foreach ($metrics as $mapping) {
         $metric = $mapping['data_source_name'];
         $column = array_search($metric, $fetch['data_source_names'] ?? [], true);
-        $recentColumn = array_search($metric, $recentFetch['data_source_names'] ?? [], true);
         $points = icct_nms_ntp_graph_points($column === false ? [] : ($fetch['values'][$column] ?? []), $start, $end);
-        $recent = icct_nms_ntp_graph_points(
-            $recentColumn === false ? [] : ($recentFetch['values'][$recentColumn] ?? []),
-            $end - 2 * $step,
-            $end,
-        );
         $points = array_filter($points, static fn ($point) => $point !== null);
-        $recent = array_filter($recent, static fn ($point) => $point !== null);
-        $last = $recent ? $recent[array_key_last($recent)] : null;
         $lastInRange = array_key_last($points);
         $readings[$metric] = [
             'graph_id' => (int) $mapping['graph_id'],
             'last_recorded' => $lastInRange === null ? 'Unavailable' : sprintf('%.3F ms', $points[$lastInRange]),
             'recorded_at' => icct_nms_ntp_report_time($lastInRange),
-            'current' => is_numeric($last) ? sprintf('%.3F ms', $last) : 'Unavailable',
             'minimum' => $points ? sprintf('%.3F ms', min($points)) : '—',
             'average' => $points ? sprintf('%.3F ms', array_sum($points) / count($points)) : '—',
             'maximum' => $points ? sprintf('%.3F ms', max($points)) : '—',

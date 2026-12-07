@@ -6,7 +6,7 @@ require_once __DIR__ . '/../services/ntp_presets.php';
 require __DIR__ . '/../../../inventory/templates/device_record_pager.php';
 /** The controller has already checked this device's native Cacti access policy. */
 $ntpAssignment = icct_nms_ntp_assignment($id);
-$ntpCurrent = icct_nms_ntp_current($id);
+$ntpCurrent = icct_nms_ntp_latest($id);
 $ntpTabs = [
     'overview' => 'Overview',
     'alarms' => 'NTP Alarms',

@@ -217,6 +217,9 @@ function icct_nms_installation_ntp_status(array $observations): array
             $healthy++;
         } else {
             $status = (string) ($reading['status'] ?? 'Not collected');
+            if ($status === 'Stale') {
+                $status = 'No recent poll';
+            }
             $problems[$status] = ($problems[$status] ?? 0) + 1;
         }
     }

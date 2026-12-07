@@ -353,7 +353,7 @@ $display = static function ($value) {
         require_once __DIR__ . '/../../protocols/ntp/services/ntp_graph_view.php';
         $viewGraphs = icct_nms_ntp_filter_device_graphs((int) $id, icct_nms_device_graphs($id));
         if (array_filter(array_column($viewGraphs, 'ntp_graph'))):
-            $graphNtp = icct_nms_ntp_current($id);
+            $graphNtp = icct_nms_ntp_latest($id);
             ?>
             <p id="ntp-graph-collection-status" role="status" <?= empty($graphNtp['error']) ? 'hidden' : '' ?>><?= icct_nms_h($graphNtp['error']) ?></p>
         <?php endif; ?>

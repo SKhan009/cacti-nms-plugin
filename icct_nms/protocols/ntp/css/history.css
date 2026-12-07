@@ -213,11 +213,3 @@
     display: block;
     margin: 4px 0;
 }
-
-#view-ntp .ntp-reading-notice:empty {
-    display: none;
-}
-
-#view-ntp .ntp-reading-notice {
-    font-weight: 600;
-}

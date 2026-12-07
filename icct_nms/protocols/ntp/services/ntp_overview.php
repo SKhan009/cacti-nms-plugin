@@ -70,12 +70,7 @@ function icct_nms_ntp_reachability(int $id, array $device): string
 
 function icct_nms_ntp_overview(int $id, array $current, array $device): array
 {
-    $last = $current['status'] === 'Stale' ? ($current['last_observation'] ?? null) : null;
-    $values = icct_nms_ntp_overview_values($last ?? $current, $device);
-    $values['reading_notice'] = $last ? 'Showing the last recorded reading. Waiting for a fresh Cacti poll.' : '';
-    if ($last) {
-        $values['endpoint_status'] = 'Stale · last poll replied';
-    }
+    $values = icct_nms_ntp_overview_values($current, $device);
     $values['reachability'] = icct_nms_ntp_reachability($id, $device);
     return $values;
 }

@@ -131,6 +131,9 @@ $config['poller_id'] = $savedCollector;
 db_execute_prepared('UPDATE plugin_icct_nms_ntp_monitor_state SET last_attempt=DATE_SUB(NOW(),INTERVAL 1 DAY) WHERE host_id=?', [$id]);
 $stale = icct_nms_ntp_metric_values(icct_nms_ntp_current($id));
 nativeCheck($stale['offset_ms'] === null && $stale['collection_ok'] === 0, 'Stale measurement exported');
+$latest = icct_nms_ntp_latest($id);
+nativeCheck($latest['status'] === 'Synchronized' && $latest['sample']['offset_ms'] !== null,
+    'The device view lost its last recorded measurement between polls.');
 // Fixture is gone: the timeout must save a failed attempt and expose an availability alarm.
 $failed = icct_nms_ntp_native_input($id);
 nativeCheck($failed['collection_ok'] === 0 && $failed['synchronized'] === null, 'Timeout became a synchronization measurement');

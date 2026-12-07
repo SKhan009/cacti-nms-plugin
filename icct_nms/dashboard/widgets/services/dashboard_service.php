@@ -167,7 +167,7 @@ function icct_nms_dashboard_ntp($devices, $activeCounts)
     $rows = [];
     foreach ($assigned ?: [] as $assignment) {
         $id = (int) $assignment['host_id'];
-        $current = icct_nms_ntp_current($id);
+        $current = icct_nms_ntp_latest($id);
         $sample = $current['sample'] ?? [];
         $rows[] = [
             'id' => $id,

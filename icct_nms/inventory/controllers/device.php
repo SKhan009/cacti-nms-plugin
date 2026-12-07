@@ -31,7 +31,7 @@ if (($_GET['fragment'] ?? '') === 'live_readings' && $_SERVER['REQUEST_METHOD'] 
         $scope = $_GET['scope'] ?? '';
         if (in_array($scope, ['ntp', 'ntp_overview'], true)) {
             $assignment = icct_nms_ntp_assignment($id);
-            $ntp = $assignment ? icct_nms_ntp_current($id) : null;
+            $ntp = $assignment ? icct_nms_ntp_latest($id) : null;
             if ($ntp !== null) {
                 $ntp['readings'] = icct_nms_ntp_reading_values($ntp);
                 $ntp['last_success_display'] = icct_nms_protocol_time($ntp['last_success']);

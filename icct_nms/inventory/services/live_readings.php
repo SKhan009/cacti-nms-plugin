@@ -39,15 +39,18 @@ function icct_nms_device_live_readings($host)
             'alarm_enabled' => !empty($rule['enabled']) ? 'Yes' : 'No',
         ];
     }
-    $ntp = icct_nms_ntp_assignment($id) ? icct_nms_ntp_current($id) : null;
+    $ntp = icct_nms_ntp_assignment($id) ? icct_nms_ntp_latest($id) : null;
     if ($ntp !== null) {
         $ntp['readings'] = icct_nms_ntp_reading_values($ntp);
         $ntp['last_success_display'] = icct_nms_protocol_time($ntp['last_success']);
         $ntp['last_attempt_display'] = icct_nms_protocol_time($ntp['last_attempt']);
-        $sample = $ntp['sample'] ?? [];
         $rows[] = [
             'source' => 'NTP', 'name' => 'Collection status', 'units' => '—',
             'reading' => $ntp['status'], 'alarm_enabled' => '—',
+        ];
+        $rows[] = [
+            'source' => 'NTP', 'name' => 'Last polled', 'units' => '—',
+            'reading' => $ntp['last_attempt_display'], 'alarm_enabled' => '—',
         ];
         foreach (icct_nms_ntp_reading_parameters(icct_nms_ntp_effective_method(icct_nms_ntp_assignment($id))) as $field => [$label, $units]) {
             $parameter = $field === 'collection_ok' ? 'collection_available' : $field;
