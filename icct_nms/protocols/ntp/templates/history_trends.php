@@ -7,7 +7,7 @@
 <div class="ntp-history-trends">
     <?php
     $ntpChronological = array_reverse($ntpHistory);
-    $ntpTrendInterval = (int) $ntpAssignment['interval_seconds'] ?: (int) read_config_option('poller_interval');
+    $ntpTrendInterval = icct_nms_ntp_data_source_interval((int) $id);
     foreach (icct_nms_ntp_history_metrics() as $metric => $label):
         $trend = icct_nms_ntp_history_trend($ntpChronological, $metric, $ntpTrendInterval);
         ?>
@@ -40,7 +40,7 @@
                         <?php
                         [$x, $y] = $reading['point'];
                         $readingLabel = $label . ' ' . $ntpNumber($reading['value']) . ' · ' .
-                            icct_nms_display_time($reading['observed_at']);
+                            icct_nms_protocol_time($reading['observed_at']);
                         ?>
                         <path class="ntp-trend-reading" d="M<?= icct_nms_h($x) ?> <?= icct_nms_h($y) ?>h0"
                             stroke-linecap="round" vector-effect="non-scaling-stroke" tabindex="0" role="img"

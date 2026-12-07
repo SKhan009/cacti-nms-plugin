@@ -3,7 +3,7 @@ require_once __DIR__.'/../services/ntp_service.php';
 $d=['method'=>'local','hostname'=>'target'];
 $s=['collection_method'=>'local','measured_host'=>'target','source_address'=>'192.0.2.1','synchronized'=>true,'target_clock_epoch'=>1700000000,'source_clock_epoch'=>1700000001,'reference_epoch'=>1699999900];
 $r=icct_nms_ntp_summary($s,[],$d);
-if($r['target_time']!=='22:13:20 UTC · 14-11-2023'||$r['source_time']!=='22:13:21 UTC · 14-11-2023')throw new Exception('Clock formatting failed');
+if($r['target_time']!=='14-11-2023 10:13:20 PM UTC / 15-11-2023 03:43:20 AM Asia/Kolkata'||$r['source_time']!=='14-11-2023 10:13:21 PM UTC / 15-11-2023 03:43:21 AM Asia/Kolkata')throw new Exception('Clock formatting failed');
 $r=icct_nms_ntp_summary(null,[],$d);
 if($r['target_time']!=='Not reported'||$r['source_time']!=='Not reported')throw new Exception('Missing clock fabricated');
 $s=['collection_method'=>'udp','server_sent_epoch'=>1700000000,'reference_epoch'=>1699999900];

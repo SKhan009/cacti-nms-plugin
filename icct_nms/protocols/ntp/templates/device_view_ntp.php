@@ -5,6 +5,7 @@ require_once __DIR__ . '/../services/ntp_presets.php';
 require __DIR__ . '/../../../inventory/templates/device_record_pager.php';
 /** The controller has already checked this device's native Cacti access policy. */
 $ntpAssignment = icct_nms_ntp_assignment($id);
+$ntpInterval = $ntpAssignment ? icct_nms_ntp_data_source_interval((int) $id) : null;
 $ntpCurrent = icct_nms_ntp_current($id);
 $ntpSample = $ntpCurrent['sample'];
 $ntpReadings = icct_nms_ntp_reading_values($ntpCurrent);
@@ -80,7 +81,7 @@ $ntpNumber = static function ($value): string {
             <?php endforeach; ?>
         </nav>
         <?php if ($ntpTab === 'overview'): ?>
-            <p>Cacti collection interval: <?= max(1, (int) read_config_option('poller_interval')) * max(1, (int) ceil((int) $ntpAssignment['interval_seconds'] / max(1, (int) read_config_option('poller_interval')))) ?> seconds.</p>
+            <p>Cacti collection interval: <?= $ntpInterval ?> seconds.</p>
             <p id="ntp-live-refresh-status" role="status">Checking for new readings every 30 seconds while this tab is open.</p>
             <p role="alert" data-ntp-live="error" <?= $ntpCurrent['error'] === '' ? 'hidden' : '' ?>><?= icct_nms_h($ntpCurrent['error']) ?></p>
             <section class="syslog-detail-panel ntp-overview-card">
@@ -90,7 +91,7 @@ $ntpNumber = static function ($value): string {
                     <?php foreach (['target'=>'Monitored device / server', 'source'=>'Time received from', 'target_time'=>'Device time at collection', 'source_time'=>'Source time at collection', 'reference_time'=>'Last clock update reported by NTP'] as $field=>$label): ?>
                     <div><dt><?= icct_nms_h($label) ?></dt><dd data-ntp-summary="<?= $field ?>"><?= icct_nms_h($ntpSummary[$field]) ?></dd></div>
                     <?php endforeach; ?>
-                    <div><dt>Last successful NTP report</dt><dd data-ntp-live="last_success"><?= icct_nms_h(icct_nms_display_time($ntpCurrent['last_success'])) ?></dd></div>
+                    <div><dt>Last successful NTP report</dt><dd data-ntp-live="last_success"><?= icct_nms_h(icct_nms_protocol_time($ntpCurrent['last_success'])) ?></dd></div>
                 </dl>
                 <p data-ntp-summary="clock_note"><?= icct_nms_h($ntpSummary['clock_note']) ?></p>
             </section>
@@ -116,7 +117,7 @@ $ntpNumber = static function ($value): string {
                     </div>
                     <div>
                         <dt data-field-help="When the collector last obtained a clock reading successfully.">Last successful read</dt>
-                        <dd data-ntp-live="last_success"><?= $display(icct_nms_display_time($ntpCurrent['last_success'])) ?></dd>
+                        <dd data-ntp-live="last_success"><?= $display(icct_nms_protocol_time($ntpCurrent['last_success'])) ?></dd>
                     </div>
                     <div>
                         <dt data-field-help="The clock difference estimated during the latest update, in milliseconds.">Last measured offset (ms)</dt>
@@ -142,11 +143,11 @@ $ntpNumber = static function ($value): string {
                         <dd><?= icct_nms_h(icct_nms_ntp_methods()[$ntpAssignment['method']]) ?></dd>
                     </div>
                     <div><dt>Collection interval</dt>
-                        <dd><?= (int) $ntpAssignment['interval_seconds'] ?: 'Every Cacti poll' ?><?= (int) $ntpAssignment['interval_seconds'] ? ' seconds' : '' ?></dd>
+                        <dd><?= $ntpInterval ?> seconds</dd>
                     </div>
                     <div>
                         <dt data-field-help="When the collector last tried to read the device clock status.">Last attempt</dt>
-                        <dd data-ntp-live="last_attempt"><?= icct_nms_h(icct_nms_display_time($ntpCurrent['last_attempt'])) ?></dd>
+                        <dd data-ntp-live="last_attempt"><?= icct_nms_h(icct_nms_protocol_time($ntpCurrent['last_attempt'])) ?></dd>
                     </div>
                     <div>
                         <dt data-field-help="Identifier reported by the device for the time reference it is using.">Observed reference ID</dt>

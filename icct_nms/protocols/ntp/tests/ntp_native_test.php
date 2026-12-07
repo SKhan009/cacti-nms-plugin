@@ -31,6 +31,11 @@ foreach (['Stale', 'Unavailable'] as $status) {
     $unknown = icct_nms_ntp_metric_values(array_replace($current, ['status' => $status, 'sample' => null]));
     checkNative($unknown['collection_ok'] === 0 && $unknown['synchronized'] === null && $unknown['offset_ms'] === null, 'Missing reading became healthy zero');
 }
+$reported = icct_nms_ntp_reading_values(array_replace($current, [
+    'attempted_epoch' => 100,
+    'sample' => ['offset_ms' => -3.5, 'absolute_offset_ms' => -3.5, 'observed_epoch' => 102],
+]));
+checkNative($reported['absolute_offset_ms'] === 3.5 && $reported['age_seconds'] === 2, 'Device readings differ from the saved graph input metrics');
 $output = icct_nms_ntp_output(['offset_ms' => 0, 'jitter_ms' => INF, 'frequency_ppm' => NAN, 'root_delay_ms' => -1.5]);
 checkNative(str_contains($output, 'offset_ms:0.000000000') && str_contains($output, 'jitter_ms:U') && str_contains($output, 'frequency_ppm:U') && str_contains($output, 'root_delay_ms:-1.500000000'), 'Invalid native numeric serialization');
 checkNative(count(explode(' ', $output)) === 17 && !str_contains($output, "\n"), 'Multi-output script contract changed');

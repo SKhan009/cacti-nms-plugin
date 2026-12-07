@@ -84,10 +84,11 @@ function icct_nms_ntp_reading_parameters(string $method = ''): array
 function icct_nms_ntp_reading_values(array $current): array
 {
     $values = array_fill_keys(array_keys(icct_nms_ntp_reading_parameters()), null);
-    $values = array_replace($values, icct_nms_ntp_metric_values($current));
+    $metrics = icct_nms_ntp_metric_values($current);
+    $values = array_replace($values, $metrics);
     if (($current['sample'] ?? null) !== null && !in_array($current['status'], ['Disabled', 'Not configured', 'Not collected', 'Settings changed', 'Stale', 'Unavailable'], true)) {
         foreach ($values as $key => $unused) {
-            if ($key !== 'synchronized' && array_key_exists($key, $current['sample'])) $values[$key] = $current['sample'][$key];
+            if (!array_key_exists($key, $metrics) && array_key_exists($key, $current['sample'])) $values[$key] = $current['sample'][$key];
         }
         $reference = $current['sample']['reference_epoch'] ?? null;
         $values['reference_age_s'] = is_numeric($reference) && $reference > 0 && $reference <= time() ? time() - $reference : null;
@@ -104,7 +105,12 @@ function icct_nms_ntp_metric_values(array $current): array
     if (in_array($current['status'], ['Disabled', 'Not configured', 'Not collected', 'Settings changed'], true)) {
         return $values;
     }
-    if ($attempt !== null && time() >= $attempt) $values['age_seconds'] = time() - $attempt;
+    if ($attempt !== null) {
+        // A fresh reading carries the age at collection, as emitted to Cacti.
+        // Stale status can still show how long the poller has been missing.
+        $observed = $current['status'] === 'Stale' ? time() : (int) ($sample['observed_epoch'] ?? $attempt);
+        if ($observed >= $attempt) $values['age_seconds'] = $observed - $attempt;
+    }
     $values['collection_ok'] = $sample === null ? 0 : 1;
     if ($sample !== null) {
         foreach ($values as $key => $unused) {

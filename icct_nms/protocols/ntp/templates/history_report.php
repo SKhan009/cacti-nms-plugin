@@ -16,8 +16,8 @@ $readingId = 'ntp-history-report-' . (int) $observation['id'];
 $reportFields = [
     'Monitored device / server' => $reportSummary['target'],
     'Time received from' => $reportSummary['source'],
-    'Device time (UTC)' => $reportSummary['target_time'],
-    'Source time (UTC)' => $reportSummary['source_time'],
+    'Device time' => $reportSummary['target_time'],
+    'Source time' => $reportSummary['source_time'],
     'Collection method' => icct_nms_ntp_methods()[$method] ?? 'Not reported',
     'Last clock update' => $reportSummary['reference_time'],
     'Clock offset (ms)' => isset($sample['offset_ms']) ? number_format($sample['offset_ms'], 3) : 'Not reported',
@@ -27,7 +27,7 @@ $reportFields = [
 ?>
 <details class="device-record-item" name="ntp-history-records">
     <summary>
-        <span><small>Report date and time</small><?= icct_nms_time_cell($observation['observed_at']) ?></span>
+        <span><small>Report date and time</small><?= icct_nms_h(icct_nms_protocol_time($observation['observed_at'])) ?></span>
         <span><small>Status</small><span class="device-status" data-log-status="<?= icct_nms_h($observation['status']) ?>"><?= icct_nms_h($observation['status']) ?></span></span>
         <?php foreach (array_slice($reportFields, 0, 4, true) as $label => $value): ?>
         <span><small><?= icct_nms_h($label) ?></small><?= icct_nms_h($value) ?></span>

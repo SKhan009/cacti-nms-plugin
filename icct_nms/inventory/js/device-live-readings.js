@@ -67,7 +67,7 @@
             } else if (field.hasAttribute('data-ntp-numeric') || ['offset_ms', 'jitter_ms', 'peer_delay_ms', 'rms_offset_ms', 'root_delay_ms',
                 'system_offset_ms', 'frequency_ppm', 'residual_freq_ppm', 'skew_ppm',
                 'root_dispersion_ms', 'update_interval_s', 'duration_ms'].includes(key)) {
-                const value = ntp.readings?.[key] ?? sample[key];
+                const value = ntp.readings?.[key];
                 field.textContent = value === null || value === undefined || !Number.isFinite(Number(value))
                     ? '—' : Number(value).toFixed(3);
             } else {

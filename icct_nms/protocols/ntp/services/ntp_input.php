@@ -31,7 +31,7 @@ function icct_nms_ntp_native_read(int $id): array
     $device = icct_nms_ntp_assignment($id);
     if (!$device || $device['disabled'] !== '' || !icct_backend_protocol_enabled($id, 'ntp') ||
         (int) $device['poller_id'] !== (int) $config['poller_id'] || !icct_nms_ntp_binding($id)) return [];
-    $cadence = max(1, (int) read_config_option('poller_interval'));
+    $cadence = icct_nms_ntp_data_source_interval($id);
     $started = time();
     $current = icct_nms_ntp_current($id);
     if (icct_nms_ntp_attempt_due($current['attempted_epoch'], (int) $device['interval_seconds'], $cadence, $started)) {

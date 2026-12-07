@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../shared/services/presentation.php';
+
 /** Direct NTP monitoring. Legacy method labels remain for historical observations only. */
 function icct_nms_ntp_fields()
 {
@@ -381,7 +383,7 @@ function icct_nms_ntp_summary(?array $sample, array $current, array $device): ar
     $method = $sample['collection_method'] ?? $current['method'] ?? icct_nms_ntp_effective_method($device);
     $clock = static function ($epoch): string {
         return is_numeric($epoch) && (float) $epoch > 0
-            ? gmdate('H:i:s', (int) $epoch) . ' UTC · ' . gmdate('d-m-Y', (int) $epoch)
+            ? icct_nms_protocol_time((int) $epoch)
             : 'Not reported';
     };
     $target = $sample['measured_host'] ?? $current['measured_host'] ??

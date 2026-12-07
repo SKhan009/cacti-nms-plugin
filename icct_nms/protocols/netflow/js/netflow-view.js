@@ -48,24 +48,27 @@
             parsed /= 1000;
         }
     };
-    const date = (epoch) => {
-        if (!Number(epoch)) return '—';
+    const formatDate = (epoch, timeZone) => {
         const parts = Object.fromEntries(
             new Intl.DateTimeFormat('en-GB', {
-                timeZone: section.dataset.timezone || 'UTC',
+                timeZone,
                 day: '2-digit',
                 month: '2-digit',
                 year: 'numeric',
                 hour: '2-digit',
                 minute: '2-digit',
                 second: '2-digit',
-                hourCycle: 'h23',
+                hour12: true,
             })
                 .formatToParts(new Date(Number(epoch) * 1000))
                 .map((part) => [part.type, part.value]),
         );
-        return `${parts.day}-${parts.month}-${parts.year} ${parts.hour}:${parts.minute}:${parts.second}`;
+        return `${parts.day}-${parts.month}-${parts.year} ${parts.hour}:${parts.minute}:${parts.second} ${parts.dayPeriod.toUpperCase()}`;
     };
+    const date = (epoch) => Number(epoch)
+        ? formatDate(epoch, 'UTC') + ' UTC / ' + formatDate(epoch, 'Asia/Kolkata') + ' Asia/Kolkata'
+        : '—';
+    const chartDate = (epoch) => Number(epoch) ? formatDate(epoch, 'Asia/Kolkata') + ' IST' : '—';
     const proto = (v) => ({ 1: 'ICMP', 6: 'TCP', 17: 'UDP', 58: 'ICMPv6' })[v] || String(v);
     function cell(text, small) {
         const td = make('td', text);
@@ -75,10 +78,8 @@
     function timeCell(first, last) {
         const td = make('td');
         for (const epoch of [first, last]) {
-            const [day, clock] = date(epoch).split(' '),
-                pair = make('div', '', 'netflow-time-pair');
-            pair.append(make('div', day));
-            if (clock) pair.append(make('div', clock));
+            const pair = make('div', '', 'netflow-time-pair');
+            date(epoch).split(' / ').forEach((value) => pair.append(make('div', value)));
             td.append(pair);
         }
         return td;
@@ -149,7 +150,7 @@
                 for (const [x, y, epoch, value] of points) {
                     const label = (scope === 'Unknown' ? 'Unclassified' : scope) + ' · ' +
                         (value / divisor).toLocaleString('en-IN', { maximumFractionDigits: 6 }) +
-                        ' ' + unit + ' · ' + date(epoch) + ' ' + (section.dataset.timezone || 'UTC') + ' (interval start)';
+                        ' ' + unit + ' · ' + date(epoch) + ' (interval start)';
                     add('circle', {
                         cx: x, cy: y, r: 4, fill: points.length === 1 ? color : 'transparent',
                         stroke: 'transparent', 'stroke-width': 10, 'pointer-events': 'all',
@@ -173,14 +174,14 @@
             drawSegment();
         }
         if (start === end) {
-            add('text', { x: (left + right) / 2, y: 215, 'text-anchor': 'middle', fill: '#777', 'font-size': 12 }, date(start));
+            add('text', { x: (left + right) / 2, y: 215, 'text-anchor': 'middle', fill: '#777', 'font-size': 12 }, chartDate(start));
             return;
         }
-        add('text', { x: left, y: 215, fill: '#777', 'font-size': 12 }, date(start));
+        add('text', { x: left, y: 215, fill: '#777', 'font-size': 12 }, chartDate(start));
         add(
             'text',
             { x: right, y: width < 520 ? 233 : 215, 'text-anchor': 'end', fill: '#777', 'font-size': 12 },
-            date(end),
+            chartDate(end),
         );
     }
     const chartObserver = new ResizeObserver((entries) => {
@@ -203,7 +204,7 @@
             document.dispatchEvent(new CustomEvent('icct-netflow-graphs-updated'));
         }
         section.querySelector('#netflow-last-report').textContent = 'Last report date and time: ' +
-            (report ? date(report) + ' ' + (section.dataset.timezone || 'UTC') : 'Not reported');
+            (report ? date(report) : 'Not reported');
         const a = data.assignment;
         document.querySelector('#netflow-configuration').textContent = a
             ? (data.loopback_exporter ? 'Local loopback exporter ' : 'Exporter ') +
@@ -224,7 +225,7 @@
     function renderOverview(data) {
         const live = data.live_readings;
         const liveStatus = document.querySelector('#netflow-live-status');
-        const liveSummary = (live?.observed_epoch ? 'Cacti report ' + date(live.observed_epoch) + ' ' + (section.dataset.timezone || 'UTC') + ' · ' : '') +
+        const liveSummary = (live?.observed_epoch ? 'Cacti report ' + date(live.observed_epoch) + ' · ' : '') +
             (live?.health || 'Not collected') +
             (live?.flows ? ' · ' + number(live.flows) + ' flow records in the last 5 minutes · Latest flow ' + date(live.latest_epoch) : '');
         if (liveStatus.textContent !== liveSummary) liveStatus.textContent = liveSummary;

@@ -42,8 +42,8 @@ function icct_nms_device_live_readings($host)
     $ntp = icct_nms_ntp_assignment($id) ? icct_nms_ntp_current($id) : null;
     if ($ntp !== null) {
         $ntp['readings'] = icct_nms_ntp_reading_values($ntp);
-        $ntp['last_success_display'] = icct_nms_display_time($ntp['last_success']);
-        $ntp['last_attempt_display'] = icct_nms_display_time($ntp['last_attempt']);
+        $ntp['last_success_display'] = icct_nms_protocol_time($ntp['last_success']);
+        $ntp['last_attempt_display'] = icct_nms_protocol_time($ntp['last_attempt']);
         $sample = $ntp['sample'] ?? [];
         $rows[] = [
             'source' => 'NTP', 'name' => 'Collection status', 'units' => '—',
@@ -69,12 +69,12 @@ function icct_nms_device_live_readings($host)
             'source' => 'NetFlow / IPFIX', 'name' => 'Flow collection', 'units' => '—',
             'reading' => !$enabled ? 'Disabled' : ($live['flows']
                 ? $live['flows'] . ' flows in the last 5 minutes; latest ' .
-                    icct_nms_display_time((int) $live['latest_epoch'])
+                    icct_nms_protocol_time((int) $live['latest_epoch'])
                 : ($live['health'] ?? 'Not collected')),
             'alarm_enabled' => '—',
         ];
         $rows[] = ['source'=>'NetFlow / IPFIX', 'name'=>'Last report date and time', 'units'=>'—',
-            'reading'=>!empty($live['observed_epoch']) ? icct_nms_display_time((int) $live['observed_epoch']) : '—', 'alarm_enabled'=>'—'];
+            'reading'=>!empty($live['observed_epoch']) ? icct_nms_protocol_time((int) $live['observed_epoch']) : '—', 'alarm_enabled'=>'—'];
         foreach (icct_nms_netflow_metrics() as $metric => [$label, $unit]) {
             $value = $live['values'][$metric] ?? null;
             $rows[] = [

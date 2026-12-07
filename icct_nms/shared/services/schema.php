@@ -12,6 +12,16 @@ function icct_nms_schema_install()
             );
         }
     }
+    if (!db_fetch_cell("SHOW COLUMNS FROM plugin_icct_nms_netflow_files LIKE 'payload_key'")) {
+        icct_nms_schema_execute(
+            'ALTER TABLE plugin_icct_nms_netflow_files ADD payload_key CHAR(64) DEFAULT NULL',
+        );
+    }
+    if (!db_fetch_cell("SHOW INDEX FROM plugin_icct_nms_netflow_files WHERE Key_name='capture_payload'")) {
+        icct_nms_schema_execute(
+            'ALTER TABLE plugin_icct_nms_netflow_files ADD UNIQUE KEY capture_payload(payload_key)',
+        );
+    }
     $metaValue = db_fetch_row("SHOW COLUMNS FROM plugin_icct_nms_meta LIKE 'meta_value'");
     if (strtolower($metaValue['Type'] ?? '') === 'text') {
         icct_nms_schema_execute('ALTER TABLE plugin_icct_nms_meta MODIFY meta_value MEDIUMTEXT NOT NULL');
