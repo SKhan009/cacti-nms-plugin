@@ -15,7 +15,8 @@ function icct_nms_netflow_native_input(int $id): array
     $collectorOk = in_array($health['health'], ['Receiving', 'Waiting for flows'], true) && $health['listener_status'] === 'Running';
     $values = ['collector_ok' => $collectorOk ? 1 : 0,
         'flow_age' => $health['last_data_epoch'] > 0 ? max(0, time() - $health['last_data_epoch']) : null];
-    if ($collectorOk && $reading['flows'] > 0) {
+    // A receiver error cannot invalidate records that were already imported.
+    if ($reading['flows'] > 0) {
         $values += $reading['values'];
         $values['distributed_syn'] = $values['distributed_syn_rate'] ?? null;
         unset($values['distributed_syn_rate']);

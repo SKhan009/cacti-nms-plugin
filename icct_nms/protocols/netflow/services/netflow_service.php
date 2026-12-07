@@ -568,7 +568,7 @@ function icct_nms_netflow_read($id, $input)
     $reception = icct_nms_netflow_reception($id);
     return [
         'totals' => $totals,
-        'live_readings' => $live ? icct_nms_netflow_native_current($id) : null,
+        'live_readings' => $live ? icct_nms_netflow_native_current($id, false) : null,
         'rankings' => $rankings,
         'chart' => $chart,
         'chart_interval' => $chartInterval,
@@ -705,7 +705,7 @@ function icct_nms_netflow_sample_hash(array $assignment): string
         'exporter_address','version','sampling_rate','collector','port','lan_cidrs','wan_interfaces'
     ])), JSON_THROW_ON_ERROR));
 }
-function icct_nms_netflow_native_current(int $id): array
+function icct_nms_netflow_native_current(int $id, bool $requireFresh = true): array
 {
     $empty = ['values'=>[], 'flows'=>0, 'latest_epoch'=>0, 'observed_epoch'=>null, 'health'=>'Not collected'];
     $host = db_fetch_row_prepared("SELECT disabled,deleted FROM host WHERE id=?", [$id]);
@@ -716,11 +716,13 @@ function icct_nms_netflow_native_current(int $id): array
     if (!$raw) return $empty;
     $sample = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
     if (($sample['configuration'] ?? '') !== icct_nms_netflow_sample_hash($assignment)) return array_replace($empty, ['health'=>'Settings changed']);
-    $step = icct_nms_netflow_sample_interval($id);
-    $age = time() - (int) ($sample['observed_epoch'] ?? 0);
-    if ($age < 0 || $age > 2 * $step + 30) return array_replace($empty, ['health'=>'Stale', 'observed_epoch'=>$sample['observed_epoch'] ?? null]);
+    if ($requireFresh) {
+        $step = icct_nms_netflow_sample_interval($id);
+        $age = time() - (int) ($sample['observed_epoch'] ?? 0);
+        if ($age < 0 || $age > 2 * $step + 30) return array_replace($empty, ['health'=>'Stale', 'observed_epoch'=>$sample['observed_epoch'] ?? null]);
+    }
     $sample['values']['distributed_syn_rate'] = $sample['values']['distributed_syn'] ?? null;
-    if (empty($sample['values']['collector_ok'])) $sample['flows'] = 0;
+    $sample['flows'] = (int) ($sample['values']['flows'] ?? 0);
     unset($sample['configuration']);
     return $sample;
 }

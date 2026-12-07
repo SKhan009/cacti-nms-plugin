@@ -18,7 +18,6 @@
         </div>
     </div>
     <p id="netflow-configuration"></p>
-    <p id="netflow-last-report" role="status">Last report date and time: —</p>
     <p
         id="netflow-feedback"
         role="alert"></p>

@@ -7,6 +7,10 @@ try {
     if ((int) db_fetch_cell("SELECT status FROM plugin_config WHERE directory='icct_nms'") !== 1) {
         throw new RuntimeException('ICCT NMS is not enabled. Review the Cacti installation log.');
     }
+    if (!db_fetch_cell("SHOW COLUMNS FROM plugin_icct_nms_netflow_files LIKE 'payload_key'") ||
+        !db_fetch_cell("SHOW INDEX FROM plugin_icct_nms_netflow_files WHERE Key_name='capture_payload' AND Non_unique=0 AND Column_name='payload_key'")) {
+        throw new RuntimeException('NetFlow capture schema upgrade is incomplete. Check the Cacti database log for the migration error.');
+    }
     foreach (['ntp', 'netflow'] as $protocol) {
         require_once dirname(__DIR__, 2) . '/protocols/' . $protocol . '/services/' . $protocol . '_templates.php';
         $hash = 'icct_nms_' . $protocol . '_template_hash';

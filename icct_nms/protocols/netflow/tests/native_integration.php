@@ -61,12 +61,20 @@ check(abs($current['values']['bandwidth']-$values['bandwidth'])<0.00001 && $curr
 $report=icct_nms_netflow_read($id,['live'=>'1','hours'=>'24']);
 check($report['live_readings']['observed_epoch']===$current['observed_epoch'],'API report timestamp differs from poller sample');
 check((int)$report['rows'][0]['received_epoch']>0,'History report lacks collection timestamp');
+db_execute_prepared("UPDATE plugin_icct_nms_netflow_state SET status='error' WHERE host_id=?", [$id]);
+$withError = icct_nms_netflow_native_input($id);
+check($withError['collector_ok'] === 0 && $withError['flows'] === 1 &&
+    abs($withError['bandwidth'] - $values['bandwidth']) < 0.00001, 'Import error discarded already stored traffic');
+db_execute_prepared("UPDATE plugin_icct_nms_netflow_state SET status='ok' WHERE host_id=?", [$id]);
+icct_nms_netflow_native_input($id);
+
 $sampleKey='netflow_sample_'.$id;
 $raw=db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',[$sampleKey]);
 $sample=json_decode($raw,true);$sample['observed_epoch']=time()-100;
 db_execute_prepared('UPDATE data_template_data SET rrd_step=30 WHERE local_data_id=?',[$b['local_data_id']]);
 db_execute_prepared('UPDATE plugin_icct_nms_meta SET meta_value=? WHERE meta_key=?',[json_encode($sample),$sampleKey]);
 check(icct_nms_netflow_native_current($id)['health']==='Stale','Freshness ignored native source interval');
+check(icct_nms_netflow_native_current($id, false)['flows'] === 1, 'NetFlow display lost the latest poll sample');
 db_execute_prepared('UPDATE data_template_data SET rrd_step=300 WHERE local_data_id=?',[$b['local_data_id']]);
 check(icct_nms_netflow_native_current($id)['health']==='Receiving','Freshness did not follow changed interval');
 db_execute_prepared('UPDATE plugin_icct_nms_meta SET meta_value=? WHERE meta_key=?',[$raw,$sampleKey]);

@@ -193,9 +193,7 @@
     });
     chartObserver.observe(historicalChart);
     function render(data) {
-        document.querySelector('#netflow-health').textContent =
-            data.health +
-            (data.last_data_epoch ? ' · Last received ' + date(data.last_data_epoch) : '');
+        document.querySelector('#netflow-health').textContent = data.health;
         document.querySelector('#netflow-health').className =
             'netflow-health ' + (data.health === 'Receiving' ? 'online' : '');
         const report = data.live_readings?.observed_epoch;
@@ -203,8 +201,6 @@
             graphReport = report;
             document.dispatchEvent(new CustomEvent('icct-netflow-graphs-updated'));
         }
-        section.querySelector('#netflow-last-report').textContent = 'Last report date and time: ' +
-            (report ? date(report) : 'Not reported');
         const a = data.assignment;
         document.querySelector('#netflow-configuration').textContent = a
             ? (data.loopback_exporter ? 'Local loopback exporter ' : 'Exporter ') +
@@ -216,7 +212,9 @@
               ' · ' +
               (Number(a.version) === 10 ? 'IPFIX' : 'NetFlow v' + a.version)
             : 'Configure NetFlow under Protocol Config to associate this device with an exporter.';
-        feedback.textContent = data.error || '';
+        feedback.textContent = data.error || (data.health === 'Waiting for flows'
+            ? 'The collector is waiting for flow records from the configured exporter.'
+            : '');
         if (activeView === 'overview') renderOverview(data);
         if (activeView === 'breakdown') renderBreakdown(data);
         if (activeView === 'records') renderRecords(data);
@@ -225,9 +223,9 @@
     function renderOverview(data) {
         const live = data.live_readings;
         const liveStatus = document.querySelector('#netflow-live-status');
-        const liveSummary = (live?.observed_epoch ? 'Cacti report ' + date(live.observed_epoch) + ' · ' : '') +
-            (live?.health || 'Not collected') +
-            (live?.flows ? ' · ' + number(live.flows) + ' flow records in the last 5 minutes · Latest flow ' + date(live.latest_epoch) : '');
+        const liveSummary = live?.flows
+            ? number(live.flows) + ' flow records in the latest Cacti sample'
+            : (live?.observed_epoch ? 'No flow records in the latest Cacti sample.' : 'No Cacti sample recorded.');
         if (liveStatus.textContent !== liveSummary) liveStatus.textContent = liveSummary;
         section.querySelectorAll('[data-netflow-live]').forEach((reading) => {
             const value = numeric(live?.values?.[reading.dataset.netflowLive]);
