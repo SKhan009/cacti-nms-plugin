@@ -6,6 +6,7 @@ Requires=icct-nms-netflow.service
 
 [Service]
 Type=simple
+EnvironmentFile=-/etc/sysconfig/icct-nms-local-exporter
 ExecStart=/bin/bash /usr/local/libexec/icct-nms-local-exporter.sh
 RuntimeDirectory=icct-nms-local-exporter
 RuntimeDirectoryMode=0700

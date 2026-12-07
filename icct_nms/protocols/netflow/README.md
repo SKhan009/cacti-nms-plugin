@@ -13,3 +13,28 @@ Upgrade adds native objects without deleting exporter assignments, flow history 
 ## Verification
 
 Run `tests/native_integration.php` and `tests/automation_integration.php` with explicit `--cacti-root` and `--database` arguments pointing to a marked disposable Cacti database. These exercise native provisioning, decoded traffic, graph rendering, alarm raise/unknown/recovery, freshness, and device type/network onboarding. `tests/integration.php` additionally accepts `--captures` for four-format wire captures. Never run these fixtures against production.
+
+### Test local export on a RHEL collector
+
+The optional local exporter measures traffic visible on one interface of the
+collector itself. Use a dedicated Cacti test device with NetFlow v9, collector
+address `127.0.0.1`, collector port `22066` and exporter address `127.0.0.77`.
+Leave the remote exporter's assignment on its existing port.
+
+Set `ICCT_NETFLOW_INTERFACE` in `/etc/sysconfig/icct-nms-local-exporter` to the
+interface being tested. The VM default is `enp0s8`. The exporter sends to
+loopback, and `ICCT_NETFLOW_LOCAL_PORT` defaults to `22066`.
+
+Run from the installed plugin's `protocols/netflow/rhel` directory:
+
+```sh
+sudo install -D -m 0755 local_exporter.sh /usr/local/libexec/icct-nms-local-exporter.sh
+sudo install -m 0644 icct-nms-local-exporter.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl restart icct-nms-local-exporter.service
+```
+
+Generate normal traffic on the chosen interface and check the test device
+after a capture rotation and a Cacti poll. For a remote device, configure its
+actual NetFlow exporter to send to the collector's reachable address. Local
+export does not measure traffic on the remote device.
