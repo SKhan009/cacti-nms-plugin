@@ -27,3 +27,73 @@ function icct_nms_ntp_filter_device_graphs(int $id, array $graphs): array
     }
     return $visible;
 }
+
+function icct_nms_ntp_graph_ranges(): array
+{
+    return ['1h' => ['1 hour', 3600], '24h' => ['24 hours', 86400], '7d' => ['7 days', 604800], '30d' => ['30 days', 2592000]];
+}
+
+/** Summarize the visible native graph data source in the selected time window. */
+function icct_nms_ntp_graph_readings(int $id, string $range): array
+{
+    global $config;
+    require_once __DIR__ . '/../../../shared/services/native_rrd.php';
+    require_once $config['base_path'] . '/lib/rrd.php';
+    $binding = icct_nms_ntp_binding($id);
+    $sourceId = (int) ($binding['local_data_id'] ?? 0);
+    if (!$sourceId) {
+        return [];
+    }
+    $graphs = icct_nms_ntp_filter_device_graphs($id, icct_nms_device_graphs($id));
+    $visible = array_column(array_filter($graphs, static fn ($graph) => !empty($graph['ntp_graph'])), 'local_graph_id');
+    if (!$visible) {
+        return [];
+    }
+    $metrics = db_fetch_assoc_prepared(
+        'SELECT DISTINCT dtr.data_source_name FROM graph_templates_item gti ' .
+        'JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id WHERE dtr.local_data_id=? ' .
+        'AND dtr.data_source_name IN (\'offset_ms\',\'jitter_ms\',\'peer_delay_ms\') ' .
+        'AND gti.local_graph_id IN (' . implode(',', array_fill(0, count($visible), '?')) . ')',
+        array_merge([$sourceId], $visible),
+    );
+    if (!$metrics) {
+        return [];
+    }
+
+    $end = time();
+    $start = $end - (icct_nms_ntp_graph_ranges()[$range][1] ?? 3600);
+    $step = icct_nms_ntp_data_source_interval($id);
+    $path = get_data_source_path($sourceId, true);
+    if (!$path) {
+        return [];
+    }
+    $fetch = icct_nms_rrd_fetch($sourceId, $start, $end, 0, true, $path);
+    $recentFetch = icct_nms_rrd_fetch($sourceId, $end - 3 * $step, $end, $step, true, $path);
+    $readings = [];
+    foreach (array_column($metrics, 'data_source_name') as $metric) {
+        $column = array_search($metric, $fetch['data_source_names'] ?? [], true);
+        $recentColumn = array_search($metric, $recentFetch['data_source_names'] ?? [], true);
+        $points = icct_nms_ntp_graph_points($column === false ? [] : ($fetch['values'][$column] ?? []), $start, $end);
+        $recent = icct_nms_ntp_graph_points(
+            $recentColumn === false ? [] : ($recentFetch['values'][$recentColumn] ?? []),
+            $end - 2 * $step,
+            $end,
+        );
+        $points = array_filter($points, static fn ($point) => $point !== null);
+        $last = $recent ? $recent[array_key_last($recent)] : null;
+        $readings[$metric] = [
+            'current' => is_numeric($last) ? sprintf('%.3F ms', $last) : 'Unavailable',
+            'minimum' => $points ? sprintf('%.3F ms', min($points)) : '—',
+            'average' => $points ? sprintf('%.3F ms', array_sum($points) / count($points)) : '—',
+            'maximum' => $points ? sprintf('%.3F ms', max($points)) : '—',
+        ];
+    }
+    return $readings;
+}
+
+function icct_nms_ntp_graph_points(array $points, int $start, int $end): array
+{
+    $points = array_filter($points, static fn ($time) => $time >= $start && $time <= $end, ARRAY_FILTER_USE_KEY);
+    ksort($points, SORT_NUMERIC);
+    return array_map(static fn ($value) => is_numeric($value) && is_finite((float) $value) ? (float) $value : null, $points);
+}

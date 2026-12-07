@@ -2,6 +2,7 @@
     'use strict';
     const table = document.querySelector('#device-live-readings');
     const ntpPanel = document.querySelector('#view-ntp');
+    const ntpOverview = ntpPanel?.querySelector('[data-ntp-overview]');
     const graphPanel = document.querySelector('#view-graphs');
     const hasNtpGraphs = !!graphPanel?.querySelector('[data-ntp-graph]');
     if (!table && !ntpPanel && !hasNtpGraphs) return;
@@ -12,7 +13,7 @@
     const active = () => !document.hidden &&
         ((table && !document.querySelector('#view-fcaps').hidden) ||
             (ntpPanel && !ntpPanel.hidden &&
-                !!ntpPanel.querySelector('[data-ntp-live="offset_ms"], #ntp-history-results')) ||
+                (ntpOverview || ntpPanel.querySelector('#ntp-history-results'))) ||
             (hasNtpGraphs && !graphPanel.hidden));
     const display = (value) => value === null || value === undefined || value === '' ? '—' : String(value);
     function renderRows(rows) {
@@ -115,6 +116,10 @@
         try {
             const query = new URLSearchParams({ id: deviceId, fragment: 'live_readings' });
             if (!table || document.querySelector('#view-fcaps').hidden) query.set('scope', 'ntp');
+            if (ntpOverview && !ntpPanel.hidden) {
+                query.set('scope', 'ntp_overview');
+                query.set('ntp_range', ntpOverview.dataset.ntpRange);
+            }
             const response = await fetch('inventory/controllers/device.php?' + query, {
                 credentials: 'same-origin',
                 cache: 'no-store',
@@ -126,6 +131,15 @@
             if (!response.ok) throw new Error(data.error || 'Unable to refresh readings.');
             if (data.rows) renderRows(data.rows);
             renderNtp(data.ntp);
+            if (ntpOverview && data.overview) {
+                for (const field of ntpOverview.querySelectorAll('[data-ntp-overview-value]')) {
+                    field.textContent = data.overview[field.dataset.ntpOverviewValue] ?? '';
+                }
+                for (const field of ntpOverview.querySelectorAll('[data-ntp-performance]')) {
+                    const [metric, statistic] = field.dataset.ntpPerformance.split('.');
+                    field.textContent = data.performance?.[metric]?.[statistic] ?? 'Unavailable';
+                }
+            }
             refreshNtpGraphs(data.ntp);
             await refreshNtpHistory(data.ntp);
         } catch (error) {

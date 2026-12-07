@@ -3,8 +3,7 @@ $historySettings = [
     'NTP collection' => icct_backend_protocol_enabled($id, 'ntp') ? 'Enabled' : 'Disabled',
     'Collection method' => icct_nms_ntp_methods()[$ntpAssignment['method']],
     'Collection timeout' => (int) $ntpAssignment['timeout'] . ' seconds',
-    'Collection interval' => (int) $ntpAssignment['interval_seconds']
-        ? (int) $ntpAssignment['interval_seconds'] . ' seconds' : 'Every Cacti poll',
+    'Collection interval' => icct_nms_ntp_data_source_interval((int) $id) . ' seconds',
 ];
 if (icct_nms_ntp_effective_method($ntpAssignment) === 'udp') {
     $historySettings['NTP server'] = $ntpAssignment['server_address']

@@ -14,3 +14,31 @@ echo "PASS: snapshot clocks, UTC formatting, missing readings and Direct NTP ups
 $failed = icct_nms_ntp_summary(null, ['method'=>'udp','measured_host'=>'old-ntp.example','error'=>'UDP timeout'], ['method'=>'local','hostname'=>'new-target']);
 if ($failed['target'] !== 'old-ntp.example' || $failed['explanation'] !== 'UDP timeout' ||
     $failed['target_time'] !== 'Not reported') throw new Exception('Failed historical attempt lost its target or diagnostic');
+
+require_once __DIR__ . '/../services/ntp_overview.php';
+require_once __DIR__ . '/../services/ntp_graph_view.php';
+$overview = icct_nms_ntp_overview_values([
+    'status' => 'Synchronized',
+    'attempted_epoch' => 1700000000,
+    'sample' => [
+        'collection_method' => 'udp',
+        'server_sent_epoch' => 1700000000.002,
+        'reference_epoch' => 1699999988,
+        'server_address' => '192.0.2.10',
+        'stratum' => 3,
+        'offset_ms' => 2.0,
+        'peer_delay_ms' => 1.28,
+        'poll_exponent' => 6,
+    ],
+], ['method' => 'udp']);
+if ($overview['device_time'] !== '03:43:20.002 AM · 15 Nov 2023 · IST +05:30 / 10:13:20.002 PM · 14 Nov 2023 · UTC' ||
+    $overview['offset'] !== '+2.000 ms' || $overview['delay'] !== '1.280 ms' ||
+    $overview['poll'] !== '64 seconds' || $overview['reference_age'] !== '12 seconds before the reported device time' ||
+    $overview['jitter'] !== 'Not reported' || $overview['source_time'] !== 'Not reported' ||
+    $overview['endpoint_status'] !== 'Responded') {
+    throw new RuntimeException('NTP overview lost a recorded value or implied an unmeasured field.');
+}
+if (icct_nms_ntp_graph_points([300 => 9, 200 => 'U', 100 => '0', 50 => 20], 100, 200) !== [100 => 0.0, 200 => null]) {
+    throw new RuntimeException('Graph readings lost zero, used out-of-range points, or changed an unknown reading.');
+}
+echo "PASS: NTP overview measurements and in-range graph readings.\n";

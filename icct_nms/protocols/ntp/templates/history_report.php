@@ -11,18 +11,30 @@ if ($context) {
         default => $context['device_address'] ?? null,
     };
 }
-$reportSummary = icct_nms_ntp_summary($sample, $attempt, $ntpAssignment);
+$historicEndpoint = $context ? array_replace($ntpAssignment, [
+    'server_address' => $context['server_address'] ?? '',
+    'server_port' => $context['server_port'] ?? 123,
+    'hostname' => $context['device_address'] ?? '',
+    'method' => $method,
+]) : ['method' => $method, 'hostname' => ''];
+$reportSummary = icct_nms_ntp_summary($sample, $attempt, $historicEndpoint);
+$historicReading = icct_nms_ntp_overview_values([
+    'status' => $observation['status'], 'sample' => $sample,
+    'attempted_epoch' => $context['attempted_epoch'] ?? null,
+], $historicEndpoint);
 $readingId = 'ntp-history-report-' . (int) $observation['id'];
 $reportFields = [
     'Monitored device / server' => $reportSummary['target'],
-    'Time received from' => $reportSummary['source'],
-    'Device time' => $reportSummary['target_time'],
-    'Source time' => $reportSummary['source_time'],
+    'NTP server' => trim($historicReading['endpoint'] . ' ' . $historicReading['port']) ?: 'Not recorded',
+    'Device time at poll' => $historicReading['device_time'],
+    'Upstream reference time' => $historicReading['source_time'],
     'Collection method' => icct_nms_ntp_methods()[$method] ?? 'Not reported',
-    'Last clock update' => $reportSummary['reference_time'],
-    'Clock offset (ms)' => isset($sample['offset_ms']) ? number_format($sample['offset_ms'], 3) : 'Not reported',
-    'Jitter (ms)' => isset($sample['jitter_ms']) ? number_format($sample['jitter_ms'], 3) : 'Not reported',
-    'Round-trip delay (ms)' => isset($sample['peer_delay_ms']) ? number_format($sample['peer_delay_ms'], 3) : 'Not reported',
+    'Last synchronization update' => $historicReading['reference'],
+    'Clock offset' => $historicReading['offset'],
+    'Jitter' => $historicReading['jitter'],
+    'Round-trip delay' => $historicReading['delay'],
+    'Device stratum' => $historicReading['stratum'],
+    'Reported NTP poll interval' => $historicReading['poll'],
 ];
 ?>
 <details class="device-record-item" name="ntp-history-records">

@@ -28,14 +28,23 @@ if (($_GET['fragment'] ?? '') === 'live_readings' && $_SERVER['REQUEST_METHOD'] 
         icct_nms_backend();
         $id = icct_nms_id($_GET['id'] ?? 0);
         $host = icct_nms_device($id);
-        if (($_GET['scope'] ?? '') === 'ntp') {
-            $ntp = icct_nms_ntp_assignment($id) ? icct_nms_ntp_current($id) : null;
+        $scope = $_GET['scope'] ?? '';
+        if (in_array($scope, ['ntp', 'ntp_overview'], true)) {
+            $assignment = icct_nms_ntp_assignment($id);
+            $ntp = $assignment ? icct_nms_ntp_current($id) : null;
             if ($ntp !== null) {
                 $ntp['readings'] = icct_nms_ntp_reading_values($ntp);
                 $ntp['last_success_display'] = icct_nms_protocol_time($ntp['last_success']);
                 $ntp['last_attempt_display'] = icct_nms_protocol_time($ntp['last_attempt']);
             }
             $result = ['ntp' => $ntp];
+            if ($ntp !== null && $scope === 'ntp_overview') {
+                require_once dirname(__DIR__, 2) . '/protocols/ntp/services/ntp_overview.php';
+                require_once dirname(__DIR__, 2) . '/protocols/ntp/services/ntp_graph_view.php';
+                $range = $_GET['ntp_range'] ?? '';
+                $result['overview'] = icct_nms_ntp_overview($id, $ntp, $assignment);
+                $result['performance'] = icct_nms_ntp_graph_readings($id, is_string($range) ? $range : '');
+            }
         } else {
             require_once dirname(__DIR__, 2) . '/inventory/services/live_readings.php';
             $result = icct_nms_device_live_readings($host);
