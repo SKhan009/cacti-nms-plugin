@@ -34,8 +34,8 @@ function icct_nms_ntp_graph_ranges(): array
     return ['1h' => ['1 hour', 3600], '24h' => ['24 hours', 86400], '7d' => ['7 days', 604800], '30d' => ['30 days', 2592000]];
 }
 
-/** Summarize the visible native graph data source in the selected time window. */
-function icct_nms_ntp_graph_readings(int $id, string $range): array
+/** Load the device's bound RRD and map only graphs visible to the operator. */
+function icct_nms_ntp_graph_archive(int $id, int $start, int $end): array
 {
     global $config;
     require_once __DIR__ . '/../../../shared/services/native_rrd.php';
@@ -52,31 +52,52 @@ function icct_nms_ntp_graph_readings(int $id, string $range): array
     }
     $metrics = db_fetch_assoc_prepared(
         'SELECT dtr.data_source_name, MIN(gti.local_graph_id) AS graph_id FROM graph_templates_item gti ' .
-        'JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id WHERE dtr.local_data_id=? ' .
-        'AND dtr.data_source_name IN (\'offset_ms\',\'jitter_ms\',\'peer_delay_ms\') ' .
-        'AND gti.local_graph_id IN (' . implode(',', array_fill(0, count($visible), '?')) . ') GROUP BY dtr.data_source_name',
-        array_merge([$sourceId], $visible),
+        'JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id ' .
+        'JOIN data_local dl ON dl.id=dtr.local_data_id AND dl.host_id=? ' .
+        'JOIN data_template_data dtd ON dtd.local_data_id=dl.id ' .
+        'JOIN data_input di ON di.id=dtd.data_input_id AND di.hash=? ' .
+        'WHERE dtr.local_data_id=? AND gti.local_graph_id IN (' .
+        implode(',', array_fill(0, count($visible), '?')) . ') GROUP BY dtr.data_source_name',
+        array_merge([$id, icct_nms_ntp_template_hash('input'), $sourceId], $visible),
     );
     if (!$metrics) {
         return [];
     }
 
-    $end = time();
-    $start = $end - (icct_nms_ntp_graph_ranges()[$range][1] ?? 3600);
     $path = get_data_source_path($sourceId, true);
     if (!$path) {
         return [];
     }
     $fetch = icct_nms_rrd_fetch($sourceId, $start, $end, 0, true, $path);
-    $readings = [];
+    $archive = [];
+    $definitions = icct_nms_ntp_metrics();
     foreach ($metrics as $mapping) {
         $metric = $mapping['data_source_name'];
+        if (!isset($definitions[$metric])) {
+            continue;
+        }
         $column = array_search($metric, $fetch['data_source_names'] ?? [], true);
-        $points = icct_nms_ntp_graph_points($column === false ? [] : ($fetch['values'][$column] ?? []), $start, $end);
+        $archive[$metric] = [
+            'graph_id' => (int) $mapping['graph_id'],
+            'points' => icct_nms_ntp_graph_points($column === false ? [] : ($fetch['values'][$column] ?? []), $start, $end),
+        ];
+    }
+    return array_replace(array_intersect_key($definitions, $archive), $archive);
+}
+
+/** Summarize the visible native graph data source in the selected time window. */
+function icct_nms_ntp_graph_readings(int $id, string $range): array
+{
+    $end = time();
+    $start = $end - (icct_nms_ntp_graph_ranges()[$range][1] ?? 3600);
+    $archive = icct_nms_ntp_graph_archive($id, $start, $end);
+    $readings = [];
+    foreach (array_intersect_key($archive, array_flip(['offset_ms', 'jitter_ms', 'peer_delay_ms'])) as $metric => $series) {
+        $points = $series['points'];
         $points = array_filter($points, static fn ($point) => $point !== null);
         $lastInRange = array_key_last($points);
         $readings[$metric] = [
-            'graph_id' => (int) $mapping['graph_id'],
+            'graph_id' => $series['graph_id'],
             'last_recorded' => $lastInRange === null ? 'Unavailable' : sprintf('%.3F ms', $points[$lastInRange]),
             'recorded_at' => icct_nms_ntp_report_time($lastInRange),
             'minimum' => $points ? sprintf('%.3F ms', min($points)) : '—',

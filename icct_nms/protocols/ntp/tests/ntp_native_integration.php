@@ -119,6 +119,16 @@ foreach ($allGraphs as $row) {
     nativeCheck(is_string($rendered) && str_starts_with($rendered, "\x89PNG\r\n\x1a\n"), 'Metric graph failed: ' . $row['local_graph_id']);
 }
 echo "PASS: Cacti RRD creation, numeric updates, all future metric fields and native graph PNG rendering.\n";
+require_once __DIR__ . '/../../../graphs/services/graph_service.php';
+require_once __DIR__ . '/../services/ntp_graph_view.php';
+$archive = icct_nms_ntp_graph_archive($id, $epoch - 3 * $step, $epoch);
+$offsetSeries = $archive['offset_ms'] ?? [];
+nativeCheck(in_array($offsetSeries['graph_id'] ?? 0, array_map('intval', $graphIds), true),
+    'History did not resolve a graph bound to the native NTP data input.');
+$offsetPoints = array_filter($offsetSeries['points'] ?? [], static fn ($value) => $value !== null);
+nativeCheck($offsetPoints && abs(end($offsetPoints) - $values['offset_ms']) < 0.001,
+    'History did not return the real clock offset from the device RRD.');
+
 $count = (int) db_fetch_cell_prepared('SELECT COUNT(*) FROM plugin_icct_nms_ntp_monitor_history WHERE host_id=?', [$id]);
 icct_nms_ntp_native_input($id);
 nativeCheck((int) db_fetch_cell_prepared('SELECT COUNT(*) FROM plugin_icct_nms_ntp_monitor_history WHERE host_id=?', [$id]) === $count, 'Duplicate collection within native poll cycle');

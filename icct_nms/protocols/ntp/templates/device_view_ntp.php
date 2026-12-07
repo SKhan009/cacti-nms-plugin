@@ -155,6 +155,9 @@ if ($ntpAssignment) {
             <?php if ($ntpHistoryError !== ''): ?>
                 <p role="alert"><?= icct_nms_h($ntpHistoryError) ?></p>
             <?php endif; ?>
+            <?php if ($ntpHistoryError === ''): ?>
+                <?php require __DIR__ . '/history_graph_readings.php'; ?>
+            <?php endif; ?>
             <?php if ($ntpHistory): ?>
                 <div class="device-record-list ntp-report-list">
                     <?php foreach ($ntpHistory as $observation):
