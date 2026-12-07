@@ -6,9 +6,10 @@ $graphReadings = icct_nms_ntp_graph_readings((int) $id, $range);
 ?>
 <section class="syslog-detail-panel ntp-overview-card" data-ntp-overview data-ntp-range="<?= icct_nms_h($range) ?>">
     <h3>Time synchronization</h3>
-    <p>Last polled <strong data-ntp-overview-value="polled"><?= icct_nms_h($overview['polled']) ?></strong>
+    <p class="ntp-last-poll">Last polled <strong class="ntp-time-lines" data-ntp-overview-value="polled"><?= icct_nms_h($overview['polled']) ?></strong>
         · Cacti data source every <?= icct_nms_ntp_data_source_interval((int) $id) ?> seconds</p>
     <p id="ntp-live-refresh-status" role="status"></p>
+    <p class="ntp-reading-notice" data-ntp-overview-value="reading_notice"><?= icct_nms_h($overview['reading_notice']) ?></p>
     <p role="alert" data-ntp-live="error" <?= $ntpCurrent['error'] === '' ? 'hidden' : '' ?>><?= icct_nms_h($ntpCurrent['error']) ?></p>
     <dl class="ntp-clock-grid">
         <?php foreach ([
@@ -24,7 +25,7 @@ $graphReadings = icct_nms_ntp_graph_readings((int) $id, $range);
         ] as $field => $label): ?>
             <div>
                 <dt><?= icct_nms_h($label) ?></dt>
-                <dd data-ntp-overview-value="<?= $field ?>"><?= icct_nms_h($overview[$field]) ?></dd>
+                <dd class="ntp-time-lines" data-ntp-overview-value="<?= $field ?>"><?= icct_nms_h($overview[$field]) ?></dd>
                 <?php if ($field === 'reference'): ?>
                     <small data-ntp-overview-value="reference_age"><?= icct_nms_h($overview['reference_age']) ?></small>
                 <?php endif; ?>
@@ -58,10 +59,13 @@ $graphReadings = icct_nms_ntp_graph_readings((int) $id, $range);
             <article>
                 <h4><?= icct_nms_h($label) ?></h4>
                 <dl>
-                    <?php foreach (['current' => 'Current', 'minimum' => 'Minimum', 'average' => 'Average', 'maximum' => 'Maximum'] as $key => $caption): ?>
-                        <div><dt><?= $caption ?></dt><dd data-ntp-performance="<?= $metric ?>.<?= $key ?>"><?= icct_nms_h($graphReadings[$metric][$key] ?? 'Unavailable') ?></dd></div>
+                    <?php foreach (['current' => 'Latest recent', 'last_recorded' => 'Last in range', 'recorded_at' => 'Recorded at', 'minimum' => 'Minimum', 'average' => 'Average', 'maximum' => 'Maximum'] as $key => $caption): ?>
+                        <div><dt><?= $caption ?></dt><dd class="ntp-time-lines" data-ntp-performance="<?= $metric ?>.<?= $key ?>"><?= icct_nms_h($graphReadings[$metric][$key] ?? 'Unavailable') ?></dd></div>
                     <?php endforeach; ?>
                 </dl>
+                <?php if (!empty($graphReadings[$metric]['graph_id'])): ?>
+                    <a href="<?= icct_nms_h($config['url_path']) ?>graph.php?action=view&amp;local_graph_id=<?= $graphReadings[$metric]['graph_id'] ?>">Open Cacti graph</a>
+                <?php endif; ?>
             </article>
         <?php endforeach; ?>
     </div>

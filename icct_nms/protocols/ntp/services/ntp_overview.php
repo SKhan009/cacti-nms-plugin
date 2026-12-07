@@ -3,6 +3,11 @@
 require_once __DIR__ . '/ntp_history.php';
 require_once __DIR__ . '/ntp_metrics.php';
 
+function icct_nms_ntp_report_time($value): string
+{
+    return implode("\n", array_reverse(explode(' / ', icct_nms_protocol_time($value))));
+}
+
 /** Format one recorded observation for both the overview and History. */
 function icct_nms_ntp_overview_values(array $current, array $device): array
 {
@@ -19,8 +24,8 @@ function icct_nms_ntp_overview_values(array $current, array $device): array
         if (!$date) {
             return 'Not reported';
         }
-        return $date->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('h:i:s.v A · d M Y · T P') .
-            ' / ' . $date->setTimezone(new DateTimeZone('UTC'))->format('h:i:s.v A · d M Y · T');
+        return $date->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('h:i:s.v A T · d M Y') .
+            "\n" . $date->setTimezone(new DateTimeZone('UTC'))->format('h:i:s.v A T · d M Y');
     };
     $metrics = icct_nms_ntp_metric_values($current);
     $offset = $metrics['offset_ms'];
@@ -29,7 +34,7 @@ function icct_nms_ntp_overview_values(array $current, array $device): array
     $endpoint = $direct ? (($sample['server_address'] ?? '') ?: ($device['server_address'] ?? '') ?: ($device['hostname'] ?? ''))
         : ($sample['source_address'] ?? '');
     return [
-        'polled' => icct_nms_protocol_time($attempt),
+        'polled' => icct_nms_ntp_report_time($attempt),
         'device_time' => $clock($deviceTime),
         'source_time' => $clock($sample['source_clock_epoch'] ?? null),
         'reference' => $clock($reference),
@@ -40,7 +45,7 @@ function icct_nms_ntp_overview_values(array $current, array $device): array
         'jitter' => is_numeric($metrics['jitter_ms']) ? sprintf('%.3F ms', $metrics['jitter_ms']) : 'Not reported',
         'delay' => is_numeric($metrics['peer_delay_ms']) ? sprintf('%.3F ms', $metrics['peer_delay_ms']) : 'Unavailable',
         'stratum' => isset($metrics['stratum']) ? (string) $metrics['stratum'] : 'Unavailable',
-        'poll' => is_numeric($pollSeconds) ? $pollSeconds . ' seconds' : 'Not reported',
+        'poll' => is_numeric($pollSeconds) ? $pollSeconds . ((float) $pollSeconds === 1.0 ? ' second' : ' seconds') : 'Not reported',
         'endpoint' => $endpoint ?: 'Not reported',
         'port' => $direct && $endpoint !== '' ? 'UDP ' . (int) ($sample['server_port'] ?? $device['server_port'] ?? 123) : '',
         'endpoint_status' => $sample ? ($direct ? 'Responded' : ($endpoint !== '' ? 'Selected' : 'Not reported')) : $current['status'],
@@ -65,7 +70,12 @@ function icct_nms_ntp_reachability(int $id, array $device): string
 
 function icct_nms_ntp_overview(int $id, array $current, array $device): array
 {
-    $values = icct_nms_ntp_overview_values($current, $device);
+    $last = $current['status'] === 'Stale' ? ($current['last_observation'] ?? null) : null;
+    $values = icct_nms_ntp_overview_values($last ?? $current, $device);
+    $values['reading_notice'] = $last ? 'Showing the last recorded reading. Waiting for a fresh Cacti poll.' : '';
+    if ($last) {
+        $values['endpoint_status'] = 'Stale · last poll replied';
+    }
     $values['reachability'] = icct_nms_ntp_reachability($id, $device);
     return $values;
 }

@@ -31,7 +31,7 @@ $overview = icct_nms_ntp_overview_values([
         'poll_exponent' => 6,
     ],
 ], ['method' => 'udp']);
-if ($overview['device_time'] !== '03:43:20.002 AM · 15 Nov 2023 · IST +05:30 / 10:13:20.002 PM · 14 Nov 2023 · UTC' ||
+if ($overview['device_time'] !== "03:43:20.002 AM IST · 15 Nov 2023\n10:13:20.002 PM UTC · 14 Nov 2023" ||
     $overview['offset'] !== '+2.000 ms' || $overview['delay'] !== '1.280 ms' ||
     $overview['poll'] !== '64 seconds' || $overview['reference_age'] !== '12 seconds before the reported device time' ||
     $overview['jitter'] !== 'Not reported' || $overview['source_time'] !== 'Not reported' ||

@@ -39,10 +39,10 @@ $reportFields = [
 ?>
 <details class="device-record-item" name="ntp-history-records">
     <summary>
-        <span><small>Report date and time</small><?= icct_nms_h(icct_nms_protocol_time($observation['observed_at'])) ?></span>
+        <span><small>Report date and time</small><span class="ntp-time-lines"><?= icct_nms_h(icct_nms_ntp_report_time($observation['observed_at'])) ?></span></span>
         <span><small>Status</small><span class="device-status" data-log-status="<?= icct_nms_h($observation['status']) ?>"><?= icct_nms_h($observation['status']) ?></span></span>
         <?php foreach (array_slice($reportFields, 0, 4, true) as $label => $value): ?>
-        <span><small><?= icct_nms_h($label) ?></small><?= icct_nms_h($value) ?></span>
+        <span><small><?= icct_nms_h($label) ?></small><span class="ntp-time-lines"><?= icct_nms_h($value) ?></span></span>
         <?php endforeach; ?>
     </summary>
     <div class="device-record-body">
@@ -61,7 +61,7 @@ $reportFields = [
                     <h5>Time synchronization details</h5>
                     <dl class="diagnostic-summary-grid">
                         <?php foreach ($reportFields as $label => $value): ?>
-                        <div><dt><?= icct_nms_h($label) ?></dt><dd><?= icct_nms_h($value) ?></dd></div>
+                        <div><dt><?= icct_nms_h($label) ?></dt><dd class="ntp-time-lines"><?= icct_nms_h($value) ?></dd></div>
                         <?php endforeach; ?>
                     </dl>
                 </section>

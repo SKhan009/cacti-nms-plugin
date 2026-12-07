@@ -358,14 +358,19 @@ function icct_nms_ntp_current($id)
     } catch (Throwable $error) {
         return array_replace($out, ['status' => 'Unavailable', 'error' => $error->getMessage()]);
     }
+    $sample = $state['sample_json'] === null ? null : json_decode($state['sample_json'], true, 16, JSON_THROW_ON_ERROR);
     $age = time() - (int) $state['attempted_epoch'];
     if ($age < 0 || $age > icct_nms_ntp_stale_window($device, icct_nms_ntp_data_source_interval((int) $id))) {
         return array_replace($out, [
             'status' => 'Stale',
             'error' => 'No current NTP observation from the assigned collector.',
+            'last_observation' => $sample === null ? null : [
+                'status' => $state['status'],
+                'sample' => $sample,
+                'attempted_epoch' => $out['attempted_epoch'],
+            ],
         ]);
     }
-    $sample = $state['sample_json'] === null ? null : json_decode($state['sample_json'], true, 16, JSON_THROW_ON_ERROR);
     return array_replace($out, [
         'status' => $state['status'],
         'error' => $state['last_error'],

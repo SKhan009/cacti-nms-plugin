@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/ntp_presets.php';
+require_once __DIR__ . '/ntp_overview.php';
 require_once __DIR__ . '/ntp_templates.php';
 
 /** Filter an already ACL-authorized list; never add graphs or change native objects. */
@@ -50,10 +51,10 @@ function icct_nms_ntp_graph_readings(int $id, string $range): array
         return [];
     }
     $metrics = db_fetch_assoc_prepared(
-        'SELECT DISTINCT dtr.data_source_name FROM graph_templates_item gti ' .
+        'SELECT dtr.data_source_name, MIN(gti.local_graph_id) AS graph_id FROM graph_templates_item gti ' .
         'JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id WHERE dtr.local_data_id=? ' .
         'AND dtr.data_source_name IN (\'offset_ms\',\'jitter_ms\',\'peer_delay_ms\') ' .
-        'AND gti.local_graph_id IN (' . implode(',', array_fill(0, count($visible), '?')) . ')',
+        'AND gti.local_graph_id IN (' . implode(',', array_fill(0, count($visible), '?')) . ') GROUP BY dtr.data_source_name',
         array_merge([$sourceId], $visible),
     );
     if (!$metrics) {
@@ -70,7 +71,8 @@ function icct_nms_ntp_graph_readings(int $id, string $range): array
     $fetch = icct_nms_rrd_fetch($sourceId, $start, $end, 0, true, $path);
     $recentFetch = icct_nms_rrd_fetch($sourceId, $end - 3 * $step, $end, $step, true, $path);
     $readings = [];
-    foreach (array_column($metrics, 'data_source_name') as $metric) {
+    foreach ($metrics as $mapping) {
+        $metric = $mapping['data_source_name'];
         $column = array_search($metric, $fetch['data_source_names'] ?? [], true);
         $recentColumn = array_search($metric, $recentFetch['data_source_names'] ?? [], true);
         $points = icct_nms_ntp_graph_points($column === false ? [] : ($fetch['values'][$column] ?? []), $start, $end);
@@ -80,8 +82,13 @@ function icct_nms_ntp_graph_readings(int $id, string $range): array
             $end,
         );
         $points = array_filter($points, static fn ($point) => $point !== null);
+        $recent = array_filter($recent, static fn ($point) => $point !== null);
         $last = $recent ? $recent[array_key_last($recent)] : null;
+        $lastInRange = array_key_last($points);
         $readings[$metric] = [
+            'graph_id' => (int) $mapping['graph_id'],
+            'last_recorded' => $lastInRange === null ? 'Unavailable' : sprintf('%.3F ms', $points[$lastInRange]),
+            'recorded_at' => icct_nms_ntp_report_time($lastInRange),
             'current' => is_numeric($last) ? sprintf('%.3F ms', $last) : 'Unavailable',
             'minimum' => $points ? sprintf('%.3F ms', min($points)) : '—',
             'average' => $points ? sprintf('%.3F ms', array_sum($points) / count($points)) : '—',

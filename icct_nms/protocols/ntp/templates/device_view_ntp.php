@@ -69,9 +69,6 @@ if ($ntpAssignment) {
             <?php foreach ($ntpTabs as $tab => $label): ?>
                 <a href="<?= icct_nms_h($ntpUrl($tab, $ntpFilters)) ?>"
                     <?= $tab === $ntpTab ? 'class="current" aria-current="page"' : '' ?>><?= icct_nms_h($label) ?></a>
-                <?php if ($tab === 'overview' && is_realm_allowed(3)): ?>
-                    <a href="protocols/shared/controllers/protocol.php?id=<?= (int) $id ?>">Configuration</a>
-                <?php endif; ?>
             <?php endforeach; ?>
         </nav>
         <?php if ($ntpTab === 'overview'): ?>
