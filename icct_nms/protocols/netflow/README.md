@@ -16,14 +16,23 @@ Run `tests/native_integration.php` and `tests/automation_integration.php` with e
 
 ### Test local export on a RHEL collector
 
-The optional local exporter measures traffic visible on one interface of the
-collector itself. Use a dedicated Cacti test device with NetFlow v9, collector
-address `127.0.0.1`, collector port `22066` and exporter address `127.0.0.77`.
-Leave the remote exporter's assignment on its existing port.
+The optional local exporter measures traffic visible on a selected interface
+of the collector itself. Save NetFlow v9 in the dedicated Cacti device's Protocol
+Config. Collector Address must resolve to a local IPv4 address. Collector Port
+sets the UDP destination. Exporter Source IP must be local and is the source
+used by the replay tool. Existing remote exporter assignments remain separate.
 
-Set `ICCT_NETFLOW_INTERFACE` in `/etc/sysconfig/icct-nms-local-exporter` to the
-interface being tested. The VM default is `enp0s8`. The exporter sends to
-loopback, and `ICCT_NETFLOW_LOCAL_PORT` defaults to `22066`.
+Set these values in `/etc/sysconfig/icct-nms-local-exporter` using the installed
+Cacti root, numeric device ID and interface from this server:
+
+```ini
+ICCT_NETFLOW_CACTI_ROOT=/usr/share/cacti
+ICCT_NETFLOW_HOST_ID=2
+ICCT_NETFLOW_INTERFACE=enp0s31f6
+```
+
+The service reads the saved NetFlow settings when it starts. Restart it
+after saving changes to the address, port, source or format.
 
 Run from the installed plugin's `protocols/netflow/rhel` directory:
 

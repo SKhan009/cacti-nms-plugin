@@ -3,17 +3,28 @@
 # Runtime-only files; no packet payloads and no historical replay after restart.
 set -eu
 capture_dir=/run/icct-nms-local-exporter
-interface=${ICCT_NETFLOW_INTERFACE:-enp0s8}
-port=${ICCT_NETFLOW_LOCAL_PORT:-22066}
-
-if [[ ! "$interface" =~ ^[[:alnum:]_.:-]+$ || ! -d "/sys/class/net/$interface" ]]; then
-    printf 'Capture interface %s is unavailable. Set ICCT_NETFLOW_INTERFACE in the local exporter service.\n' "$interface" >&2
+interface=${ICCT_NETFLOW_INTERFACE:-}
+cacti_root=${ICCT_NETFLOW_CACTI_ROOT:-}
+host_id=${ICCT_NETFLOW_HOST_ID:-}
+if [[ ! "$interface" =~ ^[[:alnum:]_.:-]+$ || "$interface" == lo ||
+        ! -d "/sys/class/net/$interface" ]]; then
+    printf 'Set ICCT_NETFLOW_INTERFACE to an available non-loopback capture interface.\n' >&2
     exit 1
 fi
-if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
-    printf 'ICCT_NETFLOW_LOCAL_PORT must be between 1 and 65535.\n' >&2
+if [[ "$cacti_root" != /* || ! "$host_id" =~ ^[1-9][0-9]{0,7}$ ]]; then
+    printf 'Set ICCT_NETFLOW_CACTI_ROOT and ICCT_NETFLOW_HOST_ID to the installed Cacti root and device ID.\n' >&2
     exit 1
 fi
+config_script="$cacti_root/plugins/icct_nms/protocols/netflow/cli/local_exporter_config.php"
+assignment=$(/usr/bin/php "$config_script" "$host_id")
+IFS=$'\t' read -r destination port source <<< "$assignment"
+for address in "$destination" "$source"; do
+    route=$(/usr/sbin/ip -4 route get "$address")
+    if [[ "$route" != 'local '* ]]; then
+        printf 'Saved NetFlow address %s is not local to this collector.\n' "$address" >&2
+        exit 1
+    fi
+done
 for binary in /usr/bin/nfpcapd /usr/bin/nfreplay; do
     if [[ ! -x "$binary" ]]; then
         printf 'Missing exporter executable: %s\n' "$binary" >&2
@@ -28,7 +39,7 @@ while kill -0 "$capture_pid" 2>/dev/null; do
     for capture_file in "$capture_dir"/nfcapd.*; do
         capture_name=${capture_file##*/}
         [[ "$capture_name" =~ ^nfcapd\.[0-9]{12,14}$ ]] || continue
-        /usr/bin/nfreplay -4 -H 127.0.0.1 -p "$port" -S 127.0.0.77 -v 9 -r "$capture_file"
+        /usr/bin/nfreplay -4 -H "$destination" -p "$port" -S "$source" -v 9 -r "$capture_file"
         rm -- "$capture_file"
     done
     sleep 3 &
