@@ -33,7 +33,7 @@ def source_files(root):
             continue
         if (
             path.name.startswith(("._", ".env"))
-            or path.name in (".gitignore", "config.local.json", "ssh.config.local.json")
+            or path.name in (".editorconfig", ".gitignore", "config.local.json", "ssh.config.local.json")
             or path.suffix in (".pyc", ".log", ".pem", ".key")
         ):
             continue
@@ -208,6 +208,8 @@ def build_archive(root, output, bundle=None, native_bundles=None, component_bund
                 "Extract the entire ZIP outside the web root. Run these commands from the extracted directory.\n"
                 f"Read-only verification: python3 install.py{install_options} --plan\n"
                 f"Install: sudo python3 install.py{install_options}\n"
+                "Update application files and schema on an existing collector: sudo python3 install.py --application-only\n"
+                "Use the installer to update a system-owned Cacti directory. Cancel any partial desktop copy first.\n"
                 "Standard Cacti paths are detected. For a custom path add --cacti-root /path/to/cacti.\n"
                 f"{media_note} Existing local configuration and uploads are retained.\n"
                 "SHA-256 hashes detect transport changes; obtain this archive from your trusted build system.\n",

@@ -1,6 +1,7 @@
 import importlib.util
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -185,8 +186,15 @@ class ReleasePackaging(unittest.TestCase):
             existing.mkdir(parents=True)
             (existing / "config.local.json").write_text("keep private config")
             (existing / "setup.php").write_text("previous source")
-            destination, backup = deploy.copy_source(release, cacti, manifest, base / "backups")
+            (existing / "setup.php").chmod(0o444)
+            previous_umask = os.umask(0o077)
+            try:
+                destination, backup = deploy.copy_source(release, cacti, manifest, base / "backups")
+            finally:
+                os.umask(previous_umask)
             self.assertTrue(backup.is_file())
+            self.assertEqual((destination / "installation/cli").stat().st_mode & 0o777, 0o755)
+            self.assertEqual((destination / "setup.php").stat().st_mode & 0o777, 0o644)
             self.assertEqual((destination / "config.local.json").read_text(), "keep private config")
             self.assertEqual((destination / "setup.php").read_text(), "fixture")
             self.assertFalse(list(destination.rglob(".icct-install-*")))

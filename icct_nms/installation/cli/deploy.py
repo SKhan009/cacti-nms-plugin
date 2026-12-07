@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -129,15 +130,24 @@ def copy_source(directory, root, manifest, backup_root=Path("/var/backups/icct-n
         with tarfile.open(backup, "x:gz") as archive:
             archive.add(destination, arcname="icct_nms")
         backup.chmod(0o600)
+    # The system umask must not prevent Cacti from traversing newly installed code.
+    def ensure_directory(path):
+        if path.is_dir():
+            return
+        ensure_directory(path.parent)
+        path.mkdir()
+        path.chmod(0o755)
+
     media = Path(root) / "plugins" / MEDIA_PATH
     if any(name.startswith(MEDIA_PATH.as_posix() + "/") for name in manifest["files"]):
-        media.mkdir(mode=0o700, parents=True, exist_ok=True)
+        ensure_directory(media.parent)
+        media.mkdir(mode=0o700, exist_ok=True)
         media.chmod(0o700)
     for name in manifest["files"]:
         if not name.startswith("icct_nms/"):
             continue
         path = Path(root) / "plugins" / name
-        path.parent.mkdir(parents=True, exist_ok=True)
+        ensure_directory(path.parent)
         descriptor, temporary = tempfile.mkstemp(prefix=".icct-install-", dir=path.parent)
         try:
             with (
@@ -184,6 +194,13 @@ def main():
         raise ValueError('This archive has incomplete media. Use a complete release or explicitly select --allow-partial-media.')
     if manifest.get('target') and args.no_packages:
         raise ValueError('A bundled release cannot use --no-packages; use the full installer.')
+    if not args.plan and os.geteuid() != 0:
+        command = shlex.join(["sudo", "python3", "install.py", *sys.argv[1:]])
+        raise ValueError(
+            "The installed Cacti plugin is managed by the system administrator. "
+            "From the extracted installer directory, run " + command + ". "
+            "Use --plan to validate the update without administrator privileges."
+        )
     prefix = MEDIA_PATH.as_posix() + "/"
     embedded = any(name.startswith(prefix) for name in manifest["files"])
     media = directory / MEDIA_PATH if embedded else directory
@@ -281,8 +298,6 @@ def main():
         plan["ssh_origin"] = args.ssh_origin
         print(json.dumps(plan, indent=2))
         return
-    if os.geteuid() != 0:
-        raise ValueError("Run deployment as administrator; --plan is read-only.")
     setup.check_cacti_lifecycle(root)
     # A verified bundle may supply PHP itself. The target installer checks its runtime after DNF/APT.
     if args.application_only or args.no_packages:
