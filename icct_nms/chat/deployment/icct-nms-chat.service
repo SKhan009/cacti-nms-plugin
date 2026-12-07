@@ -1,0 +1,23 @@
+[Unit]
+Description=ICCT NMS encrypted UDP chat
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=apache
+Group=apache
+ExecStart=/usr/bin/php /var/www/html/cacti/plugins/icct_nms/chat/cli/chat.php --run
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

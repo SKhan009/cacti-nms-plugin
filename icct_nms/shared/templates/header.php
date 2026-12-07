@@ -6,12 +6,17 @@ require_once __DIR__ . '/../services/server_status.php';
 require_once __DIR__ . '/../services/presentation.php';
 $serverStatus = icct_nms_server_status($config['base_path']);
 
-$user = db_fetch_row_prepared('SELECT username,full_name FROM user_auth WHERE id=?', [
-    icct_backend_current_user_id(),
-]);
-$collector = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [
-    (int) $config['poller_id'],
-]); ?>
+if (!empty($chatPage)) {
+    // Chat supplies its authenticated local account and node without loading inventory services.
+    $collector = $node['name'];
+} else {
+    $user = db_fetch_row_prepared('SELECT username,full_name FROM user_auth WHERE id=?', [
+        icct_backend_current_user_id(),
+    ]);
+    $collector = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [
+        (int) $config['poller_id'],
+    ]);
+} ?>
 <!doctype html>
 <html lang="en">
     <head>
@@ -70,8 +75,13 @@ $collector = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [
         <link
             rel="stylesheet"
             href="shared/css/tables.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../css/tables.css'), 0, 12) ?>">
+        <?php if (!empty($chatPage)): ?>
+            <meta name="chat-token" content="<?= icct_nms_h($token) ?>">
+            <link rel="stylesheet" href="chat/assets/chat.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../../chat/assets/chat.css'), 0, 12) ?>">
+            <script src="chat/assets/chat.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../chat/assets/chat.js'), 0, 12) ?>" defer></script>
+        <?php endif; ?>
     </head>
-    <body class="icct-inventory">
+    <body class="icct-inventory<?= !empty($chatPage) ? ' icct-chat' : '' ?>">
         <header class="topbar">
             <div class="header-menu">
                 <button
@@ -84,6 +94,9 @@ $collector = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [
                     aria-label="Main navigation">
                     <a href="dashboard/controllers/topology.php">Dashboard</a>
                     <a href="inventory/controllers/inventory.php">Device Mgmt</a>
+                    <?php if (api_user_realm_auth('chat.php')): ?>
+                        <a href="chat/controllers/chat.php">Chat</a>
+                    <?php endif; ?>
                     <a href="alarms/controllers/alarms.php">Alarms</a>
                     <div class="installation-settings-menu">
                         <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="automation-submenu">Automation</button>

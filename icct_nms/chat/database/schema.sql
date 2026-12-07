@@ -1,0 +1,111 @@
+CREATE TABLE IF NOT EXISTS plugin_icct_chat_node (
+ id TINYINT UNSIGNED PRIMARY KEY,
+ node_id CHAR(32) CHARACTER SET ascii NOT NULL UNIQUE,
+ name VARCHAR(100) NOT NULL,
+ bind_address VARCHAR(45) NOT NULL DEFAULT '0.0.0.0',
+ port INT UNSIGNED NOT NULL DEFAULT 45900,
+ heartbeat BIGINT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS plugin_icct_chat_identity (
+ id TINYINT UNSIGNED PRIMARY KEY,
+ private_key TEXT NOT NULL,
+ public_key VARCHAR(160) CHARACTER SET ascii NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS plugin_icct_chat_requests (
+ request_id CHAR(32) CHARACTER SET ascii PRIMARY KEY,
+ direction VARCHAR(8) NOT NULL,
+ node_id CHAR(32) CHARACTER SET ascii NOT NULL,
+ name VARCHAR(100) NOT NULL,
+ address VARCHAR(45) NOT NULL,
+ port INT UNSIGNED NOT NULL,
+ fingerprint CHAR(64) CHARACTER SET ascii NOT NULL,
+ remote_public VARCHAR(160) CHARACTER SET ascii NOT NULL DEFAULT '',
+ local_private TEXT NOT NULL,
+ local_public VARCHAR(160) CHARACTER SET ascii NOT NULL DEFAULT '',
+ remote_ephemeral VARCHAR(160) CHARACTER SET ascii NOT NULL DEFAULT '',
+ derived_key CHAR(64) CHARACTER SET ascii NOT NULL DEFAULT '',
+ status VARCHAR(16) NOT NULL,
+ expires_at BIGINT UNSIGNED NOT NULL,
+ created_at BIGINT UNSIGNED NOT NULL,
+ next_attempt BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ attempts INT UNSIGNED NOT NULL DEFAULT 0,
+ KEY requests_due(status,next_attempt),
+ KEY requests_peer(node_id,status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS plugin_icct_chat_peers (
+ node_id CHAR(32) CHARACTER SET ascii PRIMARY KEY,
+ name VARCHAR(100) NOT NULL,
+ address VARCHAR(45) NOT NULL,
+ port INT UNSIGNED NOT NULL,
+ shared_key CHAR(64) CHARACTER SET ascii NOT NULL,
+ enabled TINYINT UNSIGNED NOT NULL DEFAULT 1,
+ last_seen BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ directory_id CHAR(32) CHARACTER SET ascii NOT NULL DEFAULT '',
+ directory_cursor INT UNSIGNED NOT NULL DEFAULT 0,
+ directory_due BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ directory_updated BIGINT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS plugin_icct_chat_users (
+ node_id CHAR(32) CHARACTER SET ascii NOT NULL,
+ user_id INT UNSIGNED NOT NULL,
+ username VARCHAR(50) NOT NULL,
+ full_name VARCHAR(100) NOT NULL,
+ generation CHAR(32) CHARACTER SET ascii NOT NULL,
+ PRIMARY KEY(node_id,user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS plugin_icct_chat_messages (
+ seq BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ message_id CHAR(32) CHARACTER SET ascii NOT NULL,
+ source_node CHAR(32) CHARACTER SET ascii NOT NULL,
+ source_user INT UNSIGNED NOT NULL,
+ source_name VARCHAR(50) NOT NULL,
+ target_node CHAR(32) CHARACTER SET ascii NOT NULL,
+ target_user INT UNSIGNED NOT NULL,
+ target_name VARCHAR(50) NOT NULL,
+ body LONGTEXT NOT NULL,
+ status VARCHAR(16) NOT NULL,
+ created_at BIGINT UNSIGNED NOT NULL,
+ received_at BIGINT UNSIGNED NOT NULL,
+ attempts INT UNSIGNED NOT NULL DEFAULT 0,
+ next_attempt BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ error VARCHAR(120) NOT NULL DEFAULT '',
+ transfer_digest CHAR(64) NOT NULL DEFAULT '',
+ read_at BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ receipt_pending TINYINT NOT NULL DEFAULT 0,
+ receipt_due BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ retry_until BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ last_retry BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ UNIQUE KEY identity(source_node,message_id),
+ KEY outbox(source_node,status,next_attempt),
+ KEY inbox(target_node,target_user,seq),
+ KEY sent(source_node,source_user,seq)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS plugin_icct_chat_attachments (
+ message_seq BIGINT UNSIGNED PRIMARY KEY,
+ filename VARCHAR(255) NOT NULL,
+ size INT UNSIGNED NOT NULL,
+ sha256 CHAR(64) CHARACTER SET ascii NOT NULL,
+ content LONGBLOB NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS plugin_icct_chat_transfers (
+ node_id CHAR(32) CHARACTER SET ascii NOT NULL,
+ message_id CHAR(32) CHARACTER SET ascii NOT NULL,
+ direction CHAR(3) CHARACTER SET ascii NOT NULL,
+ size INT UNSIGNED NOT NULL,
+ digest CHAR(64) CHARACTER SET ascii NOT NULL,
+ parts INT UNSIGNED NOT NULL,
+ progress INT UNSIGNED NOT NULL DEFAULT 0,
+ payload LONGBLOB NULL,
+ next_attempt DOUBLE NOT NULL DEFAULT 0,
+ attempts INT UNSIGNED NOT NULL DEFAULT 0,
+ created_at BIGINT UNSIGNED NOT NULL,
+ PRIMARY KEY(node_id,message_id,direction)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS plugin_icct_chat_chunks (
+ node_id CHAR(32) CHARACTER SET ascii NOT NULL,
+ message_id CHAR(32) CHARACTER SET ascii NOT NULL,
+ part INT UNSIGNED NOT NULL,
+ content VARBINARY(512) NOT NULL,
+ PRIMARY KEY(node_id,message_id,part)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
