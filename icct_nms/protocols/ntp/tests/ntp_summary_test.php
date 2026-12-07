@@ -42,3 +42,9 @@ if (icct_nms_ntp_graph_points([300 => 9, 200 => 'U', 100 => '0', 50 => 20], 100,
     throw new RuntimeException('Graph readings lost zero, used out-of-range points, or changed an unknown reading.');
 }
 echo "PASS: NTP overview measurements and in-range graph readings.\n";
+
+$config['url_path'] = '/cacti/';
+$rangeGraph = icct_nms_ntp_graph_image_url(173, 1700000000, 1700003600);
+if ($rangeGraph !== '/cacti/graph_image.php?local_graph_id=173&rra_id=0&graph_start=1700000000&graph_end=1700003600') {
+    throw new RuntimeException('The graph link did not preserve the archive window.');
+}

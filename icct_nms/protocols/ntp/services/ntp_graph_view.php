@@ -85,6 +85,18 @@ function icct_nms_ntp_graph_archive(int $id, int $start, int $end): array
     return array_replace(array_intersect_key($definitions, $archive), $archive);
 }
 
+/** Cacti's graph image endpoint honors the supplied interval. */
+function icct_nms_ntp_graph_image_url(int $graphId, int $start, int $end): string
+{
+    global $config;
+    return $config['url_path'] . 'graph_image.php?' . http_build_query([
+        'local_graph_id' => $graphId,
+        'rra_id' => 0,
+        'graph_start' => $start,
+        'graph_end' => $end,
+    ]);
+}
+
 /** Summarize the visible native graph data source in the selected time window. */
 function icct_nms_ntp_graph_readings(int $id, string $range): array
 {
@@ -98,6 +110,7 @@ function icct_nms_ntp_graph_readings(int $id, string $range): array
         $lastInRange = array_key_last($points);
         $readings[$metric] = [
             'graph_id' => $series['graph_id'],
+            'graph_url' => icct_nms_ntp_graph_image_url($series['graph_id'], $start, $end),
             'last_recorded' => $lastInRange === null ? 'Unavailable' : sprintf('%.3F ms', $points[$lastInRange]),
             'recorded_at' => icct_nms_ntp_report_time($lastInRange),
             'minimum' => $points ? sprintf('%.3F ms', min($points)) : '—',

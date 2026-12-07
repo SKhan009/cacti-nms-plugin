@@ -27,6 +27,8 @@ function icct_nms_ntp_overview_values(array $current, array $device): array
         return $date->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('h:i:s.v A T · d M Y') .
             "\n" . $date->setTimezone(new DateTimeZone('UTC'))->format('h:i:s.v A T · d M Y');
     };
+    $referenceAge = isset($reference, $deviceTime) && $reference <= $deviceTime
+        ? (int) round($deviceTime - $reference) : null;
     $metrics = icct_nms_ntp_metric_values($current);
     $offset = $metrics['offset_ms'];
     $pollExponent = $sample['poll_exponent'] ?? null;
@@ -38,8 +40,8 @@ function icct_nms_ntp_overview_values(array $current, array $device): array
         'device_time' => $clock($deviceTime),
         'source_time' => $clock($sample['source_clock_epoch'] ?? null),
         'reference' => $clock($reference),
-        'reference_age' => isset($reference, $deviceTime) && $reference <= $deviceTime
-            ? round($deviceTime - $reference) . ' seconds before the reported device time'
+        'reference_age' => $referenceAge !== null
+            ? $referenceAge . ($referenceAge === 1 ? ' second' : ' seconds') . ' before the reported device time'
             : '',
         'offset' => is_numeric($offset) ? sprintf('%+.3F ms', $offset) : 'Unavailable',
         'jitter' => is_numeric($metrics['jitter_ms']) ? sprintf('%.3F ms', $metrics['jitter_ms']) : 'Not reported',

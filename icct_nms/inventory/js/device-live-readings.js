@@ -139,6 +139,10 @@
                     const [metric, statistic] = field.dataset.ntpPerformance.split('.');
                     field.textContent = data.performance?.[metric]?.[statistic] ?? 'Unavailable';
                 }
+                for (const link of ntpOverview.querySelectorAll('[data-ntp-graph-link]')) {
+                    const url = data.performance?.[link.dataset.ntpGraphLink]?.graph_url;
+                    if (url) link.href = url;
+                }
             }
             refreshNtpGraphs(data.ntp);
             await refreshNtpHistory(data.ntp);

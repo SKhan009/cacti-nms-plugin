@@ -52,7 +52,7 @@ $graphReadings = icct_nms_ntp_graph_readings((int) $id, $range);
                 <?= $range === $key ? 'class="current" aria-current="page"' : '' ?>><?= icct_nms_h($label) ?></a>
         <?php endforeach; ?>
     </nav>
-    <p>From the Cacti graph data source. Range statistics use the recorded archive averages.</p>
+    <p class="ntp-archive-description">Performance readings use Cacti archive averages. The time synchronization cards show the last recorded poll.</p>
     <div class="ntp-clock-grid">
         <?php foreach (['offset_ms' => 'Clock offset', 'jitter_ms' => 'Jitter', 'peer_delay_ms' => 'Round-trip delay'] as $metric => $label): ?>
             <article>
@@ -62,8 +62,9 @@ $graphReadings = icct_nms_ntp_graph_readings((int) $id, $range);
                         <div><dt><?= $caption ?></dt><dd class="ntp-time-lines" data-ntp-performance="<?= $metric ?>.<?= $key ?>"><?= icct_nms_h($graphReadings[$metric][$key] ?? 'Unavailable') ?></dd></div>
                     <?php endforeach; ?>
                 </dl>
-                <?php if (!empty($graphReadings[$metric]['graph_id'])): ?>
-                    <a href="<?= icct_nms_h($config['url_path']) ?>graph.php?action=view&amp;local_graph_id=<?= $graphReadings[$metric]['graph_id'] ?>">Open Cacti graph</a>
+                <?php if (isset($graphReadings[$metric]['graph_url'])): ?>
+                    <a class="ntp-graph-link" data-ntp-graph-link="<?= $metric ?>"
+                        href="<?= icct_nms_h($graphReadings[$metric]['graph_url']) ?>">View graph for this range</a>
                 <?php endif; ?>
             </article>
         <?php endforeach; ?>
