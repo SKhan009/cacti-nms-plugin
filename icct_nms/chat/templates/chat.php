@@ -19,7 +19,6 @@ require __DIR__ . '/../../shared/templates/header.php';
 <label class="preference-row"><span><strong>Enter to send</strong><small>Send a message when you press Enter.</small></span><input id="enter-pref" type="checkbox" checked></label>
 <label class="preference-row"><span><strong>Compact conversations</strong><small>Reduce spacing between messages and chats.</small></span><input id="compact-pref" type="checkbox"></label></section>
 <?php if ($admin): ?>
-<section class="settings-card" aria-labelledby="server-identity-heading"><h2 id="server-identity-heading">This server</h2><div class="server-identity"><strong><?= chat_h(gethostname() ?: $node['name']) ?></strong></div></section>
 <section class="settings-card" aria-labelledby="send-request-heading"><h2 id="send-request-heading">Send a connection request</h2><p>Connect to another Cacti server after its administrator accepts.</p>
 <form id="peer-form"><div class="fields">
 <label>Server IPv4 or IPv6 address<input name="address" required autocomplete="off" spellcheck="false" placeholder="192.168.10.20 or 2001:db8::20"></label></div>
