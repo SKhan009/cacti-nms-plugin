@@ -1,0 +1,38 @@
+#view-ntp .ntp-reading-charts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    gap: 16px;
+    margin-top: 16px;
+}
+
+#view-ntp .ntp-reading-chart {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px;
+    min-width: 0;
+    border: 1px solid #d7dce5;
+}
+
+#view-ntp .ntp-reading-chart h4,
+#view-ntp .ntp-reading-chart p {
+    margin: 0 0 8px;
+}
+
+#view-ntp .ntp-reading-meaning,
+#view-ntp .ntp-reading-time {
+    color: var(--muted);
+}
+
+#view-ntp p.ntp-reading-value {
+    margin-top: auto;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+#view-ntp .ntp-reading-chart img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin-top: 8px;
+}
