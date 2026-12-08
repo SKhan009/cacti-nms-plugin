@@ -15,18 +15,17 @@ require __DIR__ . '/../../shared/templates/header.php';
 <p id="notice" role="status" hidden></p>
 <section id="settings" class="settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
 <div class="chat-settings-grid">
-<section class="settings-card chat-preferences" aria-labelledby="preferences-heading"><h2 id="preferences-heading">Chat preferences</h2><p>Preferences for this browser.</p>
-<label class="preference-row"><span><strong>Enter to send</strong><small>Send a message when you press Enter.</small></span><input id="enter-pref" type="checkbox" checked></label>
-<label class="preference-row"><span><strong>Compact conversations</strong><small>Reduce spacing between messages and chats.</small></span><input id="compact-pref" type="checkbox"></label></section>
+<section class="settings-card chat-preferences" aria-labelledby="preferences-heading"><div class="settings-heading"><h2 id="preferences-heading">Chat preferences</h2><span class="settings-help" tabindex="0" role="note" aria-label="Help" aria-describedby="preferences-help">ⓘ<span role="tooltip" id="preferences-help">Preferences apply to this browser.</span></span></div>
+<label class="preference-row"><span><strong>Enter to send</strong></span><input id="enter-pref" title="Send a message when you press Enter." type="checkbox" checked></label>
+<label class="preference-row"><span><strong>Compact conversations</strong></span><input id="compact-pref" title="Reduce spacing between messages and chats." type="checkbox"></label></section>
 <?php if ($admin): ?>
-<section class="settings-card" aria-labelledby="send-request-heading"><h2 id="send-request-heading">Send a connection request</h2><p>Connect to another Cacti server after its administrator accepts.</p>
+<section class="settings-card" aria-labelledby="send-request-heading"><div class="settings-heading"><h2 id="send-request-heading">Send a connection request</h2><span class="settings-help" tabindex="0" role="note" aria-label="Help" aria-describedby="send-request-help">ⓘ<span role="tooltip" id="send-request-help">The other administrator has 15 minutes to accept. Acceptance establishes an encrypted connection.</span></span></div>
 <form id="peer-form"><div class="fields">
 <label>Server IPv4 or IPv6 address<input name="address" required autocomplete="off" spellcheck="false" placeholder="192.168.10.20 or 2001:db8::20"></label></div>
-<p class="muted">Requests expire after 15 minutes. Encryption is set up automatically when accepted.</p>
 <div class="actions"><button type="submit" class="primary">Send request</button></div></form></section>
-<section class="settings-card" aria-labelledby="connected-servers-heading"><h2 id="connected-servers-heading">Connected servers</h2><p>Manage the servers available for chat.</p><div id="peer-settings"></div></section>
+<section class="settings-card" aria-labelledby="connected-servers-heading"><div class="settings-heading"><h2 id="connected-servers-heading">Connected servers</h2><span class="settings-help" tabindex="0" role="note" aria-label="Help" aria-describedby="connected-servers-help">ⓘ<span role="tooltip" id="connected-servers-help">Manage the servers available for chat.</span></span></div><div id="peer-settings"></div></section>
 <section class="settings-card settings-card-wide" aria-labelledby="outgoing-heading"><h2 id="outgoing-heading">Outgoing requests</h2><div id="outgoing-requests"></div></section>
-<?php else: ?><section class="settings-card"><h2>Server connections</h2><p>A Cacti administrator manages server connections. You can chat with users on connected servers in the Chatting tab.</p></section><?php endif; ?>
+<?php else: ?><section class="settings-card"><h2>Server connections</h2><p>Managed by your Cacti administrator.</p></section><?php endif; ?>
 </div>
 </section>
 <section id="chatting" role="tabpanel" aria-labelledby="tab-chatting" tabindex="0">

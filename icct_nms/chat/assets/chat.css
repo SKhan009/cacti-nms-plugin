@@ -299,24 +299,30 @@
 
 /* Consistent settings cards and aligned form controls. */
 .icct-chat .settings { background:#f4f4f4; }
-.icct-chat .chat-settings-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:24px; max-width:880px; margin:0 auto; align-items:start; }
+.icct-chat .chat-settings-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; max-width:880px; margin:0; align-items:start; }
 .icct-chat .settings-card { min-width:0; padding:24px; background:#fff; border:1px solid #e0e0e0; }
 .icct-chat .settings-card h2 { font-size:18px; margin:0 0 8px; }
 .icct-chat .settings-card > p { margin:0 0 24px; }
 .icct-chat .settings-card-wide { grid-column:1/-1; }
 .icct-chat .settings .chat-preferences { max-width:none; margin:0; }
-.icct-chat .settings .preference-row { gap:16px; padding:16px 0; }
+.icct-chat .settings .preference-row { gap:16px; padding:12px 0; }
 .icct-chat .settings .preference-row input { flex:0 0 18px; }
 .icct-chat .settings .preference-row:last-child { border-bottom:0; }
 .icct-chat .settings .server-identity { margin:0; max-width:none; padding:16px; }
 .icct-chat .settings .server-identity > span { margin-bottom:16px; }
 .icct-chat .settings .identity-copy input { min-width:0; flex:1; }
 .icct-chat .settings .fields { grid-template-columns:minmax(0,1fr); max-width:none; gap:20px; }
-.icct-chat .settings #peer-form { margin:24px 0 0; }
+.icct-chat .settings #peer-form { margin:16px 0 0; }
 .icct-chat .settings #peer-form > p { font-size:12px; margin:20px 0 0; }
-.icct-chat .settings #peer-form .actions { justify-content:flex-start; margin-top:24px; }
+.icct-chat .settings #peer-form .actions { justify-content:flex-start; margin-top:16px; }
 .icct-chat .settings .peer-row { gap:16px; }
 .icct-chat .settings .peer-row > span { min-width:0; flex:1; }
 .icct-chat .settings .peer-row > button { flex-shrink:0; }
 @media(max-width:1000px) { .icct-chat .chat-settings-grid { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:600px) { .icct-chat .settings-card { padding:16px; } .icct-chat .settings .fields { grid-template-columns:minmax(0,1fr); } }
+
+.icct-chat .settings-heading { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+.icct-chat .settings-heading h2 { margin:0; }
+.icct-chat .settings-help { position:relative; cursor:help; color:#525252; }
+.icct-chat .settings-help [role="tooltip"] { display:none; position:absolute; z-index:2; top:100%; right:0; width: min(210px, 60vw); padding:8px 12px; background:#262626; color:white; font-size:13px; line-height:1.4; }
+.icct-chat .settings-help:hover [role="tooltip"], .icct-chat .settings-help:focus [role="tooltip"] { display:block; }
