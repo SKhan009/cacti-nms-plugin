@@ -8,36 +8,49 @@ function icct_nms_netflow_template_hash(string $key): string
 }
 
 /** Native Cacti XML, stable identities, one multi-output data source shared by every graph. */
-function icct_nms_netflow_template_xml(): string
+function icct_nms_netflow_template_xml(?array $scope = null): string
 {
-    $tag = static fn($type, $key) => 'hash_' . $type . '0103' . icct_nms_netflow_template_hash($key);
+    $metrics = icct_nms_netflow_metrics();
+    $command = '<path_php_binary> -q <path_cacti>/plugins/icct_nms/protocols/netflow/metrics.php <host_id>';
+    $nameSuffix = '';
+    if ($scope !== null) {
+        if (!preg_match('/^[a-f0-9]{24}$/D', $scope['id'])) {
+            throw new InvalidArgumentException('Invalid scoped NetFlow rule ID.');
+        }
+        $nameSuffix = ' — ' . $scope['name'];
+        $metrics = ['reading' => [$scope['name'], $scope['unit'], 'traffic']];
+        $command = '<path_php_binary> -q <path_cacti>/plugins/icct_nms/protocols/netflow/scoped_metric.php <host_id> ' . $scope['id'];
+    }
+    $namespace = $scope === null ? '' : 'scope:' . (int) $scope['host_id'] . ':' . $scope['id'] . ':';
+    $tag = static fn($type, $key) => 'hash_' . $type . '0103' . icct_nms_netflow_template_hash($namespace . $key);
     $node = static fn($key, $value) => '<' . $key . '>' . htmlspecialchars((string) $value, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</' . $key . '>';
     $input = $tag('03', 'input');
     $host = $tag('07', 'host');
     $data = $tag('01', 'data');
     $xml = '<?xml version="1.0" encoding="UTF-8"?><cacti><' . $input . '>';
-    $xml .= $node('name', 'ICCT NMS - NetFlow Collection') . $node('type_id', 1);
-    $xml .= $node('input_string', base64_encode('<path_php_binary> -q <path_cacti>/plugins/icct_nms/protocols/netflow/metrics.php <host_id>'));
+    $xml .= $node('name', 'ICCT NMS - NetFlow Collection' . $nameSuffix) . $node('type_id', 1);
+    $xml .= $node('input_string', base64_encode($command));
     $xml .= '<fields><' . $host . '>' . $node('name', 'Cacti Device ID') . $node('data_name', 'host_id') . $node('input_output', 'in') . $node('type_code', 'host_id') . $node('sequence', 1) . '<update_rra/><allow_nulls/>' . $node('regexp_match', '^[1-9][0-9]*$') . '</' . $host . '>';
     $sequence = 1;
-    foreach (icct_nms_netflow_metrics() as $name => [$label]) {
+    foreach ($metrics as $name => [$label]) {
         $field = $tag('07', 'field:' . $name);
         $xml .= '<' . $field . '>' . $node('name', $label) . $node('data_name', $name) . $node('input_output', 'out') . $node('update_rra', 'on') . $node('sequence', ++$sequence) . '<type_code/><regexp_match/><allow_nulls/></' . $field . '>';
     }
-    $xml .= '</fields></' . $input . '><' . $data . '>' . $node('name', 'ICCT NMS - NetFlow Measurements');
-    $xml .= '<ds><t_name/>' . $node('name', '|host_description| - NetFlow') . $node('data_input_id', $input) . '<t_active/>' . $node('active', 'on') . '</ds><items>';
-    foreach (icct_nms_netflow_metrics() as $name => $definition) {
+    $xml .= '</fields></' . $input . '><' . $data . '>' . $node('name', 'ICCT NMS - NetFlow Measurements' . $nameSuffix);
+    $xml .= '<ds><t_name/>' . $node('name', '|host_description| - NetFlow' . $nameSuffix) . $node('data_input_id', $input) . '<t_active/>' . $node('active', 'on') . '</ds><items>';
+    foreach ($metrics as $name => $definition) {
         $item = $tag('08', 'item:' . $name);
         $xml .= '<' . $item . '>' . $node('rrd_minimum', 'U') . $node('rrd_maximum', 'U') . $node('rrd_heartbeat', 600) . $node('data_source_type_id', 1) . $node('data_source_name', $name) . $node('data_input_field_id', $tag('07', 'field:' . $name)) . '</' . $item . '>';
     }
     $xml .= '</items><data><item_000>' . $node('data_input_field_id', $host) . '<t_value/><value/></item_000></data></' . $data . '>';
     $graphs = [];
-    foreach (icct_nms_netflow_metrics() as $name => [$label, $units]) {
+    foreach ($metrics as $name => [$label, $units]) {
         $graph = $tag('00', 'graph:' . $name);
         $graphs[] = $graph;
         $item = $tag('10', 'line:' . $name);
         $xml .= '<' . $graph . '>' . $node('name', 'ICCT NMS - NetFlow ' . $label) . '<multiple/><test_source/><graph><t_title/>' . $node('title', '|host_description| - NetFlow ' . $label) . $node('vertical_label', $units) . $node('image_format_id', 1) . $node('height', 120) . $node('width', 500) . $node('base_value', 1000) . $node('auto_scale', 'on') . $node('auto_scale_opts', 2) . $node('auto_padding', 'on') . '</graph><items><' . $item . '>' . $node('task_item_id', $tag('08', 'item:' . $name)) . $node('color_id', '006699') . $node('alpha', 'FF') . $node('graph_type_id', 5) . $node('consolidation_function_id', 1) . $node('line_width', 2) . $node('text_format', $label) . $node('sequence', 1) . '</' . $item . '></items><inputs/></' . $graph . '>';
     }
+    if ($scope !== null) return $xml . '</cacti>';
     $device = $tag('02', 'device');
     return $xml . '<' . $device . '>' . $node('name', 'ICCT NMS - NetFlow Monitoring') . $node('graph_templates', implode('|', $graphs)) . '<data_queries/></' . $device . '></cacti>';
 }
@@ -48,6 +61,7 @@ function icct_nms_netflow_install_templates(): void
     global $config;
     require_once $config['base_path'] . '/include/global_form.php';
     require_once $config['base_path'] . '/lib/import.php';
+    require_once $config['base_path'] . '/lib/utility.php';
     require_once $config['base_path'] . '/lib/template.php';
     $complete = (bool) db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?', [icct_nms_netflow_template_hash('device')]);
     foreach (array_keys(icct_nms_netflow_metrics()) as $metric) {
@@ -77,6 +91,10 @@ function icct_nms_netflow_install_templates(): void
         JOIN data_template dt ON dt.id=dtr.data_template_id
         WHERE dtr.local_data_id=0 AND gti.local_graph_id=0 AND dt.hash=?
         GROUP BY dtr.data_template_id,dif.data_name', [icct_nms_netflow_template_hash('data')]);
+    require_once __DIR__ . '/netflow_query.php';
+    icct_nms_netflow_install_query();
+    require_once __DIR__ . '/netflow_alarm_presets.php';
+    icct_nms_netflow_install_alarm_presets();
 }
 
 function icct_nms_netflow_native_profile(): int
@@ -96,11 +114,13 @@ function icct_nms_netflow_provision(int $id, array $settings): array
     $dataId = (int) db_fetch_cell_prepared('SELECT id FROM data_template WHERE hash=?', [icct_nms_netflow_template_hash('data')]);
     if (!$dataId) throw new RuntimeException('Upgrade the plugin to install native NetFlow templates.');
     $graphs = [];
-    // Provision every numeric field up front: Cacti creates RRD fields from graph
-    // references. Later preset/method changes must not require replacing an RRD.
-    foreach (icct_nms_netflow_metrics() as $metric => [$label, $unit, $group]) {
-        $template = (int) db_fetch_cell_prepared('SELECT id FROM graph_templates WHERE hash=?', [icct_nms_netflow_template_hash('graph:' . $metric)]);
-        if (!$template) throw new RuntimeException('NetFlow graph template is missing: ' . $label);
+    if (isset($settings['data']) && !in_array(icct_nms_netflow_template_hash('data'),$settings['data'],true)) return ['local_data_id'=>0, 'graph_ids'=>[]];
+    // The shared data template retains every numeric RRD field; the preset
+    // controls which graphs are automatically attached to this device.
+    $graphHashes=$settings['graphs'] ?? array_map(static fn($metric)=>icct_nms_netflow_template_hash('graph:'.$metric),array_keys(icct_nms_netflow_metrics()));
+    foreach ($graphHashes as $hash) {
+        $template = (int) db_fetch_cell_prepared('SELECT id FROM graph_templates WHERE hash=?', [$hash]);
+        if (!$template) throw new RuntimeException('An assigned NetFlow graph template is missing.');
         icct_backend_category_execute('REPLACE INTO host_graph(host_id,graph_template_id) VALUES(?,?)', [$id, $template]);
         $graph = (int) db_fetch_cell_prepared('SELECT id FROM graph_local WHERE host_id=? AND graph_template_id=? ORDER BY id LIMIT 1', [$id, $template]);
         if (!$graph) {
@@ -127,6 +147,14 @@ function icct_nms_netflow_provision(int $id, array $settings): array
         $graphs[] = $graph;
     }
 
+    if (!$graphs && !db_fetch_cell_prepared('SELECT id FROM data_local WHERE host_id=? AND data_template_id=?', [$id,$dataId])) {
+        require_once $config['base_path'].'/include/global_form.php';
+        $source = (int) sql_save(['id'=>0,'host_id'=>$id,'data_template_id'=>$dataId,'snmp_query_id'=>0,'snmp_index'=>''], 'data_local');
+        $profile = db_fetch_row_prepared('SELECT * FROM data_source_profiles WHERE id=?', [icct_nms_netflow_native_profile()]);
+        change_data_template($source,$dataId,$profile);
+        push_out_host($id,$source);
+        update_data_source_title_cache($source);
+    }
     $sources = db_fetch_assoc_prepared('SELECT id FROM data_local WHERE host_id=? AND data_template_id=? ORDER BY id', [$id, $dataId]);
     if (count($sources) !== 1) throw new RuntimeException('NetFlow requires exactly one shared native data source per device. Review duplicate NetFlow data sources.');
     $source = (int) $sources[0]['id'];

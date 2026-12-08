@@ -104,6 +104,12 @@ function icct_backend_ports_parse($columns)
         $port['last_change_ticks'] = icct_backend_ports_ticks(
             $columns['last_change'][$index] ?? '',
         );
+        $port['addresses'] = [];
+        foreach ($columns['address_index'] ?? [] as $address=>$mapped) {
+            if (icct_backend_ports_integer($mapped) === (int) $index && filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+                $port['addresses'][] = ['address'=>$address, 'netmask'=>trim((string) ($columns['address_mask'][$address] ?? ''), " \"" )];
+            }
+        }
         $port['bridge_port'] = null;
         $port['vlan_id'] = null;
         foreach ($columns['bridge_ifindex'] ?? [] as $bridge => $mapped) {
@@ -154,6 +160,7 @@ function icct_backend_ports_linux_parse($json)
             'tun' => (($row['linkinfo']['info_data']['type'] ?? '') === 'tap' ? 'TAP' : 'TUN')][$kind]
             ?? ($loopback ? 'Loopback' : (($row['link_type'] ?? '') === 'ether' ? 'Ethernet (copper or fiber)' : 'Unclassified'));
         $ports[] = [
+            'addresses' => array_map(static fn($a) => ['address'=>$a['local'] ?? '', 'prefix_length'=>$a['prefixlen'] ?? null], $row['addr_info'] ?? []),
             'interface_type' => $label,
             'interface_kind' => $loopback || $kind !== '' ? 'Software' : (($row['link_type'] ?? '') === 'ether' ? 'Physical' : 'Unclassified'),
             'index' => $row['ifindex'],
@@ -189,7 +196,7 @@ function icct_backend_ports_local()
     $details = [];
     foreach (['/usr/sbin/ip', '/sbin/ip', '/usr/bin/ip'] as $binary) {
         if (is_executable($binary)) {
-            $decoded = json_decode((string) shell_exec($binary . ' -j -d link show 2>/dev/null'), true);
+            $decoded = json_decode((string) shell_exec($binary . ' -j -d address show 2>/dev/null'), true);
             foreach (is_array($decoded) ? $decoded : [] as $row) {
                 $details[$row['ifname'] ?? ''] = $row;
             }
@@ -215,6 +222,7 @@ function icct_backend_ports_local()
             json_encode([
                 [
                     'linkinfo' => $details[$name]['linkinfo'] ?? [],
+                    'addr_info' => $details[$name]['addr_info'] ?? [],
                     'ifindex' => $index,
                     'ifname' => $name,
                     'flags' => array_merge(
@@ -347,6 +355,8 @@ function icct_backend_collect_ports()
                         'uptime' => '1.3.6.1.2.1.1.3',
                         'bridge_ifindex' => '1.3.6.1.2.1.17.1.4.1.2',
                         'pvid' => '1.3.6.1.2.1.17.7.1.4.5.1.1',
+                        'address_index' => '1.3.6.1.2.1.4.20.1.2',
+                        'address_mask' => '1.3.6.1.2.1.4.20.1.3',
                     ]
                     as $field => $oid
                 ) {
@@ -356,7 +366,7 @@ function icct_backend_collect_ports()
                             if ($value !== false) $columns[$field]['0'] = $value;
                             continue;
                         }
-                        $indexes = in_array($field, ['index', 'bridge_ifindex', 'pvid'], true)
+                        $indexes = in_array($field, ['index', 'bridge_ifindex', 'pvid', 'address_index', 'address_mask'], true)
                             ? [] : array_keys($columns['index'] ?? []);
                         $rows = icct_nms_snmp_column(
                             $host, $oid, static fn() => icct_nms_snmp_walk_plain($host, $oid),
@@ -379,6 +389,17 @@ function icct_backend_collect_ports()
         } catch (Throwable $error) {
             $snapshot['error'] =
                 'Interface discovery failed. Check saved SNMP settings and device IF-MIB access.';
+        }
+        // The collector can observe its own IP addresses directly, independent of its SNMP view.
+        if (icct_backend_identity_local_endpoint($host['hostname'])) {
+            $localPorts = array_column(icct_backend_ports_local(), null, 'index');
+            foreach ($snapshot['ports'] as &$observedPort) {
+                $localPort = $localPorts[$observedPort['index']] ?? [];
+                if (($localPort['name'] ?? '') === $observedPort['name']) {
+                    $observedPort['addresses'] = $localPort['addresses'] ?? [];
+                }
+            }
+            unset($observedPort);
         }
         $snapshot['time'] = icct_nms_snmp_observation_time($host, $observation);
         $previous = json_decode((string) db_fetch_cell_prepared(

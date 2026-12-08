@@ -52,7 +52,7 @@ function icct_nms_protocol_preset_fields($protocol)
         case 'snmp_notifications':
             return ['trap_enabled', 'trap_source_mode'];
         case 'netflow':
-            return icct_nms_netflow_fields();
+            return ['netflow_version', 'netflow_transport', 'netflow_destination', 'netflow_destination_port'];
         case 'syslog':
             return ['severity_codes', 'facility_codes', 'match_strings', 'transport'];
         case 'serial':
@@ -129,6 +129,25 @@ function icct_nms_protocol_inheritance_baseline(): array
 function icct_nms_protocol_preset_validate($protocol, $input, array $previous = [])
 {
     global $fields_host_edit;
+    if ($protocol === 'netflow') {
+        foreach (icct_nms_protocol_preset_fields('netflow') as $field) {
+            if (!isset($input[$field]) || !is_scalar($input[$field])) {
+                throw new InvalidArgumentException('Missing or invalid field: ' . $field);
+            }
+        }
+        $transport = icct_nms_netflow_transport($input['netflow_transport'], $input['netflow_version']);
+        $address = trim((string) $input['netflow_destination']);
+        $port = filter_var($input['netflow_destination_port'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1,'max_range'=>65535]]);
+        if ($port === false) throw new InvalidArgumentException('Enter a destination port from 1 to 65535.');
+        $destination = $address === '' ? ['collector'=>'', 'port'=>$port, 'destination_mode'=>'automatic']
+            : icct_nms_netflow_destination($address, $port);
+        $previous += icct_nms_protocol_presets()['netflow'] ?? [];
+        require_once __DIR__ . '/../../netflow/services/netflow_template_selection.php';
+        $links = isset($input['netflow_template_links'])
+            ? icct_nms_netflow_validate_selection($input['netflow_template_links'])
+            : ($previous['template_links'] ?? icct_nms_netflow_default_selection());
+        return ['template_links'=>$links] + ['automatic'=>true] + $transport + $destination + array_intersect_key($previous, icct_nms_netflow_alarm_ranges());
+    }
     if ($protocol === 'ntp') {
         $input = icct_nms_ntp_form_values($input);
     }
@@ -246,6 +265,11 @@ function icct_nms_protocol_preset_validate($protocol, $input, array $previous = 
         require_once __DIR__ . '/../../ntp/services/ntp_presets.php';
         $out = icct_nms_ntp_validate($out + array_intersect_key($input, array_flip(icct_nms_ntp_optional_fields())));
         $out += icct_nms_ntp_options($input);
+        require_once __DIR__ . '/template_selection.php';
+        require_once __DIR__.'/../../ntp/services/ntp_template_selection.php';
+        $out['template_links'] = isset($input['ntp_template_links'])
+            ? icct_nms_ntp_validate_selection($input['ntp_template_links'])
+            : ($previous['template_links'] ?? icct_nms_protocol_presets()['ntp']['template_links'] ?? icct_nms_protocol_default_template_selection('ntp'));
     } elseif ($protocol === 'netflow') {
         $out = icct_nms_netflow_validate($out);
     } elseif ($protocol === 'syslog') {

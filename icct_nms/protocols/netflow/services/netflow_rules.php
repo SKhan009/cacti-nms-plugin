@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../../fcaps/services/type_alarm_defaults.php';
+require_once __DIR__ . '/netflow_detection.php';
 
 /** SQL expressions are fixed here. Rule filters and thresholds are always data. */
 function icct_nms_netflow_rule_metrics()
@@ -207,6 +208,8 @@ function icct_nms_netflow_save_rules($id, $input)
     $rules = icct_nms_netflow_validate_rules(
         json_decode((string) ($input['netflow_rules'] ?? ''), true, 16, JSON_THROW_ON_ERROR),
     );
+    $threatIps = array_key_exists('netflow_threat_ips', $input)
+        ? icct_nms_netflow_validate_threat_ips($input['netflow_threat_ips']) : null;
     $thresholds = [];
     foreach (icct_nms_netflow_alarm_ranges() as $field => [$min, $max]) {
         if (!array_key_exists($field, $input)) {
@@ -220,7 +223,7 @@ function icct_nms_netflow_save_rules($id, $input)
         }
         $thresholds[$field] = $threshold;
     }
-    return icct_nms_netflow_rule_lock($id, function () use ($id, $input, $rules, $thresholds) {
+    return icct_nms_netflow_rule_lock($id, function () use ($id, $input, $rules, $thresholds, $threatIps) {
         $old = icct_nms_netflow_rules($id);
         if (($input['netflow_revision'] ?? '') !== icct_nms_netflow_rule_revision($old)) {
             throw new RuntimeException(
@@ -230,6 +233,14 @@ function icct_nms_netflow_save_rules($id, $input)
         $enabled = array_column(array_filter($rules, static fn($rule) => $rule['enabled']), 'id');
         icct_backend_category_execute('START TRANSACTION');
         try {
+            if ($threatIps !== null) {
+                $currentIps = icct_nms_netflow_threat_ips($id);
+                if (($input['netflow_threat_revision'] ?? '') !== hash('sha256', implode("\n", $currentIps))) {
+                    throw new RuntimeException('Malicious-IP indicators changed. Reload before saving.');
+                }
+                icct_backend_category_execute('INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
+                    ['netflow_threat_ips_' . (int) $id, implode("\n", $threatIps)]);
+            }
             if ($thresholds) {
                 $assignment = icct_nms_netflow_assignment($id);
                 if (!$assignment) {
@@ -263,6 +274,27 @@ function icct_nms_netflow_save_rules($id, $input)
         }
         return icct_nms_netflow_rule_revision($rules);
     });
+}
+
+/** Read one scoped measurement for the Cacti poller or legacy alarm evaluator. */
+function icct_nms_netflow_scoped_reading(int $id, array $rule, ?int $windowEnd = null): ?float
+{
+    $metric = icct_nms_netflow_rule_metrics()[$rule['metric']] ?? null;
+    if ($metric === null) {
+        return null;
+    }
+    $windowEnd ??= time();
+    $where = 'host_id=? AND last_seen BETWEEN FROM_UNIXTIME(?) AND FROM_UNIXTIME(?)';
+    $args = [$id, $windowEnd - 300, $windowEnd];
+    foreach (['src_addr', 'dst_addr', 'dst_port'] as $field) {
+        if ($rule[$field] !== '') {
+            $where .= " AND $field=?";
+            $args[] = $rule[$field];
+        }
+    }
+    $expression = $metric[2];
+    $row = db_fetch_row_prepared("SELECT $expression AS reading FROM plugin_icct_nms_netflow_flows WHERE $where", $args);
+    return is_numeric($row['reading'] ?? null) ? (float) $row['reading'] : null;
 }
 
 function icct_nms_netflow_custom_findings($id, $window)

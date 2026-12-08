@@ -277,6 +277,7 @@ $portTone = static function ($port) {
                                 'Admin Status',
                                 'ifSpeed (Gb/s)',
                                 'Last change Time',
+                                'Traffic usage',
                             ] as $heading
                         ): ?>
                             <th><?= icct_nms_h($heading) ?></th>
@@ -338,6 +339,9 @@ $portTone = static function ($port) {
                                                 : 'unknown') ?>"
                                     <?php endif; ?>><?= $column === 10 && $cell !== '—' && $cell !== 'Not reported' && $cell !== 'Before last agent restart' ? icct_nms_time_cell($cell) : icct_nms_h($cell) ?></td>
                             <?php endforeach; ?>
+                            <td><?php if ($reported && empty($port['hardware']) && icct_nms_port_kind($port) === 'Physical'): ?>
+                                <a href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1&amp;nf_interface=<?= (int) $port['index'] ?>#view-netflow">Bandwidth / hosts</a>
+                            <?php else: ?>—<?php endif; ?></td>
                             <?php if ($isPhysicalTab): ?>
                                 <?php $learned = $portConnections[$port['index']]['endpoints'] ?? []; ?>
                                 <td class="device-port-endpoints">

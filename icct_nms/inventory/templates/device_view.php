@@ -466,10 +466,45 @@ if (!$viewGraphs): ?>
                 <a href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1&amp;fault_tab=<?= $key ?>#view-fcaps" class="<?= $faultTab === $key ? 'current' : '' ?>" <?= $faultTab === $key ? 'aria-current="page"' : '' ?>><?= $label ?></a>
             <?php endforeach; ?>
         </nav>
-        <?php if ($faultTab === 'settings'): ?>
-        <h3>All configured alarms</h3>
+        <?php if (in_array($faultTab, ['settings', 'triggered'], true)):
+            $configuredAlarmList = $faultTab === 'settings';
+            $alarmTableId = $configuredAlarmList ? 'device-configured-alarms' : 'device-triggered-alarms';
+            if (!$configuredAlarmList) {
+                require_once __DIR__ . '/../../alarms/services/alarm_service.php';
+                $deviceAlarms = array_values(array_filter(icct_nms_alarm_rows(), static fn($alarm) => (int) $alarm['host_id'] === (int) $id));
+            }
+        ?>
+        <h3><?= $configuredAlarmList ? 'All configured alarms' : 'Triggered alarms for this device' ?></h3>
+        <div id="device-alarm-filters" class="device-alarm-filters" hidden>
+            <label class="field">
+                <span class="field-label">Severity</span>
+                <select id="device-alarm-severity" aria-controls="<?= $alarmTableId ?>">
+                    <option value="">All severities</option>
+                    <?php foreach (['Critical', 'Major', 'Minor', 'Warning', 'Information'] as $severity): ?>
+                        <option><?= $severity ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <?php if ($configuredAlarmList): ?>
+            <label class="field">
+                <span class="field-label">Enabled</span>
+                <select id="device-alarm-enabled" aria-controls="<?= $alarmTableId ?>">
+                    <option value="">All rules</option>
+                    <option value="1">Enabled</option>
+                    <option value="0">Disabled</option>
+                </select>
+            </label>
+            <?php endif; ?>
+            <label class="field">
+                <span class="field-label">Search</span>
+                <input id="device-alarm-search" type="search" placeholder="<?= $configuredAlarmList ? 'Search configured alarms' : 'Search triggered alarms' ?>"
+                    aria-controls="<?= $alarmTableId ?>" />
+            </label>
+            <button type="button" class="button" id="device-alarm-clear" disabled>Clear All</button>
+        </div>
+        <?php if ($configuredAlarmList): ?>
         <div class="site-table-wrap">
-            <table class="site-table">
+            <table class="site-table" id="<?= $alarmTableId ?>" data-device-alarm-list>
                 <thead>
                     <tr>
                         <th>Rule</th>
@@ -486,7 +521,8 @@ if (!$viewGraphs): ?>
                     <?php foreach ($viewRules as $ruleIndex => $rule):
     $summaryFields = $summaryRows[$ruleIndex];
 ?>
-                        <tr>
+                        <tr data-alarm-severity="<?= icct_nms_h($rule['severity']) ?>"
+                            data-alarm-enabled="<?= $rule['enabled'] ? '1' : '0' ?>">
                             <td><?= $display($rule['name']) ?></td>
                             <td>
                                 <span
@@ -500,16 +536,66 @@ if (!$viewGraphs): ?>
                             <td><?= $display($rule['corrective_action'] ?? '') ?></td>
                             <td><?= $rule['enabled'] ? 'Yes' : 'No' ?></td>
                         </tr>
-                    <?php endforeach;
-if (!$viewRules): ?>
-                        <tr>
-                            <td colspan="8">No fault rules configured.</td>
-                        </tr>
-                    <?php endif;
-?>
+                    <?php endforeach; ?>
+                    <tr id="device-alarm-empty" data-no-matches="No configured alarms match these filters." <?= $viewRules ? 'hidden' : '' ?>>
+                        <td colspan="8">No fault rules configured.</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
+        <?php else: ?>
+        <div class="site-table-wrap"><table class="site-table" id="<?= $alarmTableId ?>" data-device-alarm-list>
+            <thead><tr><th>Alarm</th><th>Severity</th><th>Event source</th><th>Status</th><th>First occurred</th><th>Last observed</th><th>Count</th></tr></thead>
+            <tbody>
+            <?php foreach ($deviceAlarms as $alarm): ?>
+                <tr data-alarm-severity="<?= icct_nms_h($alarm['severity']) ?>">
+                    <td><a class="fault-alarm-link" href="alarms/controllers/alarms.php?view=<?= icct_nms_h($alarm['alarm_key']) ?>"><?= $display($alarm['name']) ?></a></td>
+                    <td><span class="device-status" data-log-status="<?= icct_nms_h($alarm['severity']) ?>"><?= $display($alarm['severity']) ?></span></td>
+                    <td><?= $display($alarm['source']) ?></td><td><?= $display($alarm['state']) ?></td>
+                    <td><?= $display(icct_nms_alarm_format_time($alarm['occurred_epoch'])) ?></td>
+                    <td><?= $display(icct_nms_alarm_format_time($alarm['observed_epoch'])) ?></td>
+                    <td><?= (int) $alarm['occurrences'] ?></td>
+                </tr>
+            <?php endforeach; ?>
+            <tr id="device-alarm-empty" data-no-matches="No triggered alarms match these filters."
+                <?= $deviceAlarms ? 'hidden' : '' ?>>
+                <td colspan="7">No alarms have been triggered for this device.</td>
+            </tr>
+            </tbody>
+        </table></div>
+        <?php endif; ?>
+        <div id="device-alarm-pagination" class="inventory-pagination device-alarm-pagination"
+            role="navigation" aria-label="<?= $configuredAlarmList ? 'Configured alarm pages' : 'Triggered alarm pages' ?>" hidden>
+            <label>Items per page:
+                <select id="device-alarm-page-size" aria-controls="<?= $alarmTableId ?>">
+                    <option>10</option>
+                    <option>25</option>
+                    <option>50</option>
+                    <option>100</option>
+                </select>
+            </label>
+            <span id="device-alarm-result-count" aria-live="polite"></span>
+            <div class="page-controls">
+                <label>
+                    <span class="sr-only">Alarm page</span>
+                    <select id="device-alarm-page-number" aria-controls="<?= $alarmTableId ?>"></select>
+                </label>
+                <span id="device-alarm-page-count"></span>
+                <button type="button" id="device-alarm-previous" class="pagination-control"
+                    aria-label="Previous alarm page" aria-controls="<?= $alarmTableId ?>">
+                    <svg class="pagination-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M15 5 7 12 15 19Z" />
+                    </svg>
+                </button>
+                <button type="button" id="device-alarm-next" class="pagination-control"
+                    aria-label="Next alarm page" aria-controls="<?= $alarmTableId ?>">
+                    <svg class="pagination-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M9 5 17 12 9 19Z" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <?php if ($configuredAlarmList): ?>
         <?php $passiveViewRules = icct_nms_passive_fault_rules($id); ?>
         <h3>Received event rules</h3>
         <p>These rules match incoming events. Open an event’s history to check whether it arrived and has a linked alarm.</p>
@@ -541,28 +627,7 @@ if (!$viewRules): ?>
                 </tbody>
             </table>
         </div>
-
-        <?php elseif ($faultTab === 'triggered'):
-            require_once __DIR__ . '/../../alarms/services/alarm_service.php';
-            $deviceAlarms = array_values(array_filter(icct_nms_alarm_rows(), static fn($alarm) => (int) $alarm['host_id'] === (int) $id));
-        ?>
-        <h3>Triggered alarms for this device</h3>
-        <div class="site-table-wrap"><table class="site-table">
-            <thead><tr><th>Alarm</th><th>Severity</th><th>Event source</th><th>Status</th><th>First occurred</th><th>Last observed</th><th>Count</th></tr></thead>
-            <tbody>
-            <?php foreach ($deviceAlarms as $alarm): ?>
-                <tr>
-                    <td><a class="fault-alarm-link" href="alarms/controllers/alarms.php?view=<?= icct_nms_h($alarm['alarm_key']) ?>"><?= $display($alarm['name']) ?></a></td>
-                    <td><span class="device-status" data-log-status="<?= icct_nms_h($alarm['severity']) ?>"><?= $display($alarm['severity']) ?></span></td>
-                    <td><?= $display($alarm['source']) ?></td><td><?= $display($alarm['state']) ?></td>
-                    <td><?= $display(icct_nms_alarm_format_time($alarm['occurred_epoch'])) ?></td>
-                    <td><?= $display(icct_nms_alarm_format_time($alarm['observed_epoch'])) ?></td>
-                    <td><?= (int) $alarm['occurrences'] ?></td>
-                </tr>
-            <?php endforeach; ?>
-            <?php if (!$deviceAlarms): ?><tr><td colspan="7">No alarms have been triggered for this device.</td></tr><?php endif; ?>
-            </tbody>
-        </table></div>
+        <?php endif; ?>
         <?php else: ?>
         <h3>Current readings</h3>
         <?php require_once __DIR__ . '/../services/live_readings.php';

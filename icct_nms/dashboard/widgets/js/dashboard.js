@@ -912,7 +912,7 @@
                         (site.ip_address || site.address || 'IP unavailable') +
                         ' · ' +
                         site.status +
-                        (distance === undefined ? ' · Location unavailable' : ' · ' + distance.toFixed(1) + ' m from reference site') +
+                        (distance === undefined ? '' : ' · ' + distance.toFixed(1) + ' m from reference site') +
                         ' · Last report: ' + (site.last_seen || 'Not reported'),
                 ),
             );
@@ -992,22 +992,6 @@
                 cy - Math.cos(angle) * radius,
             ]);
         });
-        (lnms.links || []).forEach((link) => {
-            const a = positions.get(Number(link.source)),
-                b = positions.get(Number(link.target));
-            if (!a || !b) return;
-            const line = svg('line', {
-                x1: a[0],
-                y1: a[1],
-                x2: b[0],
-                y2: b[1],
-                stroke: { Up: '#21864a', Down: '#c83232', Disabled: '#777' }[link.status] || '#777',
-                'stroke-width': 2,
-                'stroke-dasharray': link.status === 'Unknown' ? '4 4' : '',
-            });
-            line.append(svg('title', {}, link.label + ' · ' + link.status));
-            radar.append(line);
-        });
         // Separate markers sharing a site so every configured server remains reachable.
         const occupied = new Map();
         positions.forEach((position, id) => {
@@ -1020,17 +1004,28 @@
             const [x, y] = positions.get(ids[0]);
             ids.forEach((id, i) => positions.set(id, [x + 14 * Math.cos(i * 2 * Math.PI / ids.length), y + 14 * Math.sin(i * 2 * Math.PI / ids.length)]));
         });
+        (lnms.links || []).forEach((link) => {
+            const a = positions.get(Number(link.source)),
+                b = positions.get(Number(link.target));
+            if (!a || !b) return;
+            const line = svg('line', {
+                x1: a[0],
+                y1: a[1],
+                x2: b[0],
+                y2: b[1],
+                stroke: { Up: '#21864a', Down: '#c83232', Disabled: '#777' }[link.status] || '#777',
+                'stroke-width': 2,
+                'stroke-dasharray': link.protocol === 'cacti' || link.status === 'Unknown' ? '4 4' : '',
+            });
+            line.append(svg('title', {}, link.label + ' · ' + link.status));
+            radar.append(line);
+        });
         points.forEach(({ site, distance }) => {
             const [x, y] = positions.get(site.id);
             dot(site, x, y, site.id === origin?.id, distance);
         });
 
-        const unlocated = sites.filter(site => !located.includes(site));
-        radar.setAttribute('viewBox', '0 0 320 ' + (320 + Math.ceil(unlocated.length / 2) * 28));
-        if (unlocated.length) {
-            radar.append(svg('text', {x: 16, y: 310, fill: '#626262'}, 'Location unavailable'));
-            unlocated.forEach((site, i) => dot(site, 16 + (i % 2) * 155, 330 + Math.floor(i / 2) * 28, false));
-        }
+        radar.setAttribute('viewBox', '0 0 320 320');
     }
     function alarms() {
         const chart = document.querySelector('#alarmDonut'),

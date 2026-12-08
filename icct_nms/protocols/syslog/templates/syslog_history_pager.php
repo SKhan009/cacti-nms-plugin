@@ -19,11 +19,8 @@
     <div class="page-controls">
         <label>
             <span class="sr-only">Syslog page</span>
-            <select name="syslog_page">
-                <?php for ($pageNumber = 1; $pageNumber <= $syslogPages; $pageNumber++): ?>
-                    <option <?= $pageNumber === $syslogPage ? 'selected' : '' ?>><?= $pageNumber ?></option>
-                <?php endfor; ?>
-            </select>
+            <input type="number" name="syslog_page" class="history-page-number"
+                min="1" max="<?= $syslogPages ?>" value="<?= $syslogPage ?>" required>
         </label>
         <span>of <?= $syslogPages ?> pages</span>
         <?php foreach ([-1 => ['Previous', 'M15 5 7 12 15 19Z'], 1 => ['Next', 'M9 5 17 12 9 19Z']] as $step => [$direction, $path]): ?>

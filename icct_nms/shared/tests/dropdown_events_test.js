@@ -11,7 +11,8 @@ function between(file, start, end) {
     return code.slice(from, to);
 }
 class Control {
-    constructor(name = '') { this.name = name; this.value = ''; this.handlers = {}; }
+    constructor(name = '') { this.name = name; this.value = ''; this.validity = { valid: true }; this.handlers = {}; }
+    get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); }
     addEventListener(type, handler) { (this.handlers[type] ||= []).push(handler); }
     fire(type, target = this) { for (const handler of this.handlers[type] || []) handler({ target }); }
     matches(selector) { return selector.includes('select'); }
@@ -63,13 +64,6 @@ for (const [file, start, end, name, sizeName, pageName] of [
     form.fire('input', { matches: () => false }); assert.equal(renders, 2, 'Text search remains live');
 }
 {
-    const editors = new Control(); let writes = 0;
-    vm.runInNewContext(between('fcaps/js/fcaps.js', '        const updateNetflowRule =', "        editors.addEventListener('click'"),
-        { editors, sync: () => writes++, render() {} });
-    editors.fire('change'); assert.equal(writes, 1, 'NetFlow dropdown updates serialized rules');
-    editors.fire('input'); assert.equal(writes, 1, 'No duplicate serialization');
-}
-{
     const source = { record: { label: 'Traffic' } }; let stored;
     const context = { el: () => Object.assign(new Control(), { setAttribute() {}, append() {} }),
         value: () => 'initial', set: (s, key, value) => { stored = value; } };
@@ -77,15 +71,15 @@ for (const [file, start, end, name, sizeName, pageName] of [
     const input = context.control(source, 'graph_type', { line: 'Line', area: 'Area' });
     input.value = 'area'; input.fire('change'); assert.equal(stored, 'area', 'MIB graph native dropdown commits on change');
 }
-console.log('PASS: seven client pagers, two server pagers, alarm filters, NetFlow rules and MIB graph dropdown native change events.');
+console.log('PASS: seven client pagers, two server pagers, alarm filters and MIB graph dropdown native change events.');
 (async () => {
     const size = { value: '25' }, requests = [], rendered = [];
-    const context = { page: 1, activeView: 'records', busy: false, pending: false,
+    const context = { AbortController, setTimeout, clearTimeout, page: 1, activeView: 'records', busy: false, pending: false,
         applied: new Map([['records', new URLSearchParams()]]), document: { querySelector: () => size },
         filterQuery: () => new URLSearchParams(), feedback: {},
         fetch: (url) => new Promise(resolve => requests.push({ url, resolve })),
         render: result => rendered.push(result.size) };
-    vm.runInNewContext(between('protocols/netflow/js/netflow-view.js', '    async function load()', '    function showCustomDates'), context);
+    vm.runInNewContext(between('protocols/netflow/js/netflow-view.js', '    async function load()', '    function applyFilters'), context);
     const initial = context.load(); size.value = '10'; await context.load();
     requests[0].resolve({ ok: true, redirected: false, headers: { get: () => 'application/json' }, json: async () => ({ size: 25 }) });
     await initial;

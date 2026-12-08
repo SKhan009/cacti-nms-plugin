@@ -200,6 +200,71 @@
         }
     }
     const staged = new Map();
+    const graphList = document.querySelector('#graph-accordion-list');
+    const graphSearch = document.querySelector('#graph-search');
+    const graphPageSize = document.querySelector('#graph-page-size');
+    const graphPageNumber = document.querySelector('#graph-page-number');
+    const graphPrevious = document.querySelector('#graph-page-previous');
+    const graphNext = document.querySelector('#graph-page-next');
+    const graphEmpty = document.querySelector('#graph-list-empty');
+    const graphResultCount = document.querySelector('#graph-result-count');
+    const graphPageCount = document.querySelector('#graph-page-count');
+    let graphPage = 1;
+    function renderGraphs() {
+        const rows = [...graphList.querySelectorAll('[data-graph-template-id]')];
+        const query = graphSearch.value.trim().toLocaleLowerCase();
+        const matches = rows.filter((row) => {
+            row.hidden = true;
+            const action = staged.get('graph:' + row.dataset.graphTemplateId)?.get('action');
+            if (row.hasAttribute('data-graph-removed') || action === 'remove_graph_template') return false;
+            return [...row.querySelectorAll('[data-graph-name], .graph-association-content > h3')]
+                .some((name) => name.textContent.toLocaleLowerCase().includes(query));
+        });
+        const limit = Number(graphPageSize.value);
+        const pages = Math.max(1, Math.ceil(matches.length / limit));
+        graphPage = Math.min(pages, Math.max(1, graphPage));
+        const start = (graphPage - 1) * limit;
+        const end = Math.min(start + limit, matches.length);
+        matches.slice(start, end).forEach((row) => (row.hidden = false));
+        if (graphPageNumber.options.length !== pages) {
+            graphPageNumber.replaceChildren(
+                ...Array.from({ length: pages }, (_, index) => new Option(index + 1, index + 1)),
+            );
+        }
+        graphPageNumber.value = String(graphPage);
+        graphPageNumber.disabled = pages === 1;
+        graphPrevious.disabled = graphPage === 1;
+        graphNext.disabled = graphPage === pages;
+        graphResultCount.textContent = matches.length
+            ? `${start + 1}–${end} of ${matches.length} items`
+            : '0 items';
+        graphPageCount.textContent = `of ${pages} ${pages === 1 ? 'page' : 'pages'}`;
+        graphEmpty.hidden = matches.length > 0;
+        graphEmpty.textContent = query
+            ? 'No graphs match your search.'
+            : 'No associated graph templates.';
+    }
+    function resetGraphPage() {
+        graphPage = 1;
+        renderGraphs();
+    }
+    graphSearch.addEventListener('input', resetGraphPage);
+    graphPageSize.addEventListener('change', resetGraphPage);
+    graphPageNumber.addEventListener('change', () => {
+        graphPage = Number(graphPageNumber.value);
+        renderGraphs();
+    });
+    graphPrevious.addEventListener('click', () => {
+        graphPage--;
+        renderGraphs();
+    });
+    graphNext.addEventListener('click', () => {
+        graphPage++;
+        renderGraphs();
+    });
+    renderGraphs();
+    graphSearch.closest('.graph-search-bar').hidden = false;
+    graphPageSize.closest('.graph-pagination').hidden = false;
     const protocolChanges = () =>
         [...protocolInitial].filter(([name, state]) => {
             const p = document.getElementById(name);
@@ -323,9 +388,12 @@
             const parsed = new DOMParser();
             const graphDoc = parsed.parseFromString(payload.graphs, 'text/html');
             const queryDoc = parsed.parseFromString(payload.queries, 'text/html');
-            document
-                .querySelector('.graph-accordion-list')
-                .replaceChildren(...graphDoc.querySelector('.graph-accordion-list').childNodes);
+            const pendingGraphs = [...graphList.querySelectorAll('.wizard-pending')];
+            graphList.replaceChildren(
+                ...graphDoc.querySelector('.graph-accordion-list').childNodes,
+                ...pendingGraphs,
+            );
+            resetGraphPage();
             document
                 .querySelector('#device-data-queries tbody')
                 .replaceChildren(...queryDoc.querySelector('tbody').childNodes);
@@ -524,7 +592,10 @@
                 if (form.elements.action?.value === 'discovery') {
                     data.set('discovery_timing_source', form === discoverySource ? '1' : '0');
                 }
-                await post(data);
+                const result = await post(data);
+                if (result.netflow_role_revision && form.elements.netflow_role_revision) {
+                    form.elements.netflow_role_revision.value = result.netflow_role_revision;
+                }
                 delete form.dataset.presetSyncPending;
                 const savedPanel = form.closest('.protocol-item');
                 if (savedPanel) savedPanel.dataset.saved = '1';
@@ -553,6 +624,9 @@
                 const result = await post(data);
                 if (result.netflow_revision && form.elements.netflow_revision) {
                     form.elements.netflow_revision.value = result.netflow_revision;
+                }
+                if (result.netflow_threat_revision && form.elements.netflow_threat_revision) {
+                    form.elements.netflow_threat_revision.value = result.netflow_threat_revision;
                 }
                 form.dispatchEvent(
                     new CustomEvent('icct-fault-saved', {
@@ -737,7 +811,7 @@
             ) {
                 explicitSave(
                     false,
-                    ['ntp', 'faults', 'passive_faults', 'netflow_faults'].includes(action)
+                    ['ntp', 'netflow', 'faults', 'passive_faults', 'netflow_faults'].includes(action)
                         ? form
                         : null,
                 );
@@ -793,15 +867,30 @@
                 staged.delete(association + ':' + itemId);
             else staged.set(association + ':' + itemId, data);
             if (action?.startsWith('remove_')) {
-                form.closest('.graph-association, tr')?.setAttribute('hidden', '');
+                const row = form.closest('.graph-association, tr');
+                if (row) row.hidden = true;
+                if (action === 'remove_graph_template') {
+                    row?.setAttribute('data-graph-removed', '');
+                    renderGraphs();
+                }
             } else if (action?.startsWith('add_')) {
                 const select = form.querySelector('select');
                 const entry = document.createElement('p');
                 entry.className = 'wizard-pending';
-                if (action === 'add_graph_template') entry.dataset.graphTemplateId = itemId;
                 entry.textContent = select.selectedOptions[0].textContent + ' — Added to draft';
                 if (action === 'add_graph_template') {
-                    document.querySelector('.graph-accordion-list').append(entry);
+                    entry.dataset.graphTemplateId = itemId;
+                    const name = document.createElement('span');
+                    name.setAttribute('data-graph-name', '');
+                    name.textContent = select.selectedOptions[0].textContent;
+                    entry.replaceChildren(name, ' — Added to draft');
+                    graphList
+                        .querySelector(`.wizard-pending[data-graph-template-id="${CSS.escape(itemId)}"]`)
+                        ?.remove();
+                    graphList.append(entry);
+                    graphSearch.value = '';
+                    graphPage = Infinity;
+                    renderGraphs();
                     document.querySelector('#graph-add-panel').hidden = true;
                     document
                         .querySelector('.add-graph-button')

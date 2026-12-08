@@ -24,7 +24,7 @@ $simple = array_diff_key(icct_nms_netflow_defaults(), icct_nms_netflow_alarm_ran
 $simple = array_replace($simple, ['collector'=>'127.0.0.1','exporter_address'=>$exporter,'version'=>10,'port'=>22059,'active_timeout'=>120,'inactive_timeout'=>30,'sampling_rate'=>20,'lan_cidrs'=>'10.0.0.0/8','wan_interfaces'=>'2,3']);
 icct_nms_netflow_store_assignment($id,$h,$simple);
 $edited = icct_nms_netflow_assignment($id);
-foreach($simple as $field=>$value) check((string)$edited[$field]===(string)$value,'Simple device form did not save '.$field);
+foreach(['collector','exporter_address','port','sampling_rate','lan_cidrs','wan_interfaces'] as $field) check($edited[$field]===$original[$field],'Manual override changed native '.$field);
 foreach(icct_nms_netflow_alarm_ranges() as $field=>$range) check($edited[$field]===$original[$field],'Simple device save changed '.$field);
 icct_nms_netflow_store_assignment($id,$h,$original);
 echo "PASS compact device form round trip and preserved alarms\n";
@@ -32,19 +32,17 @@ foreach ([true,false] as $presetMode) {
     $netflow = $original;
     ob_start(); require $root.'/plugins/icct_nms/protocols/netflow/templates/settings.php'; $html = ob_get_clean();
     preg_match_all('/<(?:input|select)\b[^>]*\bname="([^"]+)"/', $html, $matches);
-    $expectedFields = array_keys(array_diff_key($simple,['exporter_address'=>true]));
-    if (!$presetMode) $expectedFields[] = 'exporter_address';
-    check($matches[1]===$expectedFields,'Shared compact form fields differ between device and type');
+    check(!array_intersect($matches[1], ['collector','port','exporter_address','version','sampling_rate','active_timeout','inactive_timeout','lan_cidrs','wan_interfaces']), 'Automatic settings must not expose manual transport overrides');
 }
 echo "PASS shared device/type form exposes only simple fields\n";
 $b=json_decode(db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',['netflow_native_'.$id]),true);
 check(count($b['graph_ids'])===10 && $b['local_data_id']>0,'Native binding failed');
 icct_nms_netflow_native_bind($id);
 check((int)db_fetch_cell_prepared('SELECT COUNT(*) FROM data_local WHERE host_id=? AND data_template_id=(SELECT id FROM data_template WHERE hash=?)',[$id,icct_nms_netflow_template_hash('data')])===1,'Duplicate source');
-check((int)db_fetch_cell_prepared('SELECT COUNT(*) FROM graph_local WHERE host_id=?',[$id])===10,'Duplicate graph');
+check((int)db_fetch_cell_prepared('SELECT COUNT(*) FROM graph_local WHERE host_id=?',[$id])===count(icct_nms_netflow_metrics()),'Duplicate graph');
 $command=db_fetch_cell_prepared('SELECT arg1 FROM poller_item WHERE local_data_id=? LIMIT 1',[$b['local_data_id']]);check(str_contains((string)$command,'/protocols/netflow/metrics.php'),'Missing poller command');
 $catalogue=array_values(array_filter(icct_nms_fault_catalogue(),fn($r)=>$r['protocol']==='netflow'));
-check(count($catalogue)===10,'NetFlow graph alarm catalogue incomplete');
+check(count($catalogue)===count(icct_nms_netflow_metrics()),'NetFlow graph alarm catalogue incomplete');
 $values=icct_nms_netflow_native_input($id);check(!isset($values['bandwidth']),'No traffic must be unknown');
 echo json_encode(['host'=>$id,'source'=>$b['local_data_id'],'graphs'=>count($b['graph_ids']),'catalogue'=>count($catalogue),'output'=>icct_nms_netflow_output($values)]),"\nPASS native provisioning, idempotence, poller mapping and alarm catalogue\n";
 
@@ -56,6 +54,17 @@ db_execute_prepared("REPLACE INTO plugin_icct_nms_netflow_state(host_id,status,l
 db_execute_prepared("INSERT INTO plugin_icct_nms_netflow_flows(host_id,capture_key,record_number,version,src_addr,dst_addr,src_port,dst_port,protocol,tcp_flags,input_if,output_if,bytes,packets,first_seen,last_seen,application,application_basis,sampled,traffic_scope,received_at) VALUES(?,?,1,9,'10.0.0.1','10.0.0.2',5000,443,6,'S',1,2,37500000,300,NOW(),NOW(),'HTTPS','port',0,'LAN',NOW())",[$id,hash('sha256','native fixture '.$id)]);
 $values=icct_nms_netflow_native_input($id);
 check($values['collector_ok']===1 && abs($values['bandwidth']-1)<0.00001 && $values['packet_rate']===1.0,'Decoded traffic units incorrect');
+require_once $root.'/lib/rrd.php';
+set_config_option('path_rrdtool','/usr/bin/rrdtool');set_config_option('rrdtool_version','1.7.0');
+$source=(int)$b['local_data_id'];$path=get_data_source_path($source,true);$step=300;
+$writeFixture=function($bandwidth)use($path,$source,$values,$step,$root){
+ check(str_starts_with(realpath(dirname($path)),realpath($root).'/'),'RRD outside disposable root');
+ if(is_file($path))unlink($path);
+ $sample=[];foreach(icct_nms_netflow_metrics() as $name=>$def)$sample[$name]=$values[$name]??'U';
+ $sample['bandwidth']=$bandwidth;$at=intdiv(time(),$step)*$step;
+ rrdtool_function_update([$path=>['local_data_id'=>$source,'times'=>[$at-3*$step=>$sample,$at-2*$step=>$sample,$at-$step=>$sample,$at=>$sample]]]);
+};
+$writeFixture($values['bandwidth']);
 $current=icct_nms_netflow_native_current($id);
 check(abs($current['values']['bandwidth']-$values['bandwidth'])<0.00001 && $current['observed_epoch']>0,'Device readings differ from Cacti input');
 $report=icct_nms_netflow_read($id,['live'=>'1','hours'=>'24']);
@@ -74,23 +83,15 @@ $sample=json_decode($raw,true);$sample['observed_epoch']=time()-100;
 db_execute_prepared('UPDATE data_template_data SET rrd_step=30 WHERE local_data_id=?',[$b['local_data_id']]);
 db_execute_prepared('UPDATE plugin_icct_nms_meta SET meta_value=? WHERE meta_key=?',[json_encode($sample),$sampleKey]);
 check(icct_nms_netflow_native_current($id)['health']==='Stale','Freshness ignored native source interval');
-check(icct_nms_netflow_native_current($id, false)['flows'] === 1, 'NetFlow display lost the latest poll sample');
 db_execute_prepared('UPDATE data_template_data SET rrd_step=300 WHERE local_data_id=?',[$b['local_data_id']]);
 check(icct_nms_netflow_native_current($id)['health']==='Receiving','Freshness did not follow changed interval');
+$sample['observed_epoch']=time()-900;
+db_execute_prepared('UPDATE plugin_icct_nms_meta SET meta_value=? WHERE meta_key=?',[json_encode($sample),$sampleKey]);
+check((float)icct_nms_netflow_native_current($id, false)['flows'] === 1.0, 'NetFlow display lost the latest archived reading');
 db_execute_prepared('UPDATE plugin_icct_nms_meta SET meta_value=? WHERE meta_key=?',[$raw,$sampleKey]);
 $before=icct_nms_netflow_assignment($id);icct_nms_netflow_native_migrate();
 check(icct_nms_netflow_assignment($id)===$before,'Migration changed exporter settings');
 check((int)db_fetch_cell_prepared('SELECT COUNT(*) FROM plugin_icct_nms_netflow_flows WHERE host_id=?',[$id])===1,'Migration lost traffic history');
-require_once $root.'/lib/rrd.php';
-set_config_option('path_rrdtool','/usr/bin/rrdtool');set_config_option('rrdtool_version','1.7.0');
-$source=(int)$b['local_data_id'];$path=get_data_source_path($source,true);$step=300;
-$writeFixture=function($bandwidth)use($path,$source,$values,$step,$root){
- check(str_starts_with(realpath(dirname($path)),realpath($root).'/'),'RRD outside disposable root');
- if(is_file($path))unlink($path);
- $sample=[];foreach(icct_nms_netflow_metrics() as $name=>$def)$sample[$name]=$values[$name]??'U';
- $sample['bandwidth']=$bandwidth;$at=intdiv(time(),$step)*$step;
- rrdtool_function_update([$path=>['local_data_id'=>$source,'times'=>[$at-3*$step=>$sample,$at-2*$step=>$sample,$at-$step=>$sample,$at=>$sample]]]);
-};
 $writeFixture(25);check(is_file($path),'RRD not created');
 foreach($b['graph_ids'] as $graph){
  $png=rrdtool_function_graph($graph,0,['image_format'=>'png','graph_start'=>time()-3600,'graph_end'=>time()]);
@@ -100,7 +101,7 @@ require_once $root.'/plugins/icct_nms/alarms/services/alarm_service.php';
 $metric=array_values(array_filter($catalogue,fn($r)=>$r['data_source_name']==='bandwidth'))[0];
 $rule=['source'=>'rrd','template_id'=>(int)$metric['template_id'],'metric_id'=>(int)$metric['metric_id'],'name'=>'QA NetFlow bandwidth','parameter'=>'bandwidth','units'=>'Mbps','condition'=>'above','maximum'=>10,'scale'=>1,'severity'=>'Warning','enabled'=>true,'email'=>false,'audio'=>false];
 icct_nms_save_faults($id,['fault_source'=>'rrd','fault_rules'=>json_encode([$rule])]);
-$rules=icct_nms_fault_rules($id);$index=array_key_last($rules);$rule=$rules[$index];
+$rules=icct_nms_fault_rules($id);$index=array_search('QA NetFlow bandwidth',array_column($rules,'name'),true);check($index!==false,'Saved test alarm is missing');$rule=$rules[$index];
 $host=db_fetch_row_prepared('SELECT * FROM host WHERE id=?',[$id]);
 $observe=function()use($id,$index){
  $GLOBALS['icct_nms_rrd_fetches']=[];icct_backend_collect_faults();

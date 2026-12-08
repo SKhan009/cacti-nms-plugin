@@ -155,8 +155,10 @@
             aria-label="Assign each Cacti poller to its physical site. Map View and Birds Eye View use these coordinates; IP addresses do not provide physical location."
             data-tooltip="Assign each Cacti poller to its physical site. Map View and Birds Eye View use these coordinates; IP addresses do not provide physical location.">ⓘ</span>
     </h2>
+    <p>Leave coordinates blank to use the site location. Set a collector position to place servers separately within the same site. A configured GNSS source takes precedence.</p>
     <?php $lnmsSites = db_fetch_assoc('SELECT id,name FROM sites ORDER BY name,id');
-$lnmsAssignments = icct_nms_lnms_site_assignments(); ?>
+$lnmsAssignments = icct_nms_lnms_site_assignments();
+$lnmsPositions = icct_nms_lnms_location_overrides(); ?>
     <form method="post">
         <?php icct_nms_token(); ?>
         <input
@@ -170,6 +172,8 @@ $lnmsAssignments = icct_nms_lnms_site_assignments(); ?>
                         <th>LNMS / Poller</th>
                         <th>Hostname / IP Address</th>
                         <th>Site</th>
+                        <th>Latitude (optional)</th>
+                        <th>Longitude (optional)</th>
                         <th>Collector</th>
                     </tr>
                 </thead>
@@ -191,6 +195,8 @@ $lnmsAssignments = icct_nms_lnms_site_assignments(); ?>
                                     <?php endforeach; ?>
                                 </select>
                             </td>
+                            <td><input type="number" step="any" min="-90" max="90" name="poller_coordinates[<?= (int)$lnmsPoller['id'] ?>][latitude]" aria-label="Latitude for <?= icct_nms_h($lnmsPoller['name']) ?>" placeholder="Use site" value="<?= icct_nms_h($lnmsPositions[$lnmsPoller['id']][0] ?? '') ?>" <?= $management ? '' : 'disabled' ?>></td>
+                            <td><input type="number" step="any" min="-180" max="180" name="poller_coordinates[<?= (int)$lnmsPoller['id'] ?>][longitude]" aria-label="Longitude for <?= icct_nms_h($lnmsPoller['name']) ?>" placeholder="Use site" value="<?= icct_nms_h($lnmsPositions[$lnmsPoller['id']][1] ?? '') ?>" <?= $management ? '' : 'disabled' ?>></td>
                             <td>
                                 <?php if ($management): ?>
                                     <a

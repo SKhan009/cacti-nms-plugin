@@ -9,12 +9,17 @@ try {
     if (isset($_GET['export'])) {
         $filter = icct_nms_netflow_filter($id, $_GET);
         $breakdown = $_GET['export'] === 'breakdown';
+        $events = $_GET['export'] === 'events';
+        $group = $_GET['group'] ?? 'overuse';
+        if (!is_string($group) || !in_array($group, ['hosts','protocols','applications','conversations','overuse'], true)) {
+            throw new InvalidArgumentException('Choose a report group.');
+        }
         $rankings = $breakdown ? icct_nms_netflow_rankings($filter) : [];
         header('Content-Type: text/csv; charset=utf-8');
         header(
             'Content-Disposition: attachment; filename="netflow-device-' .
                 $id .
-                ($breakdown ? '-breakdown' : '') .
+                ($breakdown ? '-' . $group : ($events ? '-anomalies' : '')) .
                 '.csv"',
         );
         header('Cache-Control: no-store');
@@ -28,8 +33,23 @@ try {
                 $row,
             ),
         );
+        if ($events) {
+            [$where, $args] = icct_nms_netflow_event_filter($id, $_GET, $filter);
+            $csvRow(['Detected', 'Updated', 'Closed', 'Severity', 'State', 'Finding']);
+            $offset = 0;
+            do {
+                $rows = db_fetch_assoc_prepared('SELECT e.opened_at,e.updated_at,e.closed_at,e.severity,e.state,e.message FROM plugin_icct_nms_netflow_events e WHERE ' . implode(' AND ', $where) . ' ORDER BY e.updated_at DESC,e.id DESC LIMIT 1000 OFFSET ' . $offset, $args);
+                if ($rows === false) throw new RuntimeException('Unable to export anomaly history.');
+                foreach ($rows as $row) $csvRow(array_values($row));
+                $offset += count($rows);
+            } while (count($rows) === 1000 && !connection_aborted());
+            fclose($out);
+            exit();
+        }
         if ($breakdown) {
-            $csvRow(['Group', 'Entry', 'Bytes', 'Packets', 'Flows']);
+            $total = (float) db_fetch_cell_prepared('SELECT SUM(bytes) FROM plugin_icct_nms_netflow_flows WHERE ' . $filter['where'], $filter['args']);
+            $seconds = max(1, $filter['end'] - $filter['start']);
+            $csvRow(['Group', 'Entry', 'Bytes', 'Packets', 'Flows', 'Average Mbps', 'Traffic share %', 'Period start', 'Period end', 'Interface index', 'Direction']);
             foreach (
                 [
                     'hosts' => 'Source hosts',
@@ -40,8 +60,9 @@ try {
                 ]
                 as $key => $label
             ) {
+                if ($group !== 'overuse' && $group !== $key && !($group === 'hosts' && $key === 'destinations')) continue;
                 foreach ($rankings[$key] as $row) {
-                    $csvRow([$label, $row['label'], $row['bytes'], $row['packets'], $row['flows']]);
+                    $csvRow([$label, $row['label'], $row['bytes'], $row['packets'], $row['flows'], $row['bytes'] * 8 / $seconds / 1000000, $total > 0 ? $row['bytes'] * 100 / $total : 0, date('c', $filter['start']), date('c', $filter['end']), $filter['interface']['index'] ?: 'All', $_GET['interface_direction'] ?? 'both']);
                 }
             }
             fclose($out);
@@ -56,6 +77,8 @@ try {
             'dst_addr',
             'dst_port',
             'protocol',
+            'input_if',
+            'output_if',
             'bytes',
             'packets',
             'traffic_scope',

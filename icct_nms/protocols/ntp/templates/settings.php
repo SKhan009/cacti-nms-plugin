@@ -48,6 +48,10 @@ if ($ntpRetry && is_scalar($ntpRetry['retention_days'] ?? null)) {
     <input type="hidden" name="ntp_graph_selection" value="all">
 </div>
 <script src="protocols/ntp/js/settings.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../js/settings.js'), 0, 12) ?>" defer></script>
+<?php if (!empty($presetMode)) {
+    $templateProtocol='ntp'; $templateSettings=$ntp;
+    require __DIR__.'/../../shared/templates/template_selection.php';
+} ?>
 <div class="protocol-actions">
 
     <button

@@ -29,23 +29,31 @@
         return item ? matchesProtocol(item) : !protocolPicker.value || protocolPicker.value === 'other';
     };
     function alarmRoute(value) {
+        if (value === 'netflow') return {source:'netflow', protocol:'netflow'};
         if (value === 'snmp' || value === 'trap') return {source:value, protocol:'snmp'};
         return {source:'rrd', protocol:value.startsWith('rrd:') ? value.slice(4) : ''};
     }
     function syncAlarmPicker(source) {
-        const value = source === 'rrd' && protocolPicker.value ? 'rrd:' + protocolPicker.value : source;
+        const value = source === 'netflow' ? 'rrd:netflow' : source === 'rrd' && protocolPicker.value ? 'rrd:' + protocolPicker.value : source;
         if ([...sourcePicker.options].some(option => option.value === value)) sourcePicker.value = value;
     }
+    const alarmSourceCounts = new Map();
     function refreshAlarmChoices() {
         const value = sourcePicker.value;
         const available = new Set(catalogue.map(item => item.protocol || 'other'));
-        sourcePicker.replaceChildren(new Option('All graph data sources','rrd'));
+        sourcePicker.replaceChildren(new Option('All graph alarms','rrd'));
         for (const [key,label] of Object.entries(protocolLabels)) {
-            if (available.has(key)) sourcePicker.add(new Option(label + ' — Graph data sources','rrd:' + key));
+            if (available.has(key)) {
+                sourcePicker.add(new Option(label, 'rrd:' + key));
+            }
             if (key === 'snmp') {
                 sourcePicker.add(new Option('SNMP — OIDs / MIB','snmp'));
                 sourcePicker.add(new Option('SNMP — Traps / Informs','trap'));
             }
+        }
+        for (const option of sourcePicker.options) {
+            option.dataset.label = option.text;
+            option.textContent = `${option.dataset.label} (${alarmSourceCounts.get(option.value) ?? 0})`;
         }
         sourcePicker.value = [...sourcePicker.options].some(option => option.value === value) ? value : 'rrd';
     }
@@ -73,6 +81,7 @@
     }
     const search = document.querySelector('#type-alarm-search');
     function sourceCount(source, count) {
+        alarmSourceCounts.set(source, count);
         const option = sourcePicker?.querySelector(`option[value="${source}"]`);
         if (!option) return;
         option.dataset.label ||= option.textContent;
@@ -384,12 +393,25 @@
             );
         const metricCounts = new Map();
         if (sourcePicker) {
-            const totals = {rrd:0, snmp:0, ntp:0};
+            const totals = {rrd:0, snmp:0};
+            for (const key of Object.keys(protocolLabels)) totals['rrd:' + key] = 0;
             savedPollingCounts = new Map();
             for (const row of rows) {
                 const source = row.querySelector('[data-source]').value;
-                if (rowMatchesProtocol(row)) totals[source]++;
-                if (rowMatchesProtocol(row) && source === 'rrd' && templateLinks && !allowed.has(Number(row.querySelector('[data-template]').value)) && row !== editedMibPreset) totals.rrd--;
+                if (source === 'snmp') totals.snmp++;
+                if (source === 'rrd') {
+                    const template = row.querySelector('[data-template]').value;
+                    const metric = row.querySelector('[data-metric]').value;
+                    if (!templateLinks || allowed.has(Number(template)) || row === editedMibPreset) {
+                        const entry = catalogue.find(item =>
+                            String(item.template_id) === template && String(item.metric_id) === metric);
+                        const group = 'rrd:' + (entry?.protocol || 'other');
+                        if (Object.prototype.hasOwnProperty.call(totals, group)) {
+                            totals[group]++;
+                            totals.rrd++;
+                        }
+                    }
+                }
                 const key = source === 'rrd' ? row.querySelector('[data-template]').value + '|' + row.querySelector('[data-metric]').value :
                     source === 'snmp' ? oidKey(row.querySelector('[data-oid]').value) : row.querySelector('[data-parameter]').value;
                 const counts = source === 'snmp' ? savedPollingCounts : metricCounts;
@@ -1206,11 +1228,12 @@
         minimum.value = rule.minimum ?? '';
         maximum.value = rule.maximum ?? '';
         option(template, '', 'Select associated template');
-        if (rule.template_id && !associated().has(Number(rule.template_id)))
+        const allowedTemplates = associated();
+        if (rule.template_id && !allowedTemplates.has(Number(rule.template_id)))
             option(template, rule.template_id, 'Removed graph template — choose another source');
         const seen = new Set();
         catalogue.forEach((item) => {
-            if (associated().has(Number(item.template_id)) && matchesProtocol(item) && !seen.has(item.template_id)) {
+            if (allowedTemplates.has(Number(item.template_id)) && matchesProtocol(item) && !seen.has(item.template_id)) {
                 seen.add(item.template_id);
                 option(template, item.template_id, item.template_name);
             }
@@ -1265,6 +1288,7 @@
             sync();
         }
         function choices() {
+            if (source.value === 'rrd') return;
             if (measurementParameters[source.value]) {
                 picker.replaceChildren();
                 option(picker, '', 'Select a measurement');
@@ -1443,7 +1467,7 @@
                 if (!lower) minimum.value = '';
                 if (!upper) maximum.value = '';
             }
-            sync();
+            if (reset) sync();
         }
         metrics(false);
         sourceFields();
@@ -1576,7 +1600,7 @@
         });
         list.append(row);
         conditionFields();
-        if (source.value === 'rrd' || (source.value === 'snmp' && oid.value)) readParameter();
+        if (index < 0 && (source.value === 'rrd' || (source.value === 'snmp' && oid.value))) readParameter();
     }
     saved.forEach((rule, index) => {
         if (rule.source !== 'iperf3_udp' && (rule.source !== 'ntp' || ntpParameters[rule.parameter])) {
@@ -1624,7 +1648,7 @@
             addNetflowRule?.();
             return;
         }
-        if (list.children.length + hiddenUdpRules.length < 100) {
+        if (list.children.length + hiddenUdpRules.length < 250) {
             const rule = pendingMeasurement || { source: selectedSource };
             if (selectedRow)
                 for (const key of [

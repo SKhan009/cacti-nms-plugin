@@ -54,7 +54,8 @@ if ($ntpAssignment) {
     data-device-view-panel="ntp"
     hidden>
     <div class="device-history-heading ntp-heading">
-        <h2>NTP Monitoring</h2>
+        <h2>NTP clock monitoring <?php $ntpHelpText = 'Cacti collects these NTP readings. This view checks for updates every 30 seconds.';
+        require __DIR__ . '/help.php'; ?></h2>
         <span
             class="device-status"
             role="status"

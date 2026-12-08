@@ -45,7 +45,14 @@
             </form>
         </div>
     </div>
-    <div class="graph-accordion-list">
+    <div class="graph-search-bar" hidden>
+        <label class="field">
+            <span class="sr-only">Search graphs</span>
+            <input id="graph-search" type="search" placeholder="Search by graph or template name"
+                aria-controls="graph-accordion-list" />
+        </label>
+    </div>
+    <div class="graph-accordion-list" id="graph-accordion-list">
         <?php foreach ($graphAssociations as $index => $template):
             $origin = icct_nms_graph_origin((int)$template['id']);
             ?>
@@ -55,7 +62,7 @@
                 <summary>
                     <span class="graph-association-name">
                         <span class="graph-association-number"><?= (int) $index + 1 ?>)</span>
-                        <span><?= icct_nms_h($template['name']) ?></span>
+                        <span data-graph-name><?= icct_nms_h($template['name']) ?></span>
                     </span>
                     <span class="graph-badges">
                         <?php if (!empty($template['device_template_name'])): ?>
@@ -101,8 +108,38 @@
                 </div>
             </details>
         <?php endforeach; ?>
-        <?php if (!$graphAssociations): ?>
-            <p class="empty-state">No associated graph templates.</p>
-        <?php endif; ?>
+    </div>
+    <p id="graph-list-empty" class="empty-state" <?= $graphAssociations ? 'hidden' : '' ?>>
+        No associated graph templates.
+    </p>
+    <div class="inventory-pagination graph-pagination" role="navigation" aria-label="Graph pages" hidden>
+        <label>Items per page:
+            <select id="graph-page-size" aria-controls="graph-accordion-list">
+                <option>10</option>
+                <option>25</option>
+                <option>50</option>
+                <option>100</option>
+            </select>
+        </label>
+        <span id="graph-result-count" aria-live="polite"></span>
+        <div class="page-controls">
+            <label>
+                <span class="sr-only">Graph page</span>
+                <select id="graph-page-number" aria-controls="graph-accordion-list"></select>
+            </label>
+            <span id="graph-page-count"></span>
+            <button type="button" id="graph-page-previous" aria-label="Previous graph page"
+                aria-controls="graph-accordion-list" class="pagination-control">
+                <svg class="pagination-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M15 5 7 12 15 19Z" />
+                </svg>
+            </button>
+            <button type="button" id="graph-page-next" aria-label="Next graph page"
+                aria-controls="graph-accordion-list" class="pagination-control">
+                <svg class="pagination-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M9 5 17 12 9 19Z" />
+                </svg>
+            </button>
+        </div>
     </div>
 </section>

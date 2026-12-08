@@ -25,7 +25,7 @@ for address in "$destination" "$source"; do
         exit 1
     fi
 done
-for binary in /usr/bin/nfpcapd /usr/bin/nfreplay; do
+for binary in /usr/bin/nfpcapd /usr/bin/nfdump /usr/bin/python3; do
     if [[ ! -x "$binary" ]]; then
         printf 'Missing exporter executable: %s\n' "$binary" >&2
         exit 1
@@ -39,7 +39,8 @@ while kill -0 "$capture_pid" 2>/dev/null; do
     for capture_file in "$capture_dir"/nfcapd.*; do
         capture_name=${capture_file##*/}
         [[ "$capture_name" =~ ^nfcapd\.[0-9]{12,14}$ ]] || continue
-        /usr/bin/nfreplay -4 -H "$destination" -p "$port" -S "$source" -v 9 -r "$capture_file"
+        /usr/bin/python3 "$cacti_root/plugins/icct_nms/protocols/netflow/cli/local_export.py" \
+            --interface "$interface" --destination "$destination" --source "$source" --port "$port" "$capture_file"
         rm -- "$capture_file"
     done
     sleep 3 &

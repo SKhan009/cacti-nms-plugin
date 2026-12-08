@@ -71,8 +71,8 @@ try {
         $nfSettings['version'] = $version;
         icct_nms_netflow_save($id, $host, $nfSettings);
         nfAssert(
-            (int) icct_nms_netflow_assignment($id)['version'] === $version,
-            'Version save failed',
+            !empty(icct_nms_netflow_assignment($id)['automatic']),
+            'Automatic configuration missing',
         );
     }
     foreach (['null', '{broken'] as $invalid) {
@@ -81,11 +81,8 @@ try {
         icct_nms_netflow_save($id, $host, $nfSettings);
         nfAssert(empty(icct_nms_netflow_assignment($id)['configuration_error']), 'Explicit save must repair configuration');
     }
-    try {
-        icct_nms_netflow_save($id, $host, array_replace($nfSettings, ['version' => 8]));
-        throw new LogicException('Bad version accepted');
-    } catch (InvalidArgumentException $e) {
-    }
+    icct_nms_netflow_save($id, $host, array_replace($nfSettings, ['version' => 8]));
+    nfAssert((int) icct_nms_netflow_assignment($id)['version'] !== 8, 'Manual format override was accepted');
     nfAssert(
         icct_nms_netflow_cidr('10.1.2.3', '10.0.0.0/8') &&
             !icct_nms_netflow_cidr('11.1.2.3', '10.0.0.0/8') &&
@@ -110,8 +107,8 @@ try {
         array_replace($assignment, ['sampling_rate' => 100]),
     );
     nfAssert(
-        $nfNormalized['bytes'] === 10000 && $nfNormalized['traffic_scope'] === 'LAN',
-        'Configured sampling fallback or LAN classification failed',
+        $nfNormalized['bytes'] === 100 && $nfNormalized['traffic_scope'] === 'Unknown',
+        'Manual sampling must be ignored and unclassified traffic must stay unknown',
     );
     $nfNormalized = icct_nms_netflow_normalize(
         $nfRecord + ['sampled' => 1],
@@ -122,7 +119,7 @@ try {
     $nfNormalized = icct_nms_netflow_normalize(
         $nfRecord + ['input_snmp' => 2],
         9,
-        array_replace($assignment, ['wan_interfaces' => '2']),
+        array_replace($assignment, ['interface_roles' => [2=>'WAN']]),
     );
     nfAssert(
         $nfNormalized['traffic_scope'] === 'WAN',
@@ -220,7 +217,7 @@ try {
         'syn_pps_threshold' => 1,
         'bandwidth_limit_mbps' => 1,
     ]);
-    icct_nms_netflow_save($id, $host, $nfSettings);
+    icct_nms_netflow_save_rules($id, ['netflow_revision'=>icct_nms_netflow_rule_revision(icct_nms_netflow_rules($id)), 'netflow_rules'=>json_encode(icct_nms_netflow_rules($id)), 'scan_threshold'=>2, 'syn_pps_threshold'=>1, 'bandwidth_limit_mbps'=>1]);
     db_execute(
         'UPDATE plugin_icct_nms_netflow_flows SET last_seen=DATE_SUB(NOW(),INTERVAL 10 MINUTE),received_at=DATE_SUB(NOW(),INTERVAL 10 MINUTE)',
     );
@@ -434,7 +431,7 @@ try {
     icct_nms_netflow_save($id, $host, $protocolOnly);
     $saved = icct_nms_netflow_assignment($id);
     nfAssert((int) $saved['bandwidth_limit_mbps'] === 250, 'Protocol save replaced a device alarm threshold.');
-    nfAssert(icct_nms_netflow_reception($id, true)['no_flow_timeout'] === 360, 'Configured no-flow timeout was ignored.');
+    nfAssert(icct_nms_netflow_reception($id, true)['no_flow_timeout'] === max(2 * icct_nms_netflow_sample_interval($id) + 30, 240), 'Native freshness timing was not used.');
     try {
         icct_nms_netflow_validate(array_replace($nfSettings, ['active_timeout' => $nfSettings['inactive_timeout']]));
         throw new LogicException('Equal active and inactive timeouts were accepted.');

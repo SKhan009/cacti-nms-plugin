@@ -271,7 +271,18 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
             }
             $settings = array_replace($settings, icct_nms_ntp_alarm_controls($rules)['values']);
             $settings['alarm_rules'] = array_values(array_filter($rules, static fn($rule) => ($rule['source'] ?? '') === 'ntp'));
+            require_once __DIR__ . '/../../shared/services/template_selection.php';
+            $settings['template_links'] = $binding
+                ? ($binding['settings']['template_links'] ?? icct_nms_protocol_default_template_selection('ntp'))
+                : ($defaults['template_links'] ?? icct_nms_protocol_default_template_selection('ntp'));
+            if (!$binding) {
+                require_once __DIR__.'/ntp_template_selection.php';
+                $settings['template_links']=icct_nms_ntp_validate_selection(json_encode($settings['template_links'],JSON_THROW_ON_ERROR));
+                $deviceTemplate=(int)db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?',[$settings['template_links']['devices'][0]]);
+                icct_backend_category_execute('UPDATE host SET host_template_id=? WHERE id=?',[$deviceTemplate,(int)$id]);
+            }
             $native = icct_nms_ntp_provision((int) $id, $settings);
+            icct_nms_protocol_attach_extra_templates((int)$id, 'ntp', $settings['template_links']);
             icct_backend_category_execute('INSERT INTO plugin_icct_nms_ntp_bindings(host_id,settings_json,local_data_id,graph_ids) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE settings_json=VALUES(settings_json),local_data_id=VALUES(local_data_id),graph_ids=VALUES(graph_ids)',
                 [(int) $id, json_encode($settings, JSON_THROW_ON_ERROR), $native['local_data_id'], json_encode($native['graph_ids'], JSON_THROW_ON_ERROR)]);
             icct_backend_category_execute(

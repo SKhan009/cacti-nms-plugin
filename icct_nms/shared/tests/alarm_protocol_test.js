@@ -28,7 +28,7 @@ protocolPicker.value=''; assert.deepEqual(selected(),[true,true,true,true,true])
 console.log('PASS: protocol filters distinguish metrics on the same graph and retain legacy/missing-source rules.');
 
 // Refreshing the selector must never clear a saved rule that is outside the filter.
-class Option { constructor(text,value) { this.text=text; this.value=String(value); } }
+class Option { constructor(text,value) { this.text=text; this.value=String(value); this.dataset={}; } }
 class Select {
     constructor(value) { this.value=value; this.options=[]; }
     replaceChildren(...options) { this.options=options; this.value=options[0]?.value || ''; }
@@ -65,7 +65,7 @@ console.log('PASS: NTP graph alarm default preserves existing rules and respects
 const routeStart=source.indexOf('    function alarmRoute(');
 const routeEnd=source.indexOf('    function refreshGraphChoices()',routeStart);
 const sourcePicker=new Select('rrd:ntp');
-Object.assign(context,{sourcePicker});
+Object.assign(context,{sourcePicker,document:{querySelector:()=>null}});
 vm.runInContext(source.slice(routeStart,routeEnd)+';this.route=alarmRoute;this.choices=refreshAlarmChoices;this.syncPicker=syncAlarmPicker;',context);
 context.choices();
 assert.deepEqual(sourcePicker.options.map(o=>o.value),['rrd','rrd:snmp','snmp','trap','rrd:ssh','rrd:ntp']);
@@ -81,3 +81,11 @@ const templateMarkup=fs.readFileSync(path.join(__dirname,'../../fcaps/templates/
 assert.equal(templateMarkup.includes('id="fault-protocol"'),false,'Duplicate protocol dropdown must be absent');
 assert.equal((templateMarkup.match(/<select /g)||[]).length,1,'Toolbar must contain one dropdown');
 console.log('PASS: one alarm selector routes graph sources, OIDs/MIB and traps; excludes Syslog; preserves selections.');
+
+catalogue.push({template_id:4,metric_id:41,protocol:'netflow'});
+vm.runInContext("alarmSourceCounts.set('rrd:netflow', 50); alarmSourceCounts.set('trap', 2);",context);
+context.choices();
+assert.equal(sourcePicker.options.some(o=>o.value==='netflow'),false);
+assert.equal(sourcePicker.options.find(o=>o.value==='rrd:netflow').textContent,'NetFlow / IPFIX (50)');
+assert.equal(sourcePicker.options.find(o=>o.value==='trap').textContent,'SNMP — Traps / Informs (2)');
+assert.equal(sourcePicker.options.find(o=>o.value==='rrd:ntp').textContent,'NTP (0)');

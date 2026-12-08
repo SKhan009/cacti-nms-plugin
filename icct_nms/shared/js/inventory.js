@@ -976,7 +976,9 @@ window.icctMakeSearchableSelect = (
                 const choice = document.createElement('button');
                 choice.type = 'button';
                 choice.setAttribute('role', 'option');
-                choice.setAttribute('aria-selected', String(option.selected));
+                const presetSelected = option.dataset.presetSelected === 'true';
+                choice.setAttribute('aria-selected', String(option.selected || presetSelected));
+                if (presetSelected) choice.dataset.presetSelected = 'true';
                 choice.textContent = option.textContent;
                 choice.disabled = option.disabled;
                 if (requiredSelection) {
@@ -2180,6 +2182,88 @@ root.querySelectorAll('.diagnostic-reading-tabs').forEach((tabList) => {
 }
 initDiagnosticReadingTabs();
 document.addEventListener('device-readings-replaced', () => initDiagnosticReadingTabs());
+
+(() => {
+    const table = document.querySelector('[data-device-alarm-list]');
+    if (!table) return;
+    const control = (name) => document.getElementById('device-alarm-' + name);
+    const search = control('search');
+    const severity = control('severity');
+    const enabled = control('enabled');
+    const clear = control('clear');
+    const size = control('page-size');
+    const pageNumber = control('page-number');
+    const previous = control('previous');
+    const next = control('next');
+    const empty = control('empty');
+    const emptyMessage = empty.cells[0].textContent;
+    const count = control('result-count');
+    const pageCount = control('page-count');
+    const rows = [...table.querySelectorAll('tr[data-alarm-severity]')].map((row) => ({
+        row,
+        text: [...row.cells].map((cell) => cell.textContent.trim()).join(' ').toLocaleLowerCase(),
+    }));
+    let page = 1;
+
+    function render() {
+        const query = search.value.trim().toLocaleLowerCase();
+        const filtered = Boolean(query || severity.value || enabled?.value);
+        const matches = rows.filter(({ row, text }) => {
+            row.hidden = true;
+            return (!severity.value || row.dataset.alarmSeverity === severity.value) &&
+                (!enabled?.value || row.dataset.alarmEnabled === enabled.value) &&
+                text.includes(query);
+        });
+        const limit = Number(size.value);
+        const pages = Math.max(1, Math.ceil(matches.length / limit));
+        page = Math.min(pages, Math.max(1, page));
+        const start = (page - 1) * limit;
+        const end = Math.min(start + limit, matches.length);
+        matches.slice(start, end).forEach(({ row }) => (row.hidden = false));
+        if (pageNumber.options.length !== pages) {
+            pageNumber.replaceChildren(
+                ...Array.from({ length: pages }, (_, index) => new Option(index + 1, index + 1)),
+            );
+        }
+        pageNumber.value = String(page);
+        pageNumber.disabled = pages === 1;
+        previous.disabled = page === 1;
+        next.disabled = page === pages;
+        clear.disabled = !filtered;
+        count.textContent = matches.length ? `${start + 1}–${end} of ${matches.length} items` : '0 items';
+        pageCount.textContent = `of ${pages} ${pages === 1 ? 'page' : 'pages'}`;
+        empty.hidden = matches.length > 0;
+        empty.cells[0].textContent = filtered ? empty.dataset.noMatches : emptyMessage;
+    }
+
+    function resetPage() {
+        page = 1;
+        render();
+    }
+    search.addEventListener('input', resetPage);
+    for (const filter of [severity, enabled, size]) filter?.addEventListener('change', resetPage);
+    clear.addEventListener('click', () => {
+        search.value = severity.value = '';
+        if (enabled) enabled.value = '';
+        resetPage();
+        search.focus();
+    });
+    pageNumber.addEventListener('change', () => {
+        page = Number(pageNumber.value);
+        render();
+    });
+    previous.addEventListener('click', () => {
+        page--;
+        render();
+    });
+    next.addEventListener('click', () => {
+        page++;
+        render();
+    });
+    render();
+    control('filters').hidden = false;
+    control('pagination').hidden = false;
+})();
 
 const diagnosticPager = document.querySelector('[data-diagnostic-pager]');
 diagnosticPager?.addEventListener('change', (event) => {
