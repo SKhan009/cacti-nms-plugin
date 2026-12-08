@@ -80,7 +80,7 @@ for (const [file, start, end, name, sizeName, pageName] of [
 console.log('PASS: seven client pagers, two server pagers, alarm filters, NetFlow rules and MIB graph dropdown native change events.');
 (async () => {
     const size = { value: '25' }, requests = [], rendered = [];
-    const context = { page: 1, activeView: 'records', busy: false, pending: false,
+    const context = { page: 1, interfaceRevision: 0, activeView: 'records', busy: false, pending: false,
         applied: new Map([['records', new URLSearchParams()]]), document: { querySelector: () => size },
         filterQuery: () => new URLSearchParams(), feedback: {},
         fetch: (url) => new Promise(resolve => requests.push({ url, resolve })),

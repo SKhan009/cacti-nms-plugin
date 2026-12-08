@@ -44,7 +44,7 @@ check(!empty($s['complete']),'Native new-device hook completed onboarding');
 foreach($type['protocols'] as $p)check(icct_backend_protocol_enabled($id,$p),'Selected '.$p.' enabled');
 check((bool)icct_nms_syslog_assignment($id),'Syslog source binding persisted');
 check((bool)icct_nms_netflow_assignment($id),'NetFlow exporter binding persisted');
-$nf=icct_nms_netflow_assignment($id);check((int)$nf['port']===22059 && (int)$nf['version']===10 && (int)$nf['sampling_rate']===20,'NetFlow device type settings inherited through network automation');
+$nf=icct_nms_netflow_assignment($id);check((int)$nf['port']===2055 && (int)$nf['sampling_rate']===1 && $nf['exporter_address']===$d['ip'],'NetFlow automation uses native identity without preset transport overrides');
 $nfb=json_decode(db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',['netflow_native_'.$id]),true);check($nfb['local_data_id']>0 && count($nfb['graph_ids'])===10,'NetFlow native source and ten graphs auto-provisioned');
 check((bool)icct_nms_discovery_assignment($id),'CDP/LLDP assignment persisted');
 check(isset($s['pending']['ssh'],$s['pending']['serial']),'SSH and serial honestly pending connection');

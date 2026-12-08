@@ -1,6 +1,8 @@
+<?php require_once __DIR__ . '/../services/netflow_templates.php'; ?>
 <!-- Device flow summaries show collector observations for the selected device and time window. -->
 <section
     id="view-netflow"
+    data-cacti-base="<?= icct_nms_h($config['url_path']) ?>"
     data-timezone="<?= htmlspecialchars(date_default_timezone_get(), ENT_QUOTES, 'UTF-8') ?>"
     data-device-view-panel="netflow"
     hidden>
@@ -17,16 +19,21 @@
                 aria-label="Refresh flow readings">↻</button>
         </div>
     </div>
-    <p id="netflow-configuration"></p>
+    <p id="netflow-configuration" hidden></p>
+    <p id="netflow-coverage" role="status" tabindex="0"></p>
     <p id="netflow-last-report" role="status">Last report date and time: —</p>
     <p
         id="netflow-feedback"
         role="alert"></p>
     <?php $netflowViews = [
-        'overview' => 'Current Readings',
-        'breakdown' => 'Traffic Breakdown',
+        'overview' => 'Overview',
+        'hosts' => 'Top Talkers',
+        'protocols' => 'Protocols',
+        'applications' => 'Applications',
+        'conversations' => 'Conversations',
+        'overuse' => 'Over-utilization',
         'records' => 'Traffic Records',
-        'anomalies' => 'Alarms / Anomalies',
+        'anomalies' => 'Attacks / DoS & Alerts',
     ]; ?>
     <div class="fcaps-tabs" role="tablist" aria-label="NetFlow views">
         <?php foreach ($netflowViews as $key => $label): ?>
@@ -39,15 +46,15 @@
         <section id="netflow-panel-<?= $key ?>" role="tabpanel" aria-labelledby="netflow-tab-<?= $key ?>"
             <?= $key === 'overview' ? '' : 'hidden' ?>>
             <?php if ($key === 'overview'): ?>
-                <section aria-labelledby="netflow-live-title">
+                <section id="netflow-device-readings" aria-labelledby="netflow-live-title">
                     <h3
                         id="netflow-live-title"
-                        data-field-help="Latest Cacti poller sample over a five-minute traffic window. Missing or stale samples show a dash. Filters below apply to historical totals and chart.">Latest Traffic Readings</h3>
+                        data-field-help="Latest completed Cacti RRD interval, shared with the native graphs and graph threshold alarms. Missing or stale samples show a dash. Detailed reports use stored flow records.">Latest Traffic Readings</h3>
                     <p
                         id="netflow-live-status"
-                        role="status">Loading the last five minutes of traffic…</p>
+                        tabindex="0" role="status">Loading the last five minutes of traffic…</p>
                     <div class="netflow-summary netflow-live-summary">
-                        <?php foreach (icct_nms_netflow_metrics() as $metric => [$metricLabel, $unit]): ?>
+                        <?php foreach (icct_nms_netflow_metrics() as $metric => [$metricLabel, $unit]): if (!in_array($metric, ['bandwidth','packet_rate','flows','destinations'], true)) continue; ?>
                             <div>
                                 <span><?= icct_nms_h($metric === 'distributed_syn_rate' ? 'Peak distributed TCP SYN rate' : $metricLabel) ?></span>
                                 <strong
@@ -71,96 +78,16 @@
                                 selected>Last 24 hours</option>
                             <option value="168">Last 7 days</option>
                             <option value="720">Last 30 days</option>
-                            <option value="custom">Custom range</option>
                         </select>
                     </span>
                 </label>
-                <label
-                    class="field"
-                    data-netflow-custom-date
-                    hidden>
-                    <span data-field-help="The beginning of the custom time range in India Standard Time.">Start (IST)</span>
-                    <input
-                        type="datetime-local"
-                        name="start"
-                        disabled>
-                </label>
-                <label
-                    class="field"
-                    data-netflow-custom-date
-                    hidden>
-                    <span data-field-help="The end of the custom time range in India Standard Time.">End (IST)</span>
-                    <input
-                        type="datetime-local"
-                        name="end"
-                        disabled>
-                </label>
-                <?php if ($key === 'anomalies'): ?>
-                    <label class="field">
-                        <span data-field-help="Filter findings by the severity assigned by the anomaly rule.">Severity</span>
-                        <span class="select-wrap">
-                            <select name="event_severity">
-                                <option value="">All severities</option>
-                                <?php foreach (['Critical', 'Major', 'Minor', 'Warning', 'Information'] as $severity): ?>
-                                    <option><?= $severity ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </span>
-                    </label>
-                    <label class="field">
-                        <span data-field-help="Active findings are ongoing. Resolved findings were cleared by later observations.">Status</span>
-                        <span class="select-wrap">
-                            <select name="event_state">
-                                <option value="">All statuses</option>
-                                <option>Active</option>
-                                <option>Resolved</option>
-                            </select>
-                        </span>
-                    </label>
-                <?php else: ?>
-                    <label class="field">
-                        <span data-field-help="Filter by the configured LAN or WAN classification. Unclassified traffic matched neither.">Traffic</span>
-                        <span class="select-wrap">
-                            <select name="traffic_scope">
-                                <option value="">All traffic</option>
-                                <option>LAN</option>
-                                <option>WAN</option>
-                                <option value="Unknown">Unclassified</option>
-                            </select>
-                        </span>
-                    </label>
-                    <?php if ($key !== 'overview'): ?>
-                        <label class="field">
-                            <span data-field-help="Filter by the network protocol recorded in each flow, such as TCP or UDP.">Protocol</span>
-                            <span class="select-wrap">
-                                <select name="protocol">
-                                    <option value="">All protocols</option>
-                                    <option value="6">TCP</option>
-                                    <option value="17">UDP</option>
-                                    <option value="1">ICMP</option>
-                                    <option value="58">ICMPv6</option>
-                                </select>
-                            </span>
-                        </label>
-                    <?php if ($key === 'breakdown'): ?>
-                        <label class="field">
-                            <span data-field-help="Search application names or identifiers available in the stored flow records.">Application</span>
-                            <input
-                                name="application"
-                                maxlength="120"
-                                placeholder="Name or application ID">
-                        </label>
-                    <?php endif; ?>
-                    <?php endif; ?>
-
-                <?php endif; ?>
                 <div class="device-history-actions">
                     <button
                         class="button"
-                        type="reset">Clear All</button>
-                    <?php if ($key === 'breakdown'): ?>
-                        <a class="button" id="netflow-breakdown-export"
-                            href="protocols/netflow/controllers/netflow.php?id=<?= (int) $id ?>&amp;export=breakdown">Export Breakdown CSV</a>
+                        type="reset">Reset</button>
+                    <?php if (in_array($key, ['hosts', 'protocols', 'applications', 'conversations', 'overuse'], true)): ?>
+                        <a class="button" data-netflow-report-export="<?= $key ?>"
+                            href="protocols/netflow/controllers/netflow.php?id=<?= (int) $id ?>&amp;export=breakdown&amp;group=<?= $key ?>">Export Report CSV</a>
                     <?php endif; ?>
                     <?php if ($key === 'records'): ?>
                         <a class="button" id="netflow-export" data-tooltip="Download all traffic records matching the filters on this tab."
@@ -169,28 +96,27 @@
                 </div>
             </form>
             <?php if ($key === 'overview'): ?>
-                <div
-                    class="netflow-summary"
-                    id="netflow-totals"></div>
-                <div class="netflow-chart-panel">
-                    <h3 data-field-help="Average traffic rate calculated from exported flows in each time interval. Empty intervals have no reported readings.">LAN / WAN Bandwidth Trends</h3>
-                    <p id="netflow-chart-interval">Average throughput from exported flow records.</p>
-                    <svg
-                        id="netflow-chart"
-                        viewBox="0 0 900 220"
-                        role="img"
-                        aria-label="LAN and WAN bandwidth history"></svg>
-                    <p class="netflow-legend">
-                        <span>● LAN</span>
-                        <span>● WAN</span>
-                        <span>● Unclassified</span>
-                    </p>
-                </div>
-            <?php elseif ($key === 'breakdown'): ?>
-                <h3 data-field-help="Ranks the top entries in each group by bytes for the current filters.">Traffic breakdown</h3>
+                <?php $bandwidthGraph = (int) db_fetch_cell_prepared(
+                    'SELECT gl.id FROM graph_local gl JOIN graph_templates gt ON gt.id=gl.graph_template_id WHERE gl.host_id=? AND gt.hash=? ORDER BY gl.id LIMIT 1',
+                    [(int) $id, icct_nms_netflow_template_hash('graph:bandwidth')],
+                ); ?>
+                <?php if ($bandwidthGraph): ?>
+                    <div class="netflow-chart-panel">
+                        <h3>Bandwidth history</h3>
+                        <a href="<?= icct_nms_h($config['url_path']) ?>graph.php?local_graph_id=<?= $bandwidthGraph ?>">
+                            <img id="netflow-native-chart" data-graph-url="<?= icct_nms_h($config['url_path']) ?>graph_image.php?local_graph_id=<?= $bandwidthGraph ?>&amp;rra_id=0"
+                                alt="Cacti NetFlow bandwidth graph" style="max-width:100%;height:auto">
+                        </a>
+                    </div>
+                <?php endif; ?>
+            <?php elseif (in_array($key, ['hosts', 'protocols', 'applications', 'conversations', 'overuse'], true)): ?>
+                <h3 data-field-help="Ranks matching traffic by bytes. Bars show traffic share; Mbps is the average over the selected period. Application identity comes from the exporter when available; service-port estimates are labelled."><?= icct_nms_h($label) ?></h3>
+                <?php if ($key === 'overuse'): ?><p id="netflow-overuse-explanation" role="status"></p><?php endif; ?>
+
+
                 <div
                     class="netflow-rankings"
-                    id="netflow-rankings"></div>
+                    id="netflow-rankings-<?= $key ?>"></div>
             <?php elseif ($key === 'records'): ?>
                 <h3 data-field-help="Each row shows one stored flow. The Application column indicates how the application was identified when that information is available.">Traffic Records</h3>
                 <div class="device-record-list" id="netflow-records"></div>
@@ -207,11 +133,8 @@
                     </label>
                     <span id="netflow-range"></span>
                     <div class="page-controls">
-                        <span class="select-wrap">
-                            <select
-                                id="netflow-page"
-                                aria-label="NetFlow page"></select>
-                        </span>
+                        <input type="number" id="netflow-page" class="history-page-number"
+                            min="1" max="1" value="1" aria-label="NetFlow page">
                         <span id="netflow-pages"></span>
                         <button
                             class="pagination-control"
@@ -240,16 +163,20 @@
                     </div>
                 </footer>
             <?php else: ?>
-                <h3 data-field-help="Rules flag unusual traffic patterns such as scans or high bandwidth use. Each finding describes the pattern that triggered it.">Traffic Anomalies</h3>
-                <p id="netflow-anomaly-status" role="status"></p>
+
+
+                <a class="button" id="netflow-anomalies-export" href="protocols/netflow/controllers/netflow.php?id=<?= (int) $id ?>&amp;export=events">Export alerts CSV</a>
+                <h3 data-field-help="Device-wide findings: network scans, SYN/UDP/ICMP floods, worm-like propagation, malicious-IP matches and high utilization. These are suspected patterns, not confirmed attacks or infections. Expand Why to see the measured evidence.">Attack &amp; traffic findings</h3>
+                <p id="netflow-anomaly-status" role="status" tabindex="0"></p>
+                <ul id="netflow-graph-alerts"></ul>
                 <div class="site-table-wrap">
                     <table class="site-table">
                         <thead>
                             <tr>
-                                <th>Detected / Updated (IST)</th>
+                                <th>Updated (IST)</th>
                                 <th>Severity</th>
                                 <th>Status</th>
-                                <th>Finding</th>
+                                <th>What happened / Why</th>
                                 <th>Alarm</th>
                             </tr>
                         </thead>

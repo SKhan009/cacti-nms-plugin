@@ -7,7 +7,6 @@ require __DIR__ . '/../../../inventory/templates/device_record_pager.php';
 $ntpAssignment = icct_nms_ntp_assignment($id);
 $ntpCurrent = icct_nms_ntp_current($id);
 $ntpSample = $ntpCurrent['sample'];
-$ntpReadings = icct_nms_ntp_reading_values($ntpCurrent);
 $ntpSummary = $ntpAssignment ? icct_nms_ntp_summary($ntpSample, $ntpCurrent, $ntpAssignment) : [];
 $ntpMetricHelp = [
     'source_address' => 'IP of the upstream time source selected by chrony. A direct NTP query does not report the server’s upstream IP.',
@@ -64,7 +63,7 @@ $ntpNumber = static function ($value): string {
     data-device-view-panel="ntp"
     hidden>
     <div class="device-history-heading ntp-heading">
-        <h2>NTP clock monitoring <?php $ntpHelpText = 'Readings from the configured NTP server IP, collected through the Cacti NTP graph data source.';
+        <h2>NTP clock monitoring <?php $ntpHelpText = 'Cacti collects these NTP readings. This view checks for updates every 30 seconds.';
         require __DIR__ . '/help.php'; ?></h2>
         <span
             class="device-status"
@@ -80,96 +79,41 @@ $ntpNumber = static function ($value): string {
             <?php endforeach; ?>
         </nav>
         <?php if ($ntpTab === 'overview'): ?>
-            <p>Cacti collection interval: <?= max(1, (int) read_config_option('poller_interval')) * max(1, (int) ceil((int) $ntpAssignment['interval_seconds'] / max(1, (int) read_config_option('poller_interval')))) ?> seconds.</p>
-            <p id="ntp-live-refresh-status" role="status">Checking for new readings every 30 seconds while this tab is open.</p>
+            <?php
+            $pollInterval = max(1, (int) read_config_option('poller_interval'));
+            $collectionInterval = $pollInterval * max(1, (int) ceil((int) $ntpAssignment['interval_seconds'] / $pollInterval));
+            $directNtp = icct_nms_ntp_effective_method($ntpAssignment) === 'udp';
+            ?>
+            <p id="ntp-live-refresh-status" role="status" hidden></p>
             <p role="alert" data-ntp-live="error" <?= $ntpCurrent['error'] === '' ? 'hidden' : '' ?>><?= icct_nms_h($ntpCurrent['error']) ?></p>
-            <section class="syslog-detail-panel ntp-overview-card">
-                <h3>Time synchronization</h3>
-                <p data-ntp-summary="explanation"><?= icct_nms_h($ntpSummary['explanation']) ?></p>
+            <section class="syslog-detail-panel ntp-overview-card" aria-label="NTP readings">
                 <dl class="device-detail-grid">
-                    <?php foreach (['target'=>'Monitored device / server', 'source'=>'Time received from', 'target_time'=>'Device time at collection', 'source_time'=>'Source time at collection', 'reference_time'=>'Last clock update reported by NTP'] as $field=>$label): ?>
-                    <div><dt><?= icct_nms_h($label) ?></dt><dd data-ntp-summary="<?= $field ?>"><?= icct_nms_h($ntpSummary[$field]) ?></dd></div>
-                    <?php endforeach; ?>
-                    <div><dt>Last successful NTP report</dt><dd data-ntp-live="last_success"><?= icct_nms_h(icct_nms_display_time($ntpCurrent['last_success'])) ?></dd></div>
-                </dl>
-                <p data-ntp-summary="clock_note"><?= icct_nms_h($ntpSummary['clock_note']) ?></p>
-            </section>
-            <details class="syslog-detail-panel ntp-overview-card">
-                <summary>Clock accuracy and network delay</summary>
-                <p>Offset is the measured clock difference in milliseconds. Round-trip delay is the network time to the NTP server. These readings and the NTP graph templates use the same native Cacti data source. Direct NTP does not report chrony jitter or frequency statistics.</p>
-            <section class="syslog-detail-panel ntp-overview-card">
-                <h3>Current readings</h3>
-                <dl class="device-detail-grid">
-                    <?php foreach (['measured_host' => 'Measured host', 'method_used' => 'Method used', 'collector' => 'Collector'] as $field => $label): ?>
-                        <div>
-                            <dt><?= icct_nms_h($label) ?></dt>
-                            <dd data-ntp-live="<?= $field ?>"><?= $display($ntpCurrent[$field] ?? null) ?></dd>
-                        </div>
-                    <?php endforeach; ?>
                     <div>
-                        <dt>Queried NTP server</dt>
-                        <dd data-ntp-live="server_address"><?= $display($ntpAssignment['server_address'] ?: $ntpAssignment['hostname']) ?></dd>
+                        <dt data-field-help="Estimated clock difference in milliseconds. Values closer to zero indicate closer agreement.">Clock offset (ms)</dt>
+                        <dd data-ntp-live="offset_ms"><?= $ntpNumber($ntpSample['offset_ms'] ?? null) ?></dd>
                     </div>
                     <div>
-                        <dt data-field-help="The device’s level in the NTP time hierarchy. A lower number means fewer levels from the reference clock.">Stratum</dt>
+                        <dt data-field-help="Time for the NTP request and reply to make a round trip.">Round-trip delay (ms)</dt>
+                        <dd data-ntp-live="peer_delay_ms"><?= $ntpNumber($ntpSample['peer_delay_ms'] ?? null) ?></dd>
+                    </div>
+                    <div>
+                        <dt data-field-help="NTP hierarchy level. Lower values are closer to the reference clock.">Stratum</dt>
                         <dd data-ntp-live="stratum"><?= $display($ntpSample['stratum'] ?? null) ?></dd>
                     </div>
                     <div>
-                        <dt data-field-help="When the collector last obtained a clock reading successfully.">Last successful read</dt>
+                        <dt data-field-help="<?= $directNtp ? 'The queried server. Direct NTP does not read its upstream clock.' : 'Device whose clock was measured.' ?>"><?= $directNtp ? 'NTP server' : 'Measured host' ?></dt>
+                        <dd data-ntp-summary="target"><?= icct_nms_h($ntpSummary['target']) ?></dd>
+                    </div>
+                    <div>
+                        <dt data-field-help="Device clock at the last successful collection. This is a snapshot.">Device time</dt>
+                        <dd data-ntp-summary="target_time"><?= icct_nms_h($ntpSummary['target_time']) ?></dd>
+                    </div>
+                    <div>
+                        <dt data-field-help="Time of the last successful NTP reading. Cacti collects every <?= $collectionInterval ?> seconds.">Last successful read</dt>
                         <dd data-ntp-live="last_success"><?= $display(icct_nms_display_time($ntpCurrent['last_success'])) ?></dd>
-                    </div>
-                    <div>
-                        <dt data-field-help="The clock difference estimated during the latest update, in milliseconds.">Last measured offset (ms)</dt>
-                        <dd data-ntp-live="offset_ms"><?= $ntpNumber($ntpSample['offset_ms'] ?? null) ?></dd>
-                    </div>
-
-                    <div>
-                        <?php if (isset($ntpSample['server_address'])): ?>
-                            <dt data-field-help="Round-trip time between the collector and the queried server.">Collector round-trip delay (ms)</dt>
-                        <?php else: ?>
-                            <dt data-field-help="How long an NTP request takes to reach the selected time server and return.">Peer round-trip delay (ms)</dt>
-                        <?php endif; ?>
-                        <dd data-ntp-live="peer_delay_ms"><?= $ntpNumber($ntpSample['peer_delay_ms'] ?? null) ?></dd>
                     </div>
                 </dl>
             </section>
-            </details>
-            <details class="syslog-detail-panel ntp-overview-card ntp-technical-details">
-                <summary>Technical details</summary>
-                <dl class="device-detail-grid">
-                    <div>
-                        <dt>Configured method</dt>
-                        <dd><?= icct_nms_h(icct_nms_ntp_methods()[$ntpAssignment['method']]) ?></dd>
-                    </div>
-                    <div><dt>Collection interval</dt>
-                        <dd><?= (int) $ntpAssignment['interval_seconds'] ?: 'Every Cacti poll' ?><?= (int) $ntpAssignment['interval_seconds'] ? ' seconds' : '' ?></dd>
-                    </div>
-                    <div>
-                        <dt data-field-help="When the collector last tried to read the device clock status.">Last attempt</dt>
-                        <dd data-ntp-live="last_attempt"><?= icct_nms_h(icct_nms_display_time($ntpCurrent['last_attempt'])) ?></dd>
-                    </div>
-                    <div>
-                        <dt data-field-help="Identifier reported by the device for the time reference it is using.">Observed reference ID</dt>
-                        <dd data-ntp-live="source_id"><?= $display($ntpSample['source_id'] ?? null) ?></dd>
-                    </div>
-                    <div>
-                        <dt data-field-help="Shows whether the time source reports a leap-second warning or an unsynchronized clock.">Leap status</dt>
-                        <dd data-ntp-live="leap_status"><?= $display($ntpSample['leap_status'] ?? null) ?></dd>
-                    </div>
-
-                    <div>
-                        <dt data-field-help="Estimated total round-trip delay through the chain of time servers to the reference clock.">Root delay (ms)</dt>
-                        <dd data-ntp-live="root_delay_ms"><?= $ntpNumber($ntpSample['root_delay_ms'] ?? null) ?></dd>
-                    </div>
-                    <?php foreach (icct_nms_ntp_reading_parameters(icct_nms_ntp_effective_method($ntpAssignment)) as $metric => [$label, $unit]):
-                        if (in_array($metric, ['offset_ms', 'jitter_ms', 'peer_delay_ms', 'rms_offset_ms', 'root_delay_ms', 'stratum'], true)) continue; ?>
-                        <div><dt><?= icct_nms_h($label . ($unit !== '' ? ' (' . $unit . ')' : '')) ?></dt><dd data-ntp-live="<?= $metric ?>" data-ntp-numeric><?= $ntpNumber($ntpReadings[$metric] ?? null) ?></dd></div>
-                    <?php endforeach; ?>
-                    <?php foreach (['server_address'=>'Queried server', 'server_port'=>'Server UDP port', 'source_address'=>'Selected source IP', 'peer_local_address'=>'Peer response local address', 'peer_remote_port'=>'Peer UDP port', 'peer_mode'=>'Peer mode', 'peer_reference_id'=>'Peer reference ID', 'peer_reference_time'=>'Peer reference time', 'ntp_tests'=>'NTP test results', 'tx_timestamping'=>'Transmit timestamp source', 'rx_timestamping'=>'Receive timestamp source'] as $key=>$label): ?>
-                        <div><dt><?= icct_nms_h($label) ?></dt><dd data-ntp-live="<?= $key ?>"><?= $display($ntpSample[$key] ?? null) ?></dd></div>
-                    <?php endforeach; ?>
-                </dl>
-            </details>
         <?php elseif ($ntpTab === 'alarms'): ?>
             <h3 data-field-help="Current NTP alarms for this device. Open an alarm to see the reading or condition that raised it.">Active NTP alarms</h3>
             <?php if ($ntpAlarms): ?>

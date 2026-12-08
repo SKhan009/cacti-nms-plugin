@@ -77,6 +77,8 @@ function icct_nms_ntp_install_templates(): void
         JOIN data_template dt ON dt.id=dtr.data_template_id
         WHERE dtr.local_data_id=0 AND gti.local_graph_id=0 AND dt.hash=?
         GROUP BY dtr.data_template_id,dif.data_name', [icct_nms_ntp_template_hash('data')]);
+    require_once __DIR__ . '/ntp_alarm_presets.php';
+    icct_nms_ntp_install_graph_alarm_presets();
 }
 
 function icct_nms_ntp_native_profile(): int
@@ -96,6 +98,8 @@ function icct_nms_ntp_provision(int $id, array $settings): array
     $dataId = (int) db_fetch_cell_prepared('SELECT id FROM data_template WHERE hash=?', [icct_nms_ntp_template_hash('data')]);
     if (!$dataId) throw new RuntimeException('Upgrade the plugin to install native NTP templates.');
     $graphs = [];
+    $selection = $settings['template_links'] ?? null;
+    if ($selection !== null && !in_array(icct_nms_ntp_template_hash('data'),$selection['data'],true)) return ['local_data_id'=>0,'graph_ids'=>[]];
     $assignment = icct_nms_ntp_assignment($id);
     if (!$assignment) {
         // Native Cacti can associate the device template before the protocol form is saved.
@@ -108,9 +112,17 @@ function icct_nms_ntp_provision(int $id, array $settings): array
     // Provision every numeric field up front: Cacti creates RRD fields from graph
     // references. Later preset/method changes must not require replacing an RRD.
     // Only supported, selected graphs are displayed in the device Graphs view.
-    foreach (icct_nms_ntp_metrics() as $metric => [$label, $unit, $group]) {
-        $template = (int) db_fetch_cell_prepared('SELECT id FROM graph_templates WHERE hash=?', [icct_nms_ntp_template_hash('graph:' . $metric)]);
-        if (!$template) throw new RuntimeException('NTP graph template is missing: ' . $label);
+    $definitions=icct_nms_ntp_metrics();
+    $graphHashes=$selection['graphs'] ?? array_map(static fn($metric)=>icct_nms_ntp_template_hash('graph:'.$metric),array_keys($definitions));
+    foreach ($graphHashes as $hash) {
+        $template = (int) db_fetch_cell_prepared('SELECT id FROM graph_templates WHERE hash=?', [$hash]);
+        if (!$template) throw new RuntimeException('An assigned NTP graph template is missing.');
+        $fields=db_fetch_assoc_prepared('SELECT DISTINCT r.data_source_name FROM graph_templates_item gi JOIN data_template_rrd r ON r.id=gi.task_item_id WHERE gi.graph_template_id=? AND gi.local_graph_id=0',[$template]);
+        $visible=count($fields)>0;
+        foreach ($fields as $field) {
+            $metric=$field['data_source_name'];
+            $visible=$visible && isset($supported[$metric],$definitions[$metric]) && in_array($definitions[$metric][2],$settings['graphs'],true);
+        }
         icct_backend_category_execute('REPLACE INTO host_graph(host_id,graph_template_id) VALUES(?,?)', [$id, $template]);
         $graph = (int) db_fetch_cell_prepared('SELECT id FROM graph_local WHERE host_id=? AND graph_template_id=? ORDER BY id LIMIT 1', [$id, $template]);
         if (!$graph) {
@@ -134,9 +146,14 @@ function icct_nms_ntp_provision(int $id, array $settings): array
             }
             if (!$graph) throw new RuntimeException('Could not create NTP graph. Check the Cacti data-input whitelist and graph permissions.');
         }
-        if (isset($supported[$metric]) && in_array($group, $settings['graphs'], true)) $graphs[] = $graph;
+        if ($visible) $graphs[] = $graph;
     }
-    if (!$graphs) throw new InvalidArgumentException('Select at least one graph group supported by this NTP method.');
+    if (!$graphs && !db_fetch_cell_prepared('SELECT id FROM data_local WHERE host_id=? AND data_template_id=?',[$id,$dataId])) {
+        require_once $config['base_path'].'/include/global_form.php';
+        $source=(int)sql_save(['id'=>0,'host_id'=>$id,'data_template_id'=>$dataId,'snmp_query_id'=>0,'snmp_index'=>''],'data_local');
+        $profile=db_fetch_row_prepared('SELECT * FROM data_source_profiles WHERE id=?',[icct_nms_ntp_native_profile()]);
+        change_data_template($source,$dataId,$profile); push_out_host($id,$source); update_data_source_title_cache($source);
+    }
     $sources = db_fetch_assoc_prepared('SELECT id FROM data_local WHERE host_id=? AND data_template_id=? ORDER BY id', [$id, $dataId]);
     if (count($sources) !== 1) throw new RuntimeException('NTP requires exactly one shared native data source per device. Review duplicate NTP data sources.');
     $source = (int) $sources[0]['id'];

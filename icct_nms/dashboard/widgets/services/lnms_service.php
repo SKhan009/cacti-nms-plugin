@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../location/services/location_service.php';
+require_once __DIR__ . '/../../map/services/map_service.php';
 /** LNMS map/radar nodes come only from Cacti's configured pollers. No subnet scans or IP geolocation. */
 function icct_nms_lnms_site_assignments()
 {
@@ -25,6 +26,19 @@ function icct_nms_lnms_site_assignments()
         }
     }
     return $valid;
+}
+/** Optional positions distinguish collectors within the same native Cacti site. */
+function icct_nms_lnms_location_overrides()
+{
+    $raw = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['lnms_poller_coordinates']);
+    $saved = $raw ? json_decode($raw, true, 32, JSON_THROW_ON_ERROR) : [];
+    $positions = [];
+    foreach (is_array($saved) ? $saved : [] as $id => $point) {
+        if (!is_array($point) || count($point) !== 2) continue;
+        $valid = icct_nms_map_coordinates($point[0] ?? null, $point[1] ?? null);
+        if ($valid) $positions[(int)$id] = $valid;
+    }
+    return $positions;
 }
 function icct_nms_lnms_save_sites($input)
 {
@@ -53,11 +67,37 @@ function icct_nms_lnms_save_sites($input)
             $clean[(int) $id] = $site;
         }
     }
+    $positions = null;
+    if (array_key_exists('poller_coordinates', $input)) {
+        if (!is_array($input['poller_coordinates']) || count($input['poller_coordinates'])>1000) {
+            throw new InvalidArgumentException('Enter valid collector coordinates.');
+        }
+        $positions = [];
+        foreach ($input['poller_coordinates'] as $id => $point) {
+            if (!ctype_digit((string)$id) || !in_array((int)$id,array_map('intval',$pollers),true) || !is_array($point)) {
+                throw new InvalidArgumentException('Choose a configured collector.');
+            }
+            $lat=$point['latitude'] ?? ''; $lon=$point['longitude'] ?? '';
+            if (!is_scalar($lat) || !is_scalar($lon)) throw new InvalidArgumentException('Enter numeric collector coordinates.');
+            if (trim((string)$lat)==='' && trim((string)$lon)==='') continue;
+            $valid=icct_nms_map_coordinates($lat,$lon);
+            if (!$valid || empty($clean[(int)$id])) throw new InvalidArgumentException('Select a site and enter both valid latitude and longitude for each collector position.');
+            $positions[(int)$id]=$valid;
+        }
+    }
+    db_execute('START TRANSACTION');
+    try {
     icct_backend_category_execute(
         'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON ' .
             'DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
         ['lnms_poller_sites', json_encode($clean, JSON_THROW_ON_ERROR)],
     );
+    if ($positions !== null) icct_backend_category_execute(
+        'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
+        ['lnms_poller_coordinates', json_encode($positions, JSON_THROW_ON_ERROR)]
+    );
+    db_execute('COMMIT');
+    } catch (Throwable $e) { db_execute('ROLLBACK'); throw $e; }
     return 'LNMS poller locations saved.';
 }
 function icct_nms_lnms_poller_status($row, $interval, $now)
@@ -83,6 +123,7 @@ function icct_nms_lnms_data($physicalLinks = [], $siteFilter = 0, $pollerFilter 
     global $config;
     $local = (int) ($config['poller_id'] ?? 1);
     $assignments = icct_nms_lnms_site_assignments();
+    $positions = icct_nms_lnms_location_overrides();
     $sites = array_column(
         db_fetch_assoc('SELECT id,name,latitude,longitude,zoom FROM sites'),
         null,
@@ -128,6 +169,10 @@ function icct_nms_lnms_data($physicalLinks = [], $siteFilter = 0, $pollerFilter 
         $coordinates = $site
             ? icct_nms_map_coordinates($site['latitude'], $site['longitude'])
             : null;
+        if ($site && isset($positions[$id])) {
+            $coordinates = $positions[$id];
+            $locationSource = 'Collector position';
+        }
         $fix = $gnss[$id] ?? null;
         if ($fix) {
             $coordinates = $fix['coordinates'];
@@ -233,12 +278,25 @@ function icct_nms_lnms_data($physicalLinks = [], $siteFilter = 0, $pollerFilter 
     ];
 }
 
-/** Cross-collector links require an existing manual or fresh CDP/LLDP device connection. */
+/** Native collector communication and independently observed physical device links. */
 function icct_nms_lnms_links($nodes, $hosts, $physicalLinks)
 {
     $pollers = array_column($nodes, null, 'id');
     $devices = array_column($hosts, null, 'id');
     $out = [];
+    // Cacti remote collectors synchronize with poller 1 even with no assigned devices.
+    // Label this logical relationship explicitly; it is not a discovered physical cable.
+    if (isset($pollers[1])) {
+        foreach ($pollers as $id => $poller) {
+            if ((int)$id === 1) continue;
+            $states = [$pollers[1]['status'], $poller['status']];
+            $status = in_array('Disabled', $states, true) ? 'Disabled'
+                : (in_array('Offline', $states, true) ? 'Down'
+                : ($states === ['Online', 'Online'] ? 'Up' : 'Unknown'));
+            $out[] = ['source'=>1, 'target'=>(int)$id, 'label'=>'Cacti collector connection',
+                'status'=>$status, 'protocol'=>'cacti'];
+        }
+    }
     foreach ($physicalLinks as $link) {
         $a = $devices[$link['source']] ?? null;
         $b = $devices[$link['target']] ?? null;

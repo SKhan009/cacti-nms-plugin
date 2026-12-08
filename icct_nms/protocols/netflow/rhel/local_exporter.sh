@@ -11,7 +11,7 @@ while kill -0 "$capture_pid" 2>/dev/null; do
     for capture_file in "$capture_dir"/nfcapd.*; do
         capture_name=${capture_file##*/}
         [[ "$capture_name" =~ ^nfcapd\.[0-9]{12,14}$ ]] || continue
-        /usr/bin/nfreplay -4 -H 127.0.0.1 -p 22066 -S 127.0.0.77 -v 9 -r "$capture_file"
+        /usr/bin/python3 /var/www/html/cacti/plugins/icct_nms/protocols/netflow/cli/local_export.py --interface enp0s8 --port 22066 "$capture_file"
         rm -- "$capture_file"
     done
     sleep 3 &

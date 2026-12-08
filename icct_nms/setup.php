@@ -95,7 +95,11 @@ function icct_nms_setup_registration()
     );
     api_plugin_register_hook('icct_nms', 'add_graph_template_to_host',
         'icct_nms_protocol_template_associated', 'protocols/shared/services/template_lifecycle.php');
-    foreach (['run_data_query'=>'icct_nms_snmp_query_changed', 'device_remove'=>'icct_nms_snmp_device_removed',
+    api_plugin_register_hook('icct_nms', 'run_data_query',
+        'icct_nms_protocol_query_changed', 'protocols/shared/services/query_lifecycle.php');
+    api_plugin_register_hook('icct_nms', 'create_complete_graph_from_template',
+        'icct_nms_netflow_template_associated', 'protocols/netflow/services/netflow_template_lifecycle.php');
+    foreach (['device_remove'=>'icct_nms_snmp_device_removed',
         'api_device_save'=>'icct_nms_snmp_device_saved'] as $hook => $callback) {
         api_plugin_register_hook('icct_nms', $hook, $callback, 'protocols/snmp/services/sample_lifecycle.php');
     }

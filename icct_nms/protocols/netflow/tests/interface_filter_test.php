@@ -1,0 +1,47 @@
+<?php
+/** Read-only contract tests; no Cacti database or collector required. */
+require_once __DIR__ . '/../services/netflow_service.php';
+function icct_backend_require_device_access($id) { if ($id !== 7) throw new RuntimeException('Denied'); }
+function db_fetch_row_prepared($sql, $args) { return ['id' => $args[0]]; }
+function icct_backend_ports_view($host) {
+    return ['ports' => $host['id'] === 7 ? [
+        ['index'=>2, 'name'=>'Gi0/2','type'=>6], ['index'=>3, 'name'=>'Gi0/3','connector'=>1],
+        ['index'=>1, 'name'=>'lo', 'type'=>24],
+        ['index'=>5, 'name'=>'vlan10', 'type'=>135],
+        ['index'=>4, 'name'=>'Placeholder', 'placeholder'=>true],
+        ['index'=>2147483648, 'name'=>'USB', 'hardware'=>true],
+    ] : []];
+}
+function verify($value, $message) { if (!$value) throw new RuntimeException($message); }
+foreach (['in'=>'input_if=?', 'out'=>'output_if=?', 'both'=>'(input_if=? OR output_if=?)'] as $direction=>$clause) {
+    $filter = icct_nms_netflow_filter(7, ['interface_index'=>'2','interface_direction'=>$direction]);
+    verify(str_contains($filter['where'], 'host_id=?') && str_contains($filter['where'], $clause), 'Device and direction must constrain every report query.');
+    verify($filter['args'][0] === 7, 'Device scope lost.');
+    verify(array_slice($filter['args'], 3) === ($direction === 'both' ? [2,2] : [2]), 'Wrong interface binding.');
+    verify($filter['interface']['name'] === 'Gi0/2', 'Discovered name lost.');
+}
+$all = icct_nms_netflow_filter(7, []);
+verify(!str_contains($all['where'], 'input_if') && count($all['args']) === 3, 'All-interface reports changed.');
+foreach ([['interface_index'=>1], ['interface_index'=>5], ['interface_index'=>4], ['interface_index'=>99], ['interface_index'=>'2 OR 1=1'], ['interface_index'=>[2]], ['interface_index'=>2,'interface_direction'=>'sideways']] as $bad) {
+    try { icct_nms_netflow_filter(7, $bad); throw new RuntimeException('Invalid filter accepted.'); }
+    catch (InvalidArgumentException $expected) {}
+}
+verify(icct_nms_netflow_interfaces(8) === [], 'Interfaces crossed device boundaries.');
+// Both directions use a single OR predicate: a flow with equal ingress/egress is not UNIONed twice.
+verify(icct_nms_netflow_interface_filter(7, ['interface_index'=>2])['where'] === '(input_if=? OR output_if=?)', 'Both directions must count each record once.');
+echo "NetFlow interface filter tests passed.\n";
+
+$report = icct_nms_netflow_filter(7, ['interface_index'=>2,'top_n'=>'50','src_addr'=>'192.0.2.1','dst_port'=>'443']);
+verify($report['top_n'] === 50 && str_contains($report['where'], 'src_addr=?') && str_contains($report['where'], 'dst_port=?'), 'Report criteria must combine with interface filtering.');
+try { icct_nms_netflow_filter(7, ['top_n'=>'500; DROP']); throw new RuntimeException('Invalid top limit accepted.'); }
+catch (InvalidArgumentException $expected) {}
+[$eventWhere, $eventArgs] = icct_nms_netflow_event_filter(7, ['event_state'=>'Active','event_severity'=>'Critical'], $report);
+verify(in_array('e.state=?', $eventWhere) && in_array('e.severity=?', $eventWhere) && end($eventArgs)==='Active', 'Anomaly report filters must match CSV history.');
+
+[$typedWhere, $typedArgs] = icct_nms_netflow_event_filter(7, ['event_type'=>'dos'], $report);
+verify(in_array('(e.message LIKE ?)', $typedWhere, true) && end($typedArgs)==='%flood%', 'DoS filter must constrain both screen and CSV events.');
+foreach (['bad', ['dos']] as $bad) {
+    try { icct_nms_netflow_event_filter(7, ['event_type'=>$bad], $report); throw new RuntimeException('Invalid event type accepted'); }
+    catch (InvalidArgumentException $expected) {}
+}
+echo "PASS: typed attack filters share the CSV query and reject invalid values.\n";

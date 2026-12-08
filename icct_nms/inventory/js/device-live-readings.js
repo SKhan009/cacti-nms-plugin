@@ -43,7 +43,10 @@
     function renderNtp(ntp) {
         if (!ntpPanel || !ntp) return;
         const status = document.querySelector('#ntp-live-refresh-status');
-        if (status) status.textContent = 'Readings refreshed. Checking every 30 seconds while this tab is open.';
+        if (status) {
+            status.hidden = true;
+            status.textContent = '';
+        }
         const sample = ntp.sample || {};
         for (const field of ntpPanel.querySelectorAll('[data-ntp-summary]')) {
             field.textContent = ntp.summary?.[field.dataset.ntpSummary] || 'Not reported';
@@ -132,7 +135,10 @@
             const status = document.querySelector('#device-live-readings-status');
             if (status) status.textContent = error.message;
             const ntpStatus = document.querySelector('#ntp-live-refresh-status');
-            if (ntpStatus) ntpStatus.textContent = error.message;
+            if (ntpStatus) {
+                ntpStatus.textContent = error.message;
+                ntpStatus.hidden = false;
+            }
             const historyStatus = document.querySelector('#ntp-history-refresh-status');
             if (historyStatus) historyStatus.textContent = error.message;
         } finally {

@@ -136,7 +136,9 @@ try {
             'ok' => true,
             'id' => $id,
             'message' => $message ?? 'Changes saved.',
+            'netflow_role_revision' => ($_POST['action'] ?? '') === 'netflow' ? icct_nms_netflow_role_revision(icct_nms_netflow_saved_roles((int) $id)) : null,
             'netflow_revision' => $netflowRevision ?? null,
+            'netflow_threat_revision' => isset($netflowRevision) ? hash('sha256', implode("\n", icct_nms_netflow_threat_ips($id))) : null,
             'backups' =>
                 $action === 'configuration_backup' ? icct_nms_configuration_history($id) : null,
         ],

@@ -49,7 +49,7 @@ try {
             if (!icct_backend_protocol_enabled($id, 'netflow')) {
                 continue;
             }
-            $port = (int) $a['port'];
+            $port = (($a['transport'] ?? 'udp') === 'tcp' ? 'tcp-' : '') . (int) $a['port'];
             $dir = $root . '/' . $port . '/host-' . $id;
             if (!is_dir($dir) && !mkdir($dir, 0700, true)) {
                 throw new RuntimeException('Cannot create device capture directory.');
@@ -63,7 +63,7 @@ try {
                 $running = proc_get_status($child['process'])['running'];
                 if (!$running || $child['hash'] !== $hash) {
                     if (!$running) {
-                        $failedPorts[] = (int) $port;
+                        $failedPorts[] = $port;
                     }
                     if ($running) {
                         proc_terminate($child['process']);
@@ -76,6 +76,8 @@ try {
                 if (isset($children[$port])) {
                     continue;
                 }
+                $tcp = str_starts_with((string) $port, 'tcp-');
+                $socketPort = $tcp ? (int) substr($port, 4) : (int) $port;
                 $ipv6 = false;
                 $ipv4 = false;
                 $loopbackOnly = true;
@@ -99,7 +101,7 @@ try {
                     '/usr/bin/nfcapd',
                     $ipv6 ? '-6' : '-4',
                     '-p',
-                    (string) $port,
+                    (string) $socketPort,
                     '-b',
                     $bind,
                     '-t',
@@ -112,6 +114,9 @@ try {
                         $ip = '::ffff:' . $ip;
                     }
                     array_push($args, '-n', 'host-' . $id . ',' . $ip . ',' . $dir);
+                }
+                if ($tcp) {
+                    $args = ['/usr/bin/python3', __DIR__ . '/ipfix_tcp.py', '--bind', $bind, '--port', (string) $socketPort, '--sources', json_encode($sources, JSON_THROW_ON_ERROR)];
                 }
                 $pipes = [];
                 $process = proc_open(
@@ -138,21 +143,27 @@ try {
         $imported = 0;
         foreach ($assignments as $a) {
             $id = (int) $a['host_id'];
-            $dir = $root . '/' . (int) $a['port'] . '/host-' . $id;
+            $tcp = ($a['transport'] ?? 'udp') === 'tcp';
+            $dir = $root . '/' . ($tcp ? 'tcp-' : '') . (int) $a['port'] . '/host-' . $id;
             try {
                 $captureErrors = [];
-                foreach (glob($dir . '/nfcapd.20*') ?: [] as $file) {
+                foreach (glob($dir . ($tcp ? '/ipfix.*.json' : '/nfcapd.20*')) ?: [] as $file) {
                     if (
-                        !preg_match('/^nfcapd\.\d{12}(?:\d{2})?$/D', basename($file)) ||
+                        !preg_match($tcp ? '/^ipfix\.[a-f0-9]{32}\.json$/D' : '/^nfcapd\.\d{12}(?:\d{2})?$/D', basename($file)) ||
                         time() - filemtime($file) < 2
                     ) {
                         continue;
                     }
                     try {
                         $imported += icct_nms_netflow_import_file($a, $file);
+                        if ($tcp) unlink($file); // SQL import is committed; release the bounded TCP spool.
                     } catch (Throwable $error) {
                         $captureErrors[] = basename($file) . ': ' . $error->getMessage();
                     }
+                }
+                if ($tcp && is_file($dir . '/tcp-status.json')) {
+                    $tcpStatus = json_decode(file_get_contents($dir . '/tcp-status.json'), true);
+                    if (!empty($tcpStatus['error']) && time() - (int) ($tcpStatus['time'] ?? 0) < 600) $captureErrors[] = 'TCP: ' . $tcpStatus['error'];
                 }
                 icct_nms_netflow_anomalies($id);
                 if ($captureErrors) {

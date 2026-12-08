@@ -276,8 +276,8 @@ function icct_nms_fault_rules($id)
 }
 function icct_nms_fault_validate($rules, $catalogue, $associated)
 {
-    if (!is_array($rules) || count($rules) > 100) {
-        throw new InvalidArgumentException('Use no more than 100 fault rules.');
+    if (!is_array($rules) || count($rules) > 250) {
+        throw new InvalidArgumentException('Use no more than 250 fault rules.');
     }
     $out = [];
     $identities = [];
@@ -580,8 +580,8 @@ function icct_nms_save_faults($id, $input)
             static fn($rule) => ($rule['source'] ?? 'rrd') !== $source ||
                 ($source === 'ntp' && !isset($supportedNtp[$rule['parameter']])),
         );
-        if (count($otherRules) + count($rules) > 100) {
-            throw new InvalidArgumentException('Use no more than 100 fault rules.');
+        if (count($otherRules) + count($rules) > 250) {
+            throw new InvalidArgumentException('Use no more than 250 fault rules.');
         }
         $write(array_merge($otherRules, $rules));
         icct_backend_category_execute('COMMIT', []);

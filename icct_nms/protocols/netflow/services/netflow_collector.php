@@ -17,7 +17,8 @@ function icct_nms_netflow_worker_assignments(array $assignments, array &$errors)
             if (!empty($config['configuration_error'])) {
                 throw new RuntimeException($config['configuration_error']);
             }
-            $config = array_replace($config, icct_nms_netflow_validate($config));
+            icct_nms_netflow_transport($config['transport'] ?? 'udp', $config['expected_version'] ?? 0);
+            // Source, collector and listener come from the native context, not form overrides.
             if (!filter_var($config['exporter_address'] ?? '', FILTER_VALIDATE_IP)) {
                 throw new RuntimeException('NetFlow exporter address must be an IPv4 or IPv6 address.');
             }
@@ -150,6 +151,17 @@ function icct_nms_netflow_import_file($assignment, $file)
     ) {
         return 0;
     }
+    $tcp = str_ends_with($file, '.json');
+    if ($tcp) {
+        if (filesize($file) > 16 * 1024 * 1024) throw new RuntimeException('TCP spool record exceeds size limit.');
+        $payload = json_decode(file_get_contents($file), true, 128, JSON_THROW_ON_ERROR);
+        if (($payload['transport'] ?? '') !== 'tcp' || ($payload['source'] ?? '') !== $config['exporter_address'] || (int) ($payload['host_id'] ?? 0) !== (int) $id) {
+            throw new RuntimeException('TCP capture exporter identity mismatch.');
+        }
+        $exporters = $payload['exporters'];
+        $records = $payload['records'];
+        if (!is_array($records) || !is_array($exporters)) throw new RuntimeException('Invalid TCP capture.');
+    } else {
     $exporters = icct_nms_netflow_exporter_stats(
         icct_nms_netflow_command(['/usr/bin/nfdump', '-E', $file]),
     );
@@ -191,6 +203,7 @@ function icct_nms_netflow_import_file($assignment, $file)
         }
     }
     unset($record);
+    }
     $flows = [];
     $templateDecoded = false;
     foreach ($records as $r) {
@@ -200,6 +213,9 @@ function icct_nms_netflow_import_file($assignment, $file)
         $version = $exporters[(int) ($r['export_sysid'] ?? 0)]['version'] ?? 0;
         if (!in_array($version, [5, 7, 9, 10], true)) {
             throw new RuntimeException('Unsupported or unidentified flow version.');
+        }
+        if (!empty($config['expected_version']) && (int) $config['expected_version'] !== $version) {
+            throw new RuntimeException('Received flow version does not match the selected version.');
         }
         $flows[] = icct_nms_netflow_normalize($r, $version, $config);
         $templateDecoded = $templateDecoded || in_array($version, [9, 10], true);
@@ -226,6 +242,7 @@ function icct_nms_netflow_import_file($assignment, $file)
                     'ON DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
                 ['netflow_reception_' . $id, json_encode([
                     'source' => $config['exporter_address'],
+                    'transport' => $tcp ? 'tcp' : 'udp',
                     'port' => (int) $config['port'],
                     'checked_at' => time(),
                     'exporters' => $received,
@@ -301,6 +318,10 @@ function icct_nms_netflow_anomalies($id)
 
 function icct_nms_netflow_evaluate_anomalies($id)
 {
+    if (db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
+        ['netflow_graph_alarm_cutover_' . (int) $id]) === '1') {
+        return;
+    }
     $config = icct_nms_netflow_assignment($id);
     if (!$config) {
         return;
@@ -422,15 +443,22 @@ function icct_nms_netflow_evaluate_anomalies($id)
             'Major',
             'Unusually high bandwidth: ' .
             round(($total * 8) / 300 / 1000000, 2) .
-            ' Mbps in 5 minutes. Top source IPs by traffic share: ' .
+            ' Mbps in 5 minutes. Trigger: ' .
+            (($total * 8) / 300 >= $config['bandwidth_limit_mbps'] * 1000000
+                ? 'exceeded configured ' . $config['bandwidth_limit_mbps'] . ' Mbps limit'
+                : 'exceeded 3 times recent baseline (' . round($baseline * 8 / 300 / 1000000, 3) . ' Mbps)') .
+            '. Top source IPs by traffic share: ' .
             implode(', ', $topTalkers) .
             '.',
         ];
     }
+    $evaluatedPorts = [];
+    $findings += icct_nms_netflow_port_findings((int) $id, $config, $evaluatedPorts);
+    $findings += icct_nms_netflow_extended_findings($id, $window, $config);
     $findings += icct_nms_netflow_custom_findings($id, $window);
     $keys = [];
     foreach ($findings as $key => [$severity, $message]) {
-        $key = str_starts_with($key, 'rule_') ? $key : substr(hash('sha256', $key), 0, 32);
+        $key = (str_starts_with($key, 'rule_') || str_starts_with($key, 'port_')) ? $key : substr(hash('sha256', $key), 0, 32);
         $keys[] = $key;
         $existing = db_fetch_cell_prepared(
             "SELECT id FROM plugin_icct_nms_netflow_events WHERE host_id=? AND event_key=? AND state='Active'",
@@ -457,7 +485,7 @@ function icct_nms_netflow_evaluate_anomalies($id)
             ' AND received_at>=DATE_SUB(NOW(),INTERVAL 2 MINUTE) LIMIT 1',
         [(int) $id],
     );
-    if ($recent) {
+    if ($recent || $evaluatedPorts) {
         foreach (
             db_fetch_assoc_prepared(
                 "SELECT id,event_key FROM plugin_icct_nms_netflow_events WHERE host_id=? AND state='Active'",
@@ -465,6 +493,9 @@ function icct_nms_netflow_evaluate_anomalies($id)
             )
             as $event
         ) {
+            // A fresh flow elsewhere cannot clear a port with missing/reset SNMP counters.
+            $portEvent = str_starts_with($event['event_key'], 'port_');
+            if (($portEvent && !in_array($event['event_key'], $evaluatedPorts, true)) || (!$portEvent && !$recent)) continue;
             if (!in_array($event['event_key'], $keys, true)) {
                 icct_backend_category_execute(
                     "UPDATE plugin_icct_nms_netflow_events SET state='Resolved',closed_at=NOW(),updated_at=NOW() WHERE id=?",

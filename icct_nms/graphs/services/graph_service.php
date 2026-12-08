@@ -14,15 +14,16 @@ function icct_nms_device_graphs($id)
 /** Match the native device editor's eligible, unassociated graph templates. */
 function icct_nms_available_graph_templates($id)
 {
+    require_once __DIR__ . '/../../protocols/netflow/services/netflow_templates.php';
     return db_fetch_assoc_prepared(
         "SELECT DISTINCT gt.id,gt.name FROM graph_templates gt\n        LEFT JOIN snmp_query_graph " .
-            "sqg ON sqg.graph_template_id=gt.id\n        JOIN graph_templates_item gti ON " .
+            "sqg ON sqg.graph_template_id=gt.id\n        LEFT JOIN snmp_query sq ON sq.id=sqg.snmp_query_id\n        JOIN graph_templates_item gti ON " .
             "gti.graph_template_id=gt.id\n        JOIN data_template_rrd dtr ON " .
             "gti.task_item_id=dtr.id\n        JOIN data_template_data dtd ON " .
-            "dtd.data_template_id=dtr.data_template_id\n        WHERE sqg.name IS NULL AND " .
+            "dtd.data_template_id=dtr.data_template_id\n        WHERE (sqg.name IS NULL OR sq.hash=?) AND " .
             "gti.local_graph_id=0 AND dtr.local_data_id=0\n        AND gt.id NOT IN (SELECT " .
             'graph_template_id FROM host_graph WHERE host_id=?) ORDER BY gt.name',
-        [$id],
+        [icct_nms_netflow_template_hash('query'), $id],
     );
 }
 

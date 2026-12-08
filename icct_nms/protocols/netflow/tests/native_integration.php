@@ -24,7 +24,7 @@ $simple = array_diff_key(icct_nms_netflow_defaults(), icct_nms_netflow_alarm_ran
 $simple = array_replace($simple, ['collector'=>'127.0.0.1','exporter_address'=>$exporter,'version'=>10,'port'=>22059,'active_timeout'=>120,'inactive_timeout'=>30,'sampling_rate'=>20,'lan_cidrs'=>'10.0.0.0/8','wan_interfaces'=>'2,3']);
 icct_nms_netflow_store_assignment($id,$h,$simple);
 $edited = icct_nms_netflow_assignment($id);
-foreach($simple as $field=>$value) check((string)$edited[$field]===(string)$value,'Simple device form did not save '.$field);
+foreach(['collector','exporter_address','port','sampling_rate','lan_cidrs','wan_interfaces'] as $field) check($edited[$field]===$original[$field],'Manual override changed native '.$field);
 foreach(icct_nms_netflow_alarm_ranges() as $field=>$range) check($edited[$field]===$original[$field],'Simple device save changed '.$field);
 icct_nms_netflow_store_assignment($id,$h,$original);
 echo "PASS compact device form round trip and preserved alarms\n";
@@ -32,9 +32,7 @@ foreach ([true,false] as $presetMode) {
     $netflow = $original;
     ob_start(); require $root.'/plugins/icct_nms/protocols/netflow/templates/settings.php'; $html = ob_get_clean();
     preg_match_all('/<(?:input|select)\b[^>]*\bname="([^"]+)"/', $html, $matches);
-    $expectedFields = array_keys(array_diff_key($simple,['exporter_address'=>true]));
-    if (!$presetMode) $expectedFields[] = 'exporter_address';
-    check($matches[1]===$expectedFields,'Shared compact form fields differ between device and type');
+    check(!array_intersect($matches[1], ['collector','port','exporter_address','version','sampling_rate','active_timeout','inactive_timeout','lan_cidrs','wan_interfaces']), 'Automatic settings must not expose manual transport overrides');
 }
 echo "PASS shared device/type form exposes only simple fields\n";
 $b=json_decode(db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',['netflow_native_'.$id]),true);

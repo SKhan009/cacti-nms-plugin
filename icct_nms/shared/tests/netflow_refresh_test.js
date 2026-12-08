@@ -5,18 +5,41 @@ const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../../protocols/netflow/js/netflow-view.js'), 'utf8');
 const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
 (async () => {
-    for (const activeView of ['overview', 'breakdown', 'records', 'anomalies']) {
+    const queryContext = {URLSearchParams, forms:[{dataset:{deviceId:'7'}}]};
+    vm.runInNewContext(slice('    function filterQuery(', '    async function load()'), queryContext);
+    const selectedQuery = queryContext.filterQuery(new URLSearchParams('hours=24'));
+    assert.equal(selectedQuery.toString(), 'hours=24&id=7');
+    const links = {};
+    const reportViews = ['hosts','protocols','applications','conversations','overuse'];
+    const exportContext = {...queryContext, reportViews, applied:new Map(['records','anomalies',...reportViews].map(view=>[view,new URLSearchParams('hours=24')])),
+        section:{querySelector:selector => links[selector] ||= {}}};
+    vm.runInNewContext(slice('    function updateInterfaceExports()', '    updateInterfaceExports();\n    document.querySelector'), exportContext);
+    exportContext.updateInterfaceExports();
+    for (const link of Object.values(links)) {
+        const url = new URL(link.href, 'https://cacti.test');
+        assert.equal(url.searchParams.get('hours'), '24');
+        assert.equal(url.searchParams.has('interface_index'), false);
+        assert.equal(url.searchParams.has('interface_direction'), false);
+    }
+    for (const activeView of ['overview', ...reportViews, 'records', 'anomalies']) {
         let result, requested;
         const status = {};
-        const context = {activeView, page: 2, busy: false, pending: false, feedback: {},
+        const context = {AbortController, setTimeout, clearTimeout, activeView, page: 2, busy: false, pending: false, feedback: {},
             applied: new Map([[activeView, new URLSearchParams('hours=24')]]),
             document: {querySelector: () => ({value:'10'})}, section: {querySelector: () => status},
             filterQuery: q => new URLSearchParams(q), render: data => {result = data;},
             fetch: async url => {requested = new URL(url, 'https://cacti.test');return {ok:true, redirected:false, headers:{get:()=> 'application/json'}, json: async()=>({live_readings:{observed_epoch:123}})};}};
-        vm.runInNewContext(slice('    async function load()', '    function showCustomDates'), context);
+        vm.runInNewContext(slice('    async function load()', '    function applyFilters'), context);
         await context.load();
         assert.equal(requested.searchParams.get('live'), '1', activeView + ' requests current report');
         assert.equal(result.live_readings.observed_epoch, 123);
+        result = undefined;
+        context.fetch = async () => {
+            context.applied.set(activeView, new URLSearchParams('hours=1'));
+            return {ok:true, redirected:false, headers:{get:()=> 'application/json'}, json:async()=>({stale:true})};
+        };
+        await context.load();
+        assert.equal(result, undefined, 'A response for the previous time range must not overwrite the current range');
         context.fetch = async () => {throw new Error('Connection lost');};
         await context.load();
         assert.equal(context.busy, false);

@@ -161,6 +161,12 @@
             alarms.append(pill);
         });
         document.querySelector('#lnmsTopologyLink').href = node.topology_url;
+        const chatUrl = new URL('chat/controllers/chat.php', document.baseURI);
+        chatUrl.searchParams.set('target_server', node.name);
+        chatUrl.searchParams.set('target_name', node.display_name || node.name);
+        if (node.local) chatUrl.searchParams.set('target_local', '1');
+        chatUrl.hash = 'chatting';
+        document.querySelector('#lnmsChatLink').href = chatUrl.href;
         nodeDialog.dataset.collectorId = node.id;
         if (!nodeDialog.open) nodeDialog.showModal();
     }
@@ -183,8 +189,7 @@
         ]) {
             const span = document.createElement('span');
             span.className = key;
-            const saved = activeView === 'map' && key === 'total' ? savedPeerCount : 0;
-            span.textContent = label + ': ' + ((counts[key] || 0) + saved);
+            span.textContent = label + ': ' + (counts[key] || 0);
             target.append(span);
         }
     }
@@ -204,9 +209,7 @@
     }
     const pairedLayer = L.layerGroup().addTo(map);
     let pairedPoints = [];
-    let savedPeerCount = 0;
     document.addEventListener('icct:map-peers', ({ detail }) => {
-        savedPeerCount = detail.length;
         statusTotals();
         pairedPoints = detail.filter(peer => Array.isArray(peer.coordinates));
         pairedLayer.clearLayers();
@@ -223,14 +226,26 @@
         Object.keys(markers).forEach((key) => delete markers[key]);
         pollerLinks.forEach((line) => line.remove());
         pollerLinks = [];
-        const notice = document.querySelector('#lnmsLocationNotice');
-        notice.replaceChildren();
-        notice.hidden = true;
+        const displayPositions = new Map(), labelDirections = new Map(), groups = [];
+        lnms.nodes.forEach(node => {
+            if (!node.coordinates) return;
+            const point = map.project(node.coordinates, map.getZoom());
+            let group = groups.find(items => map.project(items[0].coordinates, map.getZoom()).distanceTo(point) < 48);
+            if (!group) { group = []; groups.push(group); }
+            group.push(node);
+        });
+        groups.forEach(group => group.forEach((node, index) => {
+            if (group.length === 1) { displayPositions.set(node.id, node.coordinates); return; }
+            // Fan out co-located markers in screen pixels; saved coordinates stay unchanged.
+            const point = map.project(node.coordinates, map.getZoom()), angle = index * Math.PI * 2 / group.length;
+            displayPositions.set(node.id, map.unproject(L.point(point.x + 24 * Math.cos(angle), point.y + 24 * Math.sin(angle)), map.getZoom()));
+            labelDirections.set(node.id, Math.cos(angle) >= 0 ? 'right' : 'left');
+        }));
         lnms.nodes.forEach((node) => {
             if (!node.coordinates) return;
             const label = document.createElement('span');
             label.textContent = node.name;
-            markers[node.id] = L.circleMarker(node.coordinates, {
+            markers[node.id] = L.circleMarker(displayPositions.get(node.id), {
                 radius: node.local ? 7 : 5,
                 color: '#fff',
                 weight: 1,
@@ -241,7 +256,7 @@
             })
                 .addTo(map)
                 .bindTooltip(label, {
-                    direction: 'top',
+                    direction: labelDirections.get(node.id) || 'top',
                     permanent: true,
                     className: 'icct-map-site-label',
                     offset: [0, -5],
@@ -255,11 +270,6 @@
                 node.name + ' · ' + node.address + ' · ' + node.status,
             );
         });
-        const missing = lnms.nodes.filter(node => !node.coordinates);
-        if (missing.length) {
-            notice.textContent = 'Location unavailable: ' + missing.map(node => node.name).join(', ');
-            notice.hidden = false;
-        }
         const byId = Object.fromEntries(lnms.nodes.map((node) => [node.id, node]));
         (lnms.links || []).forEach((link) => {
             const a = byId[link.source],
@@ -268,11 +278,11 @@
             const label = document.createElement('span');
             label.textContent = link.label + ' · ' + link.status;
             pollerLinks.push(
-                L.polyline([a.coordinates, b.coordinates], {
+                L.polyline([displayPositions.get(a.id), displayPositions.get(b.id)], {
                     color:
                         { Up: '#21864a', Down: '#c83232', Disabled: '#777' }[link.status] || '#777',
                     weight: 2,
-                    dashArray: link.status === 'Unknown' ? '5 5' : null,
+                    dashArray: link.protocol === 'cacti' || link.status === 'Unknown' ? '5 5' : null,
                 })
                     .addTo(map)
                     .bindTooltip(label),
@@ -312,8 +322,10 @@
         statusTotals();
     });
     document.addEventListener('icct:lnms-readings', (event) => {
+        const locationsChanged = JSON.stringify(lnms.nodes.map(node => [node.id, node.coordinates])) !== JSON.stringify(event.detail.nodes.map(node => [node.id, node.coordinates]));
         lnms = event.detail;
         drawLnms();
+        if (locationsChanged && countryView) fitLnms();
         if (nodeDialog.open) {
             const current = lnms.nodes.find(
                 (node) => String(node.id) === nodeDialog.dataset.collectorId,
@@ -323,6 +335,7 @@
         }
     });
     drawLnms();
+    map.on('zoomend', drawLnms);
     document.getElementById('icctMapZoomIn').addEventListener('click', function () {
         map.zoomIn();
     });

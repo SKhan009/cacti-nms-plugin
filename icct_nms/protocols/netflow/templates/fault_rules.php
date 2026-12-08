@@ -1,18 +1,18 @@
 <?php
 $netflowRules = $typeAlarms['netflow_rules'] ?? icct_nms_netflow_rules($id);
 $netflowMetrics = icct_nms_netflow_rule_metrics();
-$netflowHasSynData = $netflowFaultConfig && db_fetch_cell_prepared(
-    "SELECT 1 FROM plugin_icct_nms_netflow_flows WHERE host_id=? AND
-     last_seen>=DATE_SUB(NOW(), INTERVAL 15 MINUTE) AND protocol=6 AND packets>0 AND tcp_flags<>'' LIMIT 1",
-    [(int) $id],
-);
-if (!$netflowHasSynData) {
-    foreach (['syn_rate', 'distributed_syn_rate'] as $synMetric) {
-        if (!in_array($synMetric, array_column($netflowRules, 'metric'), true)) {
-            unset($netflowMetrics[$synMetric]);
-        }
-    }
+require_once __DIR__ . '/../services/netflow_templates.php';
+$netflowGraphHashes = [];
+foreach (array_keys($netflowMetrics) as $metric) {
+    $graphMetric = $metric === 'distributed_syn_rate' ? 'distributed_syn' : $metric;
+    $netflowGraphHashes[icct_nms_netflow_template_hash('graph:' . $graphMetric)] = $metric;
 }
+$netflowGraphs = [];
+foreach (db_fetch_assoc_prepared('SELECT gl.id, gt.hash FROM graph_local gl JOIN graph_templates gt ON gt.id=gl.graph_template_id WHERE gl.host_id=? ORDER BY gl.id', [(int) $id]) as $graph) {
+    $metric = $netflowGraphHashes[$graph['hash']] ?? null;
+    if ($metric !== null) $netflowGraphs[$metric] ??= (int) $graph['id'];
+}
+
 $netflowRuleHelp = static function (string $headingHelpText): void {
     require __DIR__ . '/../../../shared/templates/heading_help.php';
 };
@@ -43,6 +43,10 @@ $netflowRuleHelp = static function (string $headingHelpText): void {
                             data-netflow-rule-count
                             data-unit="<?= icct_nms_h($unit) ?>"><?= icct_nms_h($unit) ?></small>
                     </button>
+                    <?php if (isset($netflowGraphs[$key])): ?>
+                        <a class="netflow-anomaly-graph-link" href="<?= icct_nms_h($config['url_path'] . 'graph.php?local_graph_id=' . $netflowGraphs[$key]) ?>"
+                            aria-label="<?= icct_nms_h('View ' . $label . ' graph') ?>">View graph</a>
+                    <?php endif; ?>
                 <?php endforeach; ?>
             </section>
         </aside>
@@ -64,15 +68,21 @@ $netflowRuleHelp = static function (string $headingHelpText): void {
                 aria-labelledby="netflow-built-in-title">
                 <h3 id="netflow-built-in-title">Built-in NetFlow anomaly rules</h3>
                 <?php if ($netflowFaultConfig): ?>
+                    <?php $threatIps = icct_nms_netflow_threat_ips($id); ?>
+                    <input type="hidden" name="netflow_threat_revision" value="<?= icct_nms_h(hash('sha256', implode("\n", $threatIps))) ?>">
+                    <label class="field"><span>Known malicious IP addresses</span>
+                        <textarea name="netflow_threat_ips" rows="4" maxlength="25000"><?= icct_nms_h(implode("\n", $threatIps)) ?></textarea>
+                    </label>
+                    <p>Enter verified malicious IPv4/IPv6 addresses, one per line (up to 500). Communication with these addresses raises a suspected malware finding with source/destination evidence. Review indicators regularly; a match does not prove infection.</p>
                     <div class="netflow-threshold-fields">
                         <?php foreach ([
+                            'port_utilization_percent' => 'Monitored port utilization (% of SNMP capacity)',
                             'bandwidth_limit_mbps' => 'Combined traffic (Mbps, 5-minute average)',
                             'scan_threshold' => 'Distinct destinations or ports per source (5 minutes)',
                             'syn_pps_threshold' => 'SYN without ACK (packets/s, 5-minute average)',
+                            'udp_pps_threshold' => 'UDP packets/s per destination (5-minute average)',
+                            'icmp_pps_threshold' => 'ICMP / ICMPv6 packets/s per destination (5-minute average)',
                         ] as $field => $label):
-                            if ($field === 'syn_pps_threshold' && !$netflowHasSynData) {
-                                continue;
-                            }
                             [$min, $max] = icct_nms_netflow_alarm_ranges()[$field]; ?>
                             <label class="field">
                                 <span class="field-label"><?= icct_nms_h($label) ?></span>
@@ -82,9 +92,6 @@ $netflowRuleHelp = static function (string $headingHelpText): void {
                             </label>
                         <?php endforeach; ?>
                     </div>
-                    <?php if (!$netflowHasSynData): ?>
-                        <p class="netflow-threshold-hint">SYN thresholds become available when recent TCP records include flags and packet counts.</p>
-                    <?php endif; ?>
                 <?php endif; ?>
                 <div class="site-table-wrap">
                     <table class="site-table netflow-built-in-table">
@@ -105,11 +112,13 @@ $netflowRuleHelp = static function (string $headingHelpText): void {
                                 ['Possible worm-like traffic', 'Major', "One source reaches at least $scan distinct destination IPs on SMB or RPC ports."],
                                 ['Possible SYN flood / DoS', 'Critical', "One source sends TCP SYN packets without ACK at or above $syn."],
                                 ['Possible distributed SYN flood', 'Critical', "Multiple sources send TCP SYN packets without ACK to one destination. Together they reach $syn, while each stays below it for that destination."],
+                                ['Possible UDP flood / DoS', 'Critical', 'UDP traffic to one destination reaches the configured UDP packets/s threshold, including combined traffic from multiple sources.'],
+                                ['Possible ICMP flood / DoS', 'Critical', 'ICMP or ICMPv6 traffic to one destination reaches the configured ICMP packets/s threshold.'],
+                                ['Suspected malware communication', 'Major', 'A source or destination matches an administrator-configured malicious IP. Evidence includes both endpoints and traffic counters; endpoint investigation is required.'],
+                                ['Port utilization', 'Major', 'A monitored physical port reaches the configured percentage of capacity in either direction. Fresh SNMP measurements trigger the finding; matching flows identify top source IPs.'],
                                 ['Bandwidth overuse', 'Major', "Traffic reaches $bandwidth or exceeds three times the recent baseline when sufficient traffic history exists."],
                             ] as [$rule, $severity, $trigger]):
-                                if (!$netflowHasSynData && str_contains($rule, 'SYN')) {
-                                    continue;
-                                } ?>
+                                ?>
                                 <tr>
                                     <th scope="row"><?= icct_nms_h($rule) ?></th>
                                     <td><?= icct_nms_severity_badge($severity) ?></td>

@@ -11,6 +11,7 @@
                 new URLSearchParams(new FormData(form)),
             ]),
         );
+    const reportViews = ['hosts', 'protocols', 'applications', 'conversations', 'overuse'];
     const refreshInterval = 30000;
     const graphPanel = document.querySelector('#view-graphs');
     let graphReport = null;
@@ -74,7 +75,9 @@
     }
     function timeCell(first, last) {
         const td = make('td');
-        for (const epoch of [first, last]) {
+        td.dataset.tooltip = 'Detected: ' + date(first) + ' · Updated: ' + date(last);
+        td.tabIndex = 0;
+        for (const epoch of [last || first]) {
             const [day, clock] = date(epoch).split(' '),
                 pair = make('div', '', 'netflow-time-pair');
             pair.append(make('div', day));
@@ -83,114 +86,6 @@
         }
         return td;
     }
-    const charts = new Map();
-    const historicalChart = section.querySelector('#netflow-chart');
-    function drawChart(svg, rows, interval, range = null) {
-        if (!Array.isArray(rows) || numeric(interval) === null || Number(interval) <= 0)
-            throw new Error('Invalid flow chart data.');
-        if (rows.some((row) => numeric(row.epoch) === null || numeric(row.bps) === null))
-            throw new Error('Incomplete flow chart observation.');
-        charts.set(svg, { rows, interval, range });
-        const width = Math.max(320, svg.clientWidth || 900),
-            left = 100, right = width - 16, top = 20, bottom = 188;
-        svg.setAttribute('viewBox', `0 0 ${width} 240`);
-        svg.replaceChildren();
-        const ns = 'http://www.w3.org/2000/svg',
-            add = (tag, attrs, text) => {
-                const n = document.createElementNS(ns, tag);
-                for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-                if (text) n.textContent = text;
-                svg.append(n);
-                return n;
-            };
-        if (!rows.length) {
-            add(
-                'text',
-                { x: width / 2, y: 110, 'text-anchor': 'middle', fill: '#777' },
-                'No flow readings in this time range.',
-            );
-            return;
-        }
-        const times = rows.map((r) => Number(r.epoch)),
-            [start, end] = range ?? [Math.min(...times), Math.max(...times)],
-            max = Math.max(1, ...rows.map((r) => Number(r.bps))),
-            divisor = max >= 1e9 ? 1e9 : max >= 1e6 ? 1e6 : max >= 1e3 ? 1e3 : 1,
-            unit = max >= 1e9 ? 'Gbps' : max >= 1e6 ? 'Mbps' : max >= 1e3 ? 'kbps' : 'bps';
-        for (let i = 0; i <= 4; i++) {
-            const y = top + i * (bottom - top) / 4;
-            add('line', { x1: left, y1: y, x2: right, y2: y, stroke: '#e5e5e5', 'stroke-width': 1 });
-            add(
-                'text',
-                { x: left - 10, y: y + 4, 'text-anchor': 'end', fill: '#777', 'font-size': 12 },
-                (((1 - i / 4) * max) / divisor).toFixed(2) + ' ' + unit,
-            );
-        }
-        for (const [scope, color] of [
-            ['LAN', '#155cff'],
-            ['WAN', '#42aa8b'],
-            ['Unknown', '#888'],
-        ]) {
-            const map = new Map(
-                    rows
-                        .filter((r) => r.traffic_scope === scope)
-                        .map((r) => [Number(r.epoch), Number(r.bps)]),
-                ),
-                points = [];
-            // End the line at an absent bucket; never invent traffic for missing intervals/scopes.
-            const drawSegment = () => {
-                if (points.length > 1) {
-                    add('polyline', {
-                        points: points.map((point) => point.join(',')).join(' '),
-                        fill: 'none',
-                        stroke: color,
-                        'stroke-width': 2,
-                    });
-                }
-                for (const [x, y, epoch, value] of points) {
-                    const label = (scope === 'Unknown' ? 'Unclassified' : scope) + ' · ' +
-                        (value / divisor).toLocaleString('en-IN', { maximumFractionDigits: 6 }) +
-                        ' ' + unit + ' · ' + date(epoch) + ' ' + (section.dataset.timezone || 'UTC') + ' (interval start)';
-                    add('circle', {
-                        cx: x, cy: y, r: 4, fill: points.length === 1 ? color : 'transparent',
-                        stroke: 'transparent', 'stroke-width': 10, 'pointer-events': 'all',
-                        tabindex: 0, role: 'img', 'aria-label': label, 'data-tooltip': label,
-                    });
-                }
-                points.length = 0;
-            };
-            for (let t = start; t <= end; t += Number(interval)) {
-                if (!map.has(t)) {
-                    drawSegment();
-                    continue;
-                }
-                points.push([
-                    start === end ? (left + right) / 2 : left + ((t - start) / (end - start)) * (right - left),
-                    bottom - (Number(map.get(t)) / max) * (bottom - top),
-                    t,
-                    map.get(t),
-                ]);
-            }
-            drawSegment();
-        }
-        if (start === end) {
-            add('text', { x: (left + right) / 2, y: 215, 'text-anchor': 'middle', fill: '#777', 'font-size': 12 }, date(start));
-            return;
-        }
-        add('text', { x: left, y: 215, fill: '#777', 'font-size': 12 }, date(start));
-        add(
-            'text',
-            { x: right, y: width < 520 ? 233 : 215, 'text-anchor': 'end', fill: '#777', 'font-size': 12 },
-            date(end),
-        );
-    }
-    const chartObserver = new ResizeObserver((entries) => {
-        for (const {target} of entries) {
-            const data = charts.get(target);
-            if (data && !target.hasAttribute('hidden'))
-                drawChart(target, data.rows, data.interval, data.range);
-        }
-    });
-    chartObserver.observe(historicalChart);
     function render(data) {
         document.querySelector('#netflow-health').textContent =
             data.health +
@@ -202,7 +97,7 @@
             graphReport = report;
             document.dispatchEvent(new CustomEvent('icct-netflow-graphs-updated'));
         }
-        section.querySelector('#netflow-last-report').textContent = 'Last report date and time: ' +
+        section.querySelector('#netflow-last-report').textContent = 'Updated: ' +
             (report ? date(report) + ' ' + (section.dataset.timezone || 'UTC') : 'Not reported');
         const a = data.assignment;
         document.querySelector('#netflow-configuration').textContent = a
@@ -213,11 +108,22 @@
               ':' +
               a.port +
               ' · ' +
-              (Number(a.version) === 10 ? 'IPFIX' : 'NetFlow v' + a.version)
+              (data.detected?.versions?.join(', ') || 'Detecting flow format')
             : 'Configure NetFlow under Protocol Config to associate this device with an exporter.';
         feedback.textContent = data.error || '';
+        const coverage = section.querySelector('#netflow-coverage');
+        if (coverage && data.totals) coverage.textContent = Number(data.totals.flows) ?
+            'Export coverage: ' + number(data.totals.flows) + ' records · ' + number(data.totals.missing_interfaces || 0) + ' without interface indexes · ' + number(data.totals.unclassified || 0) + ' unclassified · ' + number(data.totals.identified_applications || 0) + ' with exporter application identity.' : 'No exported records match this selection.';
+        if (coverage) {
+            coverage.hidden = activeView === 'overview' || activeView === 'anomalies';
+            if (data.totals) {
+            coverage.dataset.tooltip = coverage.textContent;
+            coverage.textContent = !Number(data.totals.flows) ? 'No matching traffic' :
+                Number(data.totals.missing_interfaces) || Number(data.totals.unclassified) ? 'Partial traffic coverage ⓘ' : 'Traffic received ⓘ';
+            }
+        }
         if (activeView === 'overview') renderOverview(data);
-        if (activeView === 'breakdown') renderBreakdown(data);
+        if (reportViews.includes(activeView)) renderBreakdown(data);
         if (activeView === 'records') renderRecords(data);
         if (activeView === 'anomalies') renderAnomalies(data);
     }
@@ -226,8 +132,9 @@
         const liveStatus = document.querySelector('#netflow-live-status');
         const liveSummary = (live?.observed_epoch ? 'Cacti report ' + date(live.observed_epoch) + ' ' + (section.dataset.timezone || 'UTC') + ' · ' : '') +
             (live?.health || 'Not collected') +
-            (live?.flows ? ' · ' + number(live.flows) + ' flow records in the last 5 minutes · Latest flow ' + date(live.latest_epoch) : '');
-        if (liveStatus.textContent !== liveSummary) liveStatus.textContent = liveSummary;
+            (live?.flows ? ' · ' + number(live.flows) + ' average flow records per five-minute window · Estimated latest flow ' + date(live.latest_epoch) : '');
+        liveStatus.dataset.tooltip = liveSummary + ' · Values use the completed RRD AVERAGE interval; counts can be fractional after consolidation.';
+        liveStatus.textContent = (live?.health || 'Not collected') + ' · RRD average ⓘ';
         section.querySelectorAll('[data-netflow-live]').forEach((reading) => {
             const value = numeric(live?.values?.[reading.dataset.netflowLive]);
             reading.textContent =
@@ -238,40 +145,39 @@
                       ' ' +
                       reading.dataset.unit;
         });
-        const totals = document.querySelector('#netflow-totals');
-        totals.replaceChildren();
-        const hasReadings = numeric(data.totals.flows) !== null && Number(data.totals.flows) > 0;
-        for (const [label, value] of [
-            ['Traffic', hasReadings ? bytes(data.totals.bytes) : '—'],
-            ['Packets', hasReadings ? number(data.totals.packets) : '—'],
-            ['Flows', hasReadings ? number(data.totals.flows) : '—'],
-            ['Source Hosts', hasReadings ? number(data.totals.sources) : '—'],
-        ]) {
-            const block = make('div');
-            block.append(make('span', label), make('strong', value));
-            totals.append(block);
+        const chart = section.querySelector('#netflow-native-chart');
+        if (chart && data.range) {
+            const params = new URLSearchParams({
+                graph_start: data.range[0],
+                graph_end: data.range[1],
+            });
+            const url = chart.dataset.graphUrl + '&' + params;
+            if (chart.getAttribute('src') !== url) chart.setAttribute('src', url);
         }
-        document.querySelector('#netflow-chart-interval').textContent =
-            Number(data.chart_interval) / 60 +
-            '-minute average throughput from exported flow records.';
-        drawChart(historicalChart, data.chart, data.chart_interval);
     }
     function renderBreakdown(data) {
-        const rankings = document.querySelector('#netflow-rankings');
+        const rankings = document.querySelector('#netflow-rankings-' + activeView);
         rankings.replaceChildren();
+        const seconds = Math.max(1, data.range[1] - data.range[0]);
+        if (activeView === 'overuse') {
+            const utilization = numeric(data.live_readings?.values?.port_util_peak);
+            document.querySelector('#netflow-overuse-explanation').textContent = utilization === null
+                ? 'No current port utilization reading in Cacti.'
+                : 'Latest monitored port peak: ' + utilization.toFixed(2) + '% · Cacti RRD';
+        }
         for (const [key, label] of [
-            ['hosts', 'Top Source Hosts'],
-            ['destinations', 'Top Destination Hosts'],
+            ['hosts', 'Top source talkers'],
+            ['destinations', 'Top destination talkers'],
             ['protocols', 'Protocols'],
             ['applications', 'Applications'],
             ['conversations', 'Conversations'],
-        ]) {
+        ].filter(([key]) => activeView === 'overuse' || key === activeView || (activeView === 'hosts' && key === 'destinations'))) {
             const panel = make('div', '', 'netflow-ranking'),
                 table = make('table', '', 'site-table'),
                 head = make('thead'),
                 hr = make('tr'),
                 body = make('tbody');
-            hr.append(make('th', label), make('th', 'Bytes'), make('th', 'Flows'));
+            hr.append(make('th', label), make('th', 'Bytes'), make('th', 'Packets'), make('th', 'Flows'), make('th', 'Average Mbps'), make('th', 'Traffic share'));
             head.append(hr);
             for (const r of data.rankings[key]) {
                 const tr = make('tr');
@@ -279,16 +185,18 @@
                     bar = make('span', '', 'netflow-bar');
                 bar.setAttribute('aria-hidden', 'true');
                 bar.style.width =
-                    (100 * Number(r.bytes)) / Math.max(1, Number(data.rankings[key][0]?.bytes)) +
+                    (100 * Number(r.bytes)) / Math.max(1, Number(data.totals.bytes)) +
                     '%';
                 labelCell.append(bar);
-                tr.append(labelCell, cell(bytes(r.bytes)), cell(number(r.flows)));
+                tr.append(labelCell, cell(bytes(r.bytes)), cell(number(r.packets)), cell(number(r.flows)),
+                    cell((Number(r.bytes) * 8 / seconds / 1000000).toLocaleString('en-IN', {maximumFractionDigits: 6})),
+                    cell((100 * Number(r.bytes) / Math.max(1, Number(data.totals.bytes))).toFixed(2) + '%'));
                 body.append(tr);
             }
             if (!body.children.length) {
                 const tr = make('tr'),
                     td = cell('No readings.');
-                td.colSpan = 3;
+                td.colSpan = 6;
                 tr.append(td);
                 body.append(tr);
             }
@@ -370,9 +278,8 @@
         document.dispatchEvent(new Event('device-readings-replaced'));
         page = data.page;
         const picker = document.querySelector('#netflow-page');
-        picker.replaceChildren();
-        for (let i = 1; i <= data.pages; i++) picker.append(new Option(String(i), String(i)));
-        picker.value = String(page);
+        picker.max = String(data.pages);
+        if (document.activeElement !== picker) picker.value = String(page);
         document.querySelector('#netflow-pages').textContent = 'of ' + data.pages + ' pages';
         document.querySelector('#netflow-range').textContent = Number(data.totals.flows)
             ? (page - 1) * data.size +
@@ -401,7 +308,33 @@
                     : 'No anomalies detected in the latest 5-minute traffic window.';
             result += ' Last checked: ' + date(check.checked_at) + '.';
         }
-        status.textContent = result + ' Built-in traffic checks run independently of fault rules.';
+        status.dataset.tooltip = result + ' Device-wide checks use recent traffic; resolved rows below are historical findings.';
+        status.textContent = data.health !== 'Receiving' || !check?.has_recent_data || !check?.checked_at || Date.now()/1000-check.checked_at >= 90 ? 'Detection waiting for fresh data ⓘ' : Number(check.findings) ? check.findings + ' current findings · All alert types ⓘ' : 'No current findings · Last 5 minutes ⓘ';
+
+        const graphAlerts = section.querySelector('#netflow-graph-alerts');
+        graphAlerts.replaceChildren();
+        if (data.graph_alerts) {
+            const { alerts, evaluated, unknown } = data.graph_alerts;
+            status.removeAttribute('data-tooltip');
+            status.textContent = evaluated
+                ? alerts.length + ' active graph alerts · ' + evaluated + ' evaluated' + (unknown ? ' · ' + unknown + ' awaiting readings' : '')
+                : 'Waiting for graph readings';
+            for (const alert of alerts) {
+                const item = make('li');
+                const link = make('a', alert.name);
+                link.href = section.dataset.cactiBase + 'graph.php?local_graph_id=' + alert.graph_id;
+                const severity = make('span', alert.severity, 'alarm-severity');
+                icctSetSeverity(severity, alert.severity);
+                item.append(link, ' · ' + alert.value + ' ' + alert.units + ' ', severity);
+                for (const [label, value] of [['Description', alert.description], ['Fix', alert.fix]]) {
+                    if (!value) continue;
+                    const help = make('p');
+                    help.append(make('strong', label), ' — ', value);
+                    item.append(help);
+                }
+                graphAlerts.append(item);
+            }
+        }
 
         const events = document.querySelector('#netflow-events');
         events.replaceChildren();
@@ -417,23 +350,30 @@
                 link.href = 'alarms/controllers/alarms.php?view=' + encodeURIComponent(r.alarm_key);
                 alarm.append(link);
             }
+            const finding = cell('');
+            const message = r.message || '';
+            const label = /flood/i.test(message) ? 'Possible DoS / DDoS' : /worm-like/i.test(message) ? 'Possible worm activity' : /malware-associated/i.test(message) ? 'Malware indicator match' : /network scan/i.test(message) ? 'Possible network scan' : /High port utilization/i.test(message) ? 'High port utilization' : /Unusually high bandwidth/i.test(message) ? 'Traffic spike / top talkers' : 'Custom traffic rule';
+            finding.append(make('strong', label));
+            const evidence = make('details', '', 'netflow-evidence');
+            evidence.append(make('summary', 'Why / affected hosts'), make('p', message));
+            finding.append(evidence);
             tr.append(
                 timeCell(r.opened_epoch, r.updated_epoch),
                 td,
                 cell(r.state),
-                cell(r.message),
+                finding,
                 alarm,
             );
             events.append(tr);
         }
         if (!events.children.length) {
-            let message = 'No anomaly events match the selected time range, severity and status.';
+            let message = 'No findings match this alert type, time range and status.';
             if (!data.assignment)
                 message =
                     'No exporter is configured for this device. Add one in Protocol Config to start checking for anomalies.';
             else if (data.health === 'Waiting for flows' && !data.totals?.flows)
                 message =
-                    'No recent flow records. Open Overview for the last available traffic readings. Readings do not require fault rules; anomalies appear when collected traffic exceeds detection thresholds.';
+                    'Detection is waiting for recent traffic. See Overview for collection status.';
             const tr = make('tr'),
                 td = cell(message);
             td.colSpan = 5;
@@ -463,14 +403,18 @@
                 document.querySelector('#netflow-size').value === requestedSize));
         const query = filterQuery(filters);
         query.set('live', '1');
+        query.set('view', view);
         if (view === 'records') {
             query.set('page', String(requestedPage));
             query.set('size', requestedSize);
         }
+        const request = new AbortController();
+        const deadline = setTimeout(() => request.abort(), 15000);
         try {
             const response = await fetch('protocols/netflow/controllers/netflow.php?' + query, {
                 credentials: 'same-origin',
                 cache: 'no-store',
+                signal: request.signal,
             });
             if (
                 response.redirected ||
@@ -482,10 +426,12 @@
             if (isCurrent()) render(result);
         } catch (e) {
             if (isCurrent()) {
-                feedback.textContent = e.message;
-                if (view === 'overview') section.querySelector('#netflow-live-status').textContent = 'Unable to refresh readings. ' + e.message;
+                const message = request.signal.aborted ? 'The request timed out. Use Refresh to retry.' : e.message;
+                feedback.textContent = message;
+                if (view === 'overview') section.querySelector('#netflow-live-status').textContent = 'Unable to refresh readings. ' + message;
             }
         } finally {
+            clearTimeout(deadline);
             busy = false;
             if (pending) {
                 pending = false;
@@ -493,23 +439,10 @@
             }
         }
     }
-    function showCustomDates(form) {
-        const custom = form.elements.hours.value === 'custom';
-        form.querySelectorAll('[data-netflow-custom-date]').forEach((label) => {
-            label.hidden = !custom;
-            const input = label.querySelector('input');
-            input.disabled = !custom;
-            input.required = custom;
-        });
-    }
     function applyFilters(form, reset) {
-        // Changing to Custom range should allow entry before showing validation errors.
-        if (form.elements.hours.value === 'custom' &&
-            (!form.elements.start.value || !form.elements.end.value)) return;
         if (!form.checkValidity()) return;
         const view = form.dataset.netflowView;
         const filters = new URLSearchParams(new FormData(form));
-        if (filters.get('hours') === 'custom') filters.delete('hours');
         const previous = applied.get(view);
         if (!reset && filters.toString() === previous.toString()) return;
         applied.set(view, filters);
@@ -518,22 +451,15 @@
             document.querySelector('#netflow-export').href =
                 'protocols/netflow/controllers/netflow.php?' + filterQuery(filters) + '&export=1';
         }
-        if (view === 'breakdown') {
-            document.querySelector('#netflow-breakdown-export').href =
-                'protocols/netflow/controllers/netflow.php?' +
-                filterQuery(filters) +
-                '&export=breakdown';
-        }
+        updateInterfaceExports();
         if (activeView === view) load();
     }
     forms.forEach((form) => {
         let inputTimer;
         const apply = (reset = false) => {
             clearTimeout(inputTimer);
-            showCustomDates(form);
             applyFilters(form, reset);
         };
-        showCustomDates(form);
         form.addEventListener('change', () => apply());
         form.addEventListener('input', (event) => {
             if (
@@ -576,12 +502,29 @@
             tabs[next].click();
         });
     });
+    function updateInterfaceExports() {
+        section.querySelector('#netflow-export').href = 'protocols/netflow/controllers/netflow.php?' +
+            filterQuery(applied.get('records')) + '&export=1';
+        for (const view of reportViews) {
+            section.querySelector('[data-netflow-report-export="' + view + '"]').href =
+                'protocols/netflow/controllers/netflow.php?' + filterQuery(applied.get(view)) + '&export=breakdown&group=' + view;
+        }
+        const events = new URLSearchParams(applied.get('anomalies'));
+        events.set('id', forms[0].dataset.deviceId);
+        section.querySelector('#netflow-anomalies-export').href = 'protocols/netflow/controllers/netflow.php?' + events + '&export=events';
+    }
+    updateInterfaceExports();
     document.querySelector('#netflow-size').addEventListener('change', () => {
         page = 1;
         load();
     });
     document.querySelector('#netflow-page').addEventListener('change', (e) => {
-        page = Number(e.target.value);
+        const requested = e.target.valueAsNumber;
+        if (!Number.isInteger(requested) || !e.target.validity.valid) {
+            e.target.value = String(page);
+            return;
+        }
+        page = requested;
         load();
     });
     document.querySelector('#netflow-prev').addEventListener('click', () => {

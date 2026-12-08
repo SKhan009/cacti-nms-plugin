@@ -133,11 +133,6 @@
                     id="icctSiteMap"
                     aria-label="Map of configured devices"></div>
                 <div
-                    id="lnmsLocationNotice"
-                    class="lnms-location-notice"
-                    role="status"
-                    hidden></div>
-                <div
                     class="icct-map-controls"
                     aria-label="Map controls">
                     <button
@@ -490,10 +485,7 @@
             class="topology-summary-alarms"></div>
         <nav class="topology-summary-links map-site-links">
             <a id="lnmsTopologyLink">View Topology <span aria-hidden="true">→</span></a>
-            <button
-                type="button"
-                disabled
-                title="Chat is not configured">Chat <span aria-hidden="true">→</span></button>
+            <a id="lnmsChatLink" href="chat/controllers/chat.php#chatting">Chat <span aria-hidden="true">→</span></a>
         </nav>
     </dialog>
     <script

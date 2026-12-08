@@ -4,6 +4,15 @@
 
 `icct_nms` is an independent Cacti 1.2.31 plugin implementing the shared responsive Device Mgmt designs. It works with the NMS plugin disabled or uninstalled. Runtime requests and collectors use only Cacti core tables and this plugin's `plugin_icct_nms_*` tables. There is no other-plugin database lookup or fallback.
 
+## Version 1.4.63
+
+Adds **Chat** to the console and plugin menus, supporting local Cacti users and directly
+paired primary/remote servers over encrypted UDP. Carbon **Chatting** and **Chat Settings**
+tabs separate conversations from connection requests. The other server accepts each request;
+encryption keys are negotiated automatically. Chat includes sent/delivered/read ticks,
+manual retry, attachments and chunked long messages. Install its worker on each participating
+server; see [Chat setup and delivery behavior](chat/README.md).
+
 ## Version 1.4.55
 
 The shared alarm editor has one Protocol / alarm source selector. Protocol metrics
