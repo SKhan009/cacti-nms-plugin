@@ -184,3 +184,29 @@
     color: #0f62fe;
     cursor: pointer;
 }
+
+#view-netflow .netflow-findings-table {
+    min-width: 760px;
+}
+
+#view-netflow .netflow-findings-table th:nth-child(4) {
+    width: 18%;
+}
+
+#view-netflow .netflow-findings-table th:nth-child(5) {
+    width: 40%;
+}
+
+#view-netflow .netflow-finding-time {
+    white-space: nowrap;
+}
+
+#view-netflow .netflow-finding-ips {
+    overflow-wrap: anywhere;
+}
+
+#view-netflow .netflow-finding-reason {
+    margin: 0.35rem 0 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}

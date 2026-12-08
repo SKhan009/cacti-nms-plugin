@@ -316,10 +316,10 @@ function icct_nms_netflow_anomalies($id)
 
 function icct_nms_netflow_evaluate_anomalies($id)
 {
-    if (db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
-        ['netflow_graph_alarm_cutover_' . (int) $id]) === '1') {
-        return;
-    }
+    // Graph alarms own aggregate/scoped thresholds after cutover. Flow records
+    // still supply endpoint evidence for scan, flood and indicator findings.
+    $graphAlarms = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
+        ['netflow_graph_alarm_cutover_' . (int) $id]) === '1';
     $config = icct_nms_netflow_assignment($id);
     if (!$config) {
         return;
@@ -328,7 +328,7 @@ function icct_nms_netflow_evaluate_anomalies($id)
     $synOnly = "protocol=6 AND tcp_flags LIKE '%S%' AND tcp_flags NOT LIKE '%A%'";
     $rows = db_fetch_assoc_prepared(
         'SELECT src_addr,COUNT(DISTINCT dst_addr) AS peers,COUNT(DISTINCT dst_port) AS ' .
-            'ports,SUM(bytes) AS bytes,SUM(CASE WHEN ' .
+            'ports,MIN(dst_addr) AS example_target,SUM(bytes) AS bytes,SUM(CASE WHEN ' .
             $synOnly .
             ' THEN packets ELSE 0 END) AS syn_packets,' .
             'COUNT(DISTINCT CASE WHEN ' .
@@ -337,7 +337,8 @@ function icct_nms_netflow_evaluate_anomalies($id)
             'MIN(CASE WHEN ' .
             $synOnly .
             ' THEN dst_addr END) AS syn_target,' .
-            'COUNT(DISTINCT CASE WHEN protocol IN(6,17) AND dst_port IN(135,139,445) THEN dst_addr END) AS smb_peers ' .
+            'COUNT(DISTINCT CASE WHEN protocol IN(6,17) AND dst_port IN(135,139,445) THEN dst_addr END) AS smb_peers,' .
+            'MIN(CASE WHEN protocol IN(6,17) AND dst_port IN(135,139,445) THEN dst_addr END) AS smb_target ' .
             'FROM plugin_icct_nms_netflow_flows WHERE ' .
             $window .
             ' GROUP BY src_addr ORDER BY bytes DESC,src_addr',
@@ -361,7 +362,8 @@ function icct_nms_netflow_evaluate_anomalies($id)
                 $r['peers'] .
                 ' destinations and ' .
                 $r['ports'] .
-                ' ports in 5 minutes.',
+                ' ports in 5 minutes (threshold ' . $config['scan_threshold'] .
+                ' destinations or ports). Example destination ' . $r['example_target'] . '.',
             ];
         }
         if ((int) $r['syn_packets'] / 300 >= $config['syn_pps_threshold']) {
@@ -372,10 +374,10 @@ function icct_nms_netflow_evaluate_anomalies($id)
                 ' to ' .
                 ((int) $r['syn_targets'] === 1
                     ? $r['syn_target']
-                    : $r['syn_targets'] . ' destination IPs') .
+                    : $r['syn_targets'] . ' destination IPs, including ' . $r['syn_target']) .
                 ': ' .
                 round($r['syn_packets'] / 300) .
-                ' SYN packets/s over 5 minutes.',
+                ' SYN packets/s over 5 minutes (threshold ' . $config['syn_pps_threshold'] . ' packets/s).',
             ];
         }
         if ((int) $r['smb_peers'] >= $config['scan_threshold']) {
@@ -385,7 +387,8 @@ function icct_nms_netflow_evaluate_anomalies($id)
                 $ip .
                 ' reached ' .
                 $r['smb_peers'] .
-                ' destination IPs on SMB/RPC ports in 5 minutes. Check the endpoint for signs of infection.',
+                ' destination IPs on SMB/RPC ports in 5 minutes (threshold ' . $config['scan_threshold'] .
+                ' destinations). Example destination ' . $r['smb_target'] . '. Check the endpoint for signs of infection.',
             ];
         }
     }
@@ -413,47 +416,49 @@ function icct_nms_netflow_evaluate_anomalies($id)
                 round($target['packets'] / 300) .
                 ' SYN packets/s from ' .
                 $target['sources'] .
-                ' source IPs over 5 minutes.',
+                ' source IPs over 5 minutes (threshold ' . $config['syn_pps_threshold'] . ' packets/s).',
             ];
         }
     }
-    $total = array_sum(array_column($rows, 'bytes'));
-    $baseline = (float) db_fetch_cell_prepared(
-        'SELECT AVG(total_bytes) FROM plugin_icct_nms_netflow_buckets WHERE host_id=? AND ' .
-            'bucket_start BETWEEN DATE_SUB(NOW(),INTERVAL 65 MINUTE) AND DATE_SUB(NOW(),INTERVAL 10 ' .
-            'MINUTE)',
-        [(int) $id],
-    );
-    if (
-        ($total * 8) / 300 >= $config['bandwidth_limit_mbps'] * 1000000 ||
-        ($baseline > 1000000 && $total > $baseline * 3)
-    ) {
-        $topTalkers = array_map(
-            static fn($row) => sprintf(
-                '%s (%.2f Mbps, %.1f%%)',
-                $row['src_addr'],
-                ($row['bytes'] * 8) / 300 / 1000000,
-                ($row['bytes'] * 100) / $total,
-            ),
-            array_slice($rows, 0, 3),
-        );
-        $findings['overuse'] = [
-            'Major',
-            'Unusually high bandwidth: ' .
-            round(($total * 8) / 300 / 1000000, 2) .
-            ' Mbps in 5 minutes. Trigger: ' .
-            (($total * 8) / 300 >= $config['bandwidth_limit_mbps'] * 1000000
-                ? 'exceeded configured ' . $config['bandwidth_limit_mbps'] . ' Mbps limit'
-                : 'exceeded 3 times recent baseline (' . round($baseline * 8 / 300 / 1000000, 3) . ' Mbps)') .
-            '. Top source IPs by traffic share: ' .
-            implode(', ', $topTalkers) .
-            '.',
-        ];
-    }
     $evaluatedPorts = [];
-    $findings += icct_nms_netflow_port_findings((int) $id, $config, $evaluatedPorts);
+    if (!$graphAlarms) {
+        $total = array_sum(array_column($rows, 'bytes'));
+        $baseline = (float) db_fetch_cell_prepared(
+            'SELECT AVG(total_bytes) FROM plugin_icct_nms_netflow_buckets WHERE host_id=? AND ' .
+                'bucket_start BETWEEN DATE_SUB(NOW(),INTERVAL 65 MINUTE) AND DATE_SUB(NOW(),INTERVAL 10 ' .
+                'MINUTE)',
+            [(int) $id],
+        );
+        if (
+            ($total * 8) / 300 >= $config['bandwidth_limit_mbps'] * 1000000 ||
+            ($baseline > 1000000 && $total > $baseline * 3)
+        ) {
+            $topTalkers = array_map(
+                static fn($row) => sprintf(
+                    '%s (%.2f Mbps, %.1f%%)',
+                    $row['src_addr'],
+                    ($row['bytes'] * 8) / 300 / 1000000,
+                    ($row['bytes'] * 100) / $total,
+                ),
+                array_slice($rows, 0, 3),
+            );
+            $findings['overuse'] = [
+                'Major',
+                'Unusually high bandwidth: ' .
+                round(($total * 8) / 300 / 1000000, 2) .
+                ' Mbps in 5 minutes. Trigger: ' .
+                (($total * 8) / 300 >= $config['bandwidth_limit_mbps'] * 1000000
+                    ? 'exceeded configured ' . $config['bandwidth_limit_mbps'] . ' Mbps limit'
+                    : 'exceeded 3 times recent baseline (' . round($baseline * 8 / 300 / 1000000, 3) . ' Mbps)') .
+                '. Top source IPs by traffic share: ' .
+                implode(', ', $topTalkers) .
+                '.',
+            ];
+        }
+        $findings += icct_nms_netflow_port_findings((int) $id, $config, $evaluatedPorts);
+        $findings += icct_nms_netflow_custom_findings($id, $window);
+    }
     $findings += icct_nms_netflow_extended_findings($id, $window, $config);
-    $findings += icct_nms_netflow_custom_findings($id, $window);
     $keys = [];
     foreach ($findings as $key => [$severity, $message]) {
         $key = (str_starts_with($key, 'rule_') || str_starts_with($key, 'port_')) ? $key : substr(hash('sha256', $key), 0, 32);

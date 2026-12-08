@@ -34,12 +34,16 @@ try {
         );
         if ($events) {
             [$where, $args] = icct_nms_netflow_event_filter($id, $_GET, $filter);
-            $csvRow(['Detected', 'Updated', 'Closed', 'Severity', 'State', 'Finding']);
+            $csvRow(['Detected', 'Updated', 'Closed', 'Severity', 'State', 'Affected IPs', 'Why it triggered']);
             $offset = 0;
             do {
                 $rows = db_fetch_assoc_prepared('SELECT e.opened_at,e.updated_at,e.closed_at,e.severity,e.state,e.message FROM plugin_icct_nms_netflow_events e WHERE ' . implode(' AND ', $where) . ' ORDER BY e.updated_at DESC,e.id DESC LIMIT 1000 OFFSET ' . $offset, $args);
                 if ($rows === false) throw new RuntimeException('Unable to export anomaly history.');
-                foreach ($rows as $row) $csvRow(array_values($row));
+                foreach ($rows as $row) {
+                    $reason = $row['message'];
+                    unset($row['message']);
+                    $csvRow([...array_values($row), implode(', ', icct_nms_netflow_finding_ips($reason)), $reason]);
+                }
                 $offset += count($rows);
             } while (count($rows) === 1000 && !connection_aborted());
             fclose($out);

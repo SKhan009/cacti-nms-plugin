@@ -84,11 +84,13 @@
         return element;
     }
 
-    function timeCell(first, last) {
-        const td = make('td');
-        td.dataset.tooltip = 'Detected ' + date(first) + ' · Updated ' + date(last);
-        td.tabIndex = 0;
-        for (const value of dateParts(last || first).filter(Boolean)) td.append(make('div', value));
+    function findingTimeCell(first, last) {
+        const td = make('td', '', 'netflow-finding-time');
+        if (last) {
+            td.dataset.tooltip = 'Last updated ' + date(last);
+            td.tabIndex = 0;
+        }
+        for (const value of dateParts(first).filter(Boolean)) td.append(make('div', value));
         return td;
     }
     function render(data) {
@@ -521,14 +523,15 @@
             result += ' Last checked: ' + date(check.checked_at) + '.';
         }
         status.dataset.tooltip = result + ' Device-wide checks use recent traffic; resolved rows below are historical findings.';
-        status.textContent = data.health !== 'Receiving' || !check?.has_recent_data || !check?.checked_at || Date.now()/1000-check.checked_at >= 90 ? 'Detection waiting for fresh data ⓘ' : Number(check.findings) ? check.findings + ' current findings · All alert types ⓘ' : 'No current findings · Last 5 minutes ⓘ';
+        status.textContent = data.health !== 'Receiving' || !check?.has_recent_data || !check?.checked_at || Date.now()/1000-check.checked_at >= 90 ? 'Detection waiting for fresh data ⓘ' : Number(check.findings) ? check.findings + ' current anomaly findings ⓘ' : 'No current findings · Last 5 minutes ⓘ';
 
         const graphAlerts = section.querySelector('#netflow-graph-alerts');
         graphAlerts.replaceChildren();
+        const graphStatus = section.querySelector('#netflow-graph-alert-status');
+        graphStatus.hidden = !data.graph_alerts;
         if (data.graph_alerts) {
             const { alerts, evaluated, unknown } = data.graph_alerts;
-            status.removeAttribute('data-tooltip');
-            status.textContent = evaluated || unknown
+            graphStatus.textContent = evaluated || unknown
                 ? alerts.length + ' current graph alerts · ' + evaluated + ' evaluated' + (unknown ? ' · ' + unknown + ' without a current reading' : '')
                 : 'No enabled NetFlow graph alarms.';
             for (const alert of alerts) {
@@ -568,19 +571,23 @@
             const message = r.message || '';
             const label = /flood/i.test(message) ? 'Possible DoS / DDoS' : /worm-like/i.test(message) ? 'Possible worm activity' : /malware-associated/i.test(message) ? 'Malware indicator match' : /network scan/i.test(message) ? 'Possible network scan' : /High port utilization/i.test(message) ? 'High port utilization' : /Unusually high bandwidth/i.test(message) ? 'Traffic spike / top talkers' : 'Custom traffic rule';
             const title = make('strong', label);
-            const detail = make('p', message);
+            const detail = make('p', message || 'No trigger details were recorded.', 'netflow-finding-reason');
             if (r.state === 'Active') {
                 markReading(title, r.severity, r.severity + ' · ' + label);
                 markReading(detail, r.severity, r.severity + ' · Reported traffic evidence', false);
             }
-            finding.append(title);
-            const evidence = make('details', '', 'netflow-evidence');
-            evidence.append(make('summary', 'Why / affected hosts'), detail);
-            finding.append(evidence);
+            const affected = make('td', '', 'netflow-finding-ips');
+            if (r.affected_ips?.length) {
+                for (const ip of r.affected_ips) affected.append(make('div', ip));
+            } else {
+                affected.textContent = 'Not recorded';
+            }
+            finding.append(title, detail);
             tr.append(
-                timeCell(r.opened_epoch, r.updated_epoch),
+                findingTimeCell(r.opened_epoch, r.updated_epoch),
                 td,
                 cell(r.state),
+                affected,
                 finding,
                 alarm,
             );
@@ -593,7 +600,7 @@
                     'No exporter is configured for this device. Add one in Protocol Config to start checking for anomalies.';
             const tr = make('tr'),
                 td = cell(message);
-            td.colSpan = 5;
+            td.colSpan = 6;
             tr.append(td);
             events.append(tr);
         }

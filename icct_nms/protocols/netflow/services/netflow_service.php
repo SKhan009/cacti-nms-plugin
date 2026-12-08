@@ -843,6 +843,10 @@ function icct_nms_netflow_read($id, $input)
         if ($events === false) {
             throw new RuntimeException('Unable to read NetFlow findings.');
         }
+        foreach ($events as &$event) {
+            $event['affected_ips'] = icct_nms_netflow_finding_ips($event['message']);
+        }
+        unset($event);
     }
     $reception = icct_nms_netflow_reception($id);
     return [

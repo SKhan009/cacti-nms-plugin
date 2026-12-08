@@ -27,4 +27,11 @@ check(count($matches) === 1, 'Only actual indicator matches may raise malware fi
 $message = array_values($matches)[0][1];
 check(str_contains($message, '10.0.0.1') && str_contains($message, '198.51.100.1') && str_contains($message, 'does not confirm virus infection'), 'Malware evidence must locate peers and retain uncertainty.');
 check(icct_nms_netflow_indicator_findings($flows, []) === [], 'Without indicators, no malware finding.');
+check(icct_nms_netflow_finding_ips(
+    'Possible UDP flood targeting 2001:0db8::5: 25.00 packets/s; example source 192.0.2.3. Repeat 2001:db8::5.'
+) === ['2001:db8::5','192.0.2.3'], 'Affected IPs must preserve IPv6, remove punctuation and deduplicate.');
+check(icct_nms_netflow_finding_ips('High utilization at 21:12:03; 95.2% on port 80.') === [],
+    'Numbers, times and ports do not identify affected IPs.');
+check(icct_nms_netflow_finding_ips('Source 2001:db8:: and destination 192.0.2.44:') === ['2001:db8::','192.0.2.44'],
+    'IPv6 addresses ending in double colon and IPv4 followed by punctuation must parse.');
 echo "PASS: UDP/ICMP thresholds, distributed victims, IPv6, malicious-IP validation and evidence.\n";

@@ -19,6 +19,28 @@ function icct_nms_netflow_threat_ips($id): array
     return icct_nms_netflow_validate_threat_ips((string) $raw);
 }
 
+/** Extract the endpoints recorded with an event, including events from older collectors. */
+function icct_nms_netflow_finding_ips(string $message): array
+{
+    preg_match_all('/(?<![0-9A-Za-z])[0-9A-Fa-f:.]+(?![0-9A-Za-z])/', $message, $matches);
+    $ips = [];
+    foreach ($matches[0] as $candidate) {
+        $candidate = rtrim($candidate, '.');
+        if (filter_var($candidate, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            $ips[] = $candidate;
+            continue;
+        }
+        if (!filter_var($candidate, FILTER_VALIDATE_IP) && str_ends_with($candidate, ':') &&
+            !str_ends_with($candidate, '::')) {
+            $candidate = substr($candidate, 0, -1);
+        }
+        if ($candidate !== '::' && filter_var($candidate, FILTER_VALIDATE_IP)) {
+            $ips[] = inet_ntop(inet_pton($candidate));
+        }
+    }
+    return array_values(array_unique($ips));
+}
+
 /** Findings are suspected patterns with explicit measured evidence and target IPs. */
 function icct_nms_netflow_flood_findings(array $rows, array $config): array
 {

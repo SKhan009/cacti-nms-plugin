@@ -34,7 +34,7 @@
             'conversations' => 'Conversations',
         ]],
         'records' => ['Traffic Records', null, ['records' => 'Traffic Records']],
-        'anomalies' => ['Alerts', null, ['anomalies' => 'Alerts']],
+        'anomalies' => ['Anomalies & Attack', null, ['anomalies' => 'Anomalies & Attack']],
     ];
     $netflowSeverities = array_keys(icct_nms_severity_colors());
     ?>
@@ -42,7 +42,7 @@
         <?php foreach ($netflowTabs as $tab => [$title]): ?>
             <button type="button" role="tab" id="netflow-tab-<?= $tab ?>"
                 aria-controls="netflow-tabpanel-<?= $tab ?>" aria-selected="<?= $tab === 'overview' ? 'true' : 'false' ?>"
-                tabindex="<?= $tab === 'overview' ? '0' : '-1' ?>"><?= $title ?></button>
+                tabindex="<?= $tab === 'overview' ? '0' : '-1' ?>"><?= icct_nms_h($title) ?></button>
         <?php endforeach; ?>
     </div>
     <?php foreach ($netflowTabs as $tab => [$title, $pickerLabel, $reports]): ?>
@@ -64,7 +64,7 @@
                 <div id="netflow-panel-<?= $key ?>" data-netflow-report-panel="<?= $key ?>"
                     <?= $key === array_key_first($reports) ? '' : 'hidden' ?>>
                     <form class="device-history-filters netflow-filters" data-netflow-view="<?= $key ?>"
-                        data-device-id="<?= (int) $id ?>" aria-label="<?= $label ?> filters">
+                        data-device-id="<?= (int) $id ?>" aria-label="<?= icct_nms_h($label) ?> filters">
                         <label class="field">
                             <span data-field-help="Choose the report time window. Each report keeps its own selection.">Time range</span>
                             <span class="select-wrap">
@@ -173,7 +173,7 @@
                             <?php endif; ?>
                             <?php if ($key === 'anomalies'): ?>
                                 <a class="button" id="netflow-anomalies-export" data-tooltip="Download all findings matching the history filters."
-                                    href="protocols/netflow/controllers/netflow.php?id=<?= (int) $id ?>&amp;export=events">Export alerts CSV</a>
+                                    href="protocols/netflow/controllers/netflow.php?id=<?= (int) $id ?>&amp;export=events">Export findings CSV</a>
                             <?php endif; ?>
                             <?php if ($key === 'records'): ?>
                                 <a class="button" id="netflow-export" data-tooltip="Download all traffic records matching the filters on this tab."
@@ -247,18 +247,20 @@
                         </footer>
                     <?php else: ?>
 
-                        <h3 data-field-help="Device-wide findings: network scans, SYN/UDP/ICMP floods, worm-like propagation, malicious-IP matches and high utilization. These are suspected patterns, not confirmed attacks or infections. Expand Why to see the measured evidence.">Attack &amp; traffic findings</h3>
+                        <h3 data-field-help="Device-wide findings: network scans, SYN/UDP/ICMP floods, worm-like propagation, malicious-IP matches and high utilization. These are suspected patterns, not confirmed attacks or infections. The findings table includes the recorded evidence and observed IPs.">Attack &amp; traffic findings</h3>
                         <p id="netflow-anomaly-status" role="status" tabindex="0"></p>
+                        <p id="netflow-graph-alert-status" role="status" hidden></p>
                         <ul id="netflow-graph-alerts"></ul>
                         <h4 data-field-help="Shows stored findings by last update. The filters and export apply to this history. Current graph alerts above use the latest available readings.">Findings history</h4>
                         <div class="site-table-wrap">
-                            <table class="site-table">
+                            <table class="site-table netflow-findings-table">
                                 <thead>
                                     <tr>
-                                        <th scope="col"><span data-field-help="When the detector most recently updated the finding.">Updated</span></th>
+                                        <th scope="col"><span data-field-help="Date and time when the finding first triggered. Hover to see the last update.">Triggered at</span></th>
                                         <th scope="col"><span data-field-help="The severity recorded by the detector.">Severity</span></th>
                                         <th scope="col"><span data-field-help="Active findings are still open. Resolved findings have closed.">Status</span></th>
-                                        <th scope="col"><span data-field-help="Expand the finding to see the traffic evidence used by the detector.">What happened / Why</span></th>
+                                        <th scope="col"><span data-field-help="Source, destination, or contributing IPs recorded by the detector.">Affected IPs</span></th>
+                                        <th scope="col"><span data-field-help="Traffic measurements or an indicator match recorded by the detector.">Why it triggered</span></th>
                                         <th scope="col"><span data-field-help="Opens the linked Cacti NMS alarm when one is available.">Alarm</span></th>
                                     </tr>
                                 </thead>
