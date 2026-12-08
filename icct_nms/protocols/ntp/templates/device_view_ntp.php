@@ -8,18 +8,12 @@ require __DIR__ . '/../../../inventory/templates/device_record_pager.php';
 $ntpAssignment = icct_nms_ntp_assignment($id);
 $ntpCurrent = icct_nms_ntp_latest($id);
 $ntpTabs = [
-    'overview' => 'Overview',
     'graph_readings' => 'NTP Graphs',
     'alarms' => 'NTP Alarms',
-    'history' => 'History',
+    'history' => 'Observation History',
 ];
-$ntpTab = $_GET['ntp_tab'] ?? (
-    isset($_GET['ntp_page']) ||
-    isset($_GET['ntp_from']) || isset($_GET['ntp_to']) || isset($_GET['ntp_status'])
-        ? 'history'
-        : 'overview'
-);
-$ntpTab = is_string($ntpTab) && isset($ntpTabs[$ntpTab]) ? $ntpTab : 'overview';
+$ntpTab = $_GET['ntp_tab'] ?? 'history';
+$ntpTab = is_string($ntpTab) && isset($ntpTabs[$ntpTab]) ? $ntpTab : 'history';
 $ntpAlarms = $ntpAssignment && $ntpTab === 'alarms' ? db_fetch_assoc_prepared(
     'SELECT alarm_key,name,description,severity FROM plugin_icct_nms_alarms WHERE host_id=? AND source=? AND state=? ' .
         'ORDER BY last_seen DESC,alarm_key',
@@ -73,9 +67,7 @@ if ($ntpAssignment) {
                     <?= $tab === $ntpTab ? 'class="current" aria-current="page"' : '' ?>><?= icct_nms_h($label) ?></a>
             <?php endforeach; ?>
         </nav>
-        <?php if ($ntpTab === 'overview'): ?>
-            <?php require __DIR__ . '/overview.php'; ?>
-        <?php elseif ($ntpTab === 'graph_readings'): ?>
+        <?php if ($ntpTab === 'graph_readings'): ?>
             <?php require __DIR__ . '/linked_graphs.php'; ?>
         <?php elseif ($ntpTab === 'alarms'): ?>
             <h3 data-field-help="Current NTP alarms for this device. Open an alarm to see the reading or condition that raised it.">Active NTP alarms</h3>

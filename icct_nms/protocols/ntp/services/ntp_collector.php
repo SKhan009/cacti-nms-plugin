@@ -3,6 +3,7 @@
 require_once __DIR__ . '/ntp_service.php';
 require_once __DIR__ . '/ntp_details.php';
 require_once __DIR__ . '/ntp_udp.php';
+require_once __DIR__ . '/ntp_local_telemetry.php';
 
 /** Fixed read-only commands; neither request text nor source addresses become shell commands. */
 function icct_nms_ntp_command($kind = 'tracking')
@@ -107,14 +108,18 @@ function icct_nms_ntp_evaluate($sample, $device)
     return ['Synchronized', ''];
 }
 
-/** Direct UDP only. No local command or SSH connection is used for NTP collection. */
+/** Direct UDP owns clock measurements. Local chrony adds source identity and jitter when applicable. */
 function icct_nms_ntp_read($device)
 {
     $server = ($device['server_address'] ?? '') ?: $device['hostname'];
     if (!filter_var($server, FILTER_VALIDATE_IP)) {
         throw new RuntimeException('Enter a valid NTP server IPv4 or IPv6 address in NTP settings.');
     }
-    return icct_nms_ntp_udp_read($server, (int) $device['timeout'], (int) ($device['server_port'] ?? 123)) + [
+    $reply = icct_nms_ntp_udp_read($server, (int) $device['timeout'], (int) ($device['server_port'] ?? 123));
+    if (icct_nms_ntp_local_telemetry_eligible($device)) {
+        $reply = icct_nms_ntp_local_telemetry($reply, 'icct_nms_ntp_local_telemetry_command');
+    }
+    return $reply + [
         'collection_method' => 'udp', 'measured_host' => $server,
         'collector' => gethostname() ?: 'Assigned collector',
     ];
@@ -195,6 +200,9 @@ function icct_nms_ntp_collect($id, $method, bool $native = false)
             );
             require_once __DIR__ . '/ntp_presets.php';
             $binding = $native ? icct_nms_ntp_binding((int) $id) : [];
+            if ($native && isset($sample['jitter_ms'])) {
+                icct_nms_ntp_link_jitter_graph((int) $id, $binding);
+            }
             $context = icct_nms_ntp_observation_context($device, $binding, $started, (hrtime(true) - $clock) / 1000000);
             icct_backend_category_execute(
                 'INSERT INTO plugin_icct_nms_ntp_monitor_history(host_id,status,sample_json,error,observed_at,context_json) VALUES(?,?,?,?,NOW(),?)',

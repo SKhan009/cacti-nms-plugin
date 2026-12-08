@@ -24,7 +24,7 @@ function icct_nms_ntp_fault_parameters($method = null)
         if ($key !== 'collection_ok') $parameters[$key] ??= ['label' => $label, 'units' => $units];
     }
     if ($method === 'udp') {
-        unset($parameters['rms_offset_ms'], $parameters['jitter_ms'], $parameters['source_matches']);
+        unset($parameters['rms_offset_ms'], $parameters['source_matches']);
     } elseif ($method === '') {
         return [];
     }

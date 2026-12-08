@@ -4,6 +4,7 @@ require_once __DIR__ . '/onboarding_snapshot.php';
 require_once __DIR__ . '/../../../presets/services/device_type_service.php';
 require_once __DIR__ . '/../../../protocols/shared/services/protocol_preset_service.php';
 require_once __DIR__ . '/../../../protocols/syslog/services/syslog_service.php';
+require_once __DIR__ . '/../../../protocols/netflow/services/netflow_service.php';
 require_once __DIR__ . '/../../../protocols/ntp/services/ntp_service.php';
 
 /** The native collector owns the host, its verified SNMP settings and its matched template. */
@@ -134,11 +135,10 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
             if ($protocol === 'syslog') {
                 icct_nms_syslog_link_discovered($id, $host['hostname'], $settings);
             } elseif ($protocol === 'netflow' && !icct_nms_netflow_assignment($id)) {
-                icct_nms_netflow_store_assignment($id, $host, $settings + icct_nms_netflow_defaults());
+                icct_nms_netflow_store_assignment($id, $host, [], $settings);
             } elseif ($protocol === 'ntp' && !icct_nms_ntp_assignment($id)) {
-                icct_nms_ntp_store_assignment($id, $settings + [
-                    'method' => 'auto', 'timeout' => 3, 'interval_seconds' => 300, 'stale_seconds' => 900,
-                ], false);
+                $settings['method'] = icct_nms_ntp_effective_method($settings);
+                icct_nms_ntp_store_assignment($id, $settings + ['timeout' => 3], false);
             } elseif (in_array($protocol, ['ssh', 'serial'], true)) {
                 // Presets deliberately contain no passwords, host-key approval or serial bus binding.
                 $pending[$protocol] = 'connection';

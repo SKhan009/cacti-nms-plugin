@@ -48,7 +48,7 @@ checkNative(icct_nms_ntp_options([], ['retention_days' => 90, 'graphs' => ['sync
 $policySettings = ['method' => 'udp', 'expected_source' => '', 'maximum_offset_ms' => '81', 'maximum_delay_ms' => '19', 'alarm_unsynchronized' => '0'];
 $policy = array_column(icct_nms_ntp_preset_rules($policySettings), null, 'parameter');
 checkNative($policy['absolute_offset_ms']['maximum'] == 81 && $policy['peer_delay_ms']['maximum'] == 19 && !$policy['synchronized']['enabled'], 'Preset controls and saved policy disagree');
-checkNative(!isset($policy['jitter_ms']) && !isset($policy['source_matches']), 'Preset retained unsupported alarm parameters');
+checkNative(isset($policy['jitter_ms']) && !isset($policy['source_matches']), 'Preset must retain locally measurable jitter without inventing source alarms');
 $withSource = array_column(icct_nms_ntp_preset_rules(array_replace($policySettings, ['method' => 'local', 'expected_source' => '192.0.2.1']), ['alarm_rules' => array_values($policy)]), null, 'parameter');
 checkNative($withSource['source_matches']['expected_source'] === '192.0.2.1', 'New expected-source policy was not added');
 
@@ -75,3 +75,22 @@ checkNative(base64_decode($xpath->query('//input_string')->item(0)->textContent)
 echo "PASS: NTP native scheduling, unknown/zero semantics, measurement units, presets and complete Cacti XML contract.\n";
 
 checkNative(icct_nms_ntp_options(['ntp_graph_selection'=>'all','graphs'=>['sync']], ['retention_days'=>90,'graphs'=>['sync']]) === ['retention_days'=>90,'graphs'=>array_keys(icct_nms_ntp_graph_groups())], 'Automatic graph selection must override saved or submitted subsets while preserving retention');
+
+$tracking = 'C0000201,192.0.2.1,2,1700000000,0.001,-0.002,0.003,-1.5,0.2,0.4,0.005,0.006,64,Normal';
+$udpReply = ['synchronized' => true, 'source_id' => 'C0000201', 'source_address' => null, 'jitter_ms' => null, 'offset_ms' => 0.45];
+$readTelemetry = static fn ($kind) => $kind === 'tracking' ? $tracking : '192.0.2.1,9,4,128,0.01,0.02,0.0001,0.003';
+$enriched = icct_nms_ntp_local_telemetry($udpReply, $readTelemetry);
+checkNative($enriched['source_address'] === '192.0.2.1' && $enriched['jitter_ms'] === 3.0 &&
+    $enriched['offset_ms'] === 0.45, 'Telemetry must enrich the matching reply without replacing UDP measurements');
+$mismatch = array_replace($udpReply, ['source_id' => 'C0000202']);
+checkNative(icct_nms_ntp_local_telemetry($mismatch, $readTelemetry) === $mismatch, 'Unrelated chrony source was attached');
+$changed = 0;
+$changedTelemetry = static function ($kind) use (&$changed, $tracking, $readTelemetry) {
+    if ($kind === 'jitter') return $readTelemetry($kind);
+    return ++$changed === 1 ? $tracking : str_replace('1700000000', '1700000001', $tracking);
+};
+checkNative(icct_nms_ntp_local_telemetry($udpReply, $changedTelemetry) === $udpReply, 'Source rotation mixed NTP readings');
+$sparse = icct_nms_ntp_local_telemetry($udpReply, static fn ($kind) => $kind === 'tracking'
+    ? $tracking : '192.0.2.1,2,2,128,0.01,0.02,0.0001,0.003');
+checkNative($sparse['source_address'] === '192.0.2.1' && $sparse['jitter_ms'] === null, 'Sparse history fabricated jitter or lost a verified source');
+echo "PASS: Local source and jitter match the NTP response, and unknown readings stay unknown.\n";

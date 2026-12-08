@@ -8,7 +8,7 @@ require __DIR__ . '/../../presets/services/type_selections.php';
 $source = file_get_contents(__DIR__ . '/../../inventory/discovery/services/automation_onboarding.php');
 eval(preg_replace('/^\s*require_once .*;\s*$/m', '', substr($source, 5)));
 const AUTOMATION_RULE_TYPE_GRAPH_MATCH = 1;
-$meta=[]; $writes=[]; $assign=[]; $logs=[]; $queries=[]; $graphs=[]; $failNtp=false;
+$meta=[]; $writes=[]; $assign=[]; $logs=[]; $queries=[]; $graphs=[]; $failNtp=false; $failNetflow=false;
 $catalogue=[]; $global=[]; $config=['base_path'=>'/unused']; $graphRules=[];
 function db_fetch_cell_prepared($sql,$a) {
     if (str_contains($sql,'GET_LOCK') || str_contains($sql,'RELEASE_LOCK')) return 1;
@@ -34,8 +34,12 @@ function icct_nms_protocol_presets() { return $GLOBALS['global']; }
 function icct_nms_protocol_choices() { return array_fill_keys(['snmp','ssh','serial','syslog','netflow','ntp','cdp','lldp'],''); }
 function icct_nms_syslog_link_discovered($id,$address,$settings) { $GLOBALS['assign']['syslog'] ??= $settings; }
 function icct_nms_netflow_assignment($id) { return $GLOBALS['assign']['netflow'] ?? []; }
-function icct_nms_netflow_defaults() { return ['version'=>9]; }
-function icct_nms_netflow_store_assignment($id,$host,$s) { $GLOBALS['assign']['netflow']=$s; }
+function icct_nms_netflow_store_assignment($id,$host,$input,?array $settings=null) {
+    if ($input || $settings === null) throw new RuntimeException('NetFlow needs the onboarding snapshot');
+    if ($GLOBALS['failNetflow']) throw new RuntimeException('NetFlow provisioning temporarily unavailable');
+    $GLOBALS['assign']['netflow']=$settings;
+}
+function icct_nms_ntp_effective_method($settings) { return 'udp'; }
 function icct_nms_ntp_assignment($id) { return $GLOBALS['assign']['ntp'] ?? []; }
 function icct_nms_ntp_store_assignment($id,$s,$defaults=true) {
     if ($GLOBALS['failNtp']) throw new RuntimeException('Collector temporarily unavailable');
@@ -55,13 +59,19 @@ function create_dq_graphs($id,$query,$rule) { $GLOBALS['graphs'][]=$rule['id']; 
 function verifyOnboarding($ok,$message) { if (!$ok) throw new RuntimeException($message); }
 $type=['category_id'=>1,'name'=>'Switch','physical_ports'=>12,'protocols'=>['snmp','syslog','ntp','netflow','ssh','serial','lldp'],
     'configured_protocols'=>['snmp','syslog','ntp','netflow','ssh','serial','lldp','cdp'],
-    'protocol_settings'=>['ntp'=>['timeout'=>7], 'ssh'=>['port'=>2222], 'serial'=>['baud_rate'=>19200],
+    'protocol_settings'=>['ntp'=>['timeout'=>7,'method'=>'auto','graphs'=>['quality','sync']], 'ssh'=>['port'=>2222], 'serial'=>['baud_rate'=>19200],
         'lldp'=>['interval_seconds'=>600,'stale_seconds'=>1800,'refresh_seconds'=>45]],
     'diagnostics'=>['tools'=>['ping']], 'notes'=>'Switch notes', 'cross_launch_url'=>'https://switch.example',
     'port_settings'=>['enabled'=>true,'ports'=>['slot:1'=>['oper_severity'=>'Critical']]],
-    'alarms'=>['fault_rules'=>[['source'=>'ntp','severity'=>'Critical']]], 'graph_rule_ids'=>[1,2,3]];
+    'alarms'=>['fault_rules'=>[['source'=>'ntp','severity'=>'Critical']],
+        'netflow_rules'=>[['metric'=>'bandwidth','threshold'=>150,'severity'=>'Major']]], 'graph_rule_ids'=>[1,2,3]];
+$netflowSelection=['data'=>['flow-data'],'graphs'=>['flow-bandwidth'],'queries'=>[]];
+$type['protocol_settings']['netflow']=['collector'=>'flows.example','destination_mode'=>'manual','port'=>4739,
+    'template_links'=>$netflowSelection,'bandwidth_limit_mbps'=>150];
 $catalogue=['switch'=>$type];
-$global=['ntp'=>['method'=>'udp','timeout'=>3], 'syslog'=>['transport'=>'udp']];
+$ntpSelection=['data'=>['ntp-data'],'graphs'=>['ntp-jitter'],'queries'=>[]];
+$global=['ntp'=>['method'=>'udp','timeout'=>3,'template_links'=>$ntpSelection], 'syslog'=>['transport'=>'udp'],
+    'netflow'=>['collector'=>'','destination_mode'=>'automatic','port'=>2055,'transport'=>'tcp','expected_version'=>10]];
 $meta['discovery_network_4']=json_encode(['onboard_type'=>'switch','onboard_protocols'=>['ssh']]);
 $graphRules=[1=>['id'=>1,'name'=>'Ports','snmp_query_id'=>7,'enabled'=>'on'],
     2=>['id'=>2,'name'=>'Off','snmp_query_id'=>8,'enabled'=>''],
@@ -71,7 +81,11 @@ $before=$host;
 icct_nms_automation_host_created($host,4);
 $snapshot=icct_nms_onboarding_snapshot(8);
 verifyOnboarding($host===$before,'Verified SNMP identity and native device template must survive');
-verifyOnboarding($assign['syslog']['transport']==='udp' && $assign['ntp']['timeout']===7 && $assign['netflow']['version']===9,'All automatic protocols saved with type precedence');
+verifyOnboarding($assign['syslog']['transport']==='udp' && $assign['ntp']['timeout']===7,'All automatic protocols saved with type precedence');
+verifyOnboarding($assign['netflow']===array_replace($global['netflow'],$type['protocol_settings']['netflow']) &&
+    json_decode($meta['netflow_fault_rules_8'],true)===$type['alarms']['netflow_rules'], 'The linked device type supplies NetFlow collector settings, graph selection and exact alarms');
+verifyOnboarding($assign['ntp']['method']==='udp' && $assign['ntp']['graphs']===['quality','sync'] &&
+    $assign['ntp']['template_links']===$ntpSelection, 'Network onboarding must preserve the preset jitter graph selection with the Direct NTP collector');
 verifyOnboarding($assign['neighbours']['interval_seconds']===600 && $assign['neighbours']['methods']===['lldp'],'Neighbour timing and methods match the preset');
 verifyOnboarding($assign['diagnostics']['diagnostic_tools']===['ping'],'Diagnostics assigned');
 verifyOnboarding($snapshot['type']['protocol_settings']['ssh']['port']===2222 && $snapshot['type']['protocol_settings']['serial']['baud_rate']===19200,'Credential-dependent defaults retained');
@@ -85,12 +99,14 @@ verifyOnboarding($status['complete'] && array_keys($status['pending'])===['ssh',
 // A later network/preset edit and repeat hook must not overwrite any device customization.
 $catalogue['switch']['protocol_settings']['ntp']['timeout']=20;
 $catalogue['switch']['alarms']['fault_rules']=[];
+$catalogue['switch']['protocol_settings']['netflow']['port']=9995;
 $global['syslog']['transport']='tcp';
-$assign['ntp']['timeout']=11; $meta['fault_rules_8']='[]';
+$assign['ntp']['timeout']=11; $assign['netflow']['port']=6343; $meta['fault_rules_8']='[]';
 icct_backend_protocol_state_write(8,'snmp',false);
 $writes=[];
 icct_nms_automation_host_created($host,4);
-verifyOnboarding($assign['ntp']['timeout']===11 && $meta['fault_rules_8']==='[]' && !icct_backend_protocol_enabled(8,'snmp'),'Replay preserves edits and switches');
+verifyOnboarding($assign['ntp']['timeout']===11 && $assign['netflow']['port']===6343 &&
+    $meta['fault_rules_8']==='[]' && !icct_backend_protocol_enabled(8,'snmp'),'Replay preserves edits and switches');
 verifyOnboarding(icct_nms_onboarding_snapshot(8)===$snapshot && $graphs===[1],'Replay neither refreshes snapshot nor creates duplicate graphs');
 // A failed collector can retry while successful steps and device edits remain intact.
 $meta=['discovery_network_4'=>json_encode(['onboard_type'=>'switch'])]; $assign=[]; $queries=[]; $graphs=[]; $failNtp=true;
@@ -99,6 +115,15 @@ verifyOnboarding(json_decode($meta['automation_onboarding_8'],true)['errors']===
 $assign['syslog']['transport']='both'; $failNtp=false;
 icct_nms_automation_host_created($host,4);
 verifyOnboarding($assign['syslog']['transport']==='both' && $assign['ntp']['timeout']===20 && $graphs===[1],'Retry only completes failed stages');
+$meta=['discovery_network_4'=>json_encode(['onboard_type'=>'switch'])]; $assign=[]; $failNetflow=true;
+icct_nms_automation_host_created($host,4);
+verifyOnboarding(json_decode($meta['automation_onboarding_8'],true)['errors']===['netflow'],'NetFlow provisioning failures can be retried');
+$catalogue['switch']['protocol_settings']['netflow']['port']=4739;
+$global['netflow']['expected_version']=0;
+$failNetflow=false;
+icct_nms_automation_host_created($host,4);
+verifyOnboarding($assign['netflow']['port']===9995 && $assign['netflow']['expected_version']===10,
+    'NetFlow retries use the original snapshot after preset edits');
 // The manual discovered-device path uses its chosen type, not an unrelated network preset.
 $meta=[]; $assign=[]; $graphs=[]; $queries=[]; $writes=[];
 $meta['discovery_network_4']=json_encode(['onboard_type'=>'switch']);

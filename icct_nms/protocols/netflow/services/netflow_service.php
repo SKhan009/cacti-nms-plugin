@@ -192,11 +192,14 @@ function icct_nms_netflow_save($id, $host, $input)
     icct_nms_netflow_store_assignment($id, $host, $input);
 }
 
-function icct_nms_netflow_store_assignment($id, $host, $input)
+function icct_nms_netflow_store_assignment($id, $host, $input, ?array $onboardingSettings = null)
 {
     $saved = icct_nms_netflow_assignment($id);
     $newAssignment = !$saved;
-    if (!$saved) $saved = icct_nms_protocol_presets()['netflow'] ?? [];
+    if ($newAssignment) {
+        // Discovery supplies the merged preset captured for this device, including on retries.
+        $saved = $onboardingSettings ?? (icct_nms_protocol_presets()['netflow'] ?? []);
+    }
     $v = array_replace(icct_nms_netflow_defaults(), $saved, icct_nms_netflow_native_context((int) $id, $saved));
     if (array_key_exists('netflow_destination', $input) || array_key_exists('netflow_destination_port', $input)) {
         $v = array_replace($v, icct_nms_netflow_destination($input['netflow_destination'] ?? '', $input['netflow_destination_port'] ?? ''));

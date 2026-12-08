@@ -2,7 +2,11 @@
 
 NTP settings now show a read-only **Direct NTP (UDP 123)** method and an editable IPv4/IPv6 server address. New saves reject SSH, local chrony, automatic selection and hostnames. The native Cacti input queries only that IP over UDP; it never falls back to local or SSH readings. The server must serve NTP and permit the assigned poller. An unsynchronized reply is reported as unsynchronized; a missing reply is unavailable with unknown offset/delay values.
 
-The lifecycle upgrade converts legacy monitor/default/type methods to direct UDP, retaining each target, existing observation history, alarm policy, graph IDs and shared data-source identity. It selects the ten graph templates supported by Direct NTP; the established 17-field RRD format remains unchanged so historical files survive. Unsupported chrony statistics remain unknown and are not shown as current direct-NTP readings. Historical records keep their original method labels.
+The lifecycle upgrade converts legacy monitor/default/type methods to direct UDP, retaining each target, existing observation history, alarm policy, graph IDs and shared data-source identity. The established 17-field RRD format remains unchanged so historical files survive.
+
+When the assigned poller monitors its own chrony server on UDP 123, the collector supplements the UDP sample with the selected upstream IP and chrony's measured offset standard deviation for that source (jitter). It checks that the source matches the UDP reply and did not change during collection. Jitter uses the existing native graph and alarm parameter. The selected source appears as text in NTP Graphs and Observation History. A remote UDP server or unavailable telemetry leaves these values unknown.
+
+Automated devices use the same collector. Link the NTP protocol preset to a device type, select the type on the discovery network, and retain the Source jitter graph in the preset's Clock Quality selection. The poller must be monitoring its own chrony server for this additional telemetry.
 
 ### Test Direct NTP on the RHEL Cacti server
 

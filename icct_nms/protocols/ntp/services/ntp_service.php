@@ -274,7 +274,7 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
             require_once __DIR__ . '/../../shared/services/template_selection.php';
             $settings['template_links'] = $binding
                 ? ($binding['settings']['template_links'] ?? icct_nms_protocol_default_template_selection('ntp'))
-                : ($defaults['template_links'] ?? icct_nms_protocol_default_template_selection('ntp'));
+                : ($input['template_links'] ?? icct_nms_protocol_default_template_selection('ntp'));
             if (!$binding) {
                 require_once __DIR__.'/ntp_template_selection.php';
                 $settings['template_links']=icct_nms_ntp_validate_selection(json_encode($settings['template_links'],JSON_THROW_ON_ERROR));

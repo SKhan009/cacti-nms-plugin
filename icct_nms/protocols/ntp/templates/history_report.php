@@ -1,7 +1,8 @@
 <?php
 $historyColumns = [
     'Cacti server time' => 'Cacti clock when the reply arrived. For older or failed polls, this shows when the poll started.',
-    'NTP source' => 'Server queried by Cacti or upstream source reported by the device. Direct NTP does not reveal the queried server’s own upstream source.',
+    'NTP source' => 'Queried server and, where available, the upstream source selected by the device.',
+    'Source jitter (ms)' => 'Measured variation in the selected source’s offsets. A dash means the poll could not measure jitter.',
     'Device time' => 'Clock time reported by the monitored device, shown in Cacti’s time zone. If a separate NTP server was queried, the device clock was not measured.',
     'Clock difference' => 'Estimated offset from the NTP exchange. The two displayed timestamps correspond to different points in the exchange.',
     'Sync result' => 'Status reported at this poll. Cacti monitors the clocks. The device is responsible for synchronizing its own clock.',
@@ -27,6 +28,8 @@ $historyColumns = [
                 $source = $direct
                     ? (($sample['server_address'] ?? $context['server_address'] ?? '') ?: ($sample['measured_host'] ?? $device))
                     : ($sample['source_address'] ?? '');
+                $syncSource = $sample['source_address'] ?? null;
+                $jitter = $sample['jitter_ms'] ?? null;
                 $directToDevice = $direct && $device !== '' && strcasecmp($device, $source) === 0;
                 $collectorTime = $sample['response_received_epoch'] ?? $context['attempted_epoch'] ?? $observation['observed_at'];
                 $sourceTime = $direct ? ($sample['server_sent_epoch'] ?? null) : ($sample['source_clock_epoch'] ?? null);
@@ -58,7 +61,11 @@ $historyColumns = [
                         <?php elseif ($sourceTime !== null): ?>
                             <br><small><?= icct_nms_h(icct_nms_ntp_clock_time($sourceTime, 'Not measured', $direct)) ?></small>
                         <?php endif; ?>
+                        <?php if ($direct): ?>
+                            <br><small>Selected upstream: <?= icct_nms_h($syncSource ?: 'Not reported') ?></small>
+                        <?php endif; ?>
                     </td>
+                    <td><?= is_numeric($jitter) ? icct_nms_h(sprintf('%.3F', $jitter)) : '—' ?></td>
                     <td>
                         <?= icct_nms_h(icct_nms_ntp_clock_time($deviceTime, 'Not measured', $direct)) ?>
                         <?php if ($device !== ''): ?><br><small><?= icct_nms_h($device) ?></small><?php endif; ?>

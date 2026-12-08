@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/ntp_metrics.php';
+require_once __DIR__ . '/ntp_local_telemetry.php';
 
 function icct_nms_ntp_template_hash(string $key): string
 {
@@ -109,6 +110,9 @@ function icct_nms_ntp_provision(int $id, array $settings): array
     }
     $method = icct_nms_ntp_effective_method($assignment);
     $supported = icct_nms_ntp_supported_metrics($method);
+    if (icct_nms_ntp_local_telemetry_eligible($assignment, true)) {
+        $supported['jitter_ms'] = icct_nms_ntp_metrics()['jitter_ms'];
+    }
     // Provision every numeric field up front: Cacti creates RRD fields from graph
     // references. Later preset/method changes must not require replacing an RRD.
     // Only supported, selected graphs are displayed in the device Graphs view.

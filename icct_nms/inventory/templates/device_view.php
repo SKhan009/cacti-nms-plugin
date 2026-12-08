@@ -1,5 +1,6 @@
 <?php /** Read-only device presentation. All data is loaded after device access checks. */
 $deviceViewPage = true;
+$ntpFocusedView = isset($_GET['ntp_tab']);
 $status = icct_backend_device_status_name($old);
 $segment = db_fetch_cell_prepared('SELECT name FROM plugin_icct_nms_categories WHERE id=?', [
     $values['category_id'],
@@ -242,10 +243,11 @@ $display = static function ($value) {
             ] as $key => $label
         ): ?>
             <a
-                href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1#view-<?= $key ?>"
+                href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1<?= $key === 'ntp' ? '&amp;ntp_tab=history' : '' ?>#view-<?= $key ?>"
                 data-device-view-tab="<?= $key ?>"><?= $label ?></a>
         <?php endforeach; ?>
     </nav>
+    <?php if (!$ntpFocusedView): ?>
     <section
         id="view-details"
         data-device-view-panel="details">
@@ -351,7 +353,8 @@ $display = static function ($value) {
             aria-live="polite"></p>
         <?php
         require_once __DIR__ . '/../../protocols/ntp/services/ntp_graph_view.php';
-        $viewGraphs = icct_nms_ntp_filter_device_graphs((int) $id, icct_nms_device_graphs($id));
+        $allowedDeviceGraphs = icct_nms_device_graphs($id);
+        $viewGraphs = icct_nms_ntp_filter_device_graphs((int) $id, $allowedDeviceGraphs);
         if (array_filter(array_column($viewGraphs, 'ntp_graph'))):
             $graphNtp = icct_nms_ntp_latest($id);
             ?>
@@ -436,29 +439,19 @@ if (!$viewGraphs): ?>
         <?php
         $faultTab = $_GET['fault_tab'] ?? 'settings';
         if (!in_array($faultTab, ['settings', 'triggered', 'readings'], true)) $faultTab = 'settings';
-        $summaryRows = [];
         $viewRules = $faultTab === 'settings' ? icct_nms_fault_rules($id) : [];
-        if ($faultTab === 'settings') {
-            $faults = icct_nms_fault_observations($old);
-            $summaryRrdReadings = [];
-            foreach ($viewRules as $ruleIndex => $rule) {
-                $ruleReadings = array_values(array_filter(
-                    $faults,
-                    static fn($item) => isset($item['rule']) && (string) $item['rule'] === (string) $ruleIndex,
-                ));
-                if (($rule['source'] ?? 'rrd') === 'rrd') {
-                    $readingKey = $rule['template_id'] . ':' . $rule['metric_id'];
-                    if (!isset($summaryRrdReadings[$readingKey])) {
-                        try {
-                            $summaryRrdReadings[$readingKey] = icct_nms_fault_rrd_read($old, (int) $rule['template_id'], (int) $rule['metric_id']);
-                        } catch (Throwable $error) {
-                            $summaryRrdReadings[$readingKey] = [['value' => null, 'reason' => 'Unavailable (no fresh sample)']];
-                        }
-                    }
-                    $ruleReadings = $summaryRrdReadings[$readingKey];
-                }
-                $summaryRows[$ruleIndex] = icct_nms_fault_summary_fields($rule, $ruleReadings);
-            }
+        $graphUnits = [];
+        // Alarm Settings only displays configuration. Read unit labels without fetching any samples.
+        if ($allowedDeviceGraphs && array_filter($viewRules, static fn ($rule) =>
+            ($rule['source'] ?? 'rrd') === 'rrd' && trim((string) ($rule['units'] ?? '')) === ''
+        )) {
+            $graphIds = array_map('intval', array_column($allowedDeviceGraphs, 'local_graph_id'));
+            $graphUnits = array_column(db_fetch_assoc_prepared(
+                'SELECT DISTINCT gl.graph_template_id, t.vertical_label FROM graph_local gl ' .
+                'JOIN graph_templates_graph t ON t.graph_template_id=gl.graph_template_id AND t.local_graph_id=0 ' .
+                'WHERE gl.id IN (' . implode(',', array_fill(0, count($graphIds), '?')) . ')',
+                $graphIds,
+            ) ?: [], 'vertical_label', 'graph_template_id');
         }
         ?>
         <nav class="device-view-tabs" aria-label="Alarm sections">
@@ -518,9 +511,10 @@ if (!$viewGraphs): ?>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($viewRules as $ruleIndex => $rule):
-    $summaryFields = $summaryRows[$ruleIndex];
-?>
+                    <?php foreach ($viewRules as $rule):
+                        $units = ($rule['source'] ?? 'rrd') === 'rrd' ? ($graphUnits[$rule['template_id']] ?? '') : '';
+                        $summaryFields = icct_nms_fault_summary_fields($rule, $units === '' ? [] : [['units' => $units]]);
+                    ?>
                         <tr data-alarm-severity="<?= icct_nms_h($rule['severity']) ?>"
                             data-alarm-enabled="<?= $rule['enabled'] ? '1' : '0' ?>">
                             <td><?= $display($rule['name']) ?></td>
@@ -649,6 +643,7 @@ if (!$viewGraphs): ?>
     <?php require __DIR__ . '/../../protocols/syslog/templates/device_view_syslog.php';
 require __DIR__ . '/../../protocols/snmp/traps/templates/history.php';
 require __DIR__ . '/../../protocols/netflow/templates/device_view_netflow.php';
-require __DIR__ . '/../../protocols/ntp/templates/device_view_ntp.php'; ?>
-    <?php require __DIR__ . '/device_records.php'; ?>
+require __DIR__ . '/device_records.php'; ?>
+    <?php endif; ?>
+    <?php require __DIR__ . '/../../protocols/ntp/templates/device_view_ntp.php'; ?>
 </div>

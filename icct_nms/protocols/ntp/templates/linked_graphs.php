@@ -5,6 +5,9 @@ $ntpDefinitions = icct_nms_ntp_metrics();
 <h3>NTP graphs <?php
 $ntpHelpText = 'Latest values come from the device’s Cacti archive. Open a graph to see its full history.';
 require __DIR__ . '/help.php'; ?></h3>
+<p>Selected sync source: <strong><?= icct_nms_h($ntpCurrent['sample']['source_address'] ?? 'Not reported') ?></strong>
+    <?php $ntpHelpText = 'Upstream source reported by the device. It can differ from the server that Cacti queries.';
+    require __DIR__ . '/help.php'; ?></p>
 <?php if ($ntpGraphReadings): ?>
     <div class="site-table-wrap">
         <table class="site-table" aria-label="NTP graph readings">

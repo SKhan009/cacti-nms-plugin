@@ -1734,24 +1734,27 @@ if (protocolDefaultData) {
 (() => {
     const tabs = [...document.querySelectorAll('[data-device-view-tab]')];
     if (!tabs.length) return;
-    // Fragment links must retain this device URL even with the plugin's global base href.
+    const panels = [...document.querySelectorAll('[data-device-view-panel]')];
+    const available = new Set(panels.map((panel) => panel.dataset.deviceViewPanel));
+    const fallback = available.has('details') ? 'details' : 'ntp';
+    // Preserve links to panels served by a separate request and the focused NTP route.
     tabs.forEach((tab) => {
+        const key = tab.dataset.deviceViewTab;
+        if (key === 'ntp' || !available.has(key)) return;
         const url = new URL(location.href);
-        url.hash = 'view-' + tab.dataset.deviceViewTab;
+        url.hash = 'view-' + key;
         tab.href = url.href;
     });
     const render = () => {
         const requested = location.hash.replace('#view-', '');
-        const active = tabs.some((tab) => tab.dataset.deviceViewTab === requested)
-            ? requested
-            : 'details';
+        const active = available.has(requested) ? requested : fallback;
         tabs.forEach((tab) => {
             const selected = tab.dataset.deviceViewTab === active;
             tab.classList.toggle('current', selected);
             if (selected) tab.setAttribute('aria-current', 'page');
             else tab.removeAttribute('aria-current');
         });
-        document.querySelectorAll('[data-device-view-panel]').forEach((panel) => {
+        panels.forEach((panel) => {
             panel.hidden = panel.dataset.deviceViewPanel !== active;
         });
     };
