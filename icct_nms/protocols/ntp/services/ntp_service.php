@@ -394,15 +394,42 @@ function icct_nms_ntp_current($id, bool $requireFresh = true)
     ]);
 }
 
+/** Prefer Cacti's saved server zone when it enables browser-local time. */
+function icct_nms_ntp_cacti_timezone(): DateTimeZone
+{
+    return new DateTimeZone($_SESSION['sess_php_tz'] ?? date_default_timezone_get());
+}
+
+/** Convert recorded timestamps to Cacti time. NTP packets contain no time zone. */
+function icct_nms_ntp_clock_time($value, string $missing = 'Not reported', bool $milliseconds = false): string
+{
+    if ($value === null || $value === '' || $value === '0000-00-00 00:00:00') {
+        return $missing;
+    }
+    $zone = icct_nms_ntp_cacti_timezone();
+    try {
+        if (is_numeric($value)) {
+            if (!is_finite((float) $value) || $value <= 0) {
+                return $missing;
+            }
+            $date = $milliseconds
+                ? DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', (float) $value))
+                : new DateTimeImmutable('@' . (int) $value);
+        } elseif (is_string($value)) {
+            $date = new DateTimeImmutable($value, $zone);
+        } else {
+            return $missing;
+        }
+        return $date ? $date->setTimezone($zone)->format($milliseconds ? 'd M Y, H:i:s.v T' : 'd M Y, H:i:s T') : $missing;
+    } catch (Exception $error) {
+        return $missing;
+    }
+}
+
 /** Human-facing evidence from the same saved poller observation, never a ticking browser clock. */
 function icct_nms_ntp_summary(?array $sample, array $current, array $device): array
 {
     $method = $sample['collection_method'] ?? $current['method'] ?? icct_nms_ntp_effective_method($device);
-    $clock = static function ($epoch): string {
-        return is_numeric($epoch) && (float) $epoch > 0
-            ? icct_nms_protocol_time((int) $epoch)
-            : 'Not reported';
-    };
     $target = $sample['measured_host'] ?? $current['measured_host'] ??
         (($method === 'udp' ? ($device['server_address'] ?? '') : '') ?: $device['hostname']);
     $source = $method === 'udp' ? 'Upstream source not reported by Direct NTP'
@@ -412,9 +439,9 @@ function icct_nms_ntp_summary(?array $sample, array $current, array $device): ar
     return [
         'target' => $target,
         'source' => $source,
-        'target_time' => $clock($deviceTime),
-        'source_time' => $clock($sourceTime),
-        'reference_time' => $clock($sample['reference_epoch'] ?? null),
+        'target_time' => icct_nms_ntp_clock_time($deviceTime),
+        'source_time' => icct_nms_ntp_clock_time($sourceTime),
+        'reference_time' => icct_nms_ntp_clock_time($sample['reference_epoch'] ?? null),
         'explanation' => !$sample ? (($current['error'] ?? '') ?: 'No measurement was recorded for this collection attempt.')
             : ($method === 'udp' ? 'Cacti queries this device as an NTP server. Its reply supplies the device time, but does not identify or read its upstream clock.'
             : $target . (!empty($sample['synchronized']) ? ' is synchronized using ' : ' is not synchronized. Reported source: ') . $source . '.'),

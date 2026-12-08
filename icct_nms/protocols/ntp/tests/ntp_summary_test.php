@@ -1,15 +1,16 @@
 <?php
 require_once __DIR__.'/../services/ntp_service.php';
+date_default_timezone_set('Asia/Kolkata');
 $d=['method'=>'local','hostname'=>'target'];
 $s=['collection_method'=>'local','measured_host'=>'target','source_address'=>'192.0.2.1','synchronized'=>true,'target_clock_epoch'=>1700000000,'source_clock_epoch'=>1700000001,'reference_epoch'=>1699999900];
 $r=icct_nms_ntp_summary($s,[],$d);
-if($r['target_time']!=='14-11-2023 10:13:20 PM UTC / 15-11-2023 03:43:20 AM Asia/Kolkata'||$r['source_time']!=='14-11-2023 10:13:21 PM UTC / 15-11-2023 03:43:21 AM Asia/Kolkata')throw new Exception('Clock formatting failed');
+if($r['target_time']!=='15 Nov 2023, 03:43:20 IST'||$r['source_time']!=='15 Nov 2023, 03:43:21 IST')throw new Exception('Clock formatting failed');
 $r=icct_nms_ntp_summary(null,[],$d);
 if($r['target_time']!=='Not reported'||$r['source_time']!=='Not reported')throw new Exception('Missing clock fabricated');
 $s=['collection_method'=>'udp','server_sent_epoch'=>1700000000,'reference_epoch'=>1699999900];
 $r=icct_nms_ntp_summary($s,[],['method'=>'udp','hostname'=>'server']);
 if($r['source_time']!=='Not reported'||$r['target_time']==='Not reported')throw new Exception('Upstream reference confused with current clock');
-echo "PASS: snapshot clocks, UTC formatting, missing readings and Direct NTP upstream semantics.\n";
+echo "PASS: snapshot clocks, Cacti time zone formatting, missing readings and Direct NTP upstream semantics.\n";
 
 $failed = icct_nms_ntp_summary(null, ['method'=>'udp','measured_host'=>'old-ntp.example','error'=>'UDP timeout'], ['method'=>'local','hostname'=>'new-target']);
 if ($failed['target'] !== 'old-ntp.example' || $failed['explanation'] !== 'UDP timeout' ||
@@ -31,7 +32,7 @@ $overview = icct_nms_ntp_overview_values([
         'poll_exponent' => 6,
     ],
 ], ['method' => 'udp']);
-if ($overview['device_time'] !== "03:43:20.002 AM IST · 15 Nov 2023\n10:13:20.002 PM UTC · 14 Nov 2023" ||
+if ($overview['device_time'] !== '15 Nov 2023, 03:43:20 IST' ||
     $overview['offset'] !== '+2.000 ms' || $overview['delay'] !== '1.280 ms' ||
     $overview['poll'] !== '64 seconds' || $overview['reference_age'] !== '12 seconds before the reported device time' ||
     $overview['jitter'] !== 'Not reported' || $overview['source_time'] !== 'Not reported' ||
@@ -41,7 +42,13 @@ if ($overview['device_time'] !== "03:43:20.002 AM IST · 15 Nov 2023\n10:13:20.0
 if (icct_nms_ntp_graph_points([300 => 9, 200 => 'U', 100 => '0', 50 => 20], 100, 200) !== [100 => 0.0, 200 => null]) {
     throw new RuntimeException('Graph readings lost zero, used out-of-range points, or changed an unknown reading.');
 }
-echo "PASS: NTP overview measurements and in-range graph readings.\n";
+$_SESSION['sess_php_tz'] = 'America/New_York';
+if (icct_nms_ntp_clock_time(1700000000) !== '14 Nov 2023, 17:13:20 EST' ||
+    icct_nms_ntp_clock_time(null, '—') !== '—') {
+    throw new RuntimeException('NTP clock display lost the Cacti server zone or rendered a missing time.');
+}
+unset($_SESSION['sess_php_tz']);
+echo "PASS: NTP overview measurements, server time zone and in-range graph readings.\n";
 
 $config['url_path'] = '/cacti/';
 $rangeGraph = icct_nms_ntp_graph_image_url(173, 1700000000, 1700003600);

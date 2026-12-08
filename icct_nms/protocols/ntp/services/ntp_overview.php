@@ -5,7 +5,7 @@ require_once __DIR__ . '/ntp_metrics.php';
 
 function icct_nms_ntp_report_time($value): string
 {
-    return implode("\n", array_reverse(explode(' / ', icct_nms_protocol_time($value))));
+    return icct_nms_ntp_clock_time($value, '—');
 }
 
 /** Format one recorded observation for both the overview and History. */
@@ -16,17 +16,6 @@ function icct_nms_ntp_overview_values(array $current, array $device): array
     $direct = ($sample['collection_method'] ?? icct_nms_ntp_effective_method($device)) === 'udp';
     $deviceTime = $direct ? ($sample['server_sent_epoch'] ?? null) : ($sample['target_clock_epoch'] ?? null);
     $reference = $sample['reference_epoch'] ?? null;
-    $clock = static function ($epoch): string {
-        if (!is_numeric($epoch) || !is_finite((float) $epoch) || $epoch <= 0) {
-            return 'Not reported';
-        }
-        $date = DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', (float) $epoch));
-        if (!$date) {
-            return 'Not reported';
-        }
-        return $date->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('h:i:s.v A T · d M Y') .
-            "\n" . $date->setTimezone(new DateTimeZone('UTC'))->format('h:i:s.v A T · d M Y');
-    };
     $referenceAge = isset($reference, $deviceTime) && $reference <= $deviceTime
         ? (int) round($deviceTime - $reference) : null;
     $metrics = icct_nms_ntp_metric_values($current);
@@ -37,9 +26,9 @@ function icct_nms_ntp_overview_values(array $current, array $device): array
         : ($sample['source_address'] ?? '');
     return [
         'polled' => icct_nms_ntp_report_time($attempt),
-        'device_time' => $clock($deviceTime),
-        'source_time' => $clock($sample['source_clock_epoch'] ?? null),
-        'reference' => $clock($reference),
+        'device_time' => icct_nms_ntp_clock_time($deviceTime),
+        'source_time' => icct_nms_ntp_clock_time($sample['source_clock_epoch'] ?? null),
+        'reference' => icct_nms_ntp_clock_time($reference),
         'reference_age' => $referenceAge !== null
             ? $referenceAge . ($referenceAge === 1 ? ' second' : ' seconds') . ' before the reported device time'
             : '',

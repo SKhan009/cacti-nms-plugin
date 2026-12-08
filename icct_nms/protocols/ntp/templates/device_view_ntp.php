@@ -9,6 +9,7 @@ $ntpAssignment = icct_nms_ntp_assignment($id);
 $ntpCurrent = icct_nms_ntp_latest($id);
 $ntpTabs = [
     'overview' => 'Overview',
+    'graph_readings' => 'NTP Graphs',
     'alarms' => 'NTP Alarms',
     'history' => 'History',
 ];
@@ -74,6 +75,8 @@ if ($ntpAssignment) {
         </nav>
         <?php if ($ntpTab === 'overview'): ?>
             <?php require __DIR__ . '/overview.php'; ?>
+        <?php elseif ($ntpTab === 'graph_readings'): ?>
+            <?php require __DIR__ . '/linked_graphs.php'; ?>
         <?php elseif ($ntpTab === 'alarms'): ?>
             <h3 data-field-help="Current NTP alarms for this device. Open an alarm to see the reading or condition that raised it.">Active NTP alarms</h3>
             <?php if ($ntpAlarms): ?>
@@ -102,9 +105,8 @@ if ($ntpAssignment) {
                 <p class="device-record-empty">There are no active NTP alarms for this device.</p>
             <?php endif; ?>
         <?php else: ?>
-            <h3>Observation history <?php $ntpHelpText = 'Each report shows the measurements saved at that poll. Export includes all retained rows matching the applied filters.';
+            <h3>Observation history <?php $ntpHelpText = 'Recorded polls in Cacti server time. Export includes all retained observations matching the filters.';
             require __DIR__ . '/help.php'; ?></h3>
-            <?php require __DIR__ . '/history_settings.php'; ?>
             <form
                 method="get"
                 action="inventory/controllers/device.php#view-ntp"
@@ -153,22 +155,14 @@ if ($ntpAssignment) {
                 </div>
             </form>
             <div id="ntp-history-results" data-last-ntp-attempt="<?= (int) ($ntpCurrent['attempted_epoch'] ?? 0) ?>">
-            <?php if ($ntpHistoryError !== ''): ?>
-                <p role="alert"><?= icct_nms_h($ntpHistoryError) ?></p>
-            <?php endif; ?>
-            <?php if ($ntpHistoryError === ''): ?>
-                <?php require __DIR__ . '/history_graph_readings.php'; ?>
-            <?php endif; ?>
-            <?php if ($ntpHistory): ?>
-                <div class="device-record-list ntp-report-list">
-                    <?php foreach ($ntpHistory as $observation):
-                        require __DIR__ . '/history_report.php';
-                    endforeach; ?>
-                </div>
-                <?php $recordPager('ntp_page', $ntpPage, $ntpTotal, 'view-ntp', ['ntp_tab' => 'history'] + $ntpFilters, $ntpPageSize); ?>
-            <?php elseif ($ntpHistoryError === ''): ?>
-                <p>No NTP observations match the selected filters.</p>
-            <?php endif; ?>
+                <?php if ($ntpHistoryError !== ''): ?>
+                    <p role="alert"><?= icct_nms_h($ntpHistoryError) ?></p>
+                <?php elseif ($ntpHistory): ?>
+                    <?php require __DIR__ . '/history_report.php'; ?>
+                    <?php $recordPager('ntp_page', $ntpPage, $ntpTotal, 'view-ntp', ['ntp_tab' => 'history'] + $ntpFilters, $ntpPageSize); ?>
+                <?php else: ?>
+                    <p>No NTP observations match the selected filters.</p>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
     <?php else: ?>

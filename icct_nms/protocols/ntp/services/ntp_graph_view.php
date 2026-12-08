@@ -38,6 +38,7 @@ function icct_nms_ntp_graph_ranges(): array
 function icct_nms_ntp_graph_archive(int $id, int $start, int $end): array
 {
     global $config;
+    require_once __DIR__ . '/../../../graphs/services/graph_service.php';
     require_once __DIR__ . '/../../../shared/services/native_rrd.php';
     require_once $config['base_path'] . '/lib/rrd.php';
     $binding = icct_nms_ntp_binding($id);
@@ -104,21 +105,30 @@ function icct_nms_ntp_graph_readings(int $id, string $range): array
     $start = $end - (icct_nms_ntp_graph_ranges()[$range][1] ?? 3600);
     $archive = icct_nms_ntp_graph_archive($id, $start, $end);
     $readings = [];
-    foreach (array_intersect_key($archive, array_flip(['offset_ms', 'jitter_ms', 'peer_delay_ms'])) as $metric => $series) {
+    $definitions = icct_nms_ntp_metrics();
+    foreach ($archive as $metric => $series) {
+        $unit = $definitions[$metric][1];
+        $format = static fn ($value): string => trim(sprintf('%.3F', $value) . ' ' . $unit);
         $points = $series['points'];
         $points = array_filter($points, static fn ($point) => $point !== null);
         $lastInRange = array_key_last($points);
         $readings[$metric] = [
             'graph_id' => $series['graph_id'],
             'graph_url' => icct_nms_ntp_graph_image_url($series['graph_id'], $start, $end),
-            'last_recorded' => $lastInRange === null ? 'Unavailable' : sprintf('%.3F ms', $points[$lastInRange]),
+            'last_recorded' => $lastInRange === null ? 'Unavailable' : $format($points[$lastInRange]),
             'recorded_at' => icct_nms_ntp_report_time($lastInRange),
-            'minimum' => $points ? sprintf('%.3F ms', min($points)) : '—',
-            'average' => $points ? sprintf('%.3F ms', array_sum($points) / count($points)) : '—',
-            'maximum' => $points ? sprintf('%.3F ms', max($points)) : '—',
+            'minimum' => $points ? $format(min($points)) : '—',
+            'average' => $points ? $format(array_sum($points) / count($points)) : '—',
+            'maximum' => $points ? $format(max($points)) : '—',
         ];
     }
     return $readings;
+}
+
+function icct_nms_ntp_graph_page_url(int $graphId): string
+{
+    global $config;
+    return $config['url_path'] . 'graph.php?' . http_build_query(['action' => 'view', 'local_graph_id' => $graphId]);
 }
 
 function icct_nms_ntp_graph_points(array $points, int $start, int $end): array

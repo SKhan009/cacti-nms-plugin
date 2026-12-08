@@ -42,7 +42,7 @@ function icct_nms_device_live_readings($host)
     $ntp = icct_nms_ntp_assignment($id) ? icct_nms_ntp_latest($id) : null;
     if ($ntp !== null) {
         $ntp['readings'] = icct_nms_ntp_reading_values($ntp);
-        $ntp['last_success_display'] = icct_nms_protocol_time($ntp['last_success']);
+        $ntp['last_success_display'] = icct_nms_ntp_clock_time($ntp['last_success'], '—');
         $ntp['last_attempt_display'] = icct_nms_protocol_time($ntp['last_attempt']);
         $rows[] = [
             'source' => 'NTP', 'name' => 'Collection status', 'units' => '—',

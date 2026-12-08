@@ -34,7 +34,7 @@ if (($_GET['fragment'] ?? '') === 'live_readings' && $_SERVER['REQUEST_METHOD'] 
             $ntp = $assignment ? icct_nms_ntp_latest($id) : null;
             if ($ntp !== null) {
                 $ntp['readings'] = icct_nms_ntp_reading_values($ntp);
-                $ntp['last_success_display'] = icct_nms_protocol_time($ntp['last_success']);
+                $ntp['last_success_display'] = icct_nms_ntp_clock_time($ntp['last_success'], '—');
                 $ntp['last_attempt_display'] = icct_nms_protocol_time($ntp['last_attempt']);
             }
             $result = ['ntp' => $ntp];

@@ -23,7 +23,7 @@ $graphReadings = icct_nms_ntp_graph_readings((int) $id, $range);
             'poll' => 'Reported NTP poll interval',
         ] as $field => $label): ?>
             <div>
-                <dt><?= icct_nms_h($label) ?></dt>
+                <dt <?= $field === 'device_time' ? 'data-field-help="Time reported by the device, shown in Cacti server time. NTP does not report the device’s time zone."' : '' ?>><?= icct_nms_h($label) ?></dt>
                 <dd class="ntp-time-lines" data-ntp-overview-value="<?= $field ?>"><?= icct_nms_h($overview[$field]) ?></dd>
                 <?php if ($field === 'reference'): ?>
                     <small data-ntp-overview-value="reference_age"><?= icct_nms_h($overview['reference_age']) ?></small>
