@@ -1,5 +1,28 @@
 <?php
 
+require_once __DIR__ . '/ntp_metrics.php';
+
+/** Values from a single recorded poll, including failed attempts and genuine zeroes. */
+function icct_nms_ntp_poll_reading(array $row): array
+{
+    $sample = $row['sample'] ?? null;
+    $context = $row['context'] ?? [];
+    $attempted = $context['attempted_epoch'] ?? null;
+    $values = icct_nms_ntp_metric_values([
+        'status' => $row['status'],
+        'sample' => $sample,
+    ]);
+    if (!isset($sample['synchronized'])) {
+        $values['synchronized'] = null;
+    }
+    $values['duration_ms'] ??= $context['duration_ms'] ?? null;
+    return [
+        'time' => $attempted ?? $row['observed_at'],
+        'source' => $sample['source_address'] ?? null,
+        'values' => $values,
+    ];
+}
+
 function icct_nms_ntp_history_statuses(): array
 {
     return ['Synchronized', 'Unsynchronized', 'Local reference', 'Unavailable'];

@@ -1,0 +1,62 @@
+#view-netflow .netflow-archive-table-wrap {
+    max-width: 100%;
+    overflow-x: auto !important;
+}
+
+#view-netflow .netflow-archive-table {
+    table-layout: auto !important;
+    font-variant-numeric: tabular-nums;
+}
+
+#view-netflow .netflow-archive-table :is(th, td) {
+    min-width: 7rem !important;
+    padding: 10px 12px;
+    vertical-align: middle;
+}
+
+#view-netflow .netflow-archive-table thead th {
+    vertical-align: top;
+}
+
+#view-netflow .netflow-archive-table tbody th {
+    background: inherit;
+    font-weight: 400;
+    white-space: nowrap !important;
+}
+
+#view-netflow .netflow-archive-table td {
+    text-align: right;
+}
+
+#view-netflow .netflow-archive-table small {
+    display: block;
+    opacity: .8;
+}
+
+#view-netflow .netflow-reading-severity {
+    color: var(--netflow-severity-color);
+    font-weight: 700;
+}
+
+#view-netflow [data-netflow-severity='Critical'] { --netflow-severity-color: var(--icct-severity-critical); }
+#view-netflow [data-netflow-severity='Major'] { --netflow-severity-color: var(--icct-severity-major); }
+#view-netflow [data-netflow-severity='Minor'] { --netflow-severity-color: var(--icct-severity-minor); }
+#view-netflow [data-netflow-severity='Warning'] { --netflow-severity-color: var(--icct-severity-warning); }
+#view-netflow [data-netflow-severity='Information'] { --netflow-severity-color: var(--icct-severity-information); }
+
+#view-netflow .netflow-filters input {
+    width: 100%;
+}
+
+#view-netflow :is(.netflow-ranking, #netflow-findings-pagination) .type-pagination {
+    margin: 0;
+}
+
+#view-netflow .netflow-archive-table td {
+    white-space: nowrap;
+}
+
+#view-netflow .netflow-report-picker {
+    max-width: 300px;
+    margin: 24px 0 0;
+}

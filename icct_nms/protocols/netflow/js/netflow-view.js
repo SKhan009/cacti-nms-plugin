@@ -11,7 +11,9 @@
                 new URLSearchParams(new FormData(form)),
             ]),
         );
-    const reportViews = ['hosts', 'protocols', 'applications', 'conversations', 'overuse'];
+    const reportViews = ['hosts', 'protocols', 'applications', 'conversations'];
+    const reportPages = new Map([...reportViews, 'anomalies'].map(view => [view, {}]));
+    const archivePages = new Map([['overview', 1], ['overuse', 1]]);
     const refreshInterval = 30000;
     const graphPanel = document.querySelector('#view-graphs');
     let graphReport = null;
@@ -49,26 +51,25 @@
             parsed /= 1000;
         }
     };
-    const formatDate = (epoch, timeZone) => {
-        const parts = Object.fromEntries(
-            new Intl.DateTimeFormat('en-GB', {
-                timeZone,
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: true,
-            })
-                .formatToParts(new Date(Number(epoch) * 1000))
-                .map((part) => [part.type, part.value]),
-        );
-        return `${parts.day}-${parts.month}-${parts.year} ${parts.hour}:${parts.minute}:${parts.second} ${parts.dayPeriod.toUpperCase()}`;
+    const timeZone = section.dataset.timezone || 'UTC';
+    const dateFormatter = new Intl.DateTimeFormat('en-GB', {
+        timeZone, day: '2-digit', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
+    });
+    function dateParts(epoch) {
+        if (!numeric(epoch)) return ['—', ''];
+        const parts = Object.fromEntries(dateFormatter.formatToParts(new Date(Number(epoch) * 1000))
+            .map(part => [part.type, part.value]));
+        const zone = ['Asia/Kolkata', 'Asia/Calcutta'].includes(timeZone) ? 'IST' : parts.timeZoneName;
+        return [parts.day + ' ' + parts.month + ' ' + parts.year, parts.hour + ':' + parts.minute + ':' + parts.second + ' ' + zone];
+    }
+    const date = epoch => dateParts(epoch).filter(Boolean).join(', ');
+    const endpoint = (address, port) => {
+        if (!address) return '—';
+        if (!Number(port)) return address;
+        return (address.includes(':') ? '[' + address + ']' : address) + ':' + port;
     };
-    const date = (epoch) => Number(epoch)
-        ? formatDate(epoch, 'UTC') + ' UTC / ' + formatDate(epoch, 'Asia/Kolkata') + ' Asia/Kolkata'
-        : '—';
+    const readingUnit = (unit) => (unit ?? '').replace(/\/5 min$/, '');
     const proto = (v) => ({ 1: 'ICMP', 6: 'TCP', 17: 'UDP', 58: 'ICMPv6' })[v] || String(v);
     function cell(text, small) {
         const td = make('td', text);
@@ -77,26 +78,21 @@
     }
     function timeCell(first, last) {
         const td = make('td');
-        td.dataset.tooltip = 'Detected: ' + date(first) + ' · Updated: ' + date(last);
+        td.dataset.tooltip = 'Detected ' + date(first) + ' · Updated ' + date(last);
         td.tabIndex = 0;
-        for (const epoch of [first, last]) {
-            const pair = make('div', '', 'netflow-time-pair');
-            date(epoch).split(' / ').forEach((value) => pair.append(make('div', value)));
-            td.append(pair);
-        }
+        for (const value of dateParts(last || first).filter(Boolean)) td.append(make('div', value));
         return td;
     }
     function render(data) {
-        document.querySelector('#netflow-health').textContent = data.health;
+        document.querySelector('#netflow-health').textContent = data.health +
+            (data.last_data_epoch ? ' · Last received ' + date(data.last_data_epoch) : '');
         document.querySelector('#netflow-health').className =
             'netflow-health ' + (data.health === 'Receiving' ? 'online' : '');
-        const report = data.live_readings?.observed_epoch;
+        const report = data.archive?.latest_epoch;
         if (graphPanel && !graphPanel.hidden && report && graphReport !== report) {
             graphReport = report;
             document.dispatchEvent(new CustomEvent('icct-netflow-graphs-updated'));
         }
-        section.querySelector('#netflow-last-report').textContent = 'Updated: ' +
-            (report ? date(report) : 'Not reported');
         const a = data.assignment;
         document.querySelector('#netflow-configuration').textContent = a
             ? (data.loopback_exporter ? 'Local loopback exporter ' : 'Exporter ') +
@@ -115,69 +111,138 @@
         if (coverage && data.totals) coverage.textContent = Number(data.totals.flows) ?
             'Export coverage: ' + number(data.totals.flows) + ' records · ' + number(data.totals.missing_interfaces || 0) + ' without interface indexes · ' + number(data.totals.unclassified || 0) + ' unclassified · ' + number(data.totals.identified_applications || 0) + ' with exporter application identity.' : 'No exported records match this selection.';
         if (coverage) {
-            coverage.hidden = activeView === 'overview' || activeView === 'anomalies';
+            coverage.hidden = archivePages.has(activeView) || activeView === 'anomalies';
             if (data.totals) {
             coverage.dataset.tooltip = coverage.textContent;
             coverage.textContent = !Number(data.totals.flows) ? 'No matching traffic' :
                 Number(data.totals.missing_interfaces) || Number(data.totals.unclassified) ? 'Partial traffic coverage ⓘ' : 'Traffic received ⓘ';
             }
         }
-        if (activeView === 'overview') renderOverview(data);
+        if (archivePages.has(activeView)) renderArchive(data.archive);
         if (reportViews.includes(activeView)) renderBreakdown(data);
         if (activeView === 'records') renderRecords(data);
         if (activeView === 'anomalies') renderAnomalies(data);
     }
-    function renderOverview(data) {
-        const live = data.live_readings;
-        const liveStatus = document.querySelector('#netflow-live-status');
-        const liveSummary = (live?.observed_epoch ? 'Cacti report ' + date(live.observed_epoch) + ' · ' : '') +
-            (live?.health || 'Not collected') +
-            (live?.flows ? ' · ' + number(live.flows) + ' average flow records per five-minute window · Estimated latest flow ' + date(live.latest_epoch) : '');
-        liveStatus.dataset.tooltip = liveSummary + ' · Values use the completed RRD AVERAGE interval; counts can be fractional after consolidation.';
-        liveStatus.textContent = (live?.health || 'Not collected') + ' · RRD average ⓘ';
-        section.querySelectorAll('[data-netflow-live]').forEach((reading) => {
-            const value = numeric(live?.values?.[reading.dataset.netflowLive]);
-            reading.textContent =
-                reading.dataset.netflowLive === 'collector_ok' && value !== null ? (value === 1 ? 'Available' : 'Unavailable') :
-                value === null
-                    ? '—'
-                    : value.toLocaleString('en-IN', { maximumFractionDigits: 6 }) +
-                      ' ' +
-                      reading.dataset.unit;
-        });
-        const chart = section.querySelector('#netflow-native-chart');
-        if (chart && data.range) {
-            const params = new URLSearchParams({
-                graph_start: data.range[0],
-                graph_end: data.range[1],
-            });
-            const url = chart.dataset.graphUrl + '&' + params;
-            if (chart.getAttribute('src') !== url) chart.setAttribute('src', url);
+    function renderArchive(archive) {
+        const panel = section.querySelector('#netflow-panel-' + activeView);
+        const table = panel.querySelector('.netflow-archive-table');
+        const pager = panel.querySelector('[data-netflow-archive-pager]');
+        const status = panel.querySelector('[data-netflow-archive-status]');
+        const columns = Object.entries(archive.metrics);
+        archivePages.set(activeView, archive.page);
+        table.replaceChildren();
+        table.parentElement.hidden = !archive.rows.length;
+        pager.hidden = !archive.rows.length;
+        status.hidden = Boolean(archive.rows.length);
+        if (!archive.rows.length) {
+            status.textContent = columns.length ? 'No archived readings match the selected filters.'
+                : activeView === 'overuse' ? 'No monitored port utilization graph is available for this device.'
+                : 'No NetFlow graphs are available for this device.';
+            return;
         }
+        status.textContent = '';
+        const head = make('thead'), headings = make('tr'), body = make('tbody');
+        const timeHeading = columnHeading('Interval end', 'Local time at the end of the archive interval.');
+        headings.append(timeHeading);
+        for (const [, [label, unit]] of columns) {
+            const displayUnit = readingUnit(unit);
+            const th = columnHeading(label, 'Archived reading for this interval' +
+                (displayUnit ? ' in ' + displayUnit : '') + '. A dash means no reading was recorded.');
+            if (displayUnit) th.append(make('small', displayUnit));
+            headings.append(th);
+        }
+        head.append(headings);
+        for (const row of archive.rows) {
+            const tr = make('tr'), time = make('th');
+            time.scope = 'row';
+            for (const part of dateParts(row.epoch).filter(Boolean)) time.append(make('div', part));
+            tr.append(time);
+            for (const [metric] of columns) {
+                const value = numeric(row.values[metric]);
+                const text = value === null ? '—' : value.toLocaleString('en-IN', {maximumFractionDigits: 6});
+                const reading = cell(text);
+                const alarm = row.alarms?.[metric];
+                if (alarm) {
+                    const highlight = make('span', text, 'netflow-reading-severity');
+                    highlight.dataset.netflowSeverity = alarm.severity;
+                    highlight.dataset.tooltip = alarm.severity + ' · ' + alarm.rule;
+                    highlight.tabIndex = 0;
+                    reading.replaceChildren(highlight);
+                }
+                tr.append(reading);
+            }
+            body.append(tr);
+        }
+        table.append(head, body);
+        const first = (archive.page - 1) * 10 + 1;
+        pager.querySelector('[data-archive-range]').textContent =
+            first + '–' + (first + archive.rows.length - 1) + ' of ' + number(archive.total) + ' readings';
+        pager.querySelector('[data-archive-pages]').textContent = 'Page ' + archive.page + ' of ' + archive.pages;
+        pager.querySelector('[data-archive-direction="-1"]').disabled = archive.page <= 1;
+        pager.querySelector('[data-archive-direction="1"]').disabled = archive.page >= archive.pages;
     }
+    function columnHeading(label, help) {
+        const heading = make('th');
+        const text = make('span', label);
+        text.dataset.fieldHelp = help;
+        heading.scope = 'col';
+        heading.append(text);
+        return heading;
+    }
+
+    function renderReportPager(target, key, label, pager, count) {
+        if (!count || !pager) return;
+        const nav = make('nav', '', 'type-pagination');
+        nav.setAttribute('aria-label', label + ' pages');
+        const first = (pager.page - 1) * pager.size + 1;
+        nav.append(make('span', number(first) + '–' + number(first + count - 1) + ' of ' + number(pager.total)),
+            make('span', 'Page ' + pager.page + ' of ' + pager.pages, 'type-page-count'));
+        for (const [direction, text, title] of [[-1, '‹', 'Previous'], [1, '›', 'Next']]) {
+            const button = make('button', text, 'pagination-control');
+            button.type = 'button';
+            button.id = 'netflow-' + key + '-page-' + title.toLowerCase();
+            button.setAttribute('aria-label', title + ' page for ' + label);
+            button.disabled = direction < 0 ? pager.page <= 1 : pager.page >= pager.pages;
+            button.addEventListener('click', () => {
+                reportPages.set(activeView, {...reportPages.get(activeView), [key]: pager.page + direction});
+                load();
+            });
+            nav.append(button);
+        }
+        target.append(nav);
+    }
+
     function renderBreakdown(data) {
         const rankings = document.querySelector('#netflow-rankings-' + activeView);
         rankings.replaceChildren();
         const seconds = Math.max(1, data.range[1] - data.range[0]);
-        if (activeView === 'overuse') {
-            const utilization = numeric(data.live_readings?.values?.port_util_peak);
-            document.querySelector('#netflow-overuse-explanation').textContent = utilization === null
-                ? 'No current port utilization reading in Cacti.'
-                : 'Latest monitored port peak: ' + utilization.toFixed(2) + '% · Cacti RRD';
-        }
         for (const [key, label] of [
             ['hosts', 'Top source talkers'],
             ['destinations', 'Top destination talkers'],
             ['protocols', 'Protocols'],
             ['applications', 'Applications'],
             ['conversations', 'Conversations'],
-        ].filter(([key]) => activeView === 'overuse' || key === activeView || (activeView === 'hosts' && key === 'destinations'))) {
+        ].filter(([key]) => key === activeView || (activeView === 'hosts' && key === 'destinations'))) {
             const panel = make('div', '', 'netflow-ranking'),
                 table = make('table', '', 'site-table'),
                 head = make('thead'),
                 hr = make('tr'),
                 body = make('tbody');
-            hr.append(make('th', label), make('th', 'Bytes'), make('th', 'Packets'), make('th', 'Flows'), make('th', 'Average Mbps'), make('th', 'Traffic share'));
+            const groupHelp = {
+                hosts: 'Source IP addresses ordered by total bytes sent.',
+                destinations: 'Destination IP addresses ordered by total bytes received.',
+                protocols: 'IP protocol recorded by the exporter. Other protocols are shown by number.',
+                applications: 'Reported application name and how it was identified. Service-port names are inferred.',
+                conversations: 'Source and destination endpoints grouped by IP address, port, and protocol.',
+            };
+            hr.append(
+                columnHeading(label, groupHelp[key]),
+                columnHeading('Bytes', 'Total bytes reported for this entry in the selected traffic.'),
+                columnHeading('Packets', 'Total packets reported for this entry in the selected traffic.'),
+                columnHeading('Flows', 'Number of exported flow records in this entry.'),
+                columnHeading('Average Mbps', 'Total bits for this entry divided by the full report duration, in megabits per second.'),
+                columnHeading('Traffic share', 'Percentage of bytes in all traffic matching the filters, across every page.'),
+            );
             head.append(hr);
             for (const r of data.rankings[key]) {
                 const tr = make('tr');
@@ -195,13 +260,14 @@
             }
             if (!body.children.length) {
                 const tr = make('tr'),
-                    td = cell('No readings.');
+                    td = cell('No exported flows match the selected filters.');
                 td.colSpan = 6;
                 tr.append(td);
                 body.append(tr);
             }
             table.append(head, body);
             panel.append(table);
+            renderReportPager(panel, key, label, data.ranking_pages?.[key], data.rankings[key].length);
             rankings.append(panel);
         }
     }
@@ -217,9 +283,9 @@
             item.open = open.has(id);
             const heading = make('summary');
             for (const [label, value] of [
-                ['Report date and time', date(r.received_epoch)],
-                ['Source', r.src_addr + ':' + r.src_port],
-                ['Destination', r.dst_addr + ':' + r.dst_port],
+                ['Last seen', date(r.last_epoch)],
+                ['Source', endpoint(r.src_addr, r.src_port)],
+                ['Destination', endpoint(r.dst_addr, r.dst_port)],
                 ['Traffic', bytes(r.bytes)],
             ]) {
                 const field = make('span');
@@ -252,7 +318,7 @@
                     group.append(make('h5', 'Traffic details'));
                     const fields = make('dl', '', 'diagnostic-summary-grid');
                     for (const [label, value] of [
-                        ['Report date and time', date(r.received_epoch)],
+                        ['Received by collector', date(r.received_epoch)],
                         ['First seen', date(r.first_epoch)], ['Last seen', date(r.last_epoch)],
                         ['Exporter', data.assignment?.exporter_address || '—'],
                         ['Collector', data.assignment ? data.assignment.collector + ':' + data.assignment.port : '—'],
@@ -316,16 +382,16 @@
         if (data.graph_alerts) {
             const { alerts, evaluated, unknown } = data.graph_alerts;
             status.removeAttribute('data-tooltip');
-            status.textContent = evaluated
-                ? alerts.length + ' active graph alerts · ' + evaluated + ' evaluated' + (unknown ? ' · ' + unknown + ' awaiting readings' : '')
-                : 'Waiting for graph readings';
+            status.textContent = evaluated || unknown
+                ? alerts.length + ' current graph alerts · ' + evaluated + ' evaluated' + (unknown ? ' · ' + unknown + ' without a current reading' : '')
+                : 'No enabled NetFlow graph alarms.';
             for (const alert of alerts) {
                 const item = make('li');
                 const link = make('a', alert.name);
                 link.href = section.dataset.cactiBase + 'graph.php?local_graph_id=' + alert.graph_id;
                 const severity = make('span', alert.severity, 'alarm-severity');
                 icctSetSeverity(severity, alert.severity);
-                item.append(link, ' · ' + alert.value + ' ' + alert.units + ' ', severity);
+                item.append(link, ' · ' + alert.value + ' ' + readingUnit(alert.units) + ' ', severity);
                 for (const [label, value] of [['Description', alert.description], ['Fix', alert.fix]]) {
                     if (!value) continue;
                     const help = make('p');
@@ -367,19 +433,19 @@
             events.append(tr);
         }
         if (!events.children.length) {
-            let message = 'No findings match this alert type, time range and status.';
+            let message = 'No retained findings match the selected filters.';
             if (!data.assignment)
                 message =
                     'No exporter is configured for this device. Add one in Protocol Config to start checking for anomalies.';
-            else if (data.health === 'Waiting for flows' && !data.totals?.flows)
-                message =
-                    'Detection is waiting for recent traffic. See Overview for collection status.';
             const tr = make('tr'),
                 td = cell(message);
             td.colSpan = 5;
             tr.append(td);
             events.append(tr);
         }
+        const pagination = section.querySelector('#netflow-findings-pagination');
+        pagination.replaceChildren();
+        renderReportPager(pagination, 'events', 'Findings history', data.event_pager, data.events.length);
     }
     function filterQuery(filters) {
         const query = new URLSearchParams(filters);
@@ -395,15 +461,23 @@
         const view = activeView;
         const filters = applied.get(view);
         const requestedPage = page;
+        const requestedArchivePage = view === 'overview' || view === 'overuse' ? archivePages.get(view) : null;
+        const requestedReportPages = view !== 'records' && reportPages.get(view);
         const requestedSize = document.querySelector('#netflow-size').value;
         const isCurrent = () =>
             activeView === view &&
             applied.get(view) === filters &&
+            (requestedArchivePage === null || archivePages.get(view) === requestedArchivePage) &&
+            (!requestedReportPages || reportPages.get(view) === requestedReportPages) &&
             (view !== 'records' || (page === requestedPage &&
                 document.querySelector('#netflow-size').value === requestedSize));
         const query = filterQuery(filters);
         query.set('live', '1');
         query.set('view', view);
+        if (requestedArchivePage !== null) query.set('archive_page', String(requestedArchivePage));
+        for (const [group, current] of Object.entries(requestedReportPages || {})) {
+            query.set(group + '_page', String(current));
+        }
         if (view === 'records') {
             query.set('page', String(requestedPage));
             query.set('size', requestedSize);
@@ -423,12 +497,26 @@
                 throw Error('Session expired. Reload and sign in.');
             const result = await response.json();
             if (!response.ok) throw Error(result.error || 'Unable to load readings.');
-            if (isCurrent()) render(result);
+            if (isCurrent()) {
+                const focusedPager = document.activeElement?.closest('nav.type-pagination') && document.activeElement.id;
+                render(result);
+                if (focusedPager) {
+                    const control = document.getElementById(focusedPager);
+                    (control?.disabled ? control.parentElement.querySelector('button:not(:disabled)') : control)?.focus();
+                }
+            }
         } catch (e) {
             if (isCurrent()) {
                 const message = request.signal.aborted ? 'The request timed out. Use Refresh to retry.' : e.message;
                 feedback.textContent = message;
-                if (view === 'overview') section.querySelector('#netflow-live-status').textContent = 'Unable to refresh readings. ' + message;
+                if (requestedArchivePage !== null) {
+                    const panel = section.querySelector('#netflow-panel-' + view);
+                    const status = panel.querySelector('[data-netflow-archive-status]');
+                    status.hidden = false;
+                    status.textContent = 'Unable to refresh archived readings.';
+                    panel.querySelector('.netflow-archive-table-wrap').hidden = true;
+                    panel.querySelector('[data-netflow-archive-pager]').hidden = true;
+                }
             }
         } finally {
             clearTimeout(deadline);
@@ -446,6 +534,8 @@
         const previous = applied.get(view);
         if (!reset && filters.toString() === previous.toString()) return;
         applied.set(view, filters);
+        if (archivePages.has(view)) archivePages.set(view, 1);
+        if (reportPages.has(view)) reportPages.set(view, {});
         if (view === 'records') {
             page = 1;
             document.querySelector('#netflow-export').href =
@@ -455,39 +545,34 @@
         if (activeView === view) load();
     }
     forms.forEach((form) => {
-        let inputTimer;
-        const apply = (reset = false) => {
-            clearTimeout(inputTimer);
-            applyFilters(form, reset);
-        };
-        form.addEventListener('change', () => apply());
-        form.addEventListener('input', (event) => {
-            if (
-                !event.target.matches('input[type="text"], input:not([type]), input[type="number"]')
-            )
-                return;
-            clearTimeout(inputTimer);
-            inputTimer = setTimeout(apply, 350);
-        });
+        const usesApply = Boolean(form.querySelector('button[type="submit"]'));
+        if (!usesApply) form.addEventListener('change', () => applyFilters(form, false));
         form.addEventListener('submit', (event) => {
             event.preventDefault();
-            apply();
+            applyFilters(form, false);
         });
         form.addEventListener('reset', () => {
-            clearTimeout(inputTimer);
-            setTimeout(() => apply(true), 0);
+            setTimeout(() => applyFilters(form, true), 0);
         });
     });
+    function showReport(panel) {
+        const reports = [...panel.querySelectorAll('[data-netflow-report-panel]')];
+        activeView = panel.querySelector('[data-netflow-report]')?.value ?? reports[0].dataset.netflowReportPanel;
+        for (const report of reports) report.hidden = report.dataset.netflowReportPanel !== activeView;
+        feedback.textContent = '';
+        load();
+    }
+    const panels = tabs.map(tab => section.querySelector('#' + tab.getAttribute('aria-controls')));
     tabs.forEach((tab, index) => {
+        const panel = panels[index];
+        panel.querySelector('[data-netflow-report]')?.addEventListener('change', () => showReport(panel));
         tab.addEventListener('click', () => {
-            activeView = forms[index].dataset.netflowView;
             tabs.forEach((button, i) => {
                 button.setAttribute('aria-selected', String(i === index));
                 button.tabIndex = i === index ? 0 : -1;
-                forms[i].closest('[role="tabpanel"]').hidden = i !== index;
+                panels[i].hidden = i !== index;
             });
-            feedback.textContent = '';
-            load();
+            showReport(panel);
         });
         tab.addEventListener('keydown', (event) => {
             const next = {
@@ -505,15 +590,21 @@
     function updateInterfaceExports() {
         section.querySelector('#netflow-export').href = 'protocols/netflow/controllers/netflow.php?' +
             filterQuery(applied.get('records')) + '&export=1';
-        for (const view of reportViews) {
+        for (const view of [...reportViews, 'overuse']) {
             section.querySelector('[data-netflow-report-export="' + view + '"]').href =
-                'protocols/netflow/controllers/netflow.php?' + filterQuery(applied.get(view)) + '&export=breakdown&group=' + view;
+                'protocols/netflow/controllers/netflow.php?' + filterQuery(applied.get(view)) + '&export=breakdown&group=' + view + (view === 'overuse' ? '' : '&all_matches=1');
         }
         const events = new URLSearchParams(applied.get('anomalies'));
         events.set('id', forms[0].dataset.deviceId);
         section.querySelector('#netflow-anomalies-export').href = 'protocols/netflow/controllers/netflow.php?' + events + '&export=events';
     }
     updateInterfaceExports();
+    section.querySelectorAll('[data-archive-direction]').forEach(button => button.addEventListener('click', () => {
+        const current = archivePages.get(activeView);
+        if (current === undefined) return;
+        archivePages.set(activeView, current + Number(button.dataset.archiveDirection));
+        load();
+    }));
     document.querySelector('#netflow-size').addEventListener('change', () => {
         page = 1;
         load();

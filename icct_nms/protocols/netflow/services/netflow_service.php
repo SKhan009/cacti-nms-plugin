@@ -444,7 +444,9 @@ function icct_nms_netflow_filter($id, $input)
             'dst_port',
             'traffic_scope',
             'application',
+            'view',
             'event_severity',
+            'archive_severity',
             'event_state',
             'top_n',
             'page',
@@ -523,37 +525,46 @@ function icct_nms_netflow_filter($id, $input)
     }
     return ['where' => implode(' AND ', $where), 'args' => $args, 'start' => $start, 'end' => $end, 'interface' => $interface, 'top_n' => $top];
 }
-function icct_nms_netflow_rankings($filter)
+function icct_nms_netflow_rank_expressions(): array
 {
-    $where = $filter['where'];
-    $args = $filter['args'];
+    return [
+        'hosts' => 'src_addr',
+        'destinations' => 'dst_addr',
+        'protocols' => 'protocol',
+        'applications' => "CONCAT(application,' (',application_basis,')')",
+        'conversations' => "CONCAT(src_addr,':',src_port,' → ',dst_addr,':',dst_port,' / ',protocol)",
+    ];
+}
+
+function icct_nms_netflow_rank_rows(array $filter, string $expression, int $limit, int $offset = 0): array
+{
+    $rows = db_fetch_assoc_prepared(
+        'SELECT ' . $expression . ' AS label,SUM(bytes) AS bytes,SUM(packets) AS packets,COUNT(*) AS flows ' .
+        'FROM plugin_icct_nms_netflow_flows WHERE ' . $filter['where'] .
+        ' GROUP BY ' . $expression . ' ORDER BY bytes DESC,label LIMIT ' . $limit . ' OFFSET ' . $offset,
+        $filter['args'],
+    );
+    if ($rows === false) {
+        throw new RuntimeException('Unable to read the NetFlow traffic breakdown.');
+    }
+    return $rows;
+}
+
+function icct_nms_netflow_rankings($filter, ?array $groups = null)
+{
     $rankings = [];
-    foreach (
-        [
-            'hosts' => 'src_addr',
-            'destinations' => 'dst_addr',
-            'protocols' => 'protocol',
-            'applications' => "CONCAT(application,' (',application_basis,')')",
-            'conversations' =>
-                "CONCAT(src_addr,':',src_port,' → ',dst_addr,':',dst_port,' / ',protocol)",
-        ]
-        as $name => $expression
-    ) {
-        $rankings[$name] = db_fetch_assoc_prepared(
-            'SELECT ' .
-                $expression .
-                ' AS label,SUM(bytes) AS bytes,SUM(packets) AS packets,COUNT(*) AS flows FROM plugin_icct_nms_netflow_flows WHERE ' .
-                $where .
-                ' GROUP BY ' .
-                $expression .
-                ' ORDER BY bytes DESC,label LIMIT ' . (int) ($filter['top_n'] ?? 10),
-            $args,
-        );
-        if ($rankings[$name] === false) {
-            throw new RuntimeException('Unable to read the NetFlow traffic breakdown.');
-        }
+    foreach (icct_nms_netflow_rank_expressions() as $name => $expression) {
+        if ($groups !== null && !in_array($name, $groups, true)) continue;
+        $rankings[$name] = icct_nms_netflow_rank_rows($filter, $expression, (int) ($filter['top_n'] ?? 10));
     }
     return $rankings;
+}
+
+function icct_nms_netflow_pager(int $total, int $size, $requested): array
+{
+    $pages = max(1, (int) ceil($total / $size));
+    $page = max(1, min($pages, filter_var($requested, FILTER_VALIDATE_INT) ?: 1));
+    return ['page' => $page, 'pages' => $pages, 'total' => $total, 'size' => $size];
 }
 
 function icct_nms_netflow_chart($where, $args, int $interval)
@@ -652,9 +663,13 @@ function icct_nms_netflow_graph_alerts(int $id): ?array
 function icct_nms_netflow_read($id, $input)
 {
     $filter = icct_nms_netflow_filter($id, $input);
-    if (($input['view'] ?? '') === 'overview') {
+    $view = $input['view'] ?? '';
+    if ($view === 'overview' || $view === 'overuse') {
+        require_once __DIR__ . '/netflow_rrd.php';
+        $page = filter_var($input['archive_page'] ?? 1, FILTER_VALIDATE_INT) ?: 1;
         return [
-            'live_readings' => icct_nms_netflow_native_current($id),
+            'archive' => icct_nms_netflow_rrd_report((int) $id, $filter['start'], $filter['end'],
+                $view === 'overuse' ? 'port_util_peak' : null, $page, (string) ($input['archive_severity'] ?? '')),
             'range' => [$filter['start'], $filter['end']],
         ] + icct_nms_netflow_reception($id);
     }
@@ -675,7 +690,7 @@ function icct_nms_netflow_read($id, $input)
     $pages = max(1, (int) ceil($totals['flows'] / $size));
     $page = max(1, min($pages, (int) ($input['page'] ?? 1)));
     $offset = ($page - 1) * $size;
-    $rows = db_fetch_assoc_prepared(
+    $rows = $view === '' || $view === 'records' ? db_fetch_assoc_prepared(
         'SELECT *,UNIX_TIMESTAMP(received_at) AS received_epoch,UNIX_TIMESTAMP(first_seen) AS first_epoch,UNIX_TIMESTAMP(last_seen) AS last_epoch FROM plugin_icct_nms_netflow_flows WHERE ' .
             $where .
             ' ORDER BY last_seen DESC,id DESC LIMIT ' .
@@ -683,21 +698,56 @@ function icct_nms_netflow_read($id, $input)
             ' OFFSET ' .
             $offset,
         $args,
-    );
-    $rankings = icct_nms_netflow_rankings($filter);
+    ) : [];
+    $groups = ['hosts'=>['hosts','destinations'], 'protocols'=>['protocols'], 'applications'=>['applications'],
+        'conversations'=>['conversations']];
+    $rankings = $view === '' ? icct_nms_netflow_rankings($filter) : [];
+    $rankingPages = [];
+    $expressions = icct_nms_netflow_rank_expressions();
+    foreach ($groups[$view] ?? [] as $group) {
+        $expression = $expressions[$group];
+        $count = db_fetch_cell_prepared(
+            'SELECT COUNT(DISTINCT ' . $expression . ') FROM plugin_icct_nms_netflow_flows WHERE ' . $where,
+            $args,
+        );
+        $pager = icct_nms_netflow_pager((int) $count, $filter['top_n'], $input[$group . '_page'] ?? 1);
+        $rankingPages[$group] = $pager;
+        $rankings[$group] = icct_nms_netflow_rank_rows(
+            $filter, $expression, $pager['size'], ($pager['page'] - 1) * $pager['size'],
+        );
+    }
     $chartInterval = max(300, (int) ceil(($filter['end'] - $filter['start']) / 300 / 300) * 300);
     $chart = isset($input['view']) ? [] : icct_nms_netflow_chart($where, $args, $chartInterval);
-    $live = ($input['live'] ?? '') === '1';
-    [$eventWhere, $eventArgs] = icct_nms_netflow_event_filter($id, $input, $filter);
-    $events = db_fetch_assoc_prepared(
-        'SELECT e.*,a.alarm_key,UNIX_TIMESTAMP(e.opened_at) AS opened_epoch,' .
+    $live = $view === '' && ($input['live'] ?? '') === '1';
+    $events = [];
+    $eventPager = null;
+    if ($view === '' || $view === 'anomalies') {
+        [$eventWhere, $eventArgs] = icct_nms_netflow_event_filter($id, $input, $filter);
+        $eventCriteria = implode(' AND ', $eventWhere);
+        $eventLimit = 100;
+        $eventOffset = 0;
+        if ($view === 'anomalies') {
+            $count = db_fetch_cell_prepared(
+                'SELECT COUNT(*) FROM plugin_icct_nms_netflow_events e WHERE ' . $eventCriteria,
+                $eventArgs,
+            );
+            $eventPager = icct_nms_netflow_pager((int) $count, $size, $input['events_page'] ?? 1);
+            $eventLimit = $eventPager['size'];
+            $eventOffset = ($eventPager['page'] - 1) * $eventLimit;
+        }
+        $events = db_fetch_assoc_prepared(
+            'SELECT e.*,a.alarm_key,UNIX_TIMESTAMP(e.opened_at) AS opened_epoch,' .
             'UNIX_TIMESTAMP(e.updated_at) AS updated_epoch FROM plugin_icct_nms_netflow_events e ' .
             "LEFT JOIN plugin_icct_nms_alarms a ON a.alarm_key=SHA2(CONCAT('netflow:',e.host_id,':',e.event_key),256) " .
             'AND a.host_id=e.host_id WHERE ' .
-            implode(' AND ', $eventWhere) .
-            ' ORDER BY e.updated_at DESC LIMIT 100',
-        $eventArgs,
-    );
+            $eventCriteria .
+            ' ORDER BY e.updated_at DESC,e.id DESC LIMIT ' . $eventLimit . ' OFFSET ' . $eventOffset,
+            $eventArgs,
+        );
+        if ($events === false) {
+            throw new RuntimeException('Unable to read NetFlow findings.');
+        }
+    }
     $reception = icct_nms_netflow_reception($id);
     return [
         'bandwidth_limit_mbps' => icct_nms_netflow_assignment($id)['bandwidth_limit_mbps'] ?? null,
@@ -707,11 +757,13 @@ function icct_nms_netflow_read($id, $input)
         'totals' => $totals,
         'live_readings' => $live ? icct_nms_netflow_native_current($id, false) : null,
         'rankings' => $rankings,
+        'ranking_pages' => $rankingPages,
         'chart' => $chart,
         'chart_interval' => $chartInterval,
         'rows' => $rows,
-        'graph_alerts' => ($input['view'] ?? '') === 'anomalies' ? icct_nms_netflow_graph_alerts((int) $id) : null,
+        'graph_alerts' => $view === 'anomalies' ? icct_nms_netflow_graph_alerts((int) $id) : null,
         'events' => $events,
+        'event_pager' => $eventPager,
         'anomaly_check' => json_decode((string) db_fetch_cell_prepared(
             'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
             ['netflow_anomaly_check_' . (int) $id],

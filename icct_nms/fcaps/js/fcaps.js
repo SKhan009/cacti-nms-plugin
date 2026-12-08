@@ -195,6 +195,24 @@
         button.title = label;
         return button;
     }
+    function graphAlarmKey(template, metric) {
+        return template && metric ? template + '|' + metric : '';
+    }
+    function rowGraphAlarmKey(row) {
+        return graphAlarmKey(row?.querySelector('[data-template]').value, row?.querySelector('[data-metric]').value);
+    }
+    function countGraphAlarm(counts, key, enabled) {
+        if (!counts.has(key)) counts.set(key, {total: 0, enabled: 0});
+        const count = counts.get(key);
+        count.total++;
+        if (enabled) count.enabled++;
+    }
+    function showGraphAlarmCount(badge, {total = 0, enabled = 0} = {}) {
+        badge.classList.toggle('has-rules', enabled > 0);
+        badge.textContent = String(total);
+        badge.title = `${total} linked alarms · ${enabled} enabled`;
+        badge.setAttribute('aria-label', badge.title);
+    }
     function renderAlarmList(container, entries, passive, edit) {
         if (!container) return;
         container.replaceChildren();
@@ -404,6 +422,7 @@
                      allowed.has(Number(row.querySelector('[data-template]').value))),
             );
         const metricCounts = new Map();
+        const graphCounts = new Map();
         if (sourcePicker) {
             const totals = {rrd:0, snmp:0};
             for (const key of Object.keys(protocolLabels)) totals['rrd:' + key] = 0;
@@ -422,6 +441,10 @@
                             totals[group]++;
                             totals.rrd++;
                         }
+                        const graphKey = graphAlarmKey(template, metric);
+                        if (templateLinks && graphKey) {
+                            countGraphAlarm(graphCounts, graphKey, row.querySelector('[data-enabled]').checked);
+                        }
                     }
                 }
                 const key = source === 'rrd' ? row.querySelector('[data-template]').value + '|' + row.querySelector('[data-metric]').value :
@@ -435,6 +458,7 @@
                 if (!allowed.has(template) || configuredPresets.has(preset.preset_key)) continue;
                 totals.rrd++;
                 totals['rrd:' + protocolGraphIds.get(template)]++;
+                countGraphAlarm(graphCounts, graphAlarmKey(preset.template_id, preset.metric_id), false);
             }
             for (const [source, count] of Object.entries(totals)) sourceCount(source, count);
         }
@@ -442,8 +466,17 @@
             pendingMeasurement = null;
             selectedRow = preferred;
         }
-        if (pendingMeasurement) closeEditor = true;
+        const typeGraphView = templateLinks && selectedSource === 'rrd';
+        const graphItems = selectedSource === 'rrd'
+            ? catalogue.filter(item => allowed.has(Number(item.template_id)) && matchesProtocol(item)) : [];
         if (!matching.includes(selectedRow)) selectedRow = matching[0] || null;
+        if (typeGraphView && !pendingMeasurement && !selectedRow && graphItems.length) {
+            const item = graphItems[0];
+            pendingMeasurement = {...item, source: 'rrd', name: item.data_source_name};
+        }
+        const selectedGraphKey = typeGraphView && (pendingMeasurement
+            ? graphAlarmKey(pendingMeasurement.template_id, pendingMeasurement.metric_id) : rowGraphAlarmKey(selectedRow));
+        if (pendingMeasurement) closeEditor = true;
         if (!form.hidden) {
             sourceRadios.forEach((radio) => (radio.checked = radio.value === selectedSource));
             if (snmpRuleType) snmpRuleType.hidden = selectedSource !== 'snmp';
@@ -454,15 +487,16 @@
         if (closeEditor || !matching.includes(editingRow)) editingRow = null;
         if (openEditor && matching.includes(preferred)) editingRow = preferred;
         if (pendingMeasurement || (closeEditor && !sourcePicker)) selectedRow = null;
-        const measurementRows = pendingMeasurement ? [] : sourcePicker && selectedRow
+        const measurementRows = typeGraphView ? matching.filter(row => rowGraphAlarmKey(row) === selectedGraphKey)
+            : pendingMeasurement ? [] : sourcePicker && selectedRow
             ? matching.filter(row => sameMeasurement(row, selectedRow)) : matching;
-        empty.hidden = sourcePicker ? !!editingRow || measurementRows.length > 0 : !!selectedRow;
+        if (empty) empty.hidden = sourcePicker ? !!editingRow || measurementRows.length > 0 : !!selectedRow;
         rows.forEach((row) => (row.hidden = sourcePicker ? row !== editingRow : !sameMeasurement(row, selectedRow)));
         renderAlarmList(alarmList, measurementRows, false, (row) => renderMeasurements(row, false, true));
         graphSection.hidden = selectedSource !== 'rrd';
         navigation.replaceChildren();
         if (selectedSource === 'rrd') {
-            const items = catalogue.filter((item) => allowed.has(Number(item.template_id)) && matchesProtocol(item)),
+            const items = graphItems,
                 seen = new Set(),
                 groups = new Map(),
                 sections = [];
@@ -535,7 +569,8 @@
                 if (sourcePicker) {
                     const badge = document.createElement('span');
                     badge.className = 'fault-oid-rule-count';
-                    showOidRuleCount(badge, metricCounts, key);
+                    if (typeGraphView) showGraphAlarmCount(badge, graphCounts.get(key));
+                    else showOidRuleCount(badge, metricCounts, key);
                     button.append(badge);
                 }
                 button.setAttribute(
@@ -555,7 +590,7 @@
         }
         renderOids();
         renderParameterNavigation(metricCounts);
-        renderMibPresets();
+        renderMibPresets(selectedGraphKey);
         filterSidebar();
     }
     function renderParameterNavigation(metricCounts) {
@@ -592,15 +627,17 @@
             ntpNavigation.append(button);
         }
     }
-    function renderMibPresets() {
+    function renderMibPresets(selectedGraphKey) {
         if (!mibPicker) return;
         const presetSection = document.querySelector('#fault-mib-preset-section');
         const graphView = selectedSource === 'rrd' && templateLinks;
-        const allowed = graphView ? associated() : null;
-        const presets = graphView ? typeGraphPresets.filter(preset => {
-            const template = Number(preset.template_id);
-            return allowed.has(template) && matchesProtocol({protocol: protocolGraphIds.get(template)});
-        }) : mibPresets.filter(preset => !typeGraphPresetKeys.has(preset.preset_key));
+        const rows = [...list.children];
+        const configuredByPreset = new Map(rows.filter(row => row.dataset.presetKey)
+            .map(row => [row.dataset.presetKey, row]));
+        const presets = graphView ? typeGraphPresets.filter(preset =>
+            graphAlarmKey(preset.template_id, preset.metric_id) === selectedGraphKey &&
+            (!configuredByPreset.has(preset.preset_key) || rowGraphAlarmKey(configuredByPreset.get(preset.preset_key)) === selectedGraphKey)
+        ) : mibPresets.filter(preset => !typeGraphPresetKeys.has(preset.preset_key));
         if (presetSection) {
             presetSection.hidden = (!graphView && selectedSource !== 'snmp') || !presets.length;
             presetSection.querySelector('[data-fault-preset-title]').textContent = graphView ? 'Graph Alarm Presets' : 'MIB Fault Presets';
@@ -615,11 +652,10 @@
             mibPicker.append(empty);
             return;
         }
-        const rows = [...list.children];
         const configured = graphView ? rows.map(serializeRule) : [];
         const comparable = value => value === '' || value == null ? null : Number(value);
         for (const preset of presets) {
-            const row = rows.find(item => item.dataset.presetKey === preset.preset_key);
+            const row = configuredByPreset.get(preset.preset_key);
             const label = document.createElement('label');
             label.className = 'check-row';
             const checkbox = document.createElement('input');
@@ -707,7 +743,6 @@
             renderMeasurements(row, Boolean(sourcePicker));
             return;
         }
-        if (list.children.length + hiddenUdpRules.length >= 100) return;
         const draft = {
             source: item.source,
             name: item.label || item.parameter || item.data_source_name || '',
@@ -724,6 +759,7 @@
             renderMeasurements(null, true);
             return;
         }
+        if (list.children.length + hiddenUdpRules.length >= 100) return;
         addRule(draft);
         const added = list.children[list.children.length - 1];
         renderMeasurements(added);
@@ -1703,7 +1739,7 @@
         }
         if (list.children.length + hiddenUdpRules.length < 250) {
             const rule = pendingMeasurement || { source: selectedSource };
-            if (selectedRow)
+            if (selectedRow && !pendingMeasurement)
                 for (const key of [
                     'name',
                     'parameter',

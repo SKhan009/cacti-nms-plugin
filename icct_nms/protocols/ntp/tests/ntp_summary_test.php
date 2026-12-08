@@ -56,21 +56,42 @@ if ($rangeGraph !== '/cacti/graph_image.php?local_graph_id=173&rra_id=0&graph_st
     throw new RuntimeException('The graph link did not preserve the archive window.');
 }
 
-foreach ([
-    ['offset_ms', 1.038, 'NTP server 1.038 ms ahead of Cacti'],
-    ['offset_ms', -2.435, 'NTP server 2.435 ms behind Cacti'],
-    ['offset_ms', 0.0, 'Less than 0.001 ms apart'],
-    ['synchronized', 1.0, 'Synchronized'],
-    ['synchronized', 0.0, 'Out of sync'],
-    ['synchronized', 0.5, 'Status varied in this interval'],
-    ['collection_ok', 0.0, 'Collection failed'],
-    ['stratum', 3.0, 'Stratum 3'],
-    ['jitter_ms', 2.992, '2.992 ms'],
-    ['jitter_ms', null, 'No reading recorded'],
-] as [$metric, $value, $expected]) {
-    $reading = ['value' => $value, 'last_recorded' => sprintf('%.3F ms', $value)];
-    if (icct_nms_ntp_graph_value_label($metric, $reading, true) !== $expected) {
-        throw new RuntimeException('Unexpected chart reading label for ' . $metric);
-    }
+$poll = icct_nms_ntp_poll_reading([
+    'status' => 'Synchronized',
+    'observed_at' => '2026-12-08 18:20:08',
+    'sample' => ['observed_epoch'=>1796734208.4, 'offset_ms'=>0.0, 'jitter_ms'=>2.992,
+        'synchronized'=>true, 'source_address'=>'192.0.2.1', 'duration_ms'=>45.0],
+    'context' => ['attempted_epoch'=>1796734207,'duration_ms'=>48.0],
+]);
+if ($poll['time'] !== 1796734207 || $poll['source'] !== '192.0.2.1' ||
+    $poll['values']['offset_ms'] !== 0.0 || $poll['values']['jitter_ms'] !== 2.992 ||
+    $poll['values']['synchronized'] !== 1 || $poll['values']['duration_ms'] !== 45.0 ||
+    $poll['values']['peer_delay_ms'] !== null || $poll['values']['age_seconds'] !== null) {
+    throw new RuntimeException('Poll readings must preserve the original time, numeric values and missing fields.');
 }
-echo "PASS: Inline graph labels explain direction, state, stratum and missing readings.\n";
+$failedPoll = icct_nms_ntp_poll_reading([
+    'status'=>'Unavailable', 'observed_at'=>'2026-12-08 18:25:05',
+    'sample'=>null, 'context'=>['duration_ms'=>5000],
+]);
+if ($failedPoll['time'] !== '2026-12-08 18:25:05' || $failedPoll['source'] !== null ||
+    $failedPoll['values']['collection_ok'] !== 0 || $failedPoll['values']['synchronized'] !== null ||
+    $failedPoll['values']['offset_ms'] !== null || $failedPoll['values']['age_seconds'] !== null ||
+    $failedPoll['values']['duration_ms'] !== 5000) {
+    throw new RuntimeException('Failed polls must retain unavailable measurements and recorded context.');
+}
+echo "PASS: Poll table preserves raw numeric observations, actual attempt times and missing readings.\n";
+
+require_once __DIR__ . '/../services/ntp_poll_alarms.php';
+$warning = ['enabled'=>true, 'condition'=>'above', 'minimum'=>null, 'maximum'=>5, 'severity'=>'Warning', 'name'=>'Jitter warning'];
+$critical = array_replace($warning, ['maximum'=>10, 'severity'=>'Critical', 'name'=>'Jitter critical']);
+$disabled = array_replace($critical, ['enabled'=>false, 'maximum'=>0, 'name'=>'Disabled alarm']);
+$syncAlarm = array_replace($warning, ['condition'=>'equals', 'maximum'=>0, 'name'=>'Time source unsynchronized']);
+$alarmRules = ['jitter_ms'=>[$warning,$critical,$disabled], 'synchronized'=>[$syncAlarm]];
+$alarms = icct_nms_ntp_poll_alarm_matches(['jitter_ms'=>12, 'synchronized'=>0], $alarmRules);
+if (($alarms['jitter_ms'] ?? null) !== ['severity'=>'Critical','rule'=>'Jitter critical'] ||
+    ($alarms['synchronized'] ?? null) !== ['severity'=>'Warning','rule'=>'Time source unsynchronized'] ||
+    icct_nms_ntp_poll_alarm_matches(['jitter_ms'=>5, 'synchronized'=>1], $alarmRules) ||
+    icct_nms_ntp_poll_alarm_matches([], $alarmRules)) {
+    throw new RuntimeException('Historical poll highlighting lost severity priority or flagged a missing, disabled or in-range reading.');
+}
+echo "PASS: NTP poll highlights use the highest enabled severity and preserve unknowns.\n";

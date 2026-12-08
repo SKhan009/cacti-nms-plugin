@@ -99,9 +99,9 @@
                             id="fault-mib-presets"
                             aria-label="Select MIB fault presets"></div>
                     </section>
-                    <p
-                        id="fault-alarm-empty"
-                        hidden>Select a graph data source or SNMP OID to configure thresholds.</p>
+                    <?php if (!isset($typeAlarms)): ?>
+                        <p id="fault-alarm-empty" hidden>Select a graph data source or SNMP OID to configure thresholds.</p>
+                    <?php endif; ?>
                     <div id="fault-rule-list"></div>
                 </div>
             </div>

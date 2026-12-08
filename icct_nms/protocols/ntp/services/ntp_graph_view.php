@@ -115,7 +115,6 @@ function icct_nms_ntp_graph_readings(int $id, string $range): array
         $readings[$metric] = [
             'graph_id' => $series['graph_id'],
             'graph_url' => icct_nms_ntp_graph_image_url($series['graph_id'], $start, $end),
-            'value' => $lastInRange === null ? null : $points[$lastInRange],
             'last_recorded' => $lastInRange === null ? 'Unavailable' : $format($points[$lastInRange]),
             'recorded_at' => icct_nms_ntp_report_time($lastInRange),
             'minimum' => $points ? $format(min($points)) : '—',
@@ -124,32 +123,6 @@ function icct_nms_ntp_graph_readings(int $id, string $range): array
         ];
     }
     return $readings;
-}
-
-/** Explain the last archived value without turning a missing or averaged state into a success. */
-function icct_nms_ntp_graph_value_label(string $metric, array $reading, bool $direct): string
-{
-    $value = $reading['value'];
-    if ($value === null) {
-        return 'No reading recorded';
-    }
-    if ($metric === 'synchronized' || $metric === 'collection_ok') {
-        if ($value > 0 && $value < 1) {
-            return 'Status varied in this interval';
-        }
-        return $metric === 'synchronized'
-            ? ($value === 1.0 ? 'Synchronized' : 'Out of sync')
-            : ($value === 1.0 ? 'Reading received' : 'Collection failed');
-    }
-    if ($metric === 'stratum' && floor($value) === $value) {
-        return 'Stratum ' . (int) $value;
-    }
-    if ($metric === 'offset_ms' && $direct) {
-        $difference = round(abs($value), 3);
-        return $difference === 0.0 ? 'Less than 0.001 ms apart'
-            : sprintf('NTP server %.3F ms %s Cacti', $difference, $value > 0 ? 'ahead of' : 'behind');
-    }
-    return $reading['last_recorded'];
 }
 
 function icct_nms_ntp_graph_page_url(int $graphId): string

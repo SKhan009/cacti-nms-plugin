@@ -113,3 +113,32 @@ assert.deepEqual([...typeContext.associated()],[1,2,4],'Removing jitter drops it
 delete selectedGraphs.ntp;
 assert.deepEqual([...typeContext.associated()],[1,4],'Removing NTP excludes its graph alarms even if its graph appeared in the Device Rule');
 console.log('PASS: Device Type alarms follow the selected NTP and NetFlow graph templates.');
+
+const countStart = source.indexOf('    function graphAlarmKey(');
+const countEnd = source.indexOf('    function renderAlarmList(', countStart);
+vm.runInContext(source.slice(countStart, countEnd) +
+    ';this.graphKey=graphAlarmKey;this.countAlarm=countGraphAlarm;this.showAlarmCount=showGraphAlarmCount;', typeContext);
+const graphCounts = new Map();
+const bandwidth = typeContext.graphKey(4, 41);
+const baseline = typeContext.graphKey(5, 41);
+let highlighted = false;
+const alarmBadge = {
+    classList:{toggle:(name, value)=>{ assert.equal(name,'has-rules'); highlighted=value; }},
+    setAttribute:(name,value)=>{ assert.equal(name,'aria-label'); assert.equal(value,alarmBadge.title); },
+};
+typeContext.countAlarm(graphCounts, bandwidth, false);
+typeContext.countAlarm(graphCounts, bandwidth, false);
+typeContext.countAlarm(graphCounts, baseline, true);
+typeContext.showAlarmCount(alarmBadge,graphCounts.get(bandwidth));
+assert.equal(alarmBadge.textContent,'2');
+assert.equal(alarmBadge.title,'2 linked alarms · 0 enabled');
+assert.equal(highlighted,false,'Available presets must show their count without implying an enabled alarm');
+typeContext.countAlarm(graphCounts, bandwidth, true);
+typeContext.showAlarmCount(alarmBadge,graphCounts.get(bandwidth));
+assert.equal(alarmBadge.textContent,'3');
+assert.equal(alarmBadge.title,'3 linked alarms · 1 enabled');
+assert.equal(highlighted,true);
+typeContext.showAlarmCount(alarmBadge,graphCounts.get('missing'));
+assert.equal(alarmBadge.textContent,'0');
+assert.equal(highlighted,false);
+console.log('PASS: data-source badges count exact graph associations and highlight enabled rules only.');

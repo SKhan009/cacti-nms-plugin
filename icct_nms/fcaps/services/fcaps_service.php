@@ -661,6 +661,24 @@ function icct_nms_fault_state($rule, $value)
     }
     return $alarm ? $rule['severity'] : 'Normal';
 }
+/** Evaluate recorded values against enabled thresholds without creating alarm events. */
+function icct_nms_fault_threshold_matches(array $values, array $rulesByMetric): array
+{
+    require_once __DIR__ . '/../../shared/services/presentation.php';
+    $priority = array_flip(array_keys(icct_nms_severity_colors()));
+    $matches = [];
+    foreach ($rulesByMetric as $metric => $rules) {
+        foreach ($rules as $rule) {
+            $severity = icct_nms_fault_state($rule, $values[$metric] ?? null);
+            if (!isset($priority[$severity])) continue;
+            if (!isset($matches[$metric]) || $priority[$severity] < $priority[$matches[$metric]['severity']]) {
+                $matches[$metric] = ['severity' => $severity, 'rule' => $rule['name']];
+            }
+        }
+    }
+    return $matches;
+}
+
 function icct_backend_collect_faults()
 {
     global $config;

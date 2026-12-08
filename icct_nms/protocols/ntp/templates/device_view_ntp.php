@@ -8,7 +8,7 @@ require __DIR__ . '/../../../inventory/templates/device_record_pager.php';
 $ntpAssignment = icct_nms_ntp_assignment($id);
 $ntpCurrent = icct_nms_ntp_latest($id);
 $ntpTabs = [
-    'graph_readings' => 'NTP Graphs',
+    'graph_readings' => 'NTP Readings',
     'alarms' => 'NTP Alarms',
     'history' => 'Observation History',
 ];

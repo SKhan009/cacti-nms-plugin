@@ -13,7 +13,7 @@ const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf
     const reportViews = ['hosts','protocols','applications','conversations','overuse'];
     const exportContext = {...queryContext, reportViews, applied:new Map(['records','anomalies',...reportViews].map(view=>[view,new URLSearchParams('hours=24')])),
         section:{querySelector:selector => links[selector] ||= {}}};
-    vm.runInNewContext(slice('    function updateInterfaceExports()', '    updateInterfaceExports();\n    document.querySelector'), exportContext);
+    vm.runInNewContext(slice('    function updateInterfaceExports()', '    updateInterfaceExports();\n    section.querySelectorAll'), exportContext);
     exportContext.updateInterfaceExports();
     for (const link of Object.values(links)) {
         const url = new URL(link.href, 'https://cacti.test');
@@ -25,14 +25,21 @@ const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf
         let result, requested;
         const status = {};
         const context = {AbortController, setTimeout, clearTimeout, activeView, page: 2, busy: false, pending: false, feedback: {},
+            archivePages: new Map([['overview', 1], ['overuse', 1]]),
+            reportPages: new Map([['hosts', {hosts: 2, destinations: 3}], ['anomalies', {events: 2}]]),
             applied: new Map([[activeView, new URLSearchParams('hours=24')]]),
-            document: {querySelector: () => ({value:'10'})}, section: {querySelector: () => status},
+            document: {querySelector: () => ({value:'10'})}, section: {querySelector: () => ({querySelector: () => status})},
             filterQuery: q => new URLSearchParams(q), render: data => {result = data;},
             fetch: async url => {requested = new URL(url, 'https://cacti.test');return {ok:true, redirected:false, headers:{get:()=> 'application/json'}, json: async()=>({live_readings:{observed_epoch:123}})};}};
         vm.runInNewContext(slice('    async function load()', '    function applyFilters'), context);
         await context.load();
         assert.equal(requested.searchParams.get('live'), '1', activeView + ' requests current report');
         assert.equal(result.live_readings.observed_epoch, 123);
+        if (activeView === 'hosts') {
+            assert.equal(requested.searchParams.get('hosts_page'), '2');
+            assert.equal(requested.searchParams.get('destinations_page'), '3');
+        }
+        if (activeView === 'anomalies') assert.equal(requested.searchParams.get('events_page'), '2');
         result = undefined;
         context.fetch = async () => {
             context.applied.set(activeView, new URLSearchParams('hours=1'));
