@@ -93,7 +93,7 @@
                         class="fault-saved-alarms"
                         id="fault-mib-preset-section"
                         hidden>
-                        <h3>MIB Fault Presets <?php $ntpHelpText = 'Select saved MIB fault presets associated with this device. Each preset retains its native Cacti data source. Clear a selection to disable its rule or use Edit thresholds to change it.';
+                        <h3><span data-fault-preset-title>MIB Fault Presets</span> <?php $ntpHelpText = 'Select saved MIB fault presets associated with this device. Each preset retains its native Cacti data source. Clear a selection to disable its rule or use Edit thresholds to change it.';
                         require __DIR__ . '/../../protocols/ntp/templates/help.php'; ?></h3>
                         <div
                             id="fault-mib-presets"

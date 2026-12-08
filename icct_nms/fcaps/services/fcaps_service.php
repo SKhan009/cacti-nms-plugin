@@ -24,7 +24,7 @@ function icct_nms_fault_input_protocol(array $input): string
 function icct_nms_fault_catalogue()
 {
     $rows = db_fetch_assoc(
-        'SELECT DISTINCT gt.id AS template_id,gt.name AS template_name,dtr.id AS ' .
+        'SELECT DISTINCT gt.id AS template_id,gt.hash AS template_hash,gt.name AS template_name,dtr.id AS ' .
             'metric_id,dtr.data_template_id,dtr.data_source_name,dtr.rrd_minimum,dtr.rrd_maximum,' .
             'dt.name AS data_template_name,di.id AS data_input_id,di.name AS data_input_name,di.type_id AS input_type,di.input_string ' .
             'FROM graph_templates gt JOIN graph_templates_item gti ON gti.graph_template_id=gt.id ' .
@@ -239,7 +239,7 @@ function icct_nms_fault_parameters($id)
     }
     return $out;
 }
-/** Native MIB fault presets are scoped to graph associations on this device. */
+/** Graph alarm presets are scoped to the device unless the Device Type editor supplies its own selection. */
 function icct_nms_fault_presets($id, bool $allTemplates = false)
 {
     $query = "SELECT DISTINCT m.meta_value FROM graph_templates gt JOIN plugin_icct_nms_meta m

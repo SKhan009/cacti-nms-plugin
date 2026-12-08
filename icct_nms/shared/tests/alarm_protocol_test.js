@@ -89,3 +89,27 @@ assert.equal(sourcePicker.options.some(o=>o.value==='netflow'),false);
 assert.equal(sourcePicker.options.find(o=>o.value==='rrd:netflow').textContent,'NetFlow / IPFIX (50)');
 assert.equal(sourcePicker.options.find(o=>o.value==='trap').textContent,'SNMP — Traps / Informs (2)');
 assert.equal(sourcePicker.options.find(o=>o.value==='rrd:ntp').textContent,'NTP (0)');
+
+const associationStart = source.indexOf('    function associated()');
+const associationEnd = source.indexOf('    const parameters =', associationStart);
+const selectedGraphs = {ntp:['offset','jitter'],netflow:['bandwidth']};
+const typeContext = {
+    templateLinks:{graphs:{4:[1,2,5]},saved:4},
+    protocolGraphIds:new Map([[2,'ntp'],[3,'ntp'],[4,'netflow'],[5,'netflow']]),
+    protocolGraphHashes:new Map([['ntp|offset',2],['ntp|jitter',3],['netflow|bandwidth',4]]),
+    document:{querySelector:()=>null},
+    typeProtocolPanel:{querySelector(selector) {
+        const protocol = selector.includes('#protocol-ntp') ? 'ntp' : 'netflow';
+        return selectedGraphs[protocol] && {
+            querySelector:()=>({value:JSON.stringify({graphs:selectedGraphs[protocol]})}),
+        };
+    }},
+};
+vm.createContext(typeContext);
+vm.runInContext(source.slice(associationStart,associationEnd)+';this.associated=associated;',typeContext);
+assert.deepEqual([...typeContext.associated()],[1,2,3,4],'Use the live NTP and NetFlow selections alongside ordinary Device Rule graphs');
+selectedGraphs.ntp=['offset'];
+assert.deepEqual([...typeContext.associated()],[1,2,4],'Removing jitter drops it from the allowed set immediately');
+delete selectedGraphs.ntp;
+assert.deepEqual([...typeContext.associated()],[1,4],'Removing NTP excludes its graph alarms even if its graph appeared in the Device Rule');
+console.log('PASS: Device Type alarms follow the selected NTP and NetFlow graph templates.');
