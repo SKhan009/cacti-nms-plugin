@@ -109,14 +109,7 @@ function icct_nms_syslog_device_created($host)
             require_once __DIR__ . '/../../../shared/services/bootstrap.php';
             icct_nms_backend();
             require_once __DIR__ . '/../../../inventory/discovery/services/automation_onboarding.php';
-            // The worker registers its PID with Cacti. Console imports still have their discovery row.
-            $networkId = PHP_SAPI === 'cli' ? (int) db_fetch_cell_prepared(
-                'SELECT network_id FROM automation_processes WHERE pid=? AND poller_id=? LIMIT 1',
-                [getmypid(), (int) $host['poller_id']]
-            ) : 0;
-            if (!$networkId) {
-                $networkId = (int) db_fetch_cell_prepared('SELECT d.network_id FROM automation_devices d JOIN automation_networks n ON n.id=d.network_id WHERE d.ip=? AND n.poller_id=? ORDER BY d.id DESC LIMIT 1', [$host['hostname'], (int) $host['poller_id']]);
-            }
+            $networkId = icct_nms_native_onboarding_network($host);
             icct_nms_automation_host_created($host, $networkId);
         } catch (Throwable $error) {
             cacti_log('Automation onboarding failed for host ' . (int) $host['id'] . ': ' . $error->getMessage(), false, 'ICCT NMS');

@@ -24,6 +24,47 @@ function icct_nms_onboarding_insert_meta(string $key, $value): void
          ON DUPLICATE KEY UPDATE meta_key=VALUES(meta_key)', [$key, $value]);
 }
 
+/** Native discovery may attach a template before the selected network preset is saved. */
+function icct_nms_native_onboarding_network(array $host): int
+{
+    $network = PHP_SAPI === 'cli' ? (int) db_fetch_cell_prepared(
+        'SELECT network_id FROM automation_processes WHERE pid=? AND poller_id=? LIMIT 1',
+        [getmypid(), (int) $host['poller_id']],
+    ) : 0;
+    return $network ?: (int) db_fetch_cell_prepared(
+        'SELECT d.network_id FROM automation_devices d JOIN automation_networks n ON n.id=d.network_id
+         WHERE d.ip=? AND n.poller_id=? ORDER BY d.id DESC LIMIT 1',
+        [$host['hostname'], (int) $host['poller_id']],
+    );
+}
+
+function icct_nms_defer_protocol_hooks(array $protocols, callable $apply)
+{
+    $previous = $GLOBALS['icct_nms_deferred_protocol_hooks'] ?? [];
+    $GLOBALS['icct_nms_deferred_protocol_hooks'] = array_unique(array_merge($previous, $protocols));
+    try {
+        return $apply();
+    } finally {
+        $GLOBALS['icct_nms_deferred_protocol_hooks'] = $previous;
+    }
+}
+
+/** Do not activate global protocol defaults ahead of network or Device Type onboarding. */
+function icct_nms_protocol_hook_deferred(int $id, string $protocol): bool
+{
+    if (in_array($protocol, $GLOBALS['icct_nms_deferred_protocol_hooks'] ?? [], true)) return true;
+    $stack = array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'function');
+    if (!in_array('automation_add_device', $stack, true) ||
+        in_array('icct_nms_automation_apply_defaults', $stack, true)) return false;
+    $host = db_fetch_row_prepared('SELECT hostname,poller_id FROM host WHERE id=?', [$id]);
+    if (!$host) return false;
+    $network = icct_nms_native_onboarding_network($host);
+    if (!$network) return false;
+    require_once __DIR__ . '/automation_onboarding.php';
+    [$type] = icct_nms_automation_defaults($network);
+    return $type !== [];
+}
+
 /** Explicit removal is a device override too; do not re-add it on the next wizard load. */
 function icct_nms_removed_protocols(int $id): array
 {

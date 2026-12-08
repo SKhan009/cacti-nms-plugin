@@ -5,6 +5,27 @@ const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../../protocols/netflow/js/netflow-view.js'), 'utf8');
 const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
 (async () => {
+    const statisticsContext = {};
+    vm.runInNewContext(slice('    const numeric = ', '    const number = ') +
+        slice('    function flowStatistics(', '    function renderFlowStatistics('), statisticsContext);
+    const totals = {flows: '100', packets: '200', bytes: '3700'};
+    const flow = {first_epoch: '1796741211', last_epoch: '1796741251', packets: '5', bytes: '925'};
+    const statistics = statisticsContext.flowStatistics(flow, totals);
+    assert.deepEqual({...statistics}, {
+        duration: 40, packetsPerSecond: 0.125, bitsPerSecond: 185, bytesPerPacket: 185,
+        flowShare: 1, packetShare: 2.5, byteShare: 25,
+    });
+    const instant = statisticsContext.flowStatistics({...flow, last_epoch: flow.first_epoch}, totals);
+    assert.equal(instant.duration, 0);
+    assert.equal(instant.packetsPerSecond, null);
+    assert.equal(instant.bitsPerSecond, null);
+    const unknown = statisticsContext.flowStatistics({...flow, first_epoch: '', bytes: '', packets: '0'}, {flows: 0});
+    assert.equal(unknown.duration, null);
+    assert.equal(unknown.bytesPerPacket, null);
+    assert.equal(unknown.flowShare, null);
+    assert.equal(unknown.byteShare, null);
+    console.log('PASS: flow statistics use observed duration, exact counters, filtered totals and unavailable rate handling.');
+
     const queryContext = {URLSearchParams, forms:[{dataset:{deviceId:'7'}}]};
     vm.runInNewContext(slice('    function filterQuery(', '    async function load()'), queryContext);
     const selectedQuery = queryContext.filterQuery(new URLSearchParams('hours=24'));
@@ -26,7 +47,7 @@ const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf
         const status = {};
         const context = {AbortController, setTimeout, clearTimeout, activeView, page: 2, busy: false, pending: false, feedback: {},
             archivePages: new Map([['overview', 1], ['overuse', 1]]),
-            reportPages: new Map([['hosts', {hosts: 2, destinations: 3}], ['anomalies', {events: 2}]]),
+            reportPages: new Map([['hosts', {hosts: 2}], ['anomalies', {events: 2}]]),
             applied: new Map([[activeView, new URLSearchParams('hours=24')]]),
             document: {querySelector: () => ({value:'10'})}, section: {querySelector: () => ({querySelector: () => status})},
             filterQuery: q => new URLSearchParams(q), render: data => {result = data;},
@@ -37,7 +58,7 @@ const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf
         assert.equal(result.live_readings.observed_epoch, 123);
         if (activeView === 'hosts') {
             assert.equal(requested.searchParams.get('hosts_page'), '2');
-            assert.equal(requested.searchParams.get('destinations_page'), '3');
+            assert.equal(requested.searchParams.has('destinations_page'), false);
         }
         if (activeView === 'anomalies') assert.equal(requested.searchParams.get('events_page'), '2');
         result = undefined;

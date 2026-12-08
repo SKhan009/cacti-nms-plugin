@@ -112,6 +112,18 @@
                                 <input type="text" name="application" maxlength="120" autocomplete="off">
                             </label>
                         <?php endif; ?>
+                        <?php if ($key === 'records'): ?>
+                            <label class="field">
+                                <span data-field-help="Find records with an interface the exporter omitted or an index absent from the latest verified device inventory.">Interface coverage</span>
+                                <span class="select-wrap">
+                                    <select name="interface_coverage">
+                                        <option value="">All records</option>
+                                        <option value="missing">Interface not reported</option>
+                                        <option value="unmatched">Index not in inventory</option>
+                                    </select>
+                                </span>
+                            </label>
+                        <?php endif; ?>
                         <?php if (in_array($key, ['hosts', 'protocols', 'applications', 'conversations', 'anomalies'], true)): ?>
                             <label class="field">
                                 <span data-field-help="Choose how many matching entries are shown on each page.">Rows per page</span>
@@ -184,12 +196,12 @@
                             <button class="pagination-control" type="button" data-archive-direction="1" aria-label="Next readings page">›</button>
                         </div>
                     <?php elseif (in_array($key, ['hosts', 'protocols', 'applications', 'conversations'], true)): ?>
-                        <h3 data-field-help="Groups matching flow records and ranks the entries by total bytes. The CSV includes every matching entry."><?= icct_nms_h($label) ?></h3>
+                        <h3 data-field-help="Ranks matching flow records by total bytes. Colored counts show exporter interface gaps, unmatched indexes, or configured indicator matches."><?= icct_nms_h($label) ?></h3>
                         <div
                             class="netflow-rankings"
                             id="netflow-rankings-<?= $key ?>"></div>
                     <?php elseif ($key === 'records'): ?>
-                        <h3 data-field-help="Each row shows one stored flow. The Application column indicates how the application was identified when that information is available.">Traffic Records</h3>
+                        <h3 data-field-help="Each row shows one stored flow. Color marks interface coverage issues or an endpoint that matches a configured indicator.">Traffic Records</h3>
                         <div class="device-record-list" id="netflow-records"></div>
                         <footer class="inventory-pagination">
                             <label><span data-field-help="Choose how many individual flow records to display on each page.">Items per page</span>

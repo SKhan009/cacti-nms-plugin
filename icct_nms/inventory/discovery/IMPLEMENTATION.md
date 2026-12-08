@@ -1,5 +1,7 @@
 # Discovery and dashboard delivery audit
 
+[Protocol monitoring roadmap for current discovery and Add/Edit Device integration](../../protocols/MONITORING_ROADMAP.md).
+
 Goal: implement BLR.pdf 5.3.2.1–5.3.2.2 and 5.3.5.3, retaining native Cacti ownership and existing data.
 
 ## Acceptance requirements

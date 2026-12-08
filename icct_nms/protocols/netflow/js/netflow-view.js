@@ -76,6 +76,14 @@
         if (small) td.append(make('small', small));
         return td;
     }
+    function markReading(element, severity, explanation, focusable = true) {
+        element.classList.add('netflow-reading-severity');
+        element.dataset.netflowSeverity = severity;
+        element.dataset.tooltip = explanation;
+        if (focusable) element.tabIndex = 0;
+        return element;
+    }
+
     function timeCell(first, last) {
         const td = make('td');
         td.dataset.tooltip = 'Detected ' + date(first) + ' · Updated ' + date(last);
@@ -163,11 +171,7 @@
                 const reading = cell(text);
                 const alarm = row.alarms?.[metric];
                 if (alarm) {
-                    const highlight = make('span', text, 'netflow-reading-severity');
-                    highlight.dataset.netflowSeverity = alarm.severity;
-                    highlight.dataset.tooltip = alarm.severity + ' · ' + alarm.rule;
-                    highlight.tabIndex = 0;
-                    reading.replaceChildren(highlight);
+                    reading.replaceChildren(markReading(make('span', text), alarm.severity, alarm.severity + ' · ' + alarm.rule));
                 }
                 tr.append(reading);
             }
@@ -216,123 +220,260 @@
         const rankings = document.querySelector('#netflow-rankings-' + activeView);
         rankings.replaceChildren();
         const seconds = Math.max(1, data.range[1] - data.range[0]);
-        for (const [key, label] of [
-            ['hosts', 'Top source talkers'],
-            ['destinations', 'Top destination talkers'],
-            ['protocols', 'Protocols'],
-            ['applications', 'Applications'],
-            ['conversations', 'Conversations'],
-        ].filter(([key]) => key === activeView || (activeView === 'hosts' && key === 'destinations'))) {
-            const panel = make('div', '', 'netflow-ranking'),
-                table = make('table', '', 'site-table'),
-                head = make('thead'),
-                hr = make('tr'),
-                body = make('tbody');
-            const groupHelp = {
-                hosts: 'Source IP addresses ordered by total bytes sent.',
-                destinations: 'Destination IP addresses ordered by total bytes received.',
-                protocols: 'IP protocol recorded by the exporter. Other protocols are shown by number.',
-                applications: 'Reported application name and how it was identified. Service-port names are inferred.',
-                conversations: 'Source and destination endpoints grouped by IP address, port, and protocol.',
-            };
-            hr.append(
-                columnHeading(label, groupHelp[key]),
-                columnHeading('Bytes', 'Total bytes reported for this entry in the selected traffic.'),
-                columnHeading('Packets', 'Total packets reported for this entry in the selected traffic.'),
-                columnHeading('Flows', 'Number of exported flow records in this entry.'),
-                columnHeading('Average Mbps', 'Total bits for this entry divided by the full report duration, in megabits per second.'),
-                columnHeading('Traffic share', 'Percentage of bytes in all traffic matching the filters, across every page.'),
-            );
-            head.append(hr);
-            for (const r of data.rankings[key]) {
-                const tr = make('tr');
-                const labelCell = cell(key === 'protocols' ? proto(r.label) : r.label),
-                    bar = make('span', '', 'netflow-bar');
-                bar.setAttribute('aria-hidden', 'true');
-                bar.style.width =
-                    (100 * Number(r.bytes)) / Math.max(1, Number(data.totals.bytes)) +
-                    '%';
-                labelCell.append(bar);
-                tr.append(labelCell, cell(bytes(r.bytes)), cell(number(r.packets)), cell(number(r.flows)),
-                    cell((Number(r.bytes) * 8 / seconds / 1000000).toLocaleString('en-IN', {maximumFractionDigits: 6})),
-                    cell((100 * Number(r.bytes) / Math.max(1, Number(data.totals.bytes))).toFixed(2) + '%'));
-                body.append(tr);
-            }
-            if (!body.children.length) {
-                const tr = make('tr'),
-                    td = cell('No exported flows match the selected filters.');
-                td.colSpan = 6;
-                tr.append(td);
-                body.append(tr);
-            }
-            table.append(head, body);
-            panel.append(table);
-            renderReportPager(panel, key, label, data.ranking_pages?.[key], data.rankings[key].length);
-            rankings.append(panel);
+        const key = activeView;
+        const talkers = key === 'hosts';
+        const label = {hosts: 'Top talkers', protocols: 'Protocols', applications: 'Applications',
+            conversations: 'Conversations'}[key];
+        const panel = make('div', '', 'netflow-ranking'),
+            table = make('table', '', 'site-table'),
+            head = make('thead'),
+            hr = make('tr'),
+            body = make('tbody');
+        const groupHelp = {
+            hosts: 'IP addresses ranked by bytes in each role. An address can appear as both a source and a destination.',
+            protocols: 'IP protocol recorded by the exporter. Other protocols are shown by number.',
+            applications: 'Reported application name and how it was identified. Service-port names are inferred.',
+            conversations: 'Source and destination endpoints grouped by IP address, port, and protocol.',
+        };
+        const checks = [
+            ['interface_gaps', 'Interface gaps', 'Warning', 'Flows with an input or output interface the exporter did not report.'],
+        ];
+        if (data.ranking_checks?.unmatched_interfaces) {
+            checks.push(['unmatched_interfaces', 'Unmatched indexes', 'Major', 'Flows with a reported interface index absent from the current device inventory.']);
         }
+        if (data.ranking_checks?.indicator_matches) {
+            checks.push(['indicator_matches', 'Indicator matches', 'Major', 'Flows with a source or destination IP that matches a configured indicator.']);
+        }
+        hr.append(
+            columnHeading(talkers ? 'IP address' : label, groupHelp[key]),
+            ...(talkers ? [
+                columnHeading('Role', 'Source sent the traffic. Destination received it.'),
+                columnHeading('Last seen', 'Date and time when the latest matching flow for this address and role ended.'),
+            ] : []),
+            columnHeading('Bytes', 'Total bytes reported for this entry in the selected traffic.'),
+            columnHeading('Packets', 'Total packets reported for this entry in the selected traffic.'),
+            columnHeading('Flows', 'Number of exported flow records in this entry.'),
+            columnHeading('Average Mbps', 'Total bits for this entry divided by the full report duration, in megabits per second.'),
+            columnHeading('Traffic share', talkers
+                ? 'Share of the filtered byte total for this role. Source and destination shares each use the same total.'
+                : 'Percentage of bytes in all traffic matching the filters, across every page.'),
+            ...checks.map(([, label, , help]) => columnHeading(label, help)),
+        );
+        head.append(hr);
+        for (const r of data.rankings[key]) {
+            const tr = make('tr');
+            const labelCell = cell(key === 'protocols' ? proto(r.label) : r.label),
+                bar = make('span', '', 'netflow-bar');
+            bar.setAttribute('aria-hidden', 'true');
+            bar.style.width =
+                (100 * Number(r.bytes)) / Math.max(1, Number(data.totals.bytes)) +
+                '%';
+            labelCell.append(bar);
+            tr.append(labelCell);
+            if (talkers) {
+                const seen = make('td', '', 'netflow-talker-time');
+                for (const part of dateParts(r.last_epoch).filter(Boolean)) seen.append(make('div', part));
+                tr.append(cell(r.talker_role), seen);
+            }
+            tr.append(cell(bytes(r.bytes)), cell(number(r.packets)), cell(number(r.flows)),
+                cell((Number(r.bytes) * 8 / seconds / 1000000).toLocaleString('en-IN', {maximumFractionDigits: 6})),
+                cell((100 * Number(r.bytes) / Math.max(1, Number(data.totals.bytes))).toFixed(2) + '%'));
+            for (const [field, , severity, help] of checks) {
+                const reading = cell('');
+                const value = make('span', number(r[field]));
+                if (Number(r[field]) > 0) markReading(value, severity, help);
+                reading.append(value);
+                tr.append(reading);
+            }
+            body.append(tr);
+        }
+        if (!body.children.length) {
+            const tr = make('tr'),
+                td = cell('No exported flows match the selected filters.');
+            td.colSpan = (talkers ? 8 : 6) + checks.length;
+            tr.append(td);
+            body.append(tr);
+        }
+        table.append(head, body);
+        panel.append(table);
+        renderReportPager(panel, key, label, data.ranking_pages?.[key], data.rankings[key].length);
+        rankings.append(panel);
     }
+    function recordInterface(value, inventory) {
+        const index = Number(value);
+        if (!Number.isInteger(index) || index <= 0) {
+            return {label: 'Not reported', state: 'missing', help: 'The exporter did not supply an interface index.'};
+        }
+        if (Object.hasOwn(inventory.names, index)) {
+            const name = inventory.names[index];
+            return {label: name ? name + ' (#' + index + ')' : 'Index ' + index};
+        }
+        return inventory.verified
+            ? {label: 'Index ' + index + ' · Not in inventory', state: 'unmatched',
+                help: 'The exporter reported this index, but it is absent from the latest verified device inventory.'}
+            : {label: 'Index ' + index + ' · Unverified', help: 'A current device interface inventory is unavailable.'};
+    }
+
+    const formatFlowCount = (value) => /^\d+$/.test(String(value)) ? BigInt(value).toLocaleString('en-IN') : '—';
+
+    function flowStatistics(record, totals) {
+        const first = numeric(record.first_epoch), last = numeric(record.last_epoch);
+        const duration = first !== null && first > 0 && last !== null && last >= first ? last - first : null;
+        const packetCount = numeric(record.packets), byteCount = numeric(record.bytes);
+        const divide = (value, total) => value !== null && value >= 0 && total !== null && total > 0 ? value / total : null;
+        const share = (value, total) => {
+            const fraction = divide(value, numeric(total));
+            return fraction === null ? null : fraction * 100;
+        };
+        return {
+            duration,
+            packetsPerSecond: divide(packetCount, duration),
+            bitsPerSecond: divide(byteCount === null ? null : byteCount * 8, duration),
+            bytesPerPacket: divide(byteCount, packetCount),
+            flowShare: share(1, totals.flows),
+            packetShare: share(packetCount, totals.packets),
+            byteShare: share(byteCount, totals.bytes),
+        };
+    }
+
+    function renderFlowStatistics(record, totals) {
+        const stats = flowStatistics(record, totals);
+        const format = (value) => {
+            if (value === null) return '—';
+            if (value > 0 && value < 0.000001) return '<0.000001';
+            return value.toLocaleString('en-IN', {maximumFractionDigits: 6});
+        };
+        const share = (value) => value === null ? '—' : format(value) + '% of filtered traffic';
+        const fields = [
+            ['First seen', 'When the exporter first observed this flow.', date(record.first_epoch)],
+            ['Last seen', 'When the exporter last observed this flow.', date(record.last_epoch)],
+            ['Duration', 'Time from first seen to last seen, in seconds.', stats.duration === null ? '—' : format(stats.duration) + ' s'],
+            ['Protocol', 'The IP protocol reported by the exporter.', proto(record.protocol)],
+            ['Source', 'Source IP and port as reported by the exporter.', endpoint(record.src_addr, record.src_port)],
+            ['Destination', 'Destination IP and port as reported by the exporter.', endpoint(record.dst_addr, record.dst_port)],
+            ['Flows', 'One exported record. The percentage uses all flow records matching the applied filters.', '1', share(stats.flowShare)],
+            ['Packets', 'Reported packet count and its share of packets in all filtered records.', formatFlowCount(record.packets), share(stats.packetShare)],
+            ['Bytes', 'Reported byte count and its share of bytes in all filtered records.', formatFlowCount(record.bytes), share(stats.byteShare)],
+            ['Packets/s', 'Packets divided by the flow duration. A zero or unknown duration has no rate.', format(stats.packetsPerSecond)],
+            ['Bits/s', 'Bytes multiplied by eight and divided by the flow duration. A zero or unknown duration has no rate.', format(stats.bitsPerSecond)],
+            ['Bytes/packet', 'Bytes divided by the reported packet count. A zero or unknown packet count has no average.', format(stats.bytesPerPacket)],
+        ];
+        const wrap = make('div', '', 'netflow-flow-statistics');
+        wrap.tabIndex = 0;
+        wrap.setAttribute('role', 'region');
+        wrap.setAttribute('aria-label', 'Flow statistics table');
+        const table = make('table', '', 'site-table');
+        const head = make('thead'), headings = make('tr'), body = make('tbody'), row = make('tr');
+        for (const [label, help, value, note] of fields) {
+            headings.append(columnHeading(label, help));
+            row.append(cell(value, note));
+        }
+        head.append(headings);
+        body.append(row);
+        table.append(head, body);
+        wrap.append(table);
+        return wrap;
+    }
+
     function renderRecords(data) {
         const records = document.querySelector('#netflow-records');
-        const open = new Set([...records.querySelectorAll('details[open]')].map((item) => item.dataset.recordId));
-        const rawSelected = new Set([...records.querySelectorAll('[data-raw-tab][aria-selected="true"]')].map((tab) => tab.dataset.rawTab));
+        const open = new Set([...records.querySelectorAll('details[data-record-id][open]')].map(item => item.dataset.recordId));
+        const statisticsSelected = new Set([...records.querySelectorAll('[data-statistics-tab][aria-selected="true"]')]
+            .map(tab => tab.dataset.statisticsTab));
+        const openJson = new Set([...records.querySelectorAll('[data-flow-json][open]')].map(item => item.dataset.flowJson));
         records.replaceChildren();
+        const inventory = {names: {}, verified: false, ...data.record_interfaces};
         for (const r of data.rows) {
             const id = String(r.id), item = make('details', '', 'device-record-item');
             item.dataset.recordId = id;
             item.name = 'netflow-history-records';
             item.open = open.has(id);
             const heading = make('summary');
-            for (const [label, value] of [
+            const input = recordInterface(r.input_if, inventory);
+            const output = recordInterface(r.output_if, inventory);
+            const indicators = data.record_indicators?.[id] ?? [];
+            const indicatorHelp = 'This IP matches an indicator configured for this exporter.';
+            for (const [label, value, indicator] of [
                 ['Last seen', date(r.last_epoch)],
-                ['Source', endpoint(r.src_addr, r.src_port)],
-                ['Destination', endpoint(r.dst_addr, r.dst_port)],
+                ['Source', endpoint(r.src_addr, r.src_port), indicators.includes('src_addr')],
+                ['Destination', endpoint(r.dst_addr, r.dst_port), indicators.includes('dst_addr')],
                 ['Traffic', bytes(r.bytes)],
             ]) {
                 const field = make('span');
-                field.append(make('small', label), make('span', value));
+                const reading = make('span', value);
+                if (indicator) {
+                    markReading(reading, 'Major', indicatorHelp, false);
+                    reading.append(make('small', 'Indicator match', 'netflow-record-indicator'));
+                }
+                field.append(make('small', label), reading);
                 heading.append(field);
             }
+            const interfaceField = make('span');
+            interfaceField.append(make('small', 'Interface coverage'));
+            for (const [direction, observed] of [['In', input], ['Out', output]]) {
+                const value = make('span', direction + ': ' + observed.label, 'netflow-interface-direction');
+                if (observed.state) value.dataset.interfaceCoverage = observed.state;
+                if (observed.help) value.dataset.tooltip = observed.help;
+                interfaceField.append(value);
+            }
+            heading.append(interfaceField);
             const body = make('div', '', 'device-record-body'), reading = make('div', '', 'diagnostic-reading');
             body.append(make('h4', 'NetFlow report'), reading);
             const tabs = make('div', '', 'device-view-tabs diagnostic-reading-tabs');
             tabs.setAttribute('role', 'tablist');
             tabs.setAttribute('aria-label', 'NetFlow report');
             reading.append(tabs);
-            for (const kind of ['summary', 'raw']) {
-                const selected = rawSelected.has(id) ? kind === 'raw' : kind === 'summary';
+            for (const kind of ['summary', 'statistics']) {
+                const selected = statisticsSelected.has(id) ? kind === 'statistics' : kind === 'summary';
                 const key = 'netflow-report-' + id + '-' + kind;
-                const tab = make('button', kind === 'summary' ? 'Summary' : 'Raw data');
+                const tab = make('button', kind === 'summary' ? 'Summary' : 'Flow Statistics');
                 tab.type = 'button'; tab.id = key + '-tab'; tab.tabIndex = selected ? 0 : -1;
                 tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(selected));
                 tab.setAttribute('aria-controls', key);
-                if (kind === 'raw') tab.dataset.rawTab = id;
+                if (kind === 'statistics') tab.dataset.statisticsTab = id;
                 tabs.append(tab);
                 const panel = make('div', '', 'diagnostic-reading-panel');
                 panel.id = key; panel.hidden = !selected; panel.setAttribute('role', 'tabpanel');
                 panel.setAttribute('aria-labelledby', tab.id);
-                if (kind === 'raw') {
+                if (kind === 'statistics') {
+                    const json = make('details', '', 'netflow-flow-json');
+                    json.dataset.flowJson = id;
+                    json.open = openJson.has(id);
                     const raw = make('pre', JSON.stringify(r, null, 2), 'device-record-output');
-                    raw.tabIndex = 0; panel.append(raw);
+                    raw.tabIndex = 0;
+                    json.append(make('summary', 'Raw data (JSON)'), raw);
+                    panel.append(renderFlowStatistics(r, data.totals), json);
                 } else {
                     const group = make('section', '', 'diagnostic-summary-section');
                     group.append(make('h5', 'Traffic details'));
                     const fields = make('dl', '', 'diagnostic-summary-grid');
-                    for (const [label, value] of [
+                    for (const [label, value, interfaceReading, indicator] of [
                         ['Received by collector', date(r.received_epoch)],
                         ['First seen', date(r.first_epoch)], ['Last seen', date(r.last_epoch)],
                         ['Exporter', data.assignment?.exporter_address || '—'],
                         ['Collector', data.assignment ? data.assignment.collector + ':' + data.assignment.port : '—'],
                         ['Version', Number(r.version) === 10 ? 'IPFIX' : 'NetFlow v' + r.version],
-                        ['Source IP', r.src_addr], ['Source port', r.src_port],
-                        ['Destination IP', r.dst_addr], ['Destination port', r.dst_port],
-                        ['Protocol', proto(r.protocol)], ['Traffic', bytes(r.bytes)],
-                        ['Packets', number(r.packets)], ['Application', r.application || '—'],
+                        ['Source IP', r.src_addr, null, indicators.includes('src_addr')],
+                        ['Source port', r.src_port],
+                        ['Destination IP', r.dst_addr, null, indicators.includes('dst_addr')],
+                        ['Destination port', r.dst_port],
+                        ['Protocol', proto(r.protocol)],
+                        ['Traffic bytes', formatFlowCount(r.bytes)],
+                        ['Packets', formatFlowCount(r.packets)], ['Application', r.application || '—'],
                         ['Application identification', r.application_basis || '—'],
                         ['LAN / WAN', r.traffic_scope === 'Unknown' ? 'Unclassified' : r.traffic_scope],
-                        ['Input interface', r.input_if], ['Output interface', r.output_if],
+                        ['Input interface', input.label, input], ['Output interface', output.label, output],
                         ['TCP flags', r.tcp_flags || '—'], ['Sampled', Number(r.sampled) ? 'Yes' : 'No'],
                     ]) {
-                        const field = make('div'); field.append(make('dt', label), make('dd', String(value ?? '—'))); fields.append(field);
+                        const field = make('div'), reading = make('dd', String(value ?? '—'));
+                        if (indicator) markReading(reading, 'Major', indicatorHelp);
+                        if (interfaceReading?.state) reading.dataset.interfaceCoverage = interfaceReading.state;
+                        if (interfaceReading?.help) {
+                            reading.dataset.tooltip = interfaceReading.help;
+                            reading.tabIndex = 0;
+                        }
+                        field.append(make('dt', label), reading);
+                        fields.append(field);
                     }
                     group.append(fields); panel.append(group);
                 }
@@ -340,7 +481,12 @@
             }
             item.append(heading, body); records.append(item);
         }
-        if (!records.children.length) records.append(make('p', 'No flow records match the selected filters.', 'device-record-empty'));
+        if (!records.children.length) {
+            const unavailable = !inventory.verified && applied.get('records').get('interface_coverage') === 'unmatched';
+            records.append(make('p', unavailable
+                ? 'A current device interface inventory is needed to verify exporter indexes.'
+                : 'No flow records match the selected filters.', 'device-record-empty'));
+        }
         document.dispatchEvent(new Event('device-readings-replaced'));
         page = data.page;
         const picker = document.querySelector('#netflow-page');
@@ -391,7 +537,9 @@
                 link.href = section.dataset.cactiBase + 'graph.php?local_graph_id=' + alert.graph_id;
                 const severity = make('span', alert.severity, 'alarm-severity');
                 icctSetSeverity(severity, alert.severity);
-                item.append(link, ' · ' + alert.value + ' ' + readingUnit(alert.units) + ' ', severity);
+                const value = [alert.value, readingUnit(alert.units)].filter(part => part !== '').join(' ');
+                item.append(link, ' · ', markReading(make('span', value), alert.severity,
+                    alert.severity + ' · ' + alert.name), ' ', severity);
                 for (const [label, value] of [['Description', alert.description], ['Fix', alert.fix]]) {
                     if (!value) continue;
                     const help = make('p');
@@ -419,9 +567,15 @@
             const finding = cell('');
             const message = r.message || '';
             const label = /flood/i.test(message) ? 'Possible DoS / DDoS' : /worm-like/i.test(message) ? 'Possible worm activity' : /malware-associated/i.test(message) ? 'Malware indicator match' : /network scan/i.test(message) ? 'Possible network scan' : /High port utilization/i.test(message) ? 'High port utilization' : /Unusually high bandwidth/i.test(message) ? 'Traffic spike / top talkers' : 'Custom traffic rule';
-            finding.append(make('strong', label));
+            const title = make('strong', label);
+            const detail = make('p', message);
+            if (r.state === 'Active') {
+                markReading(title, r.severity, r.severity + ' · ' + label);
+                markReading(detail, r.severity, r.severity + ' · Reported traffic evidence', false);
+            }
+            finding.append(title);
             const evidence = make('details', '', 'netflow-evidence');
-            evidence.append(make('summary', 'Why / affected hosts'), make('p', message));
+            evidence.append(make('summary', 'Why / affected hosts'), detail);
             finding.append(evidence);
             tr.append(
                 timeCell(r.opened_epoch, r.updated_epoch),

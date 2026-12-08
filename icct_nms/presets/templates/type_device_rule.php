@@ -10,7 +10,7 @@
 <div class="type-create-actions"><button class="button primary" type="button" data-create-rule="type-rule-choice">+ Add Device Rule</button></div>
 <div class="type-rule-grid">
     <label class="field">
-        <span class="field-label" data-field-help="Select a shared Cacti Automation device rule or create one. Saving edits updates the rule in Cacti.">Device Rule</span>
+        <span class="field-label" data-field-help="Use a Cacti Device Rule when discovery must match device identity to a base template. NTP and NetFlow add the graph templates selected in Protocol Config.">Device Rule</span>
         <select name="rule_choice" id="type-rule-choice" data-multi-key="automation_rule_ids" data-multi-label="Device Rules" data-multi-selected="<?= icct_nms_h(json_encode(isset($typeValues['automation_rule_ids_present']) ? ($typeValues['automation_rule_ids'] ?? []) : icct_nms_type_selected_ids($editingType, 'automation_rule_ids', 'automation_rule_id'))) ?>" form="device-type-editor">
             <option value="">None</option>
             <option value="new" <?= $selectedRule === 'new' ? 'selected' : '' ?>>Create device rule</option>

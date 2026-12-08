@@ -1,12 +1,13 @@
 <?php
 require_once __DIR__ . '/netflow_native.php';
 require_once __DIR__ . '/netflow_service.php';
+require_once __DIR__ . '/../../../inventory/discovery/services/onboarding_snapshot.php';
 
 /** Native selections use the same validated defaults as Protocol Config, once only. */
 function icct_nms_netflow_activate_selection(int $id): void
 {
     static $active = [];
-    if (isset($active[$id]) || !empty($GLOBALS['icct_nms_netflow_binding'][$id])) return;
+    if (isset($active[$id]) || !empty($GLOBALS['icct_nms_netflow_binding'][$id]) || icct_nms_protocol_hook_deferred($id, 'netflow')) return;
     $host = db_fetch_row_prepared("SELECT * FROM host WHERE id=? AND deleted=''", [$id]);
     if (!$host) throw new RuntimeException('NetFlow device is unavailable.');
     $active[$id] = true;

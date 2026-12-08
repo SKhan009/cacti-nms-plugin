@@ -554,12 +554,12 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                     $rows[$group] = json_decode($alarmInput[$group], true, 64, JSON_THROW_ON_ERROR);
                 }
                 $catalogue = icct_nms_fault_catalogue();
-                $alarms = array_filter([
+                $alarms = [
                     'fault_rules'=>icct_nms_fault_validate($rows['fault_rules'], $catalogue,
                         array_map('intval', array_column($catalogue, 'template_id'))),
                     'passive_rules'=>icct_nms_passive_fault_validate($rows['passive_rules']),
                     'netflow_rules'=>icct_nms_netflow_validate_rules($rows['netflow_rules']),
-                ]);
+                ];
             }
             if ($alarms) $types[$id]['alarms'] = $alarms;
             $portSettings = isset($input['type_port_settings'])

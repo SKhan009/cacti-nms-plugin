@@ -212,7 +212,8 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
     $input = icct_nms_ntp_form_values($input);
     $input['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
     $binding = icct_nms_ntp_binding((int) $id);
-    $defaults = $binding ? $binding['settings'] : icct_nms_ntp_new_device_defaults();
+    require_once __DIR__ . '/../../shared/services/protocol_preset_service.php';
+    $defaults = $binding ? $binding['settings'] : icct_nms_device_protocol_preset((int) $id, 'ntp');
     // An empty checkbox selection is intentional and must fail validation, not re-enable graphs.
     if (isset($input['ntp_graph_selection']) && !isset($input['graphs'])) $input['graphs'] = [];
     $input = array_replace($defaults, $input);
@@ -257,9 +258,20 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
                 ['ntp_server_' . (int) $id, $values['server_address']],
             );
             icct_backend_category_execute('REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())', ['ntp_port_' . (int) $id, (string) $values['server_port']]);
-            if (!$existing && $assignFaultDefaults) {
+            if (!$existing && $assignFaultDefaults &&
+                !array_key_exists('fault_rules', icct_nms_device_type_preset((int) $id)['alarms'] ?? [])) {
                 require_once __DIR__ . '/../../../fcaps/services/ntp_fault_service.php';
-                icct_nms_ntp_fault_assign_defaults($id, $values);
+                if (array_key_exists('alarm_rules', $input) || array_key_exists('migrated_alarm_rules', $input)) {
+                    // Existing type or operator-owned NTP rules win over protocol defaults.
+                    $rules = json_decode((string) db_fetch_cell_prepared(
+                        'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=? FOR UPDATE', ['fault_rules_' . (int) $id],
+                    ), true) ?: [];
+                    if (!array_filter($rules, static fn($rule) => ($rule['source'] ?? '') === 'ntp')) {
+                        icct_nms_ntp_apply_alarm_preset((int) $id, $input, 'udp');
+                    }
+                } else {
+                    icct_nms_ntp_fault_assign_defaults($id, $values);
+                }
             }
             $settings = $values + $options;
             $savedRules = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['fault_rules_' . (int) $id]);
@@ -278,8 +290,7 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
             if (!$binding) {
                 require_once __DIR__.'/ntp_template_selection.php';
                 $settings['template_links']=icct_nms_ntp_validate_selection(json_encode($settings['template_links'],JSON_THROW_ON_ERROR));
-                $deviceTemplate=(int)db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?',[$settings['template_links']['devices'][0]]);
-                icct_backend_category_execute('UPDATE host SET host_template_id=? WHERE id=?',[$deviceTemplate,(int)$id]);
+                icct_nms_apply_protocol_device_template((int) $id, $settings['template_links']);
             }
             $native = icct_nms_ntp_provision((int) $id, $settings);
             icct_nms_protocol_attach_extra_templates((int)$id, 'ntp', $settings['template_links']);

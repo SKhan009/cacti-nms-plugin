@@ -52,7 +52,13 @@ try {
     $id=(int)sql_save($host,'host');
     db_execute_prepared('UPDATE host SET hostname=? WHERE id=?',['2001:db8::'.dechex($id),$id]);
     icct_nms_ntp_store_assignment($id,['method'=>'udp','server_address'=>'127.0.0.1'],false);
-    presetCheck((int)db_fetch_cell_prepared('SELECT host_template_id FROM host WHERE id=?',[$id])===$catalogue['devices'][$selection['devices'][0]]['id'],'Single device template not applied');
+    $assignedTemplate = (int) db_fetch_cell_prepared('SELECT host_template_id FROM host WHERE id=?', [$id]);
+    $templateGraphs = static fn ($template) => array_column(db_fetch_assoc_prepared(
+        'SELECT graph_template_id FROM host_template_graph WHERE host_template_id=?', [$template]), 'graph_template_id');
+    presetCheck($assignedTemplate > 0 && !array_diff(
+        array_merge($templateGraphs((int) $host['host_template_id']), [$originalGraph, $copy]),
+        $templateGraphs($assignedTemplate)
+    ), 'Device Template must retain existing associations and include the selected graphs');
     presetCheck((int)db_fetch_cell_prepared('SELECT COUNT(*) FROM graph_local WHERE host_id=?',[$id])===2,'Selected graphs not created');
     presetCheck((int)db_fetch_cell_prepared('SELECT COUNT(*) FROM data_local WHERE host_id=?',[$id])===1,'Shared data source duplicated');
     presetCheck((int)db_fetch_cell_prepared('SELECT COUNT(*) FROM host_snmp_query WHERE host_id=?',[$id])===0,'Incompatible query attached');

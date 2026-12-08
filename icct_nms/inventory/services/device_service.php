@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../presets/services/device_type_service.php';
+require_once __DIR__ . '/../discovery/services/onboarding_snapshot.php';
 require_once __DIR__ . '/../../protocols/shared/services/protocol_service.php';
 require_once __DIR__ . '/../../presets/services/rack_preset_service.php';
 require_once __DIR__ . '/../../dashboard/rack-view/services/rack_view_service.php';
@@ -44,6 +45,7 @@ function icct_nms_save_device($id, $old, $input)
         'notes',
     ]);
     $values['disabled'] = isset($input['enabled']) ? '' : 'on';
+    $selected = null;
     if (!$id && isset($input['new_device_protocols'])) {
         $selected = is_string($input['new_device_protocols']) ? json_decode($input['new_device_protocols'], true, 16, JSON_THROW_ON_ERROR) : null;
         if (!is_array($selected) || count($selected) > 20 || array_filter($selected, static fn($p) => !is_string($p))) {
@@ -162,7 +164,8 @@ function icct_nms_save_device($id, $old, $input)
     if ($id && !icct_nms_meta('configuration_latest_' . $id)) {
         icct_nms_configuration_record($id, 'Initial baseline');
     }
-    $saved = icct_backend_device_save($id, $values);
+    $typedProtocols = !$id ? array_intersect(['ntp', 'netflow'], $profile['configured_protocols'] ?? $profile['protocols'] ?? []) : [];
+    $saved = icct_nms_defer_protocol_hooks($typedProtocols, static fn() => icct_backend_device_save($id, $values));
     try {
         $classification = $id
             ? db_fetch_row_prepared(
@@ -177,6 +180,9 @@ function icct_nms_save_device($id, $old, $input)
             $classification['device_role'] ?? '',
         );
         if (!$id && $profile) {
+            foreach ($typedProtocols as $protocol) {
+                icct_backend_protocol_state_write($saved, $protocol, in_array($protocol, $selected ?? $profile['protocols'] ?? [], true));
+            }
             // Match automation: freeze the chosen type's alarm defaults on creation.
             // Later per-device edits and intentionally empty rule lists stay independent.
             foreach (['fault_rules'=>'fault_rules_', 'passive_rules'=>'passive_fault_rules_', 'netflow_rules'=>'netflow_fault_rules_'] as $group=>$prefix) {

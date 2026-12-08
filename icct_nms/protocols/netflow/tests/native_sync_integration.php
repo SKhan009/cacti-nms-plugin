@@ -39,4 +39,19 @@ foreach ($binding['graph_ids'] as $graph) {
     $png=rrdtool_function_graph($graph,0,['image_format'=>'png','graph_start'=>$at-3600,'graph_end'=>$at]);
     checkSync(is_string($png)&&str_starts_with($png,"\x89PNG\r\n\x1a\n"),'Graph failed to render');
 }
+$summary = icct_nms_netflow_provision($id, ['graphs'=>[icct_nms_netflow_traffic_summary_hash()]]);
+checkSync($summary['local_data_id']===$binding['local_data_id'], 'Summary did not reuse the NetFlow RRD');
+$graph=(int) $summary['graph_ids'][0];
+$items=db_fetch_assoc_prepared(
+    'SELECT gi.graph_type_id,r.data_source_name,r.local_data_id FROM graph_templates_item gi
+     JOIN data_template_rrd r ON r.id=gi.task_item_id WHERE gi.local_graph_id=? ORDER BY gi.sequence', [$graph]
+);
+checkSync(array_column($items,'data_source_name')===['bandwidth','bandwidth','bandwidth','bandwidth','packet_rate','flows'],
+    'Summary has incorrect metric bindings');
+checkSync(array_unique(array_map('intval',array_column($items,'local_data_id')))===[$binding['local_data_id']],
+    'Summary added a different data source');
+$png=rrdtool_function_graph($graph,0,['image_format'=>'png','graph_start'=>$at-3600,'graph_end'=>$at]);
+checkSync(is_string($png)&&str_starts_with($png,"\x89PNG\r\n\x1a\n"),'Traffic Summary failed to render');
+checkSync($summary===icct_nms_netflow_provision($id, ['graphs'=>[icct_nms_netflow_traffic_summary_hash()]]),
+    'Repeated summary provisioning changed native objects');
 echo "PASS native query discovery, linked graphs, one script source, idempotence, RRD-only readings and PNG rendering\n";

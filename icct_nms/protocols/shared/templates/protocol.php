@@ -552,7 +552,7 @@ if (!$presetMode) {
 $netflowSaved = !empty($netflow);
 $netflow = array_replace(
     icct_nms_netflow_defaults(),
-    icct_nms_protocol_presets()['netflow'] ?? [],
+    !$presetMode && !$netflowSaved ? icct_nms_device_protocol_preset((int) $id, 'netflow') : [],
     $netflow,
 ); ?>
         <details
@@ -603,7 +603,7 @@ $ntpAssignment = $presetMode ? [] : icct_nms_ntp_assignment($id);
 $ntpSaved = (bool) $ntpAssignment;
 $ntpPreset = ($presetMode ? $protocolPresets : icct_nms_protocol_presets())['ntp'] ?? [];
 require_once __DIR__ . '/../../ntp/services/ntp_presets.php';
-if (!$presetMode && !$ntpSaved) $ntpPreset = array_replace($ntpPreset, icct_nms_ntp_new_device_defaults());
+if (!$presetMode && !$ntpSaved) $ntpPreset = icct_nms_device_protocol_preset((int) $id, 'ntp');
 $ntp = array_replace($ntpPreset, $ntpAssignment);
 $ntpLimitMultiple = [];
 if ($ntpSaved) {

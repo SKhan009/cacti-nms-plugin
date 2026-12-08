@@ -7,6 +7,11 @@ function icct_nms_netflow_template_hash(string $key): string
     return md5('icct_nms:netflow:native:v1:' . $key);
 }
 
+function icct_nms_netflow_traffic_summary_hash(): string
+{
+    return icct_nms_netflow_template_hash('graph:traffic_summary');
+}
+
 /** Native Cacti XML, stable identities, one multi-output data source shared by every graph. */
 function icct_nms_netflow_template_xml(?array $scope = null): string
 {
@@ -51,6 +56,33 @@ function icct_nms_netflow_template_xml(?array $scope = null): string
         $xml .= '<' . $graph . '>' . $node('name', 'ICCT NMS - NetFlow ' . $label) . '<multiple/><test_source/><graph><t_title/>' . $node('title', '|host_description| - NetFlow ' . $label) . $node('vertical_label', $units) . $node('image_format_id', 1) . $node('height', 120) . $node('width', 500) . $node('base_value', 1000) . $node('auto_scale', 'on') . $node('auto_scale_opts', 2) . $node('auto_padding', 'on') . '</graph><items><' . $item . '>' . $node('task_item_id', $tag('08', 'item:' . $name)) . $node('color_id', '006699') . $node('alpha', 'FF') . $node('graph_type_id', 5) . $node('consolidation_function_id', 1) . $node('line_width', 2) . $node('text_format', $label) . $node('sequence', 1) . '</' . $item . '></items><inputs/></' . $graph . '>';
     }
     if ($scope !== null) return $xml . '</cacti>';
+    $summary = $tag('00', 'graph:traffic_summary');
+    $graphs[] = $summary;
+    $xml .= '<' . $summary . '>' . $node('name', 'ICCT NMS - NetFlow Traffic Summary')
+        . '<multiple/><test_source/><graph><t_title/>'
+        . $node('title', '|host_description| - NetFlow Traffic Summary') . $node('vertical_label', 'Mbps')
+        . $node('image_format_id', 1) . $node('height', 140) . $node('width', 500)
+        . $node('base_value', 1000) . $node('auto_scale', 'on') . $node('auto_scale_opts', 2)
+        . $node('auto_padding', 'on') . '</graph><items>';
+    foreach ([
+        ['bandwidth', 5, 'Bandwidth', false],
+        ['bandwidth', 11, 'Latest (Mbps)', false],
+        ['bandwidth', 14, 'Average (Mbps)', false],
+        ['bandwidth', 12, 'Peak (Mbps)', true],
+        ['packet_rate', 14, 'Average packets/s', false],
+        ['flows', 11, 'Latest flow records', true],
+    ] as $index => [$metric, $type, $label, $newLine]) {
+        $item = $tag('10', 'traffic_summary:' . $index);
+        $xml .= '<' . $item . '>' . $node('task_item_id', $tag('08', 'item:' . $metric))
+            . $node('graph_type_id', $type) . $node('consolidation_function_id', 1)
+            . $node('text_format', $label) . $node('sequence', $index + 1);
+        $xml .= $type === 5
+            ? $node('color_id', '006699') . $node('alpha', 'FF') . $node('line_width', 2)
+            : $node('gprint_id', 'hash_060103304a778405392f878a6db435afffc1e9');
+        if ($newLine) $xml .= $node('hard_return', 'on');
+        $xml .= '</' . $item . '>';
+    }
+    $xml .= '</items><inputs/></' . $summary . '>';
     $device = $tag('02', 'device');
     return $xml . '<' . $device . '>' . $node('name', 'ICCT NMS - NetFlow Monitoring') . $node('graph_templates', implode('|', $graphs)) . '<data_queries/></' . $device . '></cacti>';
 }
@@ -81,6 +113,7 @@ function icct_nms_netflow_install_templates(): void
             }
         }
     }
+    icct_nms_netflow_install_traffic_summary();
     // Cacti imports the data template before its graph references exist. Refresh its
     // native output mapping after the complete bundle has been installed.
     icct_backend_category_execute('REPLACE INTO poller_data_template_field_mappings
@@ -95,6 +128,29 @@ function icct_nms_netflow_install_templates(): void
     icct_nms_netflow_install_query();
     require_once __DIR__ . '/netflow_alarm_presets.php';
     icct_nms_netflow_install_alarm_presets();
+}
+
+/** Import only the summary on an existing installation, keeping the saved RRD and templates. */
+function icct_nms_netflow_install_traffic_summary(): int
+{
+    global $config;
+    require_once $config['base_path'] . '/include/global_form.php';
+    require_once $config['base_path'] . '/lib/import.php';
+
+    $hash = icct_nms_netflow_traffic_summary_hash();
+    $graph = (int) db_fetch_cell_prepared('SELECT id FROM graph_templates WHERE hash=?', [$hash]);
+    if (!$graph) {
+        $profile = (int) db_fetch_cell('SELECT id FROM data_source_profiles ORDER BY `default` DESC,id LIMIT 1');
+        $xml = icct_nms_netflow_template_xml();
+        import_xml_data($xml, false, $profile, false, false, [$hash]);
+        $graph = (int) db_fetch_cell_prepared('SELECT id FROM graph_templates WHERE hash=?', [$hash]);
+        if (!$graph) throw new RuntimeException('Could not import the NetFlow Traffic Summary graph.');
+    }
+    $device = (int) db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?', [icct_nms_netflow_template_hash('device')]);
+    if ($device) {
+        icct_backend_category_execute('INSERT IGNORE INTO host_template_graph(host_template_id,graph_template_id) VALUES(?,?)', [$device, $graph]);
+    }
+    return $graph;
 }
 
 function icct_nms_netflow_native_profile(): int

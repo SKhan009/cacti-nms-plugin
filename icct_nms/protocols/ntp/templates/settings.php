@@ -3,7 +3,7 @@
 require_once __DIR__ . '/../services/ntp_presets.php';
 // Collection values remain saved automatically; alarms are edited through FCAPS graph/data sources.
 $ntpAutomaticDevice = empty($presetMode);
-$ntpBinding = !empty($id) ? icct_nms_ntp_binding((int) $id) : [];
+$ntpBinding = empty($presetMode) && !empty($id) ? icct_nms_ntp_binding((int) $id) : [];
 $ntpOptions = $ntpBinding['settings'] ?? icct_nms_ntp_options($ntp ?? []);
 $ntpRetry = ($failedProtocol ?? '') === 'ntp' ? $_POST : [];
 if ($ntpRetry && is_scalar($ntpRetry['retention_days'] ?? null)) {
@@ -45,7 +45,9 @@ if ($ntpRetry && is_scalar($ntpRetry['retention_days'] ?? null)) {
     foreach ($ntpAutomaticValues as $field => $value): ?>
         <input type="hidden" name="<?= $field ?>" value="<?= icct_nms_h($value) ?>">
     <?php endforeach; ?>
-    <input type="hidden" name="ntp_graph_selection" value="all">
+    <?php if (isset($ntpOptions['graphs'])): ?>
+        <input type="hidden" name="graphs" value="<?= icct_nms_h(json_encode($ntpOptions['graphs'], JSON_THROW_ON_ERROR)) ?>">
+    <?php endif; ?>
 </div>
 <script src="protocols/ntp/js/settings.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../js/settings.js'), 0, 12) ?>" defer></script>
 <?php if (!empty($presetMode)) {

@@ -79,3 +79,63 @@ function icct_nms_protocol_attach_extra_templates(int $id,string $protocol,array
     }
     icct_backend_category_execute('REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',[$protocol.'_template_pending_'.$id,json_encode($pending,JSON_THROW_ON_ERROR)]);
 }
+
+/** Associate protocol graphs and queries while preserving the existing Cacti template associations. */
+function icct_nms_apply_protocol_device_template(int $id, array $selection): void
+{
+    $current = (int) db_fetch_cell_prepared('SELECT host_template_id FROM host WHERE id=? FOR UPDATE', [$id]);
+    $selected = (int) db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?', [$selection['devices'][0]]);
+    if (!$selected) throw new RuntimeException('The selected protocol Device Template is no longer installed.');
+
+    $base = db_fetch_row_prepared('SELECT * FROM host_template WHERE id=?', [$current ?: $selected]);
+    if (!$base) throw new RuntimeException('The existing Cacti Device Template is unavailable.');
+
+    $template = (int) $base['id'];
+    $associations = [];
+    $needsChanges = false;
+    foreach ([
+        'graphs' => ['host_template_graph', 'graph_template_id', 'graph_templates'],
+        'queries' => ['host_template_snmp_query', 'snmp_query_id', 'snmp_query'],
+    ] as $kind => [$association, $column, $catalog]) {
+        $existing = array_map('intval', array_column(db_fetch_assoc_prepared(
+            "SELECT $column FROM $association WHERE host_template_id=?",
+            [$template],
+        ), $column));
+        $wanted = [];
+        foreach ($selection[$kind] ?? [] as $hash) {
+            $item = (int) db_fetch_cell_prepared("SELECT id FROM $catalog WHERE hash=?", [$hash]);
+            if (!$item) throw new RuntimeException('A selected protocol graph or data query is no longer installed.');
+            $wanted[] = $item;
+        }
+        $missing = array_diff($wanted, $existing);
+        $needsChanges = $needsChanges || (bool) $missing;
+        $associations[$association] = [$column, array_merge($existing, $missing)];
+    }
+    if ($needsChanges) {
+        // The copy is device-owned so subsequent protocol provisioning can safely extend it.
+        $ownedHash = md5('icct_nms:device-protocols:v1:' . $id);
+        $owned = (int) db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?', [$ownedHash]);
+        if ($owned !== $template ||
+            (int) db_fetch_cell_prepared("SELECT COUNT(*) FROM host WHERE host_template_id=? AND deleted=''", [$template]) !== 1) {
+            $hash = $owned ? md5($ownedHash . ':' . $base['hash']) : $ownedHash;
+            $template = (int) db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?', [$hash]);
+            if (!$template) {
+                $base['id'] = 0;
+                $base['hash'] = $hash;
+                $base['name'] = mb_substr($base['name'], 0, 100) . ' + protocol graphs (Device ' . $id . ')';
+                $template = (int) sql_save($base, 'host_template');
+                if (!$template) throw new RuntimeException('Could not create the combined Cacti Device Template.');
+            }
+        }
+        foreach ($associations as $association => [$column, $ids]) {
+            foreach ($ids as $item) {
+                icct_backend_category_execute("INSERT IGNORE INTO $association(host_template_id,$column) VALUES(?,?)", [$template, $item]);
+            }
+        }
+    }
+    if ($current !== $template) {
+        // The individual provisioners attach the selected graphs/queries. Do not run
+        // Cacti's full template replacement, which can remove unrelated host associations.
+        icct_backend_category_execute('UPDATE host SET host_template_id=? WHERE id=?', [$template, $id]);
+    }
+}

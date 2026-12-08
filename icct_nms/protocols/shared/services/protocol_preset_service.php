@@ -86,6 +86,34 @@ function icct_nms_protocol_presets()
     }
     return $values;
 }
+/** An onboarded device keeps the original type settings while its classification matches. */
+function icct_nms_device_type_preset(int $id): array
+{
+    if (!$id) return [];
+    $classification = db_fetch_row_prepared(
+        'SELECT category_id,device_type FROM plugin_icct_nms_device_classification WHERE host_id=?',
+        [$id],
+    );
+    if (!$classification || $classification['device_type'] === '') return [];
+    require_once __DIR__ . '/../../../inventory/discovery/services/onboarding_snapshot.php';
+    $type = icct_nms_onboarding_type($id, $classification);
+    if ($type !== null) return $type;
+
+    require_once __DIR__ . '/../../../presets/services/device_type_service.php';
+    foreach (icct_nms_device_types() as $candidate) {
+        if ((int) $candidate['category_id'] === (int) $classification['category_id'] &&
+            $candidate['name'] === $classification['device_type']) return $candidate;
+    }
+    return [];
+}
+
+/** Resolve initial settings the same way in the inventory editor and discovery. */
+function icct_nms_device_protocol_preset(int $id, string $protocol): array
+{
+    $type = icct_nms_device_type_preset($id);
+    return array_replace(icct_nms_protocol_presets()[$protocol] ?? [], $type['protocol_settings'][$protocol] ?? []);
+}
+
 function icct_nms_protocol_variants()
 {
     return [
@@ -334,6 +362,9 @@ function icct_nms_save_protocol_preset($input)
             $previous =
                 ($variant ? $profiles[$protocol][$profile] ?? null : $profiles[$profile] ?? null) ??
                 ((string) ($previous[$profileField] ?? '') === $profile ? $previous : []);
+        }
+        if ($protocol === 'ntp') {
+            $values += array_intersect_key($previous, array_flip(['alarm_rules', 'migrated_alarm_rules']));
         }
         if ($protocol === 'syslog') {
             $values['console_refresh_seconds'] ??= icct_nms_syslog_refresh_seconds($previous);

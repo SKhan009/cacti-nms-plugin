@@ -2,7 +2,7 @@
 	<hash_020103478767f8bfdae8dbf5dd8de707c6e64c>
 		<name>ICCT NMS - NetFlow Monitoring</name>
 		<class></class>
-		<graph_templates>hash_000103f9c71a8813c81852400c581e9cbdcb76|hash_000103d4ea4fc6bc9a2c4fc75bc881c70e3eee|hash_000103bfb9b38599c9d38967c437e9c7dcc987|hash_000103b110dc38ca9a82d4d33c345a7cd5e225|hash_00010331dd7b1ceb90b8c2aaae9f30dfe07887|hash_000103ad7b08fccee23d6f917d7caf22a6e5bc|hash_0001031568eb71d3f3f2f1455a0779f5cf3674|hash_0001034ef3a99f68de1538042cfae8d5b85cd8|hash_0001039ff3c17f113f9afc87bb55b541da1ec2|hash_0001032ea96966692725a905a5d675afab1bc4</graph_templates>
+		<graph_templates>hash_000103f9c71a8813c81852400c581e9cbdcb76|hash_000103d4ea4fc6bc9a2c4fc75bc881c70e3eee|hash_000103bfb9b38599c9d38967c437e9c7dcc987|hash_000103b110dc38ca9a82d4d33c345a7cd5e225|hash_00010331dd7b1ceb90b8c2aaae9f30dfe07887|hash_000103ad7b08fccee23d6f917d7caf22a6e5bc|hash_0001031568eb71d3f3f2f1455a0779f5cf3674|hash_0001034ef3a99f68de1538042cfae8d5b85cd8|hash_0001039ff3c17f113f9afc87bb55b541da1ec2|hash_0001032ea96966692725a905a5d675afab1bc4|hash_000103f470865768070d8f8e782dd396bd0691</graph_templates>
 		<data_queries>hash_04010352c1ae0d7d53f5aef83c2564806e440c</data_queries>
 	</hash_020103478767f8bfdae8dbf5dd8de707c6e64c>
 	<hash_000103f9c71a8813c81852400c581e9cbdcb76>
@@ -1350,4 +1350,76 @@
 			</hash_1101038e09eb3cd8918d9818602860c8dfca67>
 		</graphs>
 	</hash_04010352c1ae0d7d53f5aef83c2564806e440c>
+	<hash_000103f470865768070d8f8e782dd396bd0691>
+		<name>ICCT NMS - NetFlow Traffic Summary</name>
+		<multiple/>
+		<test_source/>
+		<graph>
+			<t_title/>
+			<title>|host_description| - NetFlow Traffic Summary</title>
+			<vertical_label>Mbps</vertical_label>
+			<image_format_id>1</image_format_id>
+			<height>140</height>
+			<width>500</width>
+			<base_value>1000</base_value>
+			<auto_scale>on</auto_scale>
+			<auto_scale_opts>2</auto_scale_opts>
+			<auto_padding>on</auto_padding>
+		</graph>
+		<items>
+			<hash_10010317b30f901067fe919e19d0cc66715122>
+				<task_item_id>hash_08010334c1157889014a1f354147036c251cee</task_item_id>
+				<graph_type_id>5</graph_type_id>
+				<consolidation_function_id>1</consolidation_function_id>
+				<text_format>Bandwidth</text_format>
+				<sequence>1</sequence>
+				<color_id>006699</color_id>
+				<alpha>FF</alpha>
+				<line_width>2</line_width>
+			</hash_10010317b30f901067fe919e19d0cc66715122>
+			<hash_100103454ba70a9a4c5981545345587d37b489>
+				<task_item_id>hash_08010334c1157889014a1f354147036c251cee</task_item_id>
+				<graph_type_id>11</graph_type_id>
+				<consolidation_function_id>1</consolidation_function_id>
+				<text_format>Latest (Mbps)</text_format>
+				<sequence>2</sequence>
+				<gprint_id>hash_060103304a778405392f878a6db435afffc1e9</gprint_id>
+			</hash_100103454ba70a9a4c5981545345587d37b489>
+			<hash_10010394b009e7647f15e840681a85f00161a9>
+				<task_item_id>hash_08010334c1157889014a1f354147036c251cee</task_item_id>
+				<graph_type_id>14</graph_type_id>
+				<consolidation_function_id>1</consolidation_function_id>
+				<text_format>Average (Mbps)</text_format>
+				<sequence>3</sequence>
+				<gprint_id>hash_060103304a778405392f878a6db435afffc1e9</gprint_id>
+			</hash_10010394b009e7647f15e840681a85f00161a9>
+			<hash_100103da6b46d7b5fb0cdd859e13bacd36dbde>
+				<task_item_id>hash_08010334c1157889014a1f354147036c251cee</task_item_id>
+				<graph_type_id>12</graph_type_id>
+				<consolidation_function_id>1</consolidation_function_id>
+				<text_format>Peak (Mbps)</text_format>
+				<sequence>4</sequence>
+				<gprint_id>hash_060103304a778405392f878a6db435afffc1e9</gprint_id>
+				<hard_return>on</hard_return>
+			</hash_100103da6b46d7b5fb0cdd859e13bacd36dbde>
+			<hash_1001031c081a32604b431f5797d5d3868cf2ea>
+				<task_item_id>hash_08010377630128af1556111d17520916299577</task_item_id>
+				<graph_type_id>14</graph_type_id>
+				<consolidation_function_id>1</consolidation_function_id>
+				<text_format>Average packets/s</text_format>
+				<sequence>5</sequence>
+				<gprint_id>hash_060103304a778405392f878a6db435afffc1e9</gprint_id>
+			</hash_1001031c081a32604b431f5797d5d3868cf2ea>
+			<hash_100103890acfc0f6533b92b262d39770050ae2>
+				<task_item_id>hash_080103a61457915f14a0e2f4321560ff6a4a35</task_item_id>
+				<graph_type_id>11</graph_type_id>
+				<consolidation_function_id>1</consolidation_function_id>
+				<text_format>Latest flow records</text_format>
+				<sequence>6</sequence>
+				<gprint_id>hash_060103304a778405392f878a6db435afffc1e9</gprint_id>
+				<hard_return>on</hard_return>
+			</hash_100103890acfc0f6533b92b262d39770050ae2>
+		</items>
+		<inputs/>
+	</hash_000103f470865768070d8f8e782dd396bd0691>
 </cacti>

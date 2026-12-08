@@ -109,12 +109,15 @@ function icct_nms_seed_protocol_presets()
         $presets = $before;
         $starters = icct_nms_protocol_starters();
         foreach ($starters as $protocol => $starter) {
-            $allowed = array_flip(icct_nms_protocol_preset_fields($protocol));
-            if ($protocol === 'ntp') {
-                $allowed += array_flip(icct_nms_ntp_setting_fields());
-            } elseif ($protocol === 'syslog') {
-                $allowed['console_refresh_seconds'] = true;
-            }
+            // Presets use stored field names, which can differ from the form inputs.
+            $extra = match ($protocol) {
+                'ntp' => [...icct_nms_ntp_setting_fields(), 'template_links', 'alarm_rules', 'migrated_alarm_rules'],
+                'netflow' => ['template_links', 'automatic', 'transport', 'expected_version', 'destination_mode'],
+                default => [],
+            };
+            $allowed = array_fill_keys(array_merge(
+                array_keys($starter), icct_nms_protocol_preset_fields($protocol), $extra,
+            ), true);
             $presets[$protocol] = array_replace(
                 $starter,
                 array_intersect_key($before[$protocol] ?? [], $allowed),

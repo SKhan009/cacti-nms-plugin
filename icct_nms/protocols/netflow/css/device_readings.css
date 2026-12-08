@@ -18,10 +18,34 @@
     vertical-align: top;
 }
 
+#view-netflow .site-table thead th > [data-field-help] {
+    display: grid;
+    grid-template-columns: minmax(min-content, 1fr) 16px;
+    align-items: start;
+    column-gap: 6px;
+    line-height: 1.4;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+#view-netflow .site-table thead th > [data-field-help] > .field-info {
+    grid-column: 2;
+    grid-row: 1;
+    margin: calc((1lh - 16px) / 2) 0 0;
+}
+
 #view-netflow .netflow-archive-table tbody th {
     background: inherit;
     font-weight: 400;
     white-space: nowrap !important;
+}
+
+#view-netflow #netflow-rankings-hosts .site-table {
+    min-width: 900px;
+}
+
+#view-netflow .netflow-talker-time {
+    white-space: nowrap;
 }
 
 #view-netflow .netflow-archive-table td {
@@ -34,7 +58,7 @@
 }
 
 #view-netflow .netflow-reading-severity {
-    color: var(--netflow-severity-color);
+    color: color-mix(in srgb, var(--netflow-severity-color) 65%, #161616);
     font-weight: 700;
 }
 
@@ -59,4 +83,104 @@
 #view-netflow .netflow-report-picker {
     max-width: 300px;
     margin: 24px 0 0;
+}
+
+#view-netflow form[data-netflow-view='records'] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+#view-netflow form[data-netflow-view='records'] > .field {
+    max-width: none;
+}
+
+#view-netflow form[data-netflow-view='records'] > .device-history-actions {
+    grid-column: 1 / -1;
+    margin-inline-start: 0;
+}
+
+#view-netflow #netflow-records {
+    --device-record-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr)) minmax(0, .55fr) minmax(0, 1.35fr);
+    overflow-wrap: anywhere;
+}
+
+#view-netflow [data-interface-coverage='missing'] {
+    --netflow-severity-color: var(--icct-severity-warning);
+}
+
+#view-netflow [data-interface-coverage='unmatched'] {
+    --netflow-severity-color: var(--icct-severity-major);
+}
+
+#view-netflow [data-interface-coverage] {
+    color: color-mix(in srgb, var(--netflow-severity-color) 65%, #161616);
+    font-weight: 700;
+}
+
+#view-netflow #netflow-records :is(.netflow-interface-direction, .netflow-record-indicator) {
+    display: block;
+}
+
+#view-netflow #netflow-records .netflow-record-indicator {
+    color: inherit;
+    margin-top: 4px;
+}
+
+@media (min-width: 1400px) {
+    #view-netflow form[data-netflow-view='records'] {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 740px) {
+    #view-netflow form[data-netflow-view='records'] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #view-netflow #netflow-records {
+        --device-record-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 450px) {
+    #view-netflow form[data-netflow-view='records'] {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+#view-netflow .netflow-flow-statistics {
+    overflow-x: auto;
+    max-width: 100%;
+}
+
+#view-netflow .netflow-flow-statistics table {
+    table-layout: auto;
+    font-variant-numeric: tabular-nums;
+}
+
+#view-netflow .netflow-flow-statistics th {
+    vertical-align: top;
+}
+
+#view-netflow .netflow-flow-statistics td {
+    vertical-align: top;
+    white-space: nowrap;
+}
+
+#view-netflow .netflow-flow-statistics small {
+    display: block;
+    margin-top: 4px;
+    color: #525252;
+}
+
+#view-netflow .netflow-flow-json {
+    margin-top: 16px;
+}
+
+#view-netflow .netflow-flow-json > summary {
+    width: fit-content;
+    padding: 8px 0;
+    color: #0f62fe;
+    cursor: pointer;
 }

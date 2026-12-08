@@ -167,8 +167,16 @@
                     form.closest('.protocol-item')?.dataset.saved === '1')) continue;
                 for (const [key, savedValue] of Object.entries(values)) {
                     const value = section === 'ntp' && key === 'method' && savedValue === 'auto' ? 'udp' : savedValue;
-                    const name = section === 'ntp' ? ({method: 'ntp_method', graphs: 'graphs[]'}[key] || key) : key;
-                    for (const field of [...form.elements].filter(input => input.name === name)) {
+                    const fields = section === 'ntp' ? {method: 'ntp_method'} : section === 'netflow' ? {
+                        expected_version: 'netflow_version',
+                        transport: 'netflow_transport',
+                        collector: 'netflow_destination',
+                        port: 'netflow_destination_port',
+                    } : {};
+                    const name = fields[key] || key;
+                    for (const field of [...form.elements].filter(input =>
+                        input.name === name || (section === 'ntp' && key === 'graphs' && input.name === 'graphs[]')
+                    )) {
                         const choice = ['radio', 'checkbox'].includes(field.type);
                         const property = choice ? 'checked' : 'value';
                         const original = field[property];

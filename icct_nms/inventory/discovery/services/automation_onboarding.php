@@ -124,8 +124,20 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
         }
         icct_nms_onboarding_insert_meta($key, $enabled ? '0' : '1');
     }
+    if (empty($done['template'])) {
+        try {
+            // The interactive wizard already saved its explicitly selected template.
+            if ($chosenType === null) {
+                icct_nms_defer_protocol_hooks(['ntp', 'netflow'], static fn() => icct_nms_automation_template_defaults($host, $type));
+            }
+            $done['template'] = true;
+        } catch (Throwable $error) {
+            $errors['template'] = true;
+            cacti_log('ICCT Automation device template for host ' . $id . ': ' . $error->getMessage(), false, 'ICCT NMS');
+        }
+    }
     foreach ($selected as $protocol) {
-        if (!empty($done[$protocol])) continue;
+        if (!empty($done[$protocol]) || (isset($errors['template']) && in_array($protocol, ['ntp', 'netflow'], true))) continue;
         $settings = $type['protocol_settings'][$protocol] ?? [];
         try {
             if (!icct_backend_protocol_enabled($id, $protocol)) {
@@ -138,7 +150,8 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
                 icct_nms_netflow_store_assignment($id, $host, [], $settings);
             } elseif ($protocol === 'ntp' && !icct_nms_ntp_assignment($id)) {
                 $settings['method'] = icct_nms_ntp_effective_method($settings);
-                icct_nms_ntp_store_assignment($id, $settings + ['timeout' => 3], false);
+                icct_nms_ntp_store_assignment($id, $settings + ['timeout' => 3],
+                    !array_key_exists('fault_rules', $type['alarms'] ?? []));
             } elseif (in_array($protocol, ['ssh', 'serial'], true)) {
                 // Presets deliberately contain no passwords, host-key approval or serial bus binding.
                 $pending[$protocol] = 'connection';
@@ -193,16 +206,6 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
         } catch (Throwable $error) {
             $errors['diagnostics'] = true;
             cacti_log('ICCT Automation diagnostics for host ' . $id . ': ' . $error->getMessage(), false, 'ICCT NMS');
-        }
-    }
-    if (empty($done['template'])) {
-        try {
-            // The interactive wizard already saved its explicitly selected template.
-            if ($chosenType === null) icct_nms_automation_template_defaults($host, $type);
-            $done['template'] = true;
-        } catch (Throwable $error) {
-            $errors['template'] = true;
-            cacti_log('ICCT Automation device template for host ' . $id . ': ' . $error->getMessage(), false, 'ICCT NMS');
         }
     }
     if (empty($done['graphs']) && !isset($errors['template'])) {

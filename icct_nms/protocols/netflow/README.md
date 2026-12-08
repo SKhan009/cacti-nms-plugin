@@ -16,6 +16,8 @@ The UDP receiver (nfcapd) and importer remain necessary: routers send flow recor
 
 Current Readings and device readings use the completed RRD AVERAGE interval, with its timestamp; consolidated counts can be fractional. Missing traffic is unknown, not an invented zero. Samples expire after twice the native data source step plus 30 seconds. Receiver waiting status allows at least 240 seconds for capture rotation. No separate stale setting is required. Disabled devices and requests from the wrong poller do not collect.
 
+The optional **ICCT NMS - NetFlow Traffic Summary** graph uses the existing shared RRD. It shows bandwidth over the selected graph range, latest, average, and peak interval Mbps, average packets per second, and the latest archived flow count. Select it in the NetFlow graph templates for a protocol or Device Type preset, or add it to an existing device in Cacti. The graph comes with no automatic alarm rule.
+
 Configure aggregate thresholds in Alarms → NetFlow / IPFIX — Graph data sources. Existing conversation-filtered rules and per-source anomaly detection remain because their scope cannot be represented by an aggregate RRD. Their events, acknowledgements and history are preserved. Traffic Breakdown and Traffic Records retain filtered analytics; the duplicate live SVG graph and version-specific preset switching are retired. Wire format is detected from received exports.
 
 Upgrade adds native objects without deleting exporter assignments, flow history or alarm history. Obsolete version presets are archived in metadata. Existing custom Cacti templates and operator-edited native templates are preserved.

@@ -95,3 +95,17 @@ elements.push(ntpMethod);
 context.profiles[1].protocol_settings.ntp.method='auto';
 context.apply();
 assert.equal(ntpMethod.value,'udp','Legacy Automatic type defaults must select Direct NTP, not a missing option');
+
+const graphGroups = {name:'graphs', type:'hidden', value:'[]', dispatchEvent(){}};
+elements.push(graphGroups);
+const netflowFields = ['netflow_destination', 'netflow_destination_port', 'netflow_transport', 'netflow_version']
+    .map(name => ({name, type:'text', value:'', dispatchEvent(){}}));
+netflowFields.action = {value:'netflow'};
+context.forms.push({elements:netflowFields, closest:() => ({id:'protocol-netflow',dataset:{saved:'0'}})});
+context.profiles[1].protocol_settings.netflow = {
+    collector:'192.0.2.10', port:22777, transport:'tcp', expected_version:10,
+};
+context.apply();
+assert.equal(graphGroups.value,'["delay"]');
+assert.deepEqual(netflowFields.map(field => field.value), ['192.0.2.10', '22777', 'tcp', '10']);
+console.log('PASS: current NTP graph field and NetFlow connection fields follow the selected Device Type.');

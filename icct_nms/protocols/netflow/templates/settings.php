@@ -41,8 +41,8 @@ $nfDetected = implode(', ', $nfObserved['versions'] ?? []) ?: 'Waiting for recor
                 </select></span>
             </div>
             <div class="field">
-                <label class="netflow-label-help" for="netflow-destination">Flow destination <?= $nfHelp('About flow destination', 'Receiver IP address or hostname reachable by the exporter. In Presets, leave blank to use each device’s assigned collector. Configure the router to export here; this field does not move collection to another Cacti poller or configure the router.') ?></label>
-                <input id="netflow-destination" name="netflow_destination" type="text" maxlength="253" <?= $presetMode ? 'placeholder="Assigned collector"' : 'required' ?> value="<?= icct_nms_h($nfAuto['collector'] ?? '') ?>">
+                <label class="netflow-label-help" for="netflow-destination">Flow destination <?= $nfHelp('About flow destination', 'Receiver IP address or hostname reachable by the exporter. Leave blank to use the device’s assigned collector. Configure the router to export here; this field does not move collection to another Cacti poller or configure the router.') ?></label>
+                <input id="netflow-destination" name="netflow_destination" type="text" maxlength="253" placeholder="Assigned collector" value="<?= icct_nms_h(($netflow['destination_mode'] ?? '') === 'manual' ? ($nfAuto['collector'] ?? '') : '') ?>">
             </div>
             <div class="field">
                 <label class="netflow-label-help" for="netflow-destination-port">Destination port <?= $nfHelp('About destination port', 'Listener port for this device, from 1 to 65535, using the selected transport. Changing it requires matching router export settings and firewall access.') ?></label>

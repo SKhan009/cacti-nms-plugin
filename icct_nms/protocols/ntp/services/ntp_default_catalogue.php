@@ -12,29 +12,37 @@ function icct_nms_ntp_seed_device_defaults(): void
     $lock = icct_nms_type_catalogue_lock();
     if ((int) db_fetch_cell_prepared('SELECT GET_LOCK(?,5)', [$lock]) !== 1) throw new RuntimeException('Device type defaults are busy. Retry the upgrade.');
     try {
+        if (db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', [$marker])) return;
         icct_backend_category_execute('START TRANSACTION');
         try {
             $template = (int) db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?', [icct_nms_ntp_template_hash('device')]);
             if (!$template) throw new RuntimeException('Install native NTP templates before seeding the device rule.');
             $settings = array_replace(icct_nms_ntp_new_device_defaults(), ['method'=>'udp']);
-            // Append a specific SNMP identity rule; do not change the priority of existing rules.
-            $ruleId = (int) db_fetch_cell_prepared('SELECT id FROM automation_templates WHERE host_template=? AND sysDescr=? AND sysName=? AND sysOid=? ORDER BY sequence,id LIMIT 1', [$template, 'NTP', 'ntp', '']);
-            if (!$ruleId) {
-                $sequence = (int) db_fetch_cell('SELECT COALESCE(MAX(sequence),0)+10 FROM automation_templates');
-                $ruleId = (int) sql_save(['id'=>0,'host_template'=>$template,'availability_method'=>0,
-                    'sysDescr'=>'NTP','sysName'=>'ntp','sysOid'=>'','sequence'=>$sequence], 'automation_templates');
-                if (!$ruleId) throw new RuntimeException('Could not save the NTP device rule.');
-            }
             $types = icct_nms_device_types();
+            $before = $types;
             $typeId = null;
+            $ruleId = 0;
             foreach ($types as $key => &$type) {
                 if (($type['seed_key'] ?? '') !== 'inventory:ntp-server') continue;
                 $typeId = $key;
-                // Fill missing starter fields only. Explicit saved choices, including empty lists, win.
-                $type += ['protocols'=>['ntp'], 'configured_protocols'=>$type['protocols'] ?? ['ntp'],
-                    'automation_rule_id'=>$ruleId];
-                $type['automation_rule_ids'] = array_values(array_unique(array_merge(
-                    icct_nms_type_selected_ids($type, 'automation_rule_ids', 'automation_rule_id'), [$ruleId])));
+                $type += ['protocols'=>['ntp'], 'configured_protocols'=>$type['protocols'] ?? ['ntp']];
+                if (array_key_exists('automation_rule_ids', $type) || array_key_exists('automation_rule_id', $type)) {
+                    $ruleId = icct_nms_type_selected_ids($type, 'automation_rule_ids', 'automation_rule_id')[0] ?? 0;
+                } else {
+                    // Append this specific identity rule without changing existing rule priority.
+                    $ruleId = (int) db_fetch_cell_prepared(
+                        'SELECT id FROM automation_templates WHERE host_template=? AND sysDescr=? AND sysName=? AND sysOid=? ORDER BY sequence,id LIMIT 1',
+                        [$template, 'NTP', 'ntp', ''],
+                    );
+                    if (!$ruleId) {
+                        $sequence = (int) db_fetch_cell('SELECT COALESCE(MAX(sequence),0)+10 FROM automation_templates');
+                        $ruleId = (int) sql_save(['id'=>0,'host_template'=>$template,'availability_method'=>0,
+                            'sysDescr'=>'NTP','sysName'=>'ntp','sysOid'=>'','sequence'=>$sequence], 'automation_templates');
+                        if (!$ruleId) throw new RuntimeException('Could not save the NTP device rule.');
+                    }
+                    $type['automation_rule_id'] = $ruleId;
+                    $type['automation_rule_ids'] = [$ruleId];
+                }
                 $type['protocol_settings']['ntp'] = ($type['protocol_settings']['ntp'] ?? []) +
                     array_intersect_key($settings, array_flip(icct_nms_ntp_setting_fields()));
                 break;
@@ -50,9 +58,14 @@ function icct_nms_ntp_seed_device_defaults(): void
                 'graph_template_ids'=>[]];
             foreach (array_keys(icct_nms_ntp_metrics()) as $metric) $links['graph_template_ids'][$metric] =
                 (int) db_fetch_cell_prepared('SELECT id FROM graph_templates WHERE hash=?', [icct_nms_ntp_template_hash('graph:'.$metric)]);
-            foreach (['device_type_profiles'=>$json, $marker=>json_encode($links, JSON_THROW_ON_ERROR)] as $key=>$value) {
-                icct_backend_category_execute('REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())', [$key,$value]);
+            if ($types !== $before) {
+                icct_backend_category_execute('UPDATE plugin_icct_nms_meta SET meta_value=?,updated_at=NOW() WHERE meta_key=?',
+                    [$json, 'device_type_profiles']);
             }
+            icct_backend_category_execute(
+                'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',
+                [$marker, json_encode($links, JSON_THROW_ON_ERROR)],
+            );
             icct_backend_category_execute('COMMIT');
         } catch (Throwable $error) {
             icct_backend_category_execute('ROLLBACK');

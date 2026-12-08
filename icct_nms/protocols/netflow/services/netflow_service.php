@@ -198,11 +198,19 @@ function icct_nms_netflow_store_assignment($id, $host, $input, ?array $onboardin
     $newAssignment = !$saved;
     if ($newAssignment) {
         // Discovery supplies the merged preset captured for this device, including on retries.
-        $saved = $onboardingSettings ?? (icct_nms_protocol_presets()['netflow'] ?? []);
+        require_once __DIR__ . '/../../shared/services/protocol_preset_service.php';
+        $saved = $onboardingSettings ?? icct_nms_device_protocol_preset((int) $id, 'netflow');
     }
     $v = array_replace(icct_nms_netflow_defaults(), $saved, icct_nms_netflow_native_context((int) $id, $saved));
     if (array_key_exists('netflow_destination', $input) || array_key_exists('netflow_destination_port', $input)) {
-        $v = array_replace($v, icct_nms_netflow_destination($input['netflow_destination'] ?? '', $input['netflow_destination_port'] ?? ''));
+        $address = $input['netflow_destination'] ?? $v['collector'];
+        $port = $input['netflow_destination_port'] ?? $v['port'];
+        if (is_string($address) && trim($address) === '') {
+            $port = icct_backend_topology_integer($port, 1, 65535, 'Destination port');
+            $v = array_replace($v, icct_nms_netflow_native_context((int) $id, ['port' => $port]), ['destination_mode' => 'automatic']);
+        } else {
+            $v = array_replace($v, icct_nms_netflow_destination($address, $port));
+        }
     }
     $v = array_replace($v, icct_nms_netflow_transport($input['netflow_transport'] ?? $v['transport'] ?? 'udp', $input['netflow_version'] ?? $v['expected_version'] ?? 0));
     unset($v['configuration_error']);
@@ -269,8 +277,7 @@ function icct_nms_netflow_store_assignment($id, $host, $input, ?array $onboardin
         if ($newAssignment) {
             require_once __DIR__ . '/netflow_template_selection.php';
             $selection = icct_nms_netflow_validate_selection(json_encode($saved['template_links'] ?? icct_nms_netflow_default_selection(), JSON_THROW_ON_ERROR));
-            $deviceTemplate=(int)db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?',[$selection['devices'][0]]);
-            icct_backend_category_execute('UPDATE host SET host_template_id=? WHERE id=?',[$deviceTemplate,(int)$id]);
+            icct_nms_apply_protocol_device_template((int) $id, $selection);
             icct_backend_category_execute('INSERT IGNORE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',
                 ['netflow_template_selection_' . (int) $id, json_encode($selection, JSON_THROW_ON_ERROR)]);
         }
@@ -429,6 +436,39 @@ function icct_nms_netflow_interface_filter(int $id, array $input): array
     ];
 }
 
+/** Match raw exporter indexes to the device's saved interface inventory. */
+function icct_nms_netflow_record_interfaces(int $id): array
+{
+    $host = db_fetch_row_prepared("SELECT * FROM host WHERE id=? AND deleted=''", [$id]);
+    $snapshot = $host ? icct_backend_ports_view($host) : [];
+    $names = [];
+    foreach ($snapshot['ports'] ?? [] as $port) {
+        $index = (int) ($port['index'] ?? 0);
+        if ($index > 0) {
+            $names[$index] = trim((string) ($port['name'] ?? ''));
+        }
+    }
+    return ['names' => $names, 'verified' => !empty($snapshot['fresh']) && $names !== []];
+}
+
+/** Keep the list, record count and CSV on the same interface coverage criteria. */
+function icct_nms_netflow_interface_coverage(string $coverage, array $inventory): array
+{
+    if ($coverage === '') return ['', []];
+    if ($coverage === 'missing') return ['(input_if=0 OR output_if=0)', []];
+    if ($coverage !== 'unmatched') {
+        throw new InvalidArgumentException('Choose a valid interface coverage filter.');
+    }
+    if (!$inventory['verified']) return ['1=0', []];
+
+    $indexes = array_keys($inventory['names']);
+    $placeholders = implode(',', array_fill(0, count($indexes), '?'));
+    return [
+        "((input_if>0 AND input_if NOT IN ($placeholders)) OR (output_if>0 AND output_if NOT IN ($placeholders)))",
+        array_merge($indexes, $indexes),
+    ];
+}
+
 function icct_nms_netflow_filter($id, $input)
 {
     icct_backend_require_device_access((int) $id);
@@ -443,6 +483,7 @@ function icct_nms_netflow_filter($id, $input)
             'version',
             'dst_port',
             'traffic_scope',
+            'interface_coverage',
             'application',
             'view',
             'event_severity',
@@ -523,7 +564,16 @@ function icct_nms_netflow_filter($id, $input)
         $where[] = $interface['where'];
         array_push($args, ...$interface['args']);
     }
-    return ['where' => implode(' AND ', $where), 'args' => $args, 'start' => $start, 'end' => $end, 'interface' => $interface, 'top_n' => $top];
+    $coverage = (string) ($input['interface_coverage'] ?? '');
+    $recordInterfaces = ($input['view'] ?? '') === 'records' || $coverage === 'unmatched'
+        ? icct_nms_netflow_record_interfaces((int) $id) : [];
+    [$coverageWhere, $coverageArgs] = icct_nms_netflow_interface_coverage($coverage, $recordInterfaces);
+    if ($coverageWhere !== '') {
+        $where[] = $coverageWhere;
+        array_push($args, ...$coverageArgs);
+    }
+    return ['where' => implode(' AND ', $where), 'args' => $args, 'start' => $start, 'end' => $end,
+        'interface' => $interface, 'top_n' => $top, 'record_interfaces' => $recordInterfaces];
 }
 function icct_nms_netflow_rank_expressions(): array
 {
@@ -536,14 +586,46 @@ function icct_nms_netflow_rank_expressions(): array
     ];
 }
 
-function icct_nms_netflow_rank_rows(array $filter, string $expression, int $limit, int $offset = 0): array
+function icct_nms_netflow_report_expressions(): array
 {
-    $rows = db_fetch_assoc_prepared(
-        'SELECT ' . $expression . ' AS label,SUM(bytes) AS bytes,SUM(packets) AS packets,COUNT(*) AS flows ' .
-        'FROM plugin_icct_nms_netflow_flows WHERE ' . $filter['where'] .
-        ' GROUP BY ' . $expression . ' ORDER BY bytes DESC,label LIMIT ' . $limit . ' OFFSET ' . $offset,
-        $filter['args'],
-    );
+    $expressions = icct_nms_netflow_rank_expressions();
+    $expressions['hosts'] = 'talkers';
+    unset($expressions['destinations']);
+    return $expressions;
+}
+
+function icct_nms_netflow_rank_rows(
+    array $filter, string $expression, int $limit, int $offset = 0, ?array $evidence = null,
+): array {
+    $columns = '';
+    $args = $filter['args'];
+    if ($evidence !== null) {
+        [$unmatched, $indexes] = icct_nms_netflow_interface_coverage('unmatched', $evidence['interfaces']);
+        $columns = ',SUM(input_if=0 OR output_if=0) AS interface_gaps';
+        if ($evidence['interfaces']['verified']) {
+            $columns .= ',SUM(' . $unmatched . ') AS unmatched_interfaces';
+        }
+        $indicators = $evidence['indicators'];
+        if ($indicators) {
+            $marks = implode(',', array_fill(0, count($indicators), '?'));
+            $columns .= ",SUM(src_addr IN ($marks) OR dst_addr IN ($marks)) AS indicator_matches";
+        }
+        $args = array_merge($indexes, $indicators, $indicators, $args);
+    }
+    $grouped = static fn(string $field, string $role = '') =>
+        'SELECT ' . $field . ' AS label' . $role . ',SUM(bytes) AS bytes,SUM(packets) AS packets,COUNT(*) AS flows' .
+        ',UNIX_TIMESTAMP(MAX(last_seen)) AS last_epoch' . $columns .
+        ' FROM plugin_icct_nms_netflow_flows WHERE ' . $filter['where'] . ' GROUP BY ' . $field;
+    $order = ' ORDER BY bytes DESC,label';
+    if ($expression === 'talkers') {
+        $sql = $grouped('src_addr', ",'Source' AS talker_role") . ' UNION ALL ' .
+            $grouped('dst_addr', ",'Destination' AS talker_role");
+        $args = array_merge($args, $args);
+        $order .= ',talker_role';
+    } else {
+        $sql = $grouped($expression);
+    }
+    $rows = db_fetch_assoc_prepared($sql . $order . ' LIMIT ' . $limit . ' OFFSET ' . $offset, $args);
     if ($rows === false) {
         throw new RuntimeException('Unable to read the NetFlow traffic breakdown.');
     }
@@ -699,21 +781,35 @@ function icct_nms_netflow_read($id, $input)
             $offset,
         $args,
     ) : [];
-    $groups = ['hosts'=>['hosts','destinations'], 'protocols'=>['protocols'], 'applications'=>['applications'],
-        'conversations'=>['conversations']];
+    $reports = icct_nms_netflow_report_expressions();
+    $expression = $reports[$view] ?? null;
+    $indicators = $view === 'records' || $expression !== null ? icct_nms_netflow_threat_ips($id) : [];
+    $recordIndicators = [];
+    if ($view === 'records' && $indicators) {
+        $indicatorSet = array_fill_keys($indicators, true);
+        foreach ($rows ?: [] as $row) {
+            $matched = array_values(array_filter(['src_addr', 'dst_addr'], static fn ($field) => isset($indicatorSet[$row[$field]])));
+            if ($matched) $recordIndicators[$row['id']] = $matched;
+        }
+    }
+    $rankEvidence = $expression !== null ? [
+        'interfaces' => icct_nms_netflow_record_interfaces((int) $id),
+        'indicators' => $indicators,
+    ] : null;
     $rankings = $view === '' ? icct_nms_netflow_rankings($filter) : [];
     $rankingPages = [];
-    $expressions = icct_nms_netflow_rank_expressions();
-    foreach ($groups[$view] ?? [] as $group) {
-        $expression = $expressions[$group];
+    if ($expression !== null) {
+        $countExpression = $view === 'hosts'
+            ? 'COUNT(DISTINCT src_addr) + COUNT(DISTINCT dst_addr)'
+            : 'COUNT(DISTINCT ' . $expression . ')';
         $count = db_fetch_cell_prepared(
-            'SELECT COUNT(DISTINCT ' . $expression . ') FROM plugin_icct_nms_netflow_flows WHERE ' . $where,
+            'SELECT ' . $countExpression . ' FROM plugin_icct_nms_netflow_flows WHERE ' . $where,
             $args,
         );
-        $pager = icct_nms_netflow_pager((int) $count, $filter['top_n'], $input[$group . '_page'] ?? 1);
-        $rankingPages[$group] = $pager;
-        $rankings[$group] = icct_nms_netflow_rank_rows(
-            $filter, $expression, $pager['size'], ($pager['page'] - 1) * $pager['size'],
+        $pager = icct_nms_netflow_pager((int) $count, $filter['top_n'], $input[$view . '_page'] ?? 1);
+        $rankingPages[$view] = $pager;
+        $rankings[$view] = icct_nms_netflow_rank_rows(
+            $filter, $expression, $pager['size'], ($pager['page'] - 1) * $pager['size'], $rankEvidence,
         );
     }
     $chartInterval = max(300, (int) ceil(($filter['end'] - $filter['start']) / 300 / 300) * 300);
@@ -761,6 +857,12 @@ function icct_nms_netflow_read($id, $input)
         'chart' => $chart,
         'chart_interval' => $chartInterval,
         'rows' => $rows,
+        'record_interfaces' => $filter['record_interfaces'],
+        'record_indicators' => $recordIndicators,
+        'ranking_checks' => $rankEvidence === null ? [] : [
+            'unmatched_interfaces' => $rankEvidence['interfaces']['verified'],
+            'indicator_matches' => $rankEvidence['indicators'] !== [],
+        ],
         'graph_alerts' => $view === 'anomalies' ? icct_nms_netflow_graph_alerts((int) $id) : null,
         'events' => $events,
         'event_pager' => $eventPager,

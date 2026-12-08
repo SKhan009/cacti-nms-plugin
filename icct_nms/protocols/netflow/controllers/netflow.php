@@ -56,33 +56,28 @@ try {
                 fclose($out);
                 exit();
             }
-            $groups = $group === 'hosts' ? ['hosts', 'destinations'] : [$group];
-            $expressions = icct_nms_netflow_rank_expressions();
+            $expression = icct_nms_netflow_report_expressions()[$group];
+            $talkers = $group === 'hosts';
+            $label = ['protocols'=>'Protocols', 'applications'=>'Applications', 'conversations'=>'Conversations'][$group] ?? '';
             $allMatches = ($_GET['all_matches'] ?? '') === '1';
             $limit = $allMatches ? 1000 : $filter['top_n'];
             $total = (float) db_fetch_cell_prepared('SELECT SUM(bytes) FROM plugin_icct_nms_netflow_flows WHERE ' . $filter['where'], $filter['args']);
             $seconds = max(1, $filter['end'] - $filter['start']);
-            $csvRow(['Group', 'Entry', 'Bytes', 'Packets', 'Flows', 'Average Mbps', 'Traffic share %', 'Period start', 'Period end', 'Interface index', 'Direction']);
-            foreach (
-                [
-                    'hosts' => 'Source hosts',
-                    'destinations' => 'Destination hosts',
-                    'protocols' => 'Protocols',
-                    'applications' => 'Applications',
-                    'conversations' => 'Conversations',
-                ]
-                as $key => $label
-            ) {
-                if (!in_array($key, $groups, true)) continue;
-                $offset = 0;
-                do {
-                    $rows = icct_nms_netflow_rank_rows($filter, $expressions[$key], $limit, $offset);
-                    foreach ($rows as $row) {
-                        $csvRow([$label, $row['label'], $row['bytes'], $row['packets'], $row['flows'], $row['bytes'] * 8 / $seconds / 1000000, $total > 0 ? $row['bytes'] * 100 / $total : 0, date('c', $filter['start']), date('c', $filter['end']), $filter['interface']['index'] ?: 'All', $_GET['interface_direction'] ?? 'both']);
-                    }
-                    $offset += count($rows);
-                } while ($allMatches && count($rows) === $limit && !connection_aborted());
-            }
+            $columns = $talkers ? ['IP address', 'Role', 'Last seen'] : ['Group', 'Entry'];
+            $csvRow(array_merge($columns, ['Bytes', 'Packets', 'Flows', 'Average Mbps', 'Traffic share %', 'Period start', 'Period end', 'Interface index', 'Direction']));
+            $offset = 0;
+            do {
+                $rows = icct_nms_netflow_rank_rows($filter, $expression, $limit, $offset);
+                foreach ($rows as $row) {
+                    $entry = $talkers
+                        ? [$row['label'], $row['talker_role'], $row['last_epoch'] ? date('c', (int) $row['last_epoch']) : '']
+                        : [$label, $row['label']];
+                    $csvRow(array_merge($entry, [$row['bytes'], $row['packets'], $row['flows'], $row['bytes'] * 8 / $seconds / 1000000,
+                        $total > 0 ? $row['bytes'] * 100 / $total : 0, date('c', $filter['start']), date('c', $filter['end']),
+                        $filter['interface']['index'] ?: 'All', $_GET['interface_direction'] ?? 'both']));
+                }
+                $offset += count($rows);
+            } while ($allMatches && count($rows) === $limit && !connection_aborted());
             fclose($out);
             exit();
         }
