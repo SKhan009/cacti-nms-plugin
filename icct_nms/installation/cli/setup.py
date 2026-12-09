@@ -828,8 +828,9 @@ def main():
     # Full releases provision the runner before unrelated collectors can fail.
     if target["family"] == "rhel" and os.environ.get("ICCT_DEFER_RUNNER_TO_FULL_INSTALLER") == "1":
         runner = [sys.executable, PLUGIN / "installation/cli/package_runner.py", "provision",
-                  "--cacti-root", root, "--web-user", user, "--web-group", group,
-                  "--media", PLUGIN / "installation/bundles/media"]
+                  "--cacti-root", root, "--web-user", user, "--web-group", group]
+        if args.bundle:
+            runner.extend(["--media", Path(args.bundle).parent])
         if args.no_packages:
             runner.append("--no-packages")
         run(runner)

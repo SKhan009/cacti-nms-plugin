@@ -34,6 +34,18 @@ try {
         }
         echo strtoupper($protocol) . ': native input, shared data template, ' . count($metrics()) . " graphs and poller mappings verified.\n";
     }
+    $legacyNetflow = db_fetch_assoc_prepared(
+        "SELECT dl.host_id,dl.id FROM data_local dl
+         JOIN data_template dt ON dt.id=dl.data_template_id
+         JOIN host h ON h.id=dl.host_id AND h.deleted=''
+         LEFT JOIN data_template_rrd r ON r.local_data_id=dl.id
+         WHERE dt.hash=? GROUP BY dl.host_id,dl.id
+         HAVING COUNT(DISTINCT r.data_source_name) < ?",
+        [icct_nms_netflow_template_hash('data'), count(icct_nms_netflow_metrics())],
+    );
+    if ($legacyNetflow) {
+        echo 'NetFlow: ' . count($legacyNetflow) . " existing data source(s) need maintenance migration. Run protocols/netflow/cli/migrate_graphs.php for a dry run.\n";
+    }
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage() . PHP_EOL);
     exit(1);

@@ -10,6 +10,9 @@ function rejectsNative($operation) {
     try { $operation(); } catch (InvalidArgumentException | RuntimeException $expected) { return; }
     throw new LogicException('Invalid native NTP configuration accepted');
 }
+checkNative(icct_nms_ntp_effective_cadence(60, 300) === 300, 'Existing slower RRD cadence was ignored.');
+checkNative(icct_nms_ntp_effective_cadence(300, 60) === 300, 'NTP was scheduled faster than the main poller.');
+checkNative(icct_nms_ntp_effective_cadence(60, 90) === 120, 'NTP cadence did not round to a supported poller slot.');
 checkNative(icct_nms_ntp_attempt_due(null, 0, 60, 120), 'First attempt must run');
 checkNative(!icct_nms_ntp_attempt_due(120, 0, 60, 179), 'Duplicate poll bucket ran');
 checkNative(icct_nms_ntp_attempt_due(179, 0, 60, 180), 'Next native poll bucket skipped');

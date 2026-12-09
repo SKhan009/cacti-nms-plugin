@@ -153,7 +153,7 @@ function icct_nms_ntp_collect($id, $method, bool $native = false)
             require_once __DIR__ . '/ntp_input.php';
             $previousAttempt = db_fetch_cell_prepared('SELECT UNIX_TIMESTAMP(last_attempt) FROM plugin_icct_nms_ntp_monitor_state WHERE host_id=?', [(int) $id]);
             if (!icct_nms_ntp_attempt_due($previousAttempt ? (int) $previousAttempt : null,
-                (int) $device['interval_seconds'], icct_nms_ntp_data_source_interval($id), time())) return;
+                (int) $device['interval_seconds'], icct_nms_ntp_poll_interval($id), time())) return;
         }
         $sample = null;
         $hash = '';

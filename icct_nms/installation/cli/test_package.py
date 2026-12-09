@@ -102,8 +102,11 @@ class ReleasePackaging(unittest.TestCase):
             (cacti / "include/cli_check.php").touch()
             destination, _ = deploy.copy_source(base / "unpacked", cacti, release)
             deployed = destination / "installation/bundles/media"
-            self.assertEqual(deployed.stat().st_mode & 0o777, 0o700)
-            self.assertEqual((deployed / "packages/fixture.rpm").read_bytes(), b"package fixture, not executed")
+            self.assertFalse(deployed.exists())
+            with tempfile.TemporaryDirectory(dir=base) as private:
+                staged = deploy.stage_offline_media(base / "unpacked", private, release, media)
+                self.assertEqual(staged.stat().st_mode & 0o777, 0o700)
+                self.assertEqual((staged / "packages/fixture.rpm").read_bytes(), b"package fixture, not executed")
             manifest["target"] = dict(target, arch="x86_64")
             (bundles[1] / "bundle.json").write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError, "same OS and CPU"):

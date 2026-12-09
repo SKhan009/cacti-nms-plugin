@@ -113,6 +113,21 @@ function icct_nms_ntp_data_source_interval(int $id): int
     return $step > 0 ? $step : max(1, (int) read_config_option('poller_interval'));
 }
 
+/** Cacti dispatches this input on the first base poll at or beyond the RRD step. */
+function icct_nms_ntp_effective_cadence(int $pollerInterval, int $rrdStep): int
+{
+    $pollerInterval = max(1, $pollerInterval);
+    return $pollerInterval * max(1, (int) ceil($rrdStep / $pollerInterval));
+}
+
+function icct_nms_ntp_poll_interval(int $id): int
+{
+    return icct_nms_ntp_effective_cadence(
+        (int) read_config_option('poller_interval'),
+        icct_nms_ntp_data_source_interval($id),
+    );
+}
+
 /** Allow one missed cycle plus the collection timeout before hiding an old reading. */
 function icct_nms_ntp_stale_window(array $device, int $step): int
 {
@@ -387,7 +402,7 @@ function icct_nms_ntp_current($id, bool $requireFresh = true)
         return array_replace($out, ['status' => 'Unavailable', 'error' => $error->getMessage()]);
     }
     $age = time() - (int) $state['attempted_epoch'];
-    if ($requireFresh && ($age < 0 || $age > icct_nms_ntp_stale_window($device, icct_nms_ntp_data_source_interval((int) $id)))) {
+    if ($requireFresh && ($age < 0 || $age > icct_nms_ntp_stale_window($device, icct_nms_ntp_poll_interval((int) $id)))) {
         return array_replace($out, [
             'status' => 'Stale',
             'error' => 'No current NTP observation from the assigned collector.',

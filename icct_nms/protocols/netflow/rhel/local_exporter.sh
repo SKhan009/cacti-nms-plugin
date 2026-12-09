@@ -16,8 +16,34 @@ if [[ "$cacti_root" != /* || ! "$host_id" =~ ^[1-9][0-9]{0,7}$ ]]; then
     exit 1
 fi
 config_script="$cacti_root/plugins/icct_nms/protocols/netflow/cli/local_exporter_config.php"
-assignment=$(/usr/bin/php "$config_script" "$host_id")
+assignment_file="$capture_dir/assignment"
+if [[ "${1:-}" == --prepare ]]; then
+    web_user=${ICCT_NETFLOW_WEB_USER:-apache}
+    [[ "$(id -u "$web_user")" != 0 ]] || { echo 'Use the unprivileged Cacti account.' >&2; exit 1; }
+    assignment=$(/usr/sbin/runuser -u "$web_user" -- /usr/bin/php "$config_script" "$host_id")
+elif [[ -f "$assignment_file" ]]; then
+    assignment=$(cat "$assignment_file")
+else
+    assignment=$(/usr/bin/php "$config_script" "$host_id")
+fi
+address_pattern='([0-9]{1,3}\.){3}[0-9]{1,3}'
+if [[ ! "$assignment" =~ ^$address_pattern$'\t'[0-9]{1,5}$'\t'$address_pattern$ ]]; then
+    printf 'Cacti did not return a valid local NetFlow exporter configuration. Check the Cacti log and service permissions.\n' >&2
+    exit 1
+fi
 IFS=$'\t' read -r destination port source <<< "$assignment"
+if (( 10#$port < 1 || 10#$port > 65535 )); then
+    printf 'Cacti returned an invalid local NetFlow exporter port.\n' >&2
+    exit 1
+fi
+if [[ "${1:-}" == --prepare ]]; then
+    umask 077
+    tmp=$(mktemp "$capture_dir/assignment.XXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    printf '%s\n' "$assignment" > "$tmp"
+    mv -f -- "$tmp" "$assignment_file"
+    exit 0
+fi
 for address in "$destination" "$source"; do
     route=$(/usr/sbin/ip -4 route get "$address")
     if [[ "$route" != 'local '* ]]; then

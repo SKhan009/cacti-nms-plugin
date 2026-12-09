@@ -281,7 +281,7 @@ function icct_nms_netflow_import_file($assignment, $file)
             'INSERT INTO ' .
                 ('plugin_icct_nms_netflow_state(host_id,status,last_attempt,last_success,last_data_at,' .
                     'last_error,collector_path,total_bytes,total_packets,total_flows,top_json,updated_at) ') .
-                'VALUES(?,\'receiving\',NOW(),NOW(),IF(? > 0,NOW(),NULL),\'\',?,?,?,?,?,NOW()) ON DUPLICATE ' .
+                'VALUES(?,?,NOW(),NOW(),IF(? > 0,NOW(),NULL),\'\',?,?,?,?,?,NOW()) ON DUPLICATE ' .
                 'KEY UPDATE status=VALUES(status),last_attempt=NOW(),last_success=NOW(),last_data_at=IF(? > ' .
                 ("0,NOW(),last_data_at),last_error='',collector_path=VALUES(collector_path)," .
                     'total_bytes=total_bytes+VALUES(total_bytes),' .
@@ -289,6 +289,7 @@ function icct_nms_netflow_import_file($assignment, $file)
                     'total_flows=total_flows+VALUES(total_flows),updated_at=NOW()'),
             [
                 $id,
+                $flows ? 'receiving' : 'waiting',
                 count($flows),
                 dirname($file),
                 $bytes,

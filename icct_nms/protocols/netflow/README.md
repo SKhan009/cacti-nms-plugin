@@ -127,3 +127,25 @@ Activation materializes the effective anomaly thresholds once: default combined 
 NetFlow presets select exactly one Cacti device template and multiple graph templates/data queries. The full installed catalogue remains searchable; unrelated items are disabled and rejected on save. Compatible graphs must read the native NetFlow data template. The native measurement query and SNMP Interface Statistics (for port discovery/correlation, requiring device SNMP settings) are available. A device template must contain compatible graphs and no unrelated graph/query dependencies.
 
 The selected device template is applied when NetFlow is first assigned; graph/query attachment follows the explicit preset selections. Subsequent preset edits affect future assignments only. Custom compatible graphs are created against the same per-device RRD source. Detailed flow evidence remains in flow storage. The disposable-environment test `tests/compatible_selection_integration.php` checks compatibility rejection, single device selection, custom graph RRD bindings, query attachment and idempotence.
+
+### Upgrade an existing NetFlow RRD
+
+After the plugin upgrade, run the migration script from the installed plugin as
+the account that owns the Cacti RRDs (typically `apache`). A dry run lists the
+missing RRD fields, local definitions and unbound graph items. Omit
+`--host-id` to inspect all devices with the shared NetFlow data template.
+
+```sh
+sudo -u apache php /usr/share/cacti/plugins/icct_nms/protocols/netflow/cli/migrate_graphs.php --host-id 2
+```
+
+Before applying it, back up the database and RRDs, disable polling in Cacti,
+pause its scheduler, and wait for local and remote pollers to finish. Flush any
+queued RRDcached writes and stop the cache and other RRD writers for the
+maintenance window. Run the same command with `--apply` on the Cacti server
+that owns the existing RRD and database. The release installer also accepts
+`--migrate-netflow-graphs` if the maintenance window is already in effect. The script keeps an adjacent
+`.icct-netflow-10-to-19-*.bak` copy of the original and can be rerun after a
+partial migration. It updates only the existing shared data source and
+unbound graph items. Restore the normal scheduler and verify the RRD timestamp
+advances and the graphs show numeric readings after polling resumes.

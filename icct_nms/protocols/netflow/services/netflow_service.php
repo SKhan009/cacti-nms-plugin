@@ -920,6 +920,7 @@ function icct_nms_netflow_reception($id, bool $details = false): array
     $noFlowTimeout = max(2 * icct_nms_netflow_sample_interval((int) $id) + 30,
         240);
     $lastData = (int) ($state['last_data_epoch'] ?? 0);
+    $dataAge = time() - $lastData;
     $health = !$assignment
         ? 'Not configured'
         : (!$enabled
@@ -930,7 +931,7 @@ function icct_nms_netflow_reception($id, bool $details = false): array
                     ? 'Collector listener error'
                     : (($state['status'] ?? '') === 'error'
                         ? 'Import error'
-                        : (time() - $lastData <= $noFlowTimeout
+                        : ($lastData > 0 && $dataAge >= 0 && $dataAge <= $noFlowTimeout
                             ? 'Receiving'
                             : 'Waiting for flows')))));
     $observed = null;

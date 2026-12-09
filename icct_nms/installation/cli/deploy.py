@@ -138,13 +138,8 @@ def copy_source(directory, root, manifest, backup_root=Path("/var/backups/icct-n
         path.mkdir()
         path.chmod(0o755)
 
-    media = Path(root) / "plugins" / MEDIA_PATH
-    if any(name.startswith(MEDIA_PATH.as_posix() + "/") for name in manifest["files"]):
-        ensure_directory(media.parent)
-        media.mkdir(mode=0o700, exist_ok=True)
-        media.chmod(0o700)
     for name in manifest["files"]:
-        if not name.startswith("icct_nms/"):
+        if not name.startswith("icct_nms/") or name.startswith(MEDIA_PATH.as_posix() + "/"):
             continue
         path = Path(root) / "plugins" / name
         ensure_directory(path.parent)
@@ -160,6 +155,22 @@ def copy_source(directory, root, manifest, backup_root=Path("/var/backups/icct-n
         finally:
             Path(temporary).unlink(missing_ok=True)
     return destination, backup
+
+
+def stage_offline_media(directory, staging, manifest, prefix):
+    """Verify the copy placed outside Cacti's replicated plugin tree."""
+    for name, digest in manifest["files"].items():
+        if not name.startswith(prefix):
+            continue
+        relative = name[len(prefix):]
+        if relative.split("/", 1)[0] not in {"packages", "components", "native"}:
+            continue
+        destination = Path(staging) / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(Path(directory) / name, destination)
+        if hashlib.sha256(destination.read_bytes()).hexdigest() != digest:
+            raise ValueError("Offline payload changed during staging: " + name)
+    return Path(staging)
 
 
 def main():
@@ -179,6 +190,10 @@ def main():
     parser.add_argument("--ssh-guacd-port", type=int, default=4823)
     parser.add_argument("--trap-auth-file")
     parser.add_argument("--trap-listener")
+    parser.add_argument(
+        "--migrate-netflow-graphs", action="store_true",
+        help="Apply the history-preserving NetFlow migration during a prepared Cacti maintenance window.",
+    )
     args = parser.parse_args()
     if args.offline and (args.online or args.no_packages or args.application_only):
         parser.error('--offline cannot be combined with online or source-only installation.')
@@ -295,6 +310,8 @@ def main():
     if args.ssh_origin and args.no_packages:
         raise ValueError("Use the full installer when provisioning SSH from the native bundle.")
     if args.plan:
+        if args.migrate_netflow_graphs:
+            plan["migrate_netflow_graphs"] = True
         plan["ssh_origin"] = args.ssh_origin
         print(json.dumps(plan, indent=2))
         return
@@ -302,9 +319,14 @@ def main():
     # A verified bundle may supply PHP itself. The target installer checks its runtime after DNF/APT.
     if args.application_only or args.no_packages:
         setup.preflight(root)
+    with tempfile.TemporaryDirectory(prefix="icct-offline-media-") as staging:
+        if manifest["target"] and not args.application_only:
+            media = stage_offline_media(directory, staging, manifest, prefix)
+        install_release(args, directory, root, media, manifest, package_components, trap_auth, plan)
+
+
+def install_release(args, directory, root, media, manifest, package_components, trap_auth, plan):
     destination, backup = copy_source(directory, root, manifest)
-    if embedded:
-        media = destination.parent / MEDIA_PATH
     if shutil.which("restorecon"):
         subprocess.run(["restorecon", "-R", str(destination)], check=True)
     command = [
@@ -357,9 +379,21 @@ def main():
         flush=True,
     )
     environment = os.environ.copy()
+    # The privileged install must not leave unreadable Python caches in Cacti's replication tree.
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
     if plan["offline_packages_runner"]:
         environment["ICCT_DEFER_RUNNER_TO_FULL_INSTALLER"] = "1"
     subprocess.run(command, check=True, env=environment)
+    if args.migrate_netflow_graphs:
+        subprocess.run([shutil.which("php") or "/usr/bin/php",
+                        str(destination / "protocols/netflow/cli/migrate_graphs.php"), "--apply"], check=True)
+    if plan["offline_packages_runner"]:
+        legacy_media = destination.parent / MEDIA_PATH
+        if legacy_media.is_dir() and backup is not None:
+            # The backup already contains the old directory. Move the live copy
+            # out of the replication tree without making it readable by Apache.
+            shutil.move(str(legacy_media), str(backup.with_suffix(".offline-media")))
+
 
 
 
