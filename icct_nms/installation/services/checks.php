@@ -2,6 +2,7 @@
 
 /** Read-only installation inventory. Never invokes a package manager from HTTP. */
 require_once __DIR__ . '/runtime.php';
+require_once __DIR__ . '/../../shared/services/polling_cadence.php';
 function icct_nms_installation_binary($names, $executable = true)
 {
     foreach ((array) $names as $name) {
@@ -162,7 +163,7 @@ function icct_nms_installation_native_binary(array $spec): string
         $snapshot = icct_nms_installation_snapshot(
             db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
                 ['installation_services_' . icct_backend_inventory_collector_id()]),
-            gethostname(), time(), max(600, 3 * (int) read_config_option('poller_interval')),
+            gethostname(), time(), (3 * icct_nms_poller_seconds()),
         );
         return (string) ($snapshot['components'][$spec['runtime_component']]['runtime_path'] ?? '');
     }
@@ -308,7 +309,7 @@ function icct_nms_installation_checks()
             $raw,
             gethostname(),
             time(),
-            max(600, 3 * (int) read_config_option('poller_interval')),
+            (3 * icct_nms_poller_seconds()),
         );
     }
     $add = static function ($feature, $item, $status, $detail) use (&$checks) {

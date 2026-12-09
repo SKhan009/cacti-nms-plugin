@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
+
 require_once __DIR__ . '/../../location/services/location_service.php';
 require_once __DIR__ . '/../../map/services/map_service.php';
 /** LNMS map/radar nodes come only from Cacti's configured pollers. No subnet scans or IP geolocation. */
@@ -109,7 +111,7 @@ function icct_nms_lnms_poller_status($row, $interval, $now)
     if (!$seen || $seen <= 0 || $seen > $now + 60) {
         return 'Unknown';
     }
-    return $now - $seen <= max(120, $interval * 3) ? 'Online' : 'Offline';
+    return $now - $seen <= ($interval * 3) ? 'Online' : 'Offline';
 }
 /** Keep native zoom zero; null or invalid stored values have no override. */
 function icct_nms_lnms_site_zoom($value)
@@ -133,7 +135,7 @@ function icct_nms_lnms_data($physicalLinks = [], $siteFilter = 0, $pollerFilter 
     $gnss = icct_nms_gnss_readings();
     $nodes = [];
     $counts = ['total' => 0, 'online' => 0, 'offline' => 0, 'disabled' => 0, 'other' => 0];
-    $interval = max(60, (int) read_config_option('poller_interval'));
+    $interval = icct_nms_poller_seconds();
     $now = time();
     foreach (
         db_fetch_assoc('SELECT id,name,hostname,disabled,last_update FROM poller ORDER BY id')

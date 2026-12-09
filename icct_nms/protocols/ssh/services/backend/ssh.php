@@ -1,6 +1,20 @@
 <?php
 
 /** ICCT-owned ssh services, derived from the existing ICCT NMS implementation. */
+require_once __DIR__ . '/../../../../shared/services/polling_cadence.php';
+
+/** Use current Cacti timing, not the legacy interval saved with the assignment. */
+function icct_backend_ssh_due_devices(int $collector): array
+{
+    return db_fetch_assoc_prepared(
+        'SELECT d.host_id FROM plugin_icct_nms_ssh_devices d JOIN host h ON h.id=d.host_id JOIN ' .
+        'plugin_icct_nms_ssh_presets p ON p.id=d.preset_id LEFT JOIN plugin_icct_nms_ssh_state s ' .
+        'ON s.host_id=d.host_id WHERE h.disabled=\'\' AND h.deleted=\'\' AND h.poller_id=? AND ' .
+        'd.monitoring=1 AND p.enabled=1 AND (s.last_attempt IS NULL OR ' .
+        'TIMESTAMPDIFF(SECOND,s.last_attempt,NOW())>=?) ORDER BY s.last_attempt LIMIT 4',
+        [$collector, icct_nms_poller_seconds()],
+    );
+}
 
 function icct_backend_ssh_config()
 {
@@ -132,6 +146,7 @@ function icct_backend_ssh_device($id, $require_enabled = true)
         throw new RuntimeException('Unsupported Cacti device address.');
     }
     $row['endpoint'] = strtolower($row['hostname']) . ':' . (int) $row['port'];
+    $row['interval_seconds'] = icct_nms_poller_seconds();
     return $row;
 }
 

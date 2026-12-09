@@ -187,6 +187,13 @@ class ReleasePackaging(unittest.TestCase):
             (cacti / "include/cli_check.php").touch()
             existing = cacti / "plugins/icct_nms"
             existing.mkdir(parents=True)
+            existing.chmod(0o777)
+            runtime = existing / 'shared/assets/images/device-types/uploads'
+            runtime.mkdir(parents=True)
+            runtime.chmod(0o770)
+            private = runtime / 'private.png'
+            private.write_text('local upload')
+            private.chmod(0o600)
             (existing / "config.local.json").write_text("keep private config")
             (existing / "setup.php").write_text("previous source")
             (existing / "setup.php").chmod(0o444)
@@ -196,6 +203,10 @@ class ReleasePackaging(unittest.TestCase):
             finally:
                 os.umask(previous_umask)
             self.assertTrue(backup.is_file())
+            self.assertEqual(destination.stat().st_mode & 0o022, 0)
+            self.assertEqual(runtime.stat().st_mode & 0o777, 0o770)
+            self.assertEqual(private.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(private.read_text(), 'local upload')
             self.assertEqual((destination / "installation/cli").stat().st_mode & 0o777, 0o755)
             self.assertEqual((destination / "setup.php").stat().st_mode & 0o777, 0o644)
             self.assertEqual((destination / "config.local.json").read_text(), "keep private config")

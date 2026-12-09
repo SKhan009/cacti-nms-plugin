@@ -130,15 +130,38 @@ typeContext.countAlarm(graphCounts, bandwidth, false);
 typeContext.countAlarm(graphCounts, bandwidth, false);
 typeContext.countAlarm(graphCounts, baseline, true);
 typeContext.showAlarmCount(alarmBadge,graphCounts.get(bandwidth));
-assert.equal(alarmBadge.textContent,'2');
-assert.equal(alarmBadge.title,'2 linked alarms · 0 enabled');
-assert.equal(highlighted,false,'Available presets must show their count without implying an enabled alarm');
+assert.equal(alarmBadge.textContent,'0');
+assert.equal(alarmBadge.title,'0 enabled alarms');
+assert.equal(highlighted,false,'Disabled rules must leave the badge neutral');
 typeContext.countAlarm(graphCounts, bandwidth, true);
 typeContext.showAlarmCount(alarmBadge,graphCounts.get(bandwidth));
-assert.equal(alarmBadge.textContent,'3');
-assert.equal(alarmBadge.title,'3 linked alarms · 1 enabled');
+assert.equal(alarmBadge.textContent,'1');
+assert.equal(alarmBadge.title,'1 enabled alarm');
 assert.equal(highlighted,true);
 typeContext.showAlarmCount(alarmBadge,graphCounts.get('missing'));
 assert.equal(alarmBadge.textContent,'0');
 assert.equal(highlighted,false);
 console.log('PASS: data-source badges count exact graph associations and highlight enabled rules only.');
+
+const submitAlarmStart = source.indexOf("        editor.addEventListener('formdata'");
+const submitAlarmEnd = source.indexOf('        return;', submitAlarmStart);
+const submittedAlarms = new Map();
+const visibleFields = new Map([
+    ['[name="fault_rules"]', {value:'[{"source":"rrd","enabled":true}]'}],
+    ['[name="passive_rules"]', {value:'[]'}],
+]);
+vm.runInNewContext(source.slice(submitAlarmStart, submitAlarmEnd), {
+    editor:{addEventListener(name, handler) {
+        assert.equal(name, 'formdata');
+        handler({formData:submittedAlarms});
+    }},
+    panel:{querySelector:selector=>visibleFields.get(selector) ?? null},
+    sync() {
+        visibleFields.get('[name="fault_rules"]').value = '[{"source":"rrd","enabled":false}]';
+    },
+});
+assert.deepEqual([...submittedAlarms], [
+    ['type_alarms[fault_rules]', '[{"source":"rrd","enabled":false}]'],
+    ['type_alarms[passive_rules]', '[]'],
+]);
+console.log('PASS: Device Type submits the latest switch state without requiring the removed custom NetFlow editor.');

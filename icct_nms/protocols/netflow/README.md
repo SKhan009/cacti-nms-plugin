@@ -43,8 +43,17 @@ ICCT_NETFLOW_HOST_ID=2
 ICCT_NETFLOW_INTERFACE=enp0s31f6
 ```
 
-The service reads the saved NetFlow settings when it starts. Restart it
-after saving changes to the address, port, source or format.
+The service prepares its saved settings as the Cacti web account before entering
+the restricted capture process. This avoids the Cacti log permission failure
+being interpreted as an IP address. The capture process validates the prepared
+configuration before using it. Restart the service after saving changes to the
+address, port, source or format.
+
+Full setup with `--no-packages` refreshes the helper and unit of an already-installed
+exporter when this environment file exists, retaining its settings and backing up
+changed files. It does not enable a previously disabled exporter. Legacy helpers
+with hardcoded interface/destination settings need this explicit configuration
+first. Application-only installation does not change OS services.
 
 Run from the installed plugin's `protocols/netflow/rhel` directory:
 

@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
+
 require_once __DIR__ . '/../../../protocols/snmp/services/native_samples.php';
 
 /** Protocol identity belongs to collector observations, never to manual metadata. */
@@ -115,7 +117,7 @@ function icct_backend_identity_snapshot_values($host, $row)
         !is_array($snapshot) ||
         ($snapshot['signature'] ?? '') !== icct_backend_identity_signature($host) ||
         (int) ($snapshot['time'] ?? 0) > time() ||
-        time() - (int) ($snapshot['time'] ?? 0) > 2 * (int) read_config_option('poller_interval')
+        time() - (int) ($snapshot['time'] ?? 0) > 2 * icct_nms_poller_seconds()
     ) {
         return [];
     }
@@ -198,7 +200,7 @@ function icct_backend_collect_identity($only_host_id = 0)
                         'SELECT inventory_key,observed_value FROM plugin_icct_nms_device_inventory WHERE ' .
                             'host_id=? AND inventory_key IN (\'mac_address\',\'serial_number\',\'chassis_id\') AND status ' .
                             'IN (\'ok\',\'changed\') AND last_success>=DATE_SUB(NOW(), INTERVAL ? SECOND)',
-                        [$host['id'], max(120, 2 * (int) read_config_option('poller_interval'))],
+                        [$host['id'], (2 * icct_nms_poller_seconds())],
                     );
                     foreach ($mapped as $row) {
                         $value = trim((string) $row['observed_value']);

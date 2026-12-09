@@ -134,7 +134,7 @@ function icct_nms_save_serial($id, $input)
             $input,
             $connection['transport'] === 'direct',
         );
-        $interval = max(1, (int) read_config_option('poller_interval'));
+        $interval = max(1, (int) read_config_option('poller_interval', true));
         $registers = array_key_exists('serial_registers', $input)
             ? icct_nms_serial_register_fields($input['serial_registers'])
             : null;

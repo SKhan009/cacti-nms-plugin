@@ -13,6 +13,41 @@ spec.loader.exec_module(setup)
 
 
 class BundleSafety(unittest.TestCase):
+    def test_configured_local_exporter_upgrade_is_repeatable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            unit = base / 'icct-nms-local-exporter.service'
+            unit.write_text('old unit')
+            (base / 'icct-nms-local-exporter').write_text('ICCT_NETFLOW_HOST_ID=2\n')
+            helper = base / 'icct-nms-local-exporter.sh'
+            helper.write_text('old helper')
+            def local_path(value):
+                if str(value) == '/var/backups/icct-nms-install':
+                    return base / 'backups'
+                return base / Path(value).name
+            def write_unit(name, content):
+                changed = unit.read_text() != content
+                unit.write_text(content)
+                return changed
+            with (patch.object(setup, 'Path', side_effect=local_path),
+                  patch.object(setup, 'write_unit', side_effect=write_unit),
+                  patch.object(setup.shutil, 'which', return_value=None)):
+                self.assertTrue(setup.refresh_local_exporter())
+                self.assertFalse(setup.refresh_local_exporter())
+            self.assertIn('--prepare', unit.read_text())
+            self.assertIn('runuser', helper.read_text())
+            self.assertEqual((base / 'icct-nms-local-exporter').read_text(), 'ICCT_NETFLOW_HOST_ID=2\n')
+            self.assertEqual(next((base / 'backups').rglob('*.sh')).read_text(), 'old helper')
+
+    def test_legacy_local_exporter_is_not_silently_retargeted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / 'icct-nms-local-exporter.service').write_text('custom unit')
+            with (patch.object(setup, 'Path', side_effect=lambda value: base / Path(value).name),
+                  patch.object(setup, 'write_unit') as write):
+                self.assertFalse(setup.refresh_local_exporter())
+                write.assert_not_called()
+
     def test_application_install_checks_protocol_templates_after_enable(self):
         commands = []
         def command(args, **kwargs):

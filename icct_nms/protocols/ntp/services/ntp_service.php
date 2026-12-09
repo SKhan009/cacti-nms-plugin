@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../../shared/services/presentation.php';
+require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
 
 /** Direct NTP monitoring. Legacy method labels remain for historical observations only. */
 function icct_nms_ntp_fields()
@@ -43,7 +44,7 @@ function icct_nms_ntp_form_values($input)
 function icct_nms_ntp_validate($input)
 {
     $input = icct_nms_ntp_form_values($input);
-    $input['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
+    $input['interval_seconds'] = max(1, (int) read_config_option('poller_interval', true));
     foreach (icct_nms_ntp_fields() as $field) {
         if (!array_key_exists($field, $input) || !is_scalar($input[$field])) {
             throw new InvalidArgumentException('Missing or invalid NTP field: ' . $field);
@@ -64,7 +65,7 @@ function icct_nms_ntp_validate($input)
             'NTP ' . $field,
         );
     }
-    $cadence = max(1, (int) read_config_option('poller_interval'));
+    $cadence = max(1, (int) read_config_option('poller_interval', true));
     // Retain the legacy column for compatibility; freshness is calculated at read time.
     $values['stale_seconds'] = icct_nms_ntp_stale_window($values, $cadence);
     foreach (icct_nms_ntp_optional_fields() as $field) {
@@ -110,20 +111,19 @@ function icct_nms_ntp_data_source_interval(int $id): int
         'SELECT d.rrd_step FROM plugin_icct_nms_ntp_bindings b JOIN data_template_data d ON d.local_data_id=b.local_data_id WHERE b.host_id=? LIMIT 1',
         [$id]
     );
-    return $step > 0 ? $step : max(1, (int) read_config_option('poller_interval'));
+    return $step > 0 ? $step : max(1, (int) read_config_option('poller_interval', true));
 }
 
 /** Cacti dispatches this input on the first base poll at or beyond the RRD step. */
 function icct_nms_ntp_effective_cadence(int $pollerInterval, int $rrdStep): int
 {
-    $pollerInterval = max(1, $pollerInterval);
-    return $pollerInterval * max(1, (int) ceil($rrdStep / $pollerInterval));
+    return icct_nms_effective_poll_interval($pollerInterval, $rrdStep);
 }
 
 function icct_nms_ntp_poll_interval(int $id): int
 {
     return icct_nms_ntp_effective_cadence(
-        (int) read_config_option('poller_interval'),
+        icct_nms_poller_seconds(),
         icct_nms_ntp_data_source_interval($id),
     );
 }
@@ -149,7 +149,7 @@ function icct_nms_ntp_assignment($id)
             'WHERE d.host_id=? AND h.deleted=\'\'',
         [(int) $id],
     );
-    if ($assignment) $assignment['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
+    if ($assignment) $assignment['interval_seconds'] = max(1, (int) read_config_option('poller_interval', true));
     return $assignment;
 }
 
@@ -225,7 +225,7 @@ function icct_nms_ntp_store_assignment($id, $input, bool $assignFaultDefaults = 
     }
     $explicitForm = array_key_exists('ntp_method', $input);
     $input = icct_nms_ntp_form_values($input);
-    $input['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
+    $input['interval_seconds'] = max(1, (int) read_config_option('poller_interval', true));
     $binding = icct_nms_ntp_binding((int) $id);
     require_once __DIR__ . '/../../shared/services/protocol_preset_service.php';
     $defaults = $binding ? $binding['settings'] : icct_nms_device_protocol_preset((int) $id, 'ntp');

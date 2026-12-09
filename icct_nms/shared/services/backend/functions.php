@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../polling_cadence.php';
+
 /** ICCT-owned functions services, derived from the existing ICCT NMS implementation. */
 
 function icct_backend_current_user_id()
@@ -77,12 +79,12 @@ function icct_backend_parameter_is_fresh($last_seen)
     $timestamp = strtotime((string) $last_seen);
     return $timestamp !== false &&
         $timestamp <= time() &&
-        time() - $timestamp <= max(120, icct_backend_poller_interval() * 2);
+        time() - $timestamp <= (icct_backend_poller_interval() * 2);
 }
 
 function icct_backend_poller_interval()
 {
-    $interval = (int) read_config_option('poller_interval');
+    $interval = icct_nms_poller_seconds();
     if ($interval < 1) {
         throw new RuntimeException(
             'Cacti poller_interval is not configured as a positive interval.',

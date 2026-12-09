@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
+
 /** Read-only IF-MIB/IF-X-MIB observations; preset capacity never creates observed ports. */
 require_once __DIR__ . '/../port_evidence.php';
 require_once __DIR__ . '/../../../protocols/snmp/services/native_samples.php';
@@ -620,7 +622,7 @@ function icct_backend_ports_view($host)
         is_array($snapshot) &&
         ($snapshot['signature'] ?? '') === icct_backend_ports_signature($host) &&
         $age >= 0 &&
-        $age <= 2 * max(60, (int) read_config_option('poller_interval')) &&
+        $age <= 2 * icct_nms_poller_seconds() &&
         empty($snapshot['error']) &&
         $host['disabled'] === '' &&
         $permitted;

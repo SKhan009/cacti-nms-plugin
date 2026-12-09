@@ -24,3 +24,10 @@ $nodes[1]['status']='Offline';check(icct_nms_lnms_links($nodes,[],[])[0]['status
 $nodes[1]['status']='Disabled';check(icct_nms_lnms_links($nodes,[],[])[0]['status']==='Disabled','Disabled collector connection');
 check(icct_nms_lnms_links([$nodes[1]],[],[])===[],'Do not invent a primary outside the selected scope');
 echo "PASS: shared site, distinct coordinates, invalid inputs, atomic validation and native collector connections\n";
+
+foreach ([10,30,60,300,600] as $interval) {
+    $now=time();
+    check(icct_nms_lnms_poller_status(['last_update'=>date('Y-m-d H:i:s',$now-$interval)],$interval,$now)==='Online','Current collector heartbeat');
+    check(icct_nms_lnms_poller_status(['last_update'=>date('Y-m-d H:i:s',$now-3*$interval-1)],$interval,$now)==='Offline','Expired heartbeat follows configured cadence');
+}
+echo "PASS: collector heartbeat follows configured cadence\n";

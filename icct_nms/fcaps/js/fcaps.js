@@ -202,16 +202,23 @@
         return graphAlarmKey(row?.querySelector('[data-template]').value, row?.querySelector('[data-metric]').value);
     }
     function countGraphAlarm(counts, key, enabled) {
-        if (!counts.has(key)) counts.set(key, {total: 0, enabled: 0});
-        const count = counts.get(key);
-        count.total++;
-        if (enabled) count.enabled++;
+        if (enabled) counts.set(key, (counts.get(key) || 0) + 1);
     }
-    function showGraphAlarmCount(badge, {total = 0, enabled = 0} = {}) {
+    function showGraphAlarmCount(badge, enabled = 0) {
         badge.classList.toggle('has-rules', enabled > 0);
-        badge.textContent = String(total);
-        badge.title = `${total} linked alarms · ${enabled} enabled`;
+        badge.textContent = String(enabled);
+        badge.title = `${enabled} enabled ${enabled === 1 ? 'alarm' : 'alarms'}`;
         badge.setAttribute('aria-label', badge.title);
+    }
+    function alarmSwitch(name, checked) {
+        const toggle = document.createElement('input');
+        toggle.type = 'checkbox';
+        toggle.className = 'type-alarm-switch';
+        toggle.setAttribute('role', 'switch');
+        toggle.setAttribute('aria-label', name);
+        toggle.checked = checked;
+        toggle.title = checked ? 'Disable alarm' : 'Enable alarm';
+        return toggle;
     }
     function renderAlarmList(container, entries, passive, edit) {
         if (!container) return;
@@ -244,15 +251,9 @@
             entry.append(text);
             if (sourcePicker) {
                 const enabled = field('enabled');
-                const toggle = document.createElement('button');
-                toggle.type = 'button';
-                toggle.className = 'type-alarm-switch';
-                toggle.setAttribute('role', 'switch');
-                toggle.setAttribute('aria-label', `Enable ${name}`);
-                toggle.setAttribute('aria-checked', String(enabled.checked));
-                toggle.title = enabled.checked ? 'Disable alarm' : 'Enable alarm';
-                toggle.addEventListener('click', () => {
-                    enabled.checked = !enabled.checked;
+                const toggle = alarmSwitch(`Enable ${name}`, enabled.checked);
+                toggle.addEventListener('change', () => {
+                    enabled.checked = toggle.checked;
                     const index = [...container.children].indexOf(entry);
                     enabled.dispatchEvent(new Event('change', {bubbles: true}));
                     container.children[index]?.querySelector('[role="switch"]')?.focus({preventScroll:true});
@@ -458,7 +459,6 @@
                 if (!allowed.has(template) || configuredPresets.has(preset.preset_key)) continue;
                 totals.rrd++;
                 totals['rrd:' + protocolGraphIds.get(template)]++;
-                countGraphAlarm(graphCounts, graphAlarmKey(preset.template_id, preset.metric_id), false);
             }
             for (const [source, count] of Object.entries(totals)) sourceCount(source, count);
         }
@@ -658,10 +658,10 @@
             const row = configuredByPreset.get(preset.preset_key);
             const label = document.createElement('label');
             label.className = 'check-row';
-            const checkbox = document.createElement('input');
+            const checked = row ? row.querySelector('[data-enabled]').checked : !panel.hasAttribute('data-type-alarms') && !!preset.enabled;
+            const checkbox = sourcePicker ? alarmSwitch(preset.name, checked) : document.createElement('input');
             checkbox.type = 'checkbox';
-            if (sourcePicker) { checkbox.className = 'type-alarm-switch'; checkbox.setAttribute('role', 'switch'); }
-            checkbox.checked = row ? row.querySelector('[data-enabled]').checked : !panel.hasAttribute('data-type-alarms') && !!preset.enabled;
+            checkbox.checked = checked;
             if (graphView && !row && configured.some(rule => rule.source === 'rrd' &&
                 Number(rule.template_id) === Number(preset.template_id) && Number(rule.metric_id) === Number(preset.metric_id) &&
                 rule.condition === preset.condition && comparable(rule.minimum) === comparable(preset.minimum) &&
@@ -1783,8 +1783,10 @@
             alarmForm.addEventListener('submit', event => { event.preventDefault(); editor.requestSubmit(); });
         }
         editor.addEventListener('formdata', event => {
+            sync();
             for (const key of ['fault_rules', 'passive_rules', 'netflow_rules']) {
-                event.formData.set('type_alarms[' + key + ']', panel.querySelector('[name="' + key + '"]').value);
+                const field = panel.querySelector('[name="' + key + '"]');
+                if (field) event.formData.set('type_alarms[' + key + ']', field.value);
             }
         });
         return;

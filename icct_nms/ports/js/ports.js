@@ -130,20 +130,9 @@
                 ? 'Save connection settings to discover ports.'
                 : preset
                     ? 'Enter the number of ports in Basic Information to configure port severities, or discover ports from a device of this type.'
-                    : observation.message || 'No ports discovered yet. Ports will appear here after discovery.';
+                    : 'No ports discovered yet. Ports will appear here after discovery.';
             updateValidation();
             return;
-        }
-        if (observation.interface_count === 0 || !observation.fresh) {
-            const message = changed
-                ? 'Save connection settings to discover interfaces.'
-                : observation.message || (ports.length ? '' : 'No interfaces discovered yet.');
-            if (message) {
-                const status = document.createElement('p');
-                status.className = 'empty-state';
-                status.textContent = message;
-                rows.append(status);
-            }
         }
         if (count > pageSize) {
             const pages = document.createElement('select');
@@ -183,7 +172,6 @@
                 sync();
                 updateValidation();
             });
-            const status = p.status || 'Unknown';
             box.append(
                 field(
                     'Port Number',
@@ -195,8 +183,8 @@
                 ),
                 field(
                     'Port Name',
-                    'Interface name reported by the device. Current status: ' + status + '.',
-                    readonly(p.displayName ?? p.name, p.displayName ?? status),
+                    'Interface name reported by the device.',
+                    readonly(p.displayName ?? p.name, p.displayName ?? p.name),
                 ),
                 field(
                     'Enable Alarm',
@@ -210,12 +198,16 @@
                 ),
                 field(
                     'If, Operational Down',
-                    'Severity when the device reports link down.',
+                    p.hardware
+                        ? 'Severity when fresh hardware inventory reports this device absent or its connector disconnected.'
+                        : 'Severity when the interface is enabled (Admin UP) but its reported link is DOWN or LOWER LAYER DOWN. Ping results, traffic volume and missing NetFlow records do not determine link status.',
                     severity(rule, 'oper_severity'),
                 ),
                 field(
                     'If, Admin Down',
-                    'Severity when the interface is administratively disabled.',
+                    p.hardware
+                        ? 'Administrative status does not apply to this hardware item.'
+                        : 'Severity when device configuration disables the interface (Admin DOWN). This takes priority over Operational Down. An idle port or no received data does not mean Admin DOWN.',
                     severity(rule, 'admin_severity'),
                 ),
             );

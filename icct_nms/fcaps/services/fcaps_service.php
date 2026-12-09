@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../shared/services/polling_cadence.php';
+
 require_once __DIR__ . '/type_alarm_defaults.php';
 
 require_once __DIR__ . '/../../shared/services/native_rrd.php';
@@ -686,7 +688,7 @@ function icct_backend_collect_faults()
     require_once $config['base_path'] . '/lib/snmp.php';
     $collector = icct_backend_inventory_collector_id();
     $now = time();
-    $interval = max(60, (int) read_config_option('poller_interval'));
+    $interval = $baseInterval = icct_nms_poller_seconds();
     $typeClauses = [];
     $args = [$collector];
     $profiles = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['device_type_profiles']);
@@ -713,7 +715,7 @@ function icct_backend_collect_faults()
         $results = [];
         $cache = [];
         $snmpCache = [];
-        $snmpDeadline = microtime(true) + min(60, max(10, $interval / 3));
+        $snmpDeadline = microtime(true) + min(60, max(10, $baseInterval / 3));
         foreach ($rules as $number => $rule) {
             // NTP uses its fresh saved observation directly, after the local NTP collector runs.
             if (in_array($rule['source'] ?? 'rrd', ['ntp', 'iperf3_udp'], true)) {
@@ -774,6 +776,7 @@ function icct_backend_collect_faults()
             }
             foreach ($sources as $source) {
                 $key = (int) $source['local_data_id'];
+                $interval = icct_nms_rrd_cadence($key, $baseInterval);
                 $value = null;
                 $sample = 0;
                 try {
@@ -857,11 +860,12 @@ function icct_nms_fault_rrd_read($host, $templateId, $metricId)
     );
     $results = [];
     $now = time();
-    $interval = max(60, (int) read_config_option('poller_interval'));
+    $interval = $baseInterval = icct_nms_poller_seconds();
     foreach ($sources as $source) {
         if (!in_array((int) $source['graph_id'], $allowed, true)) {
             continue;
         }
+        $interval = icct_nms_rrd_cadence((int) $source['local_data_id'], $baseInterval);
         $value = null;
         $reason = 'No fresh Cacti sample; check Data Source Debug.';
         if ($host['disabled'] !== '') {
@@ -941,7 +945,7 @@ function icct_nms_fault_observations($host, $collector = false)
     if (
         $host['disabled'] !== '' ||
         $age < 0 ||
-        $age > 2 * max(60, (int) read_config_option('poller_interval')) ||
+        $age > 2 * icct_nms_poller_seconds() ||
         ($data['rules_hash'] ?? '') !== hash('sha256', json_encode($rules, JSON_THROW_ON_ERROR))
     ) {
         return array_merge(icct_nms_port_faults($host), $ntp, $udp);

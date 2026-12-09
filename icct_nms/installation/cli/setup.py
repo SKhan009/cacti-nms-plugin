@@ -430,6 +430,35 @@ def writable_paths(root):
     return writable
 
 
+def refresh_local_exporter():
+    """Upgrade a configured optional exporter without enabling or retargeting it."""
+    unit = Path('/etc/systemd/system/icct-nms-local-exporter.service')
+    settings = Path('/etc/sysconfig/icct-nms-local-exporter')
+    if not unit.exists():
+        return False
+    if not settings.is_file():
+        print('Local exporter uses legacy/custom settings. Configure /etc/sysconfig/icct-nms-local-exporter before updating it; see protocols/netflow/README.md.', flush=True)
+        return False
+    helper = Path('/usr/local/libexec/icct-nms-local-exporter.sh')
+    if helper.is_symlink():
+        raise ValueError('Refusing local exporter helper symlink.')
+    source = PLUGIN / 'protocols/netflow/rhel'
+    content = (source / 'local_exporter.sh').read_text()
+    changed = not helper.exists() or helper.read_text() != content
+    if changed:
+        if helper.exists():
+            backup = Path('/var/backups/icct-nms-install') / datetime.datetime.now().strftime('%Y%m%dT%H%M%S%f')
+            backup.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(helper, backup / helper.name)
+        helper.parent.mkdir(parents=True, exist_ok=True)
+        helper.write_text(content)
+        helper.chmod(0o755)
+    unit_changed = write_unit(unit.name, (source / unit.name).read_text())
+    if shutil.which('restorecon'):
+        run(['restorecon', helper, unit])
+    return changed or unit_changed
+
+
 def services(root, user, group):
     php = shutil.which("php")
     if not php or not shutil.which("systemctl"):
@@ -474,12 +503,18 @@ def services(root, user, group):
                     "The dialout group is missing. Provision serial-device permissions before installing GNSS services."
                 )
         changed[name] = write_unit(name, content)
+    exporter_changed = refresh_local_exporter()
     run(["systemctl", "daemon-reload"])
     for name, updated in changed.items():
         run(["systemctl", "enable", "--now", name])
         if updated:
             run(["systemctl", "restart", name])
         run(["systemctl", "is-active", "--quiet", name])
+    if exporter_changed and subprocess.run(
+        ['systemctl', 'is-active', '--quiet', 'icct-nms-local-exporter.service'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0:
+        run(['systemctl', 'restart', 'icct-nms-local-exporter.service'])
     if shutil.which("restorecon"):
         run(
             [

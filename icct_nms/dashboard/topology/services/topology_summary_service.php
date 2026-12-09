@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
+
 require_once __DIR__ . '/../../../shared/services/native_rrd.php';
 
 /** Read existing, authorized graph samples only; never poll devices from a web request. */
@@ -80,7 +82,7 @@ function icct_nms_topology_capacity($host)
     }
     require_once $config['base_path'] . '/lib/rrd.php';
     $now = time();
-    $interval = max(60, (int) read_config_option('poller_interval'));
+    $baseInterval = icct_nms_poller_seconds();
     $cache = [];
     foreach ($candidates as $label => $sources) {
         // Several sources cannot safely be represented as one capacity value.
@@ -90,6 +92,7 @@ function icct_nms_topology_capacity($host)
         [$row, $factor] = array_values($sources)[0];
         try {
             $key = (int) $row['local_data_id'];
+            $interval = icct_nms_rrd_cadence($key, $baseInterval);
             if (!isset($cache[$key])) {
                 $cache[$key] = icct_nms_rrd_fetch(
                     $key,

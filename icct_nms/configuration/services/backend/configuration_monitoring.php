@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../../protocols/serial/services/serial_event_service.php';
+require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
 
 /** ICCT-owned configuration monitoring services, derived from the existing ICCT NMS implementation. */
 
@@ -47,6 +48,7 @@ function icct_backend_config_monitor_once($collector)
     if (PHP_SAPI !== 'cli') {
         throw new RuntimeException('Scheduled collection is CLI-only.');
     }
+    $cadence = icct_nms_poller_seconds();
     $devices = db_fetch_assoc_prepared(
         'SELECT a.host_id,a.updated_by FROM plugin_icct_nms_config_devices a JOIN host h ON ' .
             'h.id=a.host_id JOIN poller p ON p.id=h.poller_id LEFT JOIN ' .
@@ -65,7 +67,7 @@ function icct_backend_config_monitor_once($collector)
                     'user_id' => $device['updated_by'],
                 ]);
                 $_SESSION = ['sess_user_id' => (int) $device['updated_by']];
-                $done = icct_backend_serial_mutation(function () use ($device, $collector) {
+                $done = icct_backend_serial_mutation(function () use ($device, $collector, $cadence) {
                     $target = icct_backend_config_target($device['host_id']);
                     if ((int) $target['host']['poller_id'] !== (int) $collector) {
                         return false;
@@ -88,7 +90,7 @@ function icct_backend_config_monitor_once($collector)
                             hash_equals($target['signature'], $row['signature']) &&
                             (int) $row['age_seconds'] >= 0 &&
                             (int) $row['age_seconds'] <
-                                max(1, (int) read_config_option('poller_interval'))
+                                $cadence
                         ) {
                             continue;
                         }
@@ -154,7 +156,7 @@ function icct_backend_config_reading($host_id, $key, $authorize = true)
     $status = $row['status'] === 'complete' ? 'current' : 'failed';
     if (
         (int) $row['age_seconds'] < 0 ||
-        (int) $row['age_seconds'] > max(120, 2 * max(1, (int) read_config_option('poller_interval')))
+        (int) $row['age_seconds'] > (2 * icct_nms_poller_seconds())
     ) {
         $status = 'stale';
     }

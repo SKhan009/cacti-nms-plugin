@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../../shared/services/native_rrd.php';
 require_once __DIR__ . '/netflow_metrics.php';
+require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
 
 /** Select one completed RRD interval; never fill missing fields from another sample. */
 function icct_nms_netflow_rrd_sample(array $fetch, int $now, int $step, bool $requireFresh = true): array
@@ -31,7 +32,8 @@ function icct_nms_netflow_rrd_current(int $id, int $step, bool $requireFresh = t
         [$id, md5('icct_nms:netflow:native:v1:data')]);
     if (!$source) return ['values'=>[], 'observed_epoch'=>null];
     $now = time();
-    return icct_nms_netflow_rrd_sample(icct_nms_rrd_fetch($source, $now - 4*$step, $now, $step, true, null, 'AVERAGE') ?: [], $now, $step, $requireFresh);
+    $cadence = icct_nms_effective_poll_interval(icct_nms_poller_seconds(), $step);
+    return icct_nms_netflow_rrd_sample(icct_nms_rrd_fetch($source, $now - 4*$cadence, $now, $step, true, null, 'AVERAGE') ?: [], $now, $cadence, $requireFresh);
 }
 
 /** Keep the Cacti archive timestamps and unknown values without mixing intervals. */

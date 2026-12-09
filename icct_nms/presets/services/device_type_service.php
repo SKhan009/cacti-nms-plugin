@@ -548,18 +548,22 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
             $alarms = $old['alarms'] ?? [];
             if (isset($input['type_alarms'])) {
                 $alarmInput = $input['type_alarms'];
-                $rows = [];
+                if (!is_array($alarmInput)) throw new InvalidArgumentException('Invalid alarm rules.');
                 foreach (['fault_rules', 'passive_rules', 'netflow_rules'] as $group) {
-                    if (!is_string($alarmInput[$group] ?? null)) throw new InvalidArgumentException('Invalid alarm rules.');
-                    $rows[$group] = json_decode($alarmInput[$group], true, 64, JSON_THROW_ON_ERROR);
+                    // A rule editor that is absent from the page leaves its saved rules intact.
+                    if (!array_key_exists($group, $alarmInput)) continue;
+                    if (!is_string($alarmInput[$group])) throw new InvalidArgumentException('Invalid alarm rules.');
+                    $rules = json_decode($alarmInput[$group], true, 64, JSON_THROW_ON_ERROR);
+                    if ($group === 'fault_rules') {
+                        $catalogue = icct_nms_fault_catalogue();
+                        $alarms[$group] = icct_nms_fault_validate($rules, $catalogue,
+                            array_map('intval', array_column($catalogue, 'template_id')));
+                    } elseif ($group === 'passive_rules') {
+                        $alarms[$group] = icct_nms_passive_fault_validate($rules);
+                    } else {
+                        $alarms[$group] = icct_nms_netflow_validate_rules($rules);
+                    }
                 }
-                $catalogue = icct_nms_fault_catalogue();
-                $alarms = [
-                    'fault_rules'=>icct_nms_fault_validate($rows['fault_rules'], $catalogue,
-                        array_map('intval', array_column($catalogue, 'template_id'))),
-                    'passive_rules'=>icct_nms_passive_fault_validate($rows['passive_rules']),
-                    'netflow_rules'=>icct_nms_netflow_validate_rules($rows['netflow_rules']),
-                ];
             }
             if ($alarms) $types[$id]['alarms'] = $alarms;
             $portSettings = isset($input['type_port_settings'])

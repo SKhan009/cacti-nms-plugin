@@ -119,6 +119,7 @@ def check_release_version(directory, root):
 
 
 def copy_source(directory, root, manifest, backup_root=Path("/var/backups/icct-nms-install")):
+    root = Path(root).resolve()
     destination = validate_destination(root, manifest["files"])
     backup = None
     if destination.exists():
@@ -133,6 +134,18 @@ def copy_source(directory, root, manifest, backup_root=Path("/var/backups/icct-n
     # The system umask must not prevent Cacti from traversing newly installed code.
     def ensure_directory(path):
         if path.is_dir():
+            local = path.relative_to(destination).as_posix() if path == destination or destination in path.parents else ''
+            if any(local == prefix or local.startswith(prefix + '/') for prefix in (
+                'protocols/snmp/mibs/storage', 'protocols/snmp/mibs/queries',
+                'shared/assets/images/device-types/uploads',
+            )):
+                return  # setup.py manages worker ownership of runtime directories.
+            # Existing code directories must not allow replacing protected source files.
+            path.chmod(path.stat().st_mode & 0o7777 & ~0o022)
+            if os.geteuid() == 0:
+                os.chown(path, 0, 0)
+            if destination in path.parents:
+                ensure_directory(path.parent)
             return
         ensure_directory(path.parent)
         path.mkdir()

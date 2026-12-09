@@ -1,5 +1,15 @@
 <?php
 
+require_once __DIR__ . '/polling_cadence.php';
+
+/** Keep existing native archives; freshness follows their actual collection cadence. */
+function icct_nms_rrd_cadence(int $id, int $base): int
+{
+    $step = (int) db_fetch_cell_prepared('SELECT rrd_step FROM data_template_data WHERE local_data_id=? LIMIT 1', [$id]);
+    return icct_nms_effective_poll_interval($base, $step);
+}
+
+
 /** Exact-request memoization only: a new request must see Boost/rrdcached updates. */
 function icct_nms_rrd_fetch($id, $start, $end, $resolution, $showUnknown = true, $rra = null, $cf = 'AVERAGE')
 {

@@ -47,3 +47,13 @@ checkCore(!$apiCalls,'An existing populated association must not trigger a walk'
 $queryCache=0;icct_backend_device_prepare_query(37,91);
 checkCore(array_column($apiCalls,0)===['recache'],'Empty unchanged association can still load native query data');
 echo "PASS: Collector isolation, exact RRD request reuse, native bulk ACL including disabled devices, and single native query recache.\n";
+
+foreach ([10,30,60,300,600] as $base) {
+    $queryCache=300;
+    checkCore(icct_nms_rrd_cadence(10,$base)===max(300,$base),'Native slower sources remain valid');
+    $queryCache=60;
+    checkCore(icct_nms_rrd_cadence(10,$base)===max(60,$base),'Changing native cadence applies immediately');
+}
+$queryCache=90;
+checkCore(icct_nms_rrd_cadence(10,60)===120,'Non-divisible source step follows next base poll');
+echo "PASS: native source cadence follows live profile and base settings\n";

@@ -3,6 +3,7 @@
 require __DIR__ . '/../../ports/services/backend/ports.php';
 $snapshot = [];
 $enabled = true;
+$pollerSeconds = 300;
 $nativeHost = [];
 set_error_handler(static function ($severity, $message, $file, $line) {
     throw new ErrorException($message, 0, $severity, $file, $line);
@@ -19,7 +20,7 @@ function db_fetch_cell_prepared($sql, $args)
 }
 function read_config_option($key)
 {
-    return 300;
+    return $GLOBALS['pollerSeconds'];
 }
 function icct_backend_protocol_enabled($id, $protocol)
 {
@@ -348,3 +349,13 @@ $partial['ports'][0]['name'] = 'Gi1/0/1';
 $partial['signature'] = 'changed';
 expectPorts(!isset(icct_backend_ports_keep_last_states($partial, $before)['ports'][0]['last_reported']['oper']), 'A changed profile does not inherit the previous state');
 echo "PASS: missed and partial polls, real transitions, and port identity isolation.\n";
+
+foreach ([10, 30, 60, 300, 600] as $pollerSeconds) {
+    $nativeHost = $host;
+    $enabled = true;
+    $snapshot = ['time' => time() - $pollerSeconds, 'signature' => icct_backend_ports_signature($host), 'ports' => $ports, 'error' => ''];
+    expectPorts(icct_backend_ports_view($host)['fresh'], 'Current-cycle sample rejected');
+    $snapshot['time'] = time() - 2 * $pollerSeconds - 2;
+    expectPorts(!icct_backend_ports_view($host)['fresh'], 'Expired sample accepted for changed poll interval');
+}
+echo "PASS: port freshness follows 10/30/60/300/600-second schedules\n";

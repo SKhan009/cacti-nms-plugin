@@ -431,7 +431,7 @@ try {
     icct_nms_netflow_save($id, $host, $protocolOnly);
     $saved = icct_nms_netflow_assignment($id);
     nfAssert((int) $saved['bandwidth_limit_mbps'] === 250, 'Protocol save replaced a device alarm threshold.');
-    nfAssert(icct_nms_netflow_reception($id, true)['no_flow_timeout'] === max(2 * icct_nms_netflow_sample_interval($id) + 30, 240), 'Native freshness timing was not used.');
+    nfAssert(icct_nms_netflow_reception($id, true)['no_flow_timeout'] === max(2 * icct_nms_netflow_poll_interval($id) + 30, 240), 'Effective polling cadence was not used.');
     try {
         icct_nms_netflow_validate(array_replace($nfSettings, ['active_timeout' => $nfSettings['inactive_timeout']]));
         throw new LogicException('Equal active and inactive timeouts were accepted.');

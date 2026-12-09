@@ -69,7 +69,9 @@ function icct_nms_port_evidence(
         $end = null;
     }
     $issue = $old['issue'] ?? null;
-    if ($fresh && $active && ($transition['event'] === 'Raised' || $issue === null)) {
+    // The cause can change while one incident remains active, even when both
+    // rules use the same severity. Missing readings must retain the last cause.
+    if ($fresh && icct_nms_port_alarm_severity($transition['state'])) {
         $issue =
             ($port['admin'] ?? null) === 2
                 ? 'The device reports the interface administratively DOWN. The user or system that disabled it is not reported.'

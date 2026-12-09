@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/netflow_rules.php';
 require_once __DIR__ . '/netflow_metrics.php';
+require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
 require_once __DIR__ . '/netflow_automatic.php';
 require_once __DIR__ . '/../../../dashboard/topology/services/topology_link_service.php';
 
@@ -917,7 +918,7 @@ function icct_nms_netflow_reception($id, bool $details = false): array
             array_map('strval', $worker['failed_ports'] ?? []),
             true,
         );
-    $noFlowTimeout = max(2 * icct_nms_netflow_sample_interval((int) $id) + 30,
+    $noFlowTimeout = max(2 * icct_nms_netflow_poll_interval((int) $id) + 30,
         240);
     $lastData = (int) ($state['last_data_epoch'] ?? 0);
     $dataAge = time() - $lastData;
@@ -1016,8 +1017,9 @@ function icct_nms_netflow_native_current(int $id, bool $requireFresh = true): ar
     $sample = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
     if (($sample['configuration'] ?? '') !== icct_nms_netflow_sample_hash($assignment)) return array_replace($empty, ['health'=>'Settings changed']);
     $step = icct_nms_netflow_sample_interval($id);
+    $cadence = icct_nms_effective_poll_interval(icct_nms_poller_seconds(), $step);
     $age = time() - (int) ($sample['observed_epoch'] ?? 0);
-    if ($requireFresh && ($age < 0 || $age > 2 * $step + 30)) return array_replace($empty, ['health'=>'Stale', 'observed_epoch'=>$sample['observed_epoch'] ?? null]);
+    if ($requireFresh && ($age < 0 || $age > 2 * $cadence + 30)) return array_replace($empty, ['health'=>'Stale', 'observed_epoch'=>$sample['observed_epoch'] ?? null]);
     require_once __DIR__ . '/netflow_rrd.php';
     $rrd = icct_nms_netflow_rrd_current($id, $step, $requireFresh);
     if (!$rrd['values']) return array_replace($empty, ['health'=>$rrd['observed_epoch'] ? 'Stale' : 'Waiting for RRD', 'observed_epoch'=>$rrd['observed_epoch']]);
@@ -1027,7 +1029,7 @@ function icct_nms_netflow_native_current(int $id, bool $requireFresh = true): ar
     $sample['flows'] = $sample['values']['flows'] ?? 0;
     $sample['latest_epoch'] = isset($sample['values']['flow_age']) ? max(0, $rrd['observed_epoch'] - (int)$sample['values']['flow_age']) : 0;
     $sample['source'] = 'RRD';
-    if (time() - $rrd['observed_epoch'] > 2 * $step + 30) $sample['health'] = 'Stale';
+    if (time() - $rrd['observed_epoch'] > 2 * $cadence + 30) $sample['health'] = 'Stale';
     if (empty($sample['values']['collector_ok'])) $sample['health'] = 'Collector unavailable';
     unset($sample['configuration']);
     return $sample;
@@ -1037,6 +1039,12 @@ function icct_nms_netflow_sample_interval(int $id): int
 {
     $binding = json_decode((string) db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['netflow_native_' . $id]), true);
     $step = (int) db_fetch_cell_prepared('SELECT rrd_step FROM data_template_data WHERE local_data_id=?', [(int) ($binding['local_data_id'] ?? 0)]);
-    $step = $step > 0 ? $step : max(1, (int) read_config_option('poller_interval'));
+    $step = $step > 0 ? $step : icct_nms_poller_seconds();
     return $step;
+}
+
+/** Keep RRD resolution separate from the effective collection/freshness cadence. */
+function icct_nms_netflow_poll_interval(int $id): int
+{
+    return icct_nms_effective_poll_interval(icct_nms_poller_seconds(), icct_nms_netflow_sample_interval($id));
 }

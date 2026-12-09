@@ -98,7 +98,7 @@ function icct_backend_nd_hosts($include_disabled = false)
             ($include_disabled ? '' : " AND h.disabled=''"),
     );
     foreach ($hosts as &$host) {
-        $host['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
+        $host['interval_seconds'] = max(1, (int) read_config_option('poller_interval', true));
     }
     unset($host);
     return $hosts;
@@ -348,7 +348,7 @@ function icct_backend_nd_preset_validate($input)
         $out[$key] = (int) $v;
     }
     // Collection is owned by Cacti; ignore old or submitted per-protocol overrides.
-    $out['interval_seconds'] = max(1, (int) read_config_option('poller_interval'));
+    $out['interval_seconds'] = max(1, (int) read_config_option('poller_interval', true));
     return $out;
 }
 

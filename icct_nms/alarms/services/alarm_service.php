@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../shared/services/polling_cadence.php';
+
 require_once __DIR__ . '/../../protocols/ntp/services/ntp_service.php';
 
 /** Device-linked alarm journal. Pollers own observations; operators own workflow actions. */
@@ -245,7 +247,7 @@ function icct_nms_collect_alarms()
         $fresh =
             $stamp &&
             time() - $stamp >= 0 &&
-            time() - $stamp <= 2 * max(60, (int) read_config_option('poller_interval'));
+            time() - $stamp <= 2 * icct_nms_poller_seconds();
         $reachability = [
             'rule' => 'availability',
             'graph_id' => 0,
@@ -317,7 +319,7 @@ function icct_nms_collect_alarms()
                 hash('sha256', json_encode($rules, JSON_THROW_ON_ERROR)) &&
                 time() - (int) ($snapshot['time'] ?? 0) >= 0 &&
                 time() - (int) ($snapshot['time'] ?? 0) <=
-                    2 * max(60, (int) read_config_option('poller_interval')));
+                    2 * icct_nms_poller_seconds());
         if ($current || $host['disabled'] !== '') {
             foreach (
                 db_fetch_assoc_prepared(

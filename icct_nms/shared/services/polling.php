@@ -83,7 +83,7 @@ function icct_nms_poller_collectors(array $collectors): void
         }
     }
     $elapsed = microtime(true) - $start;
-    if ($elapsed >= max(1, (int) read_config_option('poller_interval'))) {
+    if ($elapsed >= max(1, (int) read_config_option('poller_interval', true))) {
         cacti_log(sprintf('ICCT NMS collectors exceeded the polling interval (%.2fs).', $elapsed), false, 'ICCT NMS');
     }
 }

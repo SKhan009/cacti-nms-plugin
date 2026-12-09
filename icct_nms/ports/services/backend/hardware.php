@@ -1,4 +1,6 @@
 <?php
+
+require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
 /** Fixed read-only Linux inventory. Hardware identifiers never become IF-MIB indexes. */
 function icct_nms_hardware_command()
 {
@@ -90,7 +92,7 @@ function icct_nms_hardware_view($host)
     }
     if (!$allowed) { return $empty; }
     $age = time() - (int) ($snapshot['time'] ?? 0);
-    $fresh = $host['disabled'] === '' && $age >= 0 && $age <= 2 * max(60, (int) read_config_option('poller_interval'));
+    $fresh = $host['disabled'] === '' && $age >= 0 && $age <= 2 * icct_nms_poller_seconds();
     return ['ports' => $snapshot['ports'] ?? [], 'source' => $snapshot['source'], 'fresh' => $fresh, 'collected' => (int) $snapshot['time'],
         'message' => $fresh ? 'Latest OS inventory. Enumeration does not indicate that attached equipment is operational.' : 'Last observed hardware inventory is stale; waiting for the collector.'];
 }

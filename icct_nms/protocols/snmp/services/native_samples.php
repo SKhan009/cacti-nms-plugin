@@ -16,6 +16,8 @@ function icct_nms_snmp_profile(array $host): string
 
 function icct_nms_snmp_reuse_reset(): void
 {
+    // Refresh once per collection pass, not once per OID.
+    read_config_option('poller_interval', true);
     $GLOBALS['icct_nms_snmp_samples'] = [];
 }
 

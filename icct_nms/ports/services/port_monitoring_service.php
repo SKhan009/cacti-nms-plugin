@@ -185,7 +185,9 @@ function icct_nms_port_fault_state($port, $rule, $fresh)
     if (($port['admin'] ?? null) === 2) {
         return $rule['admin_severity'] ?: 'Unknown';
     }
-    if (in_array($port['oper'] ?? null, [2, 7], true)) {
+    // A link failure is distinct from an intentional shutdown. Without a current
+    // enabled admin state, do not replace a retained admin alarm with a link alarm.
+    if (($port['admin'] ?? null) === 1 && in_array($port['oper'] ?? null, [2, 7], true)) {
         return $rule['oper_severity'] ?: 'Unknown';
     }
     if (($port['admin'] ?? null) === 1 && ($port['oper'] ?? null) === 1) {
