@@ -21,11 +21,18 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
                     <span><?= icct_nms_h($view['group']['name'] ?? 'Add Group') ?></span>
                 <?php endif; ?>
             </nav>
+            <div class="group-title-row">
+                <?php if ($step !== 'list'): ?>
+                    <a class="device-back" href="<?= icct_nms_h(
+                        icct_groups_url(),
+                    ) ?>" aria-label="Back to User Groups" title="Back to User Groups">←</a>
+                <?php endif; ?>
             <h1 id="groups-heading"><?= $step === 'list'
                 ? 'User Groups'
                 : ($id
                     ? 'Edit User Group'
                     : 'Add User Group') ?></h1>
+            </div>
             <?php if (
                 $step !== 'list'
             ): ?><p>Manage group members, permissions and user settings.</p><?php endif; ?>
@@ -34,8 +41,7 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
             <div class="inventory-tools"><a class="button primary" href="<?= icct_nms_h(
                 icct_groups_url(['step' => 'general']),
             ) ?>">Add User Group</a></div>
-        <?php else: ?>
-            <a class="button" href="<?= icct_nms_h(icct_groups_url()) ?>">Return to Groups</a>
+
         <?php endif; ?>
     </header>
     <?php if ($errorMessage): ?>

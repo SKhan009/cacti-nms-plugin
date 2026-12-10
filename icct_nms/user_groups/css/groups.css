@@ -522,3 +522,13 @@
 #user-groups-table[data-step='graphs'] :is(th, td):nth-child(4) {
     width: 25% !important;
 }
+
+/* Reuse Device Mgmt's back arrow beside the editor title. */
+.group-title-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+.group-title-row .device-back {
+    flex-shrink: 0;
+}
