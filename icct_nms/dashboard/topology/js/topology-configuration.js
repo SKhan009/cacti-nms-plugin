@@ -367,7 +367,7 @@
     let page = 1,
         filtered = [];
     function render() {
-        const limit = [5, 10, 25, 50, 100].includes(Number(size.value)) ? Number(size.value) : 10,
+        const limit = [10, 25, 50, 100].includes(Number(size.value)) ? Number(size.value) : 10,
             pages = Math.max(1, Math.ceil(filtered.length / limit));
         page = Math.max(1, Math.min(page, pages));
         rows.forEach((row) => (row.hidden = true));

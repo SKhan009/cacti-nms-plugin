@@ -370,6 +370,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                     <option selected>10</option>
                     <option>25</option>
                     <option>50</option>
+                    <option>100</option>
                 </select>
             </label>
             <span
@@ -752,7 +753,6 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
             class="inventory-pagination discovery-pagination"
             aria-label="Discovery results pages">
             <label>Items per page: <select id="discoveredSize">
-                    <option>5</option>
                     <option selected>10</option>
                     <option>25</option>
                     <option>50</option>
