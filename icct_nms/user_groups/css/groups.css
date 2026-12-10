@@ -404,9 +404,15 @@
 .group-filters > .field {
     flex: 1 1 220px;
 }
-.group-filters > .button {
+.user-groups .group-filters > .button {
     flex: 0 0 auto;
     min-width: 100px;
+    height: 40px;
+    justify-content: center;
+    text-align: center;
+}
+.user-groups .group-filters select {
+    height: 40px;
 }
 .group-filters > .group-checkbox {
     min-height: 40px;
