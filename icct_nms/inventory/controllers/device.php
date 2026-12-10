@@ -7,7 +7,7 @@
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'fault_parameter_read') {
     $auth_json = true;
 }
-require dirname(__DIR__, 2) . '/../../include/auth.php';
+require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once $config['base_path'] . '/include/global_form.php';
 require_once dirname(__DIR__, 2) . '/configuration/services/configuration_history.php';
 require_once dirname(__DIR__, 2) . '/inventory/discovery/services/discovery_workflow.php';
@@ -125,7 +125,7 @@ $notice = '';
 try {
     icct_nms_backend();
     $id = icct_nms_id($_GET['id'] ?? 0);
-    $readonly = isset($_GET['view']) || !is_realm_allowed(3);
+    $readonly = isset($_GET['view']) || !is_realm_allowed(3) || !icct_nms_can('devices', 'edit');
     if (!$id) {
         icct_backend_require_management(3);
     }

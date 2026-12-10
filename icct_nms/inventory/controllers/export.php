@@ -4,7 +4,7 @@
  * CSV controller: export permitted saved inventory with spreadsheet formula protection.
  */
 
-require dirname(__DIR__, 2) . '/../../include/auth.php';
+require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 2) . '/shared/services/bootstrap.php';
 require_once dirname(__DIR__, 2) . '/inventory/services/inventory.php';
 try {

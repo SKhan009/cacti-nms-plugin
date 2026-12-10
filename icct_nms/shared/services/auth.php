@@ -21,3 +21,6 @@ function icct_nms_auth_response(string $output): string
 ob_start('icct_nms_auth_response');
 require dirname(__DIR__, 4) . '/include/auth.php';
 ob_end_flush();
+
+require_once __DIR__ . '/permissions.php';
+icct_nms_enforce_section();

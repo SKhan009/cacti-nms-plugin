@@ -3,6 +3,9 @@
  */
 
 require_once __DIR__ . '/../services/presentation.php';
+require_once __DIR__ . '/../services/permissions.php';
+$permissionSection = icct_nms_request_section(basename($_SERVER['SCRIPT_FILENAME'] ?? ''), $_GET);
+$permissionReadOnly = $permissionSection && !icct_nms_can($permissionSection, 'edit');
 require_once __DIR__ . '/../services/shell_context.php';
 $headerContext = icct_nms_shell_context(!empty($chatPage), $node ?? []);
 $serverStatus = $headerContext['server_status'];
@@ -74,7 +77,7 @@ if (isset($headerContext['user'])) {
             <script src="chat/assets/chat.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../../chat/assets/chat.js'), 0, 12) ?>" defer></script>
         <?php endif; ?>
     </head>
-    <body class="icct-inventory<?= !empty($chatPage) ? ' icct-chat' : '' ?>">
+    <body data-plugin-readonly="<?= $permissionReadOnly ? 'true' : 'false' ?>" class="icct-inventory<?= !empty($chatPage) ? ' icct-chat' : '' ?>">
         <header class="topbar">
             <div class="header-menu">
                 <button
@@ -85,13 +88,13 @@ if (isset($headerContext['user'])) {
                 <nav
                     class="header-menu-panel"
                     aria-label="Main navigation">
-                    <a href="dashboard/controllers/topology.php">Dashboard</a>
-                    <a href="inventory/controllers/inventory.php">Device Mgmt</a>
+                    <a <?php if (!icct_nms_can('dashboard')): ?>hidden<?php endif; ?> href="dashboard/controllers/topology.php">Dashboard</a>
+                    <a <?php if (!icct_nms_can('devices')): ?>hidden<?php endif; ?> href="inventory/controllers/inventory.php">Device Mgmt</a>
                     <?php if (api_user_realm_auth('chat.php')): ?>
-                        <a href="chat/controllers/chat.php">Chat</a>
+                        <a <?php if (!icct_nms_can('chat')): ?>hidden<?php endif; ?> href="chat/controllers/chat.php">Chat</a>
                     <?php endif; ?>
-                    <a href="alarms/controllers/alarms.php">Alarms</a>
-                    <div class="installation-settings-menu">
+                    <a <?php if (!icct_nms_can('alarms')): ?>hidden<?php endif; ?> href="alarms/controllers/alarms.php">Alarms</a>
+                    <div class="installation-settings-menu" <?php if (!icct_nms_can('automation')): ?>hidden<?php endif; ?>>
                         <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="automation-submenu">Automation</button>
                         <div class="settings-submenu" id="automation-submenu" hidden>
                             <?php if (is_realm_allowed(23)): ?>
@@ -100,7 +103,7 @@ if (isset($headerContext['user'])) {
                             <a href="dashboard/topology/controllers/topology_configuration.php?tab=discovered">Discovered Devices</a>
                         </div>
                     </div>
-                    <div class="installation-settings-menu">
+                    <div class="installation-settings-menu" <?php if (!icct_nms_can('configuration')): ?>hidden<?php endif; ?>>
                         <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="configuration-submenu">Configuration</button>
                         <div class="settings-submenu" id="configuration-submenu" hidden>
                             <a href="dashboard/controllers/topology.php?configure=1">Widget Configuration</a>
@@ -110,28 +113,28 @@ if (isset($headerContext['user'])) {
                             <?php endif; ?>
                         </div>
                     </div>
-                    <a href="presets/controllers/presets.php#segment">Presets</a>
-                    <?php if (is_realm_allowed(1) || is_realm_allowed(15)): ?>
+                    <a <?php if (!icct_nms_can('presets')): ?>hidden<?php endif; ?> href="presets/controllers/presets.php#segment">Presets</a>
+                    <?php if ((is_realm_allowed(1) && (icct_nms_can('users') || icct_nms_can('user_groups'))) || (is_realm_allowed(15) && icct_nms_can('authentication'))): ?>
                         <div class="installation-settings-menu">
                             <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="user-setting-submenu">User Setting</button>
                             <div class="settings-submenu" id="user-setting-submenu" hidden>
                                 <?php if (is_realm_allowed(1)): ?>
-                                    <a href="user_groups/controllers/user_groups.php">User Groups</a>
-                                    <a href="users/controllers/users.php">Users</a>
+                                    <a <?php if (!icct_nms_can('user_groups')): ?>hidden<?php endif; ?> href="user_groups/controllers/user_groups.php">User Groups</a>
+                                    <a <?php if (!icct_nms_can('users')): ?>hidden<?php endif; ?> href="users/controllers/users.php">Users</a>
                                 <?php endif; ?>
                                 <?php if (is_realm_allowed(15)): ?>
-                                    <a href="authentication/controllers/authentication.php">Authentication</a>
+                                    <a <?php if (!icct_nms_can('authentication')): ?>hidden<?php endif; ?> href="authentication/controllers/authentication.php">Authentication</a>
                                 <?php endif; ?>
                             </div>
                         </div>
                     <?php endif; ?>
-                    <div class="installation-settings-menu">
+                    <div class="installation-settings-menu" <?php if (!icct_nms_can('mibs')): ?>hidden<?php endif; ?>>
                         <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="mib-repo-submenu">MIB Repository</button>
                         <div class="settings-submenu" id="mib-repo-submenu" hidden>
                             <a href="protocols/snmp/mibs/controllers/mib_repository.php">MIB Files</a>
                         </div>
                     </div>
-                    <?php if (is_realm_allowed(26)): ?>
+                    <?php if (is_realm_allowed(26) && icct_nms_can('settings')): ?>
                         <div class="installation-settings-menu">
                             <button
                                 type="button"

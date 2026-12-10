@@ -15,7 +15,8 @@ function icct_nms_login_navigate($option)
 {
     global $config;
     if ((string) $option === '5') {
-        $page = api_user_realm_auth('topology.php')
+        require_once __DIR__ . '/permissions.php';
+        $page = api_user_realm_auth('topology.php') && icct_nms_can('dashboard')
             ? 'plugins/icct_nms/dashboard/controllers/topology.php'
             : 'graph_view.php';
         header('Location: ' . $config['url_path'] . $page);

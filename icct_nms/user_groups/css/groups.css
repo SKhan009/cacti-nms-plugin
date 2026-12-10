@@ -604,3 +604,9 @@
         grid-template-columns: 1fr;
     }
 }
+
+.group-section-permissions { width: 100%; border-collapse: collapse; }
+.group-section-permissions th, .group-section-permissions td { padding: 16px; border-bottom: 1px solid #e0e0e0; text-align: left; }
+.group-section-permissions thead { background: #e0e0e0; }
+.group-section-permissions tbody th { font-weight: 400; }
+.group-section-permissions .switch-label { margin: 0; }

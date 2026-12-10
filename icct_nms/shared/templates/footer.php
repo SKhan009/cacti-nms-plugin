@@ -280,5 +280,6 @@
         src="alarms/js/alarms.js?v=<?= substr(hash_file('sha256', ICCT_NMS_ROOT . '/alarms/js/alarms.js'), 0, 12) ?>"
         defer></script>
 <?php endif; ?>
+<script src="shared/js/permissions.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../js/permissions.js'), 0, 12) ?>" defer></script>
 </body>
 </html>

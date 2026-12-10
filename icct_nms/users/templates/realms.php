@@ -11,6 +11,7 @@
     </label>
 </div>
 <?php foreach ($view['realms'] as $section => $realms): ?>
+    <?php if (str_starts_with($section, 'ICCT NMS — ')) { continue; } ?>
     <fieldset class="group-section group-permission-section">
         <legend><?= icct_nms_h($section) ?></legend>
         <div class="group-permission-grid">
@@ -34,3 +35,5 @@
         </div>
     </fieldset>
 <?php endforeach; ?>
+
+<?php require dirname(__DIR__, 2) . '/shared/templates/section_permissions.php'; ?>

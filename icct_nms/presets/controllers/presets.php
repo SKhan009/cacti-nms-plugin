@@ -4,7 +4,7 @@ $typeSaveJson = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' &&
     ($_POST['action'] ?? '') === 'save_type' &&
     ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json';
 if ($typeSaveJson) $auth_json = true;
-require dirname(__DIR__, 2) . '/../../include/auth.php';
+require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 2) . '/shared/services/bootstrap.php';
 require_once dirname(__DIR__, 2) . '/presets/services/segment_service.php';
 require_once dirname(__DIR__, 2) . '/presets/services/device_type_service.php';

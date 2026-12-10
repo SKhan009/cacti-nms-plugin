@@ -1,7 +1,7 @@
 <?php
 
 /** Compatibility route: Syslog history now belongs to the device's read-only view. */
-require dirname(__DIR__, 3) . '/../../include/auth.php';
+require dirname(__DIR__, 3) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 3) . '/shared/services/bootstrap.php';
 if ($_SERVER['REQUEST_METHOD'] !== 'GET' && $_SERVER['REQUEST_METHOD'] !== 'HEAD') {
     http_response_code(405);

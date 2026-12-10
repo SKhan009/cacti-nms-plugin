@@ -184,11 +184,15 @@ function icct_groups_realms(): array
         unset($remaining[$id]);
     }
     foreach (
-        db_fetch_assoc('SELECT pc.name, pr.id, pr.display FROM plugin_realms pr
+        db_fetch_assoc('SELECT pc.name, pr.id, pr.display, pr.file FROM plugin_realms pr
         INNER JOIN plugin_config pc ON pc.directory = pr.plugin ORDER BY pc.name, pr.display')
         as $realm
     ) {
         $id = (int) $realm['id'] + 100;
+        if (str_starts_with($realm['file'], 'icct_permission_')) {
+            unset($remaining[$id]);
+            continue;
+        }
         // Cacti lists registered plugin realms even when absent from the global catalog.
         $inRole = false;
         foreach ($user_auth_roles as $roleIds) {
@@ -202,6 +206,13 @@ function icct_groups_realms(): array
                 str_contains($label, '->') ? substr($label, strpos($label, '->') + 2) : $label,
             );
             unset($remaining[$id]);
+        }
+    }
+    require_once dirname(__DIR__, 2) . '/shared/services/permissions.php';
+    $pluginIds = icct_nms_permission_ids();
+    foreach (icct_nms_permission_sections() as $key => $label) {
+        foreach ($pluginIds[$key] ?? [] as $access => $id) {
+            $sections['ICCT NMS — ' . $label][$id] = ucfirst($access);
         }
     }
     if ($remaining) {

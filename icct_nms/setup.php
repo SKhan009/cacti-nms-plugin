@@ -7,7 +7,7 @@ function plugin_icct_nms_version()
 {
     return [
         'name' => 'icct_nms',
-        'version' => '1.4.65',
+        'version' => '1.4.66',
         'longname' => 'ICCT NMS Device Mgmt',
         'author' => 'NMS Project',
         'homepage' => 'https://www.cacti.net/',
@@ -159,6 +159,8 @@ function icct_nms_setup_registration()
         1,
     );
     api_plugin_register_realm('icct_nms', 'chat.php', 'Use ICCT NMS Chat', 1);
+    require_once __DIR__ . '/shared/services/permissions.php';
+    icct_nms_permissions_setup();
     $enabled ? api_plugin_enable_hooks('icct_nms') : api_plugin_disable_hooks('icct_nms');
     return true;
 }

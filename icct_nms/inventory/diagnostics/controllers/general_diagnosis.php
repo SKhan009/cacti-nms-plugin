@@ -1,7 +1,7 @@
 <?php
 
 /** Ad hoc diagnostics use the existing authenticated collector queue. */
-require dirname(__DIR__, 3) . '/../../include/auth.php';
+require dirname(__DIR__, 3) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 3) . '/shared/services/bootstrap.php';
 require_once dirname(__DIR__, 3) . '/shared/services/forms.php';
 $action = $_POST['action'] ?? ($_GET['action'] ?? '');

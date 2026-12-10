@@ -4,7 +4,7 @@
  * Protocol controller: dispatch authenticated saves and load existing backend assignments.
  */
 
-require dirname(__DIR__, 3) . '/../../include/auth.php';
+require dirname(__DIR__, 3) . '/shared/services/auth.php';
 require_once $config['base_path'] . '/include/global_form.php';
 require_once dirname(__DIR__, 3) . '/configuration/services/configuration_history.php';
 require_once dirname(__DIR__, 3) . '/shared/services/bootstrap.php';

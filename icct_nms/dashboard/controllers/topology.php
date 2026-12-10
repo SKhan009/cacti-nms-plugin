@@ -1,7 +1,7 @@
 <?php
 
 /** Dashboard geographic topology; Cacti controls page and per-device authorization. */
-require dirname(__DIR__, 2) . '/../../include/auth.php';
+require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 2) . '/shared/services/bootstrap.php';
 require_once dirname(__DIR__, 2) . '/inventory/services/inventory.php';
 require_once dirname(__DIR__, 2) . '/presets/services/device_type_service.php';

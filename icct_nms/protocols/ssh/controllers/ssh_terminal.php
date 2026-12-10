@@ -1,6 +1,6 @@
 <?php
 
-require dirname(__DIR__, 3) . '/../../include/auth.php';
+require dirname(__DIR__, 3) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 3) . '/shared/services/bootstrap.php';
 require_once __DIR__ . '/../services/console_service.php';
 try {

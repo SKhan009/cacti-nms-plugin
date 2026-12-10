@@ -1,7 +1,7 @@
 <?php
 // Cacti owns authentication and sessions. Chat deliberately uses the local database afterward.
 $auth_json = isset($_GET['api']);
-require dirname(__DIR__, 4) . '/include/auth.php';
+require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once __DIR__ . '/../services/database.php';
 require_once __DIR__ . '/../services/Store.php';
 require_once __DIR__ . '/../services/Pairing.php';

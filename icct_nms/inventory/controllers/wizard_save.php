@@ -10,7 +10,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     exit();
 }
 $auth_json = true;
-require dirname(__DIR__, 2) . '/../../include/auth.php';
+require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once $config['base_path'] . '/include/global_form.php';
 require_once dirname(__DIR__, 2) . '/configuration/services/configuration_history.php';
 require_once dirname(__DIR__, 2) . '/inventory/discovery/services/discovery_workflow.php';

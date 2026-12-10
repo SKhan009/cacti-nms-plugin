@@ -4,7 +4,7 @@
  * Inventory controller: authenticate, load permitted saved devices and render the list.
  */
 
-require dirname(__DIR__, 2) . '/../../include/auth.php';
+require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 2) . '/shared/services/bootstrap.php';
 require_once dirname(__DIR__, 2) . '/inventory/services/inventory.php';
 try {
@@ -19,7 +19,7 @@ try {
     icct_nms_failure($error);
 }
 $title = 'Device Mgmt';
-$management = is_realm_allowed(3);
+$management = is_realm_allowed(3) && icct_nms_can('devices', 'edit');
 $notice = $_SESSION['icct_nms_notice'] ?? '';
 unset($_SESSION['icct_nms_notice']);
 require dirname(__DIR__, 2) . '/shared/templates/header.php';

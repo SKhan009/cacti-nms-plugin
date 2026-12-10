@@ -1,7 +1,7 @@
 <?php
 
 /** Authenticated diagnostics: immediate Ping/Trace Route and saved-profile tools. */
-require dirname(__DIR__, 3) . '/../../include/auth.php';
+require dirname(__DIR__, 3) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 3) . '/shared/services/bootstrap.php';
 require_once dirname(__DIR__, 3) . '/inventory/services/inventory.php';
 require_once dirname(__DIR__, 3) . '/shared/services/forms.php';
