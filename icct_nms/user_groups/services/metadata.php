@@ -227,6 +227,6 @@ function icct_groups_objects(): array
 /** Core already limits these choices to PHP's max_input_vars budget. */
 function icct_groups_row_choices(): array
 {
-    global $item_rows;
-    return [-1 => 'Default'] + $item_rows;
+    // Match Device Mgmt pagination across every User Groups step.
+    return [10 => '10', 25 => '25', 50 => '50', 100 => '100'];
 }

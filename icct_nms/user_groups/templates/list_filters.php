@@ -13,7 +13,7 @@
     ); ?>
     <?php icct_nms_select('Rows', 'rows', icct_groups_row_choices(), $table['rowChoice']); ?>
     <?php $hasFilters =
-        $table['search'] !== '' || $table['status'] !== 'all' || $table['rowChoice'] !== -1; ?>
+        $table['search'] !== '' || $table['status'] !== 'all' || $table['rowChoice'] !== 10; ?>
     <a class="button group-clear-filters <?= $hasFilters ? '' : 'is-disabled' ?>"
         href="<?= icct_nms_h(icct_groups_url()) ?>" <?= $hasFilters
     ? ''

@@ -190,11 +190,11 @@ function icct_groups_table(array $rows, array $input, array $columns): array
         $result = strnatcasecmp((string) ($a[$sort] ?? ''), (string) ($b[$sort] ?? ''));
         return ($direction === 'desc' ? -1 : 1) * $result;
     });
-    $rowChoice = (int) ($input['rows'] ?? -1);
+    $rowChoice = (int) ($input['rows'] ?? 10);
     if (!array_key_exists($rowChoice, icct_groups_row_choices())) {
-        $rowChoice = -1;
+        $rowChoice = 10;
     }
-    $limit = $rowChoice === -1 ? max(1, (int) read_config_option('num_rows_table')) : $rowChoice;
+    $limit = $rowChoice;
     $count = count($rows);
     $pages = max(1, (int) ceil($count / $limit));
     $page = max(1, min($pages, (int) ($input['page'] ?? 1)));
