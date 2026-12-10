@@ -1,19 +1,27 @@
 <?php
-/** Realm names come from Cacti and installed plugins; no hard-coded permission IDs. */
+/** All Cacti and extension realms retain their native IDs and save semantics. */
 ?>
-<label class="group-checkbox">
-    <input type="checkbox" data-select-all="realms[]"> Select all permissions
-</label>
+<div class="group-permissions-heading">
+    <h2>User Permissions</h2>
+    <label class="switch-label group-switch">
+        <input type="checkbox" class="switch-input" role="switch" data-select-all="realms[]">
+        <span class="switch-track" aria-hidden="true"></span>
+        <span>Select all permissions</span>
+    </label>
+</div>
 <?php foreach ($view['realms'] as $section => $realms): ?>
-    <fieldset class="group-section">
+    <fieldset class="group-section group-permission-section">
         <legend><?= icct_nms_h($section) ?></legend>
-        <div class="group-field-grid">
+        <div class="group-permission-grid">
             <?php foreach ($realms as $realm => $label): ?>
-                <label class="group-checkbox">
-                    <input type="checkbox" name="realms[]" value="<?= (int) $realm ?>"
+                <label class="switch-label group-switch group-permission" title="<?= icct_nms_h(
+                    $label,
+                ) ?>">
+                    <input type="checkbox" class="switch-input" role="switch" name="realms[]" value="<?= (int) $realm ?>"
                         <?= in_array((int) $realm, $view['selected_realms'], true)
                             ? 'checked'
                             : '' ?>>
+                    <span class="switch-track" aria-hidden="true"></span>
                     <span><?= icct_nms_h($label) ?></span>
                 </label>
             <?php endforeach; ?>

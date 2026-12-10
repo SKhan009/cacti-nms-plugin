@@ -454,3 +454,43 @@
     color: #8d8d8d;
     cursor: not-allowed;
 }
+
+/* Permission groups follow Cacti's sections with consistently aligned plugin switches. */
+.group-permissions-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 24px;
+}
+.group-permissions-heading h2 {
+    margin: 0;
+    font-size: 18px;
+}
+.group-permission-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 32px;
+}
+.user-groups .group-permission,
+.group-permissions-heading .switch-label {
+    margin: 0;
+    width: auto;
+    min-height: 32px;
+    line-height: 20px;
+}
+.group-permission .switch-track {
+    flex-shrink: 0;
+}
+.group-permissions-heading .switch-input:indeterminate + .switch-track {
+    background: #6f6f6f;
+}
+.group-permissions-heading .switch-input:indeterminate + .switch-track::after {
+    transform: translateX(12px);
+}
+@media (max-width: 640px) {
+    .group-permission-grid {
+        grid-template-columns: 1fr;
+    }
+}

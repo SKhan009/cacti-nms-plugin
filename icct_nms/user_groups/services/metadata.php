@@ -149,14 +149,37 @@ function icct_groups_realms(): array
     foreach ($user_auth_roles as $role => $ids) {
         foreach ($ids as $id) {
             if (isset($remaining[$id])) {
-                $sections[$role][$id] = $remaining[$id];
+                $label = $remaining[$id];
+                if ((int) $id !== 101) {
+                    $label = str_replace(['Plugin ->', 'Plugin ', 'Configure '], '', $label);
+                }
+                $sections[$role][$id] = trim(
+                    str_replace(['View ', 'Management'], ['', 'Administration'], $label),
+                );
                 unset($remaining[$id]);
             }
         }
     }
-    foreach (db_fetch_assoc('SELECT id, title FROM external_links ORDER BY sortorder') as $link) {
+    foreach (
+        db_fetch_assoc(
+            'SELECT id, title, style, extendedstyle FROM external_links ORDER BY sortorder',
+        )
+        as $link
+    ) {
         $id = (int) $link['id'] + 10000;
-        $sections['External Links'][$id] = $link['title'];
+        $styles = [
+            'CONSOLE' => 'Console',
+            'TAB' => 'Top Tab',
+            'FRONT' => 'Bottom Console',
+            'FRONTTOP' => 'Top Console',
+        ];
+        $prefix = $styles[$link['style']] ?? $link['style'];
+        $sections['External Link Permissions'][$id] =
+            $prefix .
+            ': ' .
+            ($link['style'] === 'CONSOLE'
+                ? ($link['extendedstyle'] ?: 'External Links') . '/' . $link['title']
+                : ucfirst($link['title']));
         unset($remaining[$id]);
     }
     foreach (
@@ -165,13 +188,23 @@ function icct_groups_realms(): array
         as $realm
     ) {
         $id = (int) $realm['id'] + 100;
-        if (isset($remaining[$id])) {
-            $sections['Plugins'][$id] = $realm['name'] . ': ' . $realm['display'];
+        // Cacti lists registered plugin realms even when absent from the global catalog.
+        $inRole = false;
+        foreach ($user_auth_roles as $roleIds) {
+            if (in_array($id, $roleIds)) {
+                $inRole = true;
+            }
+        }
+        if (!$inRole) {
+            $label = $user_auth_realms[$id] ?? $realm['display'];
+            $sections['Plugin Permissions'][$id] = trim(
+                str_contains($label, '->') ? substr($label, strpos($label, '->') + 2) : $label,
+            );
             unset($remaining[$id]);
         }
     }
     if ($remaining) {
-        $sections['Other Permissions'] = $remaining;
+        $sections['Legacy Permissions'] = $remaining;
     }
     return $sections;
 }
