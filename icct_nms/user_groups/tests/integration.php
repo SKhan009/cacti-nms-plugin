@@ -186,6 +186,43 @@ try {
         ],
         'Members column order matches Cacti',
     );
+    $graphView = icct_groups_view($id, 'graphs', []);
+    group_test(
+        array_values($graphView['columns']) === ['Graph Title', 'ID', 'Effective Policy'],
+        'Graph columns match Cacti',
+    );
+    group_test(
+        $graphView['table']['associated'] &&
+            $graphView['table']['count'] ===
+                (int) db_fetch_cell(
+                    'SELECT COUNT(*) FROM graph_templates_graph WHERE local_graph_id > 0',
+                ),
+        'Graph default filter matches core graph list',
+    );
+    $graphGroup = icct_groups_get($id);
+    $graphPolicies = $graphGroup['enabled'] === 'on' ? [$graphGroup + ['type' => 'group']] : [];
+    $graphWhere = $graphPolicies
+        ? get_policy_where(
+            read_config_option('graph_auth_method'),
+            $graphPolicies,
+            ' WHERE gtg.local_graph_id > 0',
+        )
+        : ' WHERE 1 = 0';
+    $expectedGraphs = (int) db_fetch_cell(
+        'SELECT COUNT(DISTINCT gl.id) FROM graph_templates_graph gtg INNER JOIN graph_local gl ON gl.id = gtg.local_graph_id LEFT JOIN host h ON h.id = gl.host_id ' .
+            $graphWhere,
+    );
+    group_test(
+        icct_groups_view($id, 'graphs', ['associated' => 'false'])['table']['count'] ===
+            $expectedGraphs,
+        'Unchecked graph filter matches core effective policy',
+    );
+    $graphPage = icct_groups_view($id, 'graphs', ['rows' => 10, 'page' => 2]);
+    group_test(
+        count($graphPage['table']['rows']) <= 10 &&
+            $graphPage['table']['page'] === min(2, $graphPage['table']['pages']),
+        'Graph pagination respects page size and bounds',
+    );
     try {
         icct_groups_selection(['1 OR 1=1']);
         throw new RuntimeException('Invalid ID unexpectedly accepted');

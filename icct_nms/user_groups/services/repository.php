@@ -59,7 +59,7 @@ function icct_groups_revision(int $id): string
     return hash('sha256', json_encode($data));
 }
 
-function icct_groups_rows(string $step, array $group): array
+function icct_groups_rows(string $step, array $group, array $input = []): array
 {
     $id = (int) $group['id'];
     if ($step === 'list') {
@@ -97,16 +97,26 @@ function icct_groups_rows(string $step, array $group): array
         ),
     );
     if ($step === 'graphs') {
-        $policies = [$group + ['type' => 'group']];
+        // Match core: disabled groups contribute no effective graph policy.
+        $policies = $group['enabled'] === 'on' ? [$group + ['type' => 'group']] : [];
         $parts = get_policy_join_select($policies);
+        $where = ' WHERE gtg.local_graph_id > 0';
+        // Core's unchecked Exceptions filter displays graphs with effective access.
+        if (in_array($input['associated'] ?? 'true', [false, 0, '0', 'false'], true)) {
+            // Core's helper requires at least one policy; disabled groups have no access.
+            $where = $policies
+                ? get_policy_where(read_config_option('graph_auth_method'), $policies, $where)
+                : $where . ' AND 1 = 0';
+        }
         $rows = db_fetch_assoc(
             'SELECT gl.id, gtg.title_cache AS name, gl.graph_template_id AS template_id,
-            h.disabled, ' .
-                $parts['sql_select'] .
+            h.disabled' .
+                ($parts['sql_select'] !== '' ? ', ' . $parts['sql_select'] : '') .
                 ' FROM graph_local gl
             INNER JOIN graph_templates_graph gtg ON gtg.local_graph_id = gl.id
             LEFT JOIN host h ON h.id = gl.host_id ' .
-                $parts['sql_join'],
+                $parts['sql_join'] .
+                $where,
         );
         foreach ($rows as &$row) {
             // Extract only text from core's result; the plugin renders its own safe markup.
@@ -143,6 +153,7 @@ function icct_groups_table(array $rows, array $input, array $columns): array
     $search = is_scalar($input['search'] ?? '') ? trim((string) ($input['search'] ?? '')) : '';
     $associated = in_array($input['associated'] ?? false, [true, 1, '1', 'true', 'on'], true);
     $memberSearch = !empty($input['_member_search']);
+    $graphSearch = !empty($input['_graph_search']);
     $status = in_array($input['status'] ?? '', ['on', 'off'], true) ? $input['status'] : 'all';
     $template = filter_var($input['template'] ?? -1, FILTER_VALIDATE_INT);
     $rows = array_values(
@@ -152,8 +163,9 @@ function icct_groups_table(array $rows, array $input, array $columns): array
             $template,
             $status,
             $memberSearch,
+            $graphSearch,
         ) {
-            return (!$associated || !empty($row['associated'])) &&
+            return ($graphSearch || !$associated || !empty($row['associated'])) &&
                 ($status === 'all' || (($row['enabled'] ?? '') === 'on') === ($status === 'on')) &&
                 ($template === false ||
                     $template < 0 ||
@@ -163,7 +175,10 @@ function icct_groups_table(array $rows, array $input, array $columns): array
                     ($memberSearch
                         ? stripos($row['name'], $search) !== false ||
                             stripos($row['full_name'], $search) !== false
-                        : stripos(implode(' ', array_map('strval', $row)), $search) !== false));
+                        : ($graphSearch
+                            ? stripos($row['name'], $search) !== false
+                            : stripos(implode(' ', array_map('strval', $row)), $search) !==
+                                false)));
         }),
     );
     $sort =

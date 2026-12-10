@@ -63,6 +63,16 @@ try {
                     }
                 }
             }
+            // Graph icons target one graph and retain the existing validation/CSRF path.
+            if ($step === 'graphs') {
+                foreach (['grant', 'revoke', 'default'] as $graphAction) {
+                    if (isset($submission['graph_' . $graphAction])) {
+                        $submission['selected'] = [$submission['graph_' . $graphAction]];
+                        $submission['operation'] = $graphAction;
+                        break;
+                    }
+                }
+            }
             $id = icct_groups_mutate($id, $step, $submission);
             $next = $step;
             if (isset($_POST['next'])) {

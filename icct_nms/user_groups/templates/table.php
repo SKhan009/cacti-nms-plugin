@@ -18,7 +18,7 @@
     </label>
     <?php if ($view['filter_choices']): ?>
         <?php icct_nms_select(
-            'Template',
+            $step === 'graphs' ? 'Graph Template' : 'Template',
             'template',
             $view['filter_choices'],
             $table['template'],
@@ -46,13 +46,15 @@
     ) ?>" class="group-policy" data-group-editor>
         <?php require __DIR__ . '/form_context.php'; ?>
         <?php icct_nms_select(
-            'Default Policy',
+            $step === 'graphs' ? 'Default Graph Policy' : 'Default Policy',
             'policy',
             [1 => 'Allow', 2 => 'Deny'],
             $view['group'][$view['object']['policy']],
         ); ?>
         <button type="submit" name="operation" value="policy" class="button">Update Policy</button>
-        <p>Exceptions reverse the default policy. Graph access also follows Cacti’s graph authorization method.</p>
+        <p class="group-policy-note"><?= icct_nms_h(
+            $view['policy_note'] ?? 'Exceptions reverse the default policy.',
+        ) ?></p>
     </form>
 <?php endif; ?>
 <form method="post" action="<?= icct_nms_h(icct_groups_url()) ?>" data-group-bulk>
@@ -71,13 +73,13 @@
     require __DIR__ . '/action_toolbar.php';
     ?>
     <div class="group-table-scroll">
-        <table class="group-table <?= !in_array($step, ['list', 'members'], true)
+        <table class="group-table <?= !in_array($step, ['list', 'members', 'graphs'], true)
             ? 'group-selection-table'
-            : '' ?>" id="user-groups-table">
+            : '' ?>" id="user-groups-table" data-step="<?= icct_nms_h($step) ?>">
             <thead>
                 <tr>
                     <?php if (
-                        !in_array($step, ['list', 'members'], true)
+                        !in_array($step, ['list', 'members', 'graphs'], true)
                     ): ?><th scope="col"><input type="checkbox" aria-label="Select all displayed rows" data-select-all="selected[]"></th><?php endif; ?>
                     <?php foreach ($view['columns'] as $key => $label): ?>
                         <?php $sortUrl = icct_groups_url(
@@ -105,7 +107,7 @@
                         </th>
                     <?php endforeach; ?>
                     <?php if (
-                        in_array($step, ['list', 'members'], true)
+                        in_array($step, ['list', 'members', 'graphs'], true)
                     ): ?><th scope="col">Actions</th><?php endif; ?>
                 </tr>
             </thead>
@@ -113,7 +115,7 @@
                 <?php foreach ($table['rows'] as $row): ?>
                     <tr>
                         <?php if (
-                            !in_array($step, ['list', 'members'], true)
+                            !in_array($step, ['list', 'members', 'graphs'], true)
                         ): ?><td><input type="checkbox" name="selected[]" value="<?= (int) $row[
     'id'
 ] ?>" aria-label="Select <?= icct_nms_h($row['name']) ?>"></td><?php endif; ?>
@@ -136,6 +138,9 @@
                                 <?php endif; ?>
                             </td>
                         <?php endforeach; ?>
+                        <?php if ($step === 'graphs'): ?>
+                            <td><?php require __DIR__ . '/graph_actions.php'; ?></td>
+                        <?php endif; ?>
                         <?php if ($step === 'members'): ?>
                             <td><?php require __DIR__ . '/member_actions.php'; ?></td>
                         <?php endif; ?>

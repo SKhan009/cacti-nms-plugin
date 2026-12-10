@@ -30,6 +30,9 @@ function icct_groups_columns(string $step): array
             'realm' => 'Realm',
         ];
     }
+    if ($step === 'graphs') {
+        return ['name' => 'Graph Title', 'id' => 'ID', 'permission' => 'Effective Policy'];
+    }
     $columns += ['permission' => 'Permission', 'associated' => 'Exception'];
     if ($step === 'devices') {
         $columns += [
@@ -116,14 +119,37 @@ function icct_groups_view(int $id, string $step, array $input): array
         $table = $step === 'graphs' ? 'graph_templates' : 'host_template';
         $view['filter_choices'] =
             [-1 => 'Any Template', 0 => 'No Template'] +
-            array_column(db_fetch_assoc("SELECT id, name FROM $table ORDER BY name"), 'name', 'id');
+            array_column(
+                db_fetch_assoc(
+                    $step === 'graphs'
+                        ? 'SELECT DISTINCT gt.id, gt.name FROM graph_templates gt INNER JOIN graph_local gl ON gl.graph_template_id = gt.id ORDER BY gt.name'
+                        : "SELECT id, name FROM $table ORDER BY name",
+                ),
+                'name',
+                'id',
+            );
+    }
+    if ($step === 'graphs') {
+        $input['associated'] = $input['associated'] ?? 'true';
+        $input['_graph_search'] = true;
+        $notes = [
+            1 => 'Permissive: access to the graph, device, or graph template grants graph access.',
+            2 => 'Restrictive: access to the graph, or both the device and graph template, grants graph access.',
+            3 => 'Device: access to the graph or device grants graph access.',
+            4 => 'Graph Template: access to the graph or graph template grants graph access.',
+        ];
+        $view['policy_note'] = $notes[(int) read_config_option('graph_auth_method')] ?? $notes[4];
     }
     // Match Cacti's Members default; an explicit false value exposes users to add.
     if ($step === 'members') {
         $input['associated'] = $input['associated'] ?? 'true';
         $input['_member_search'] = true;
     }
-    $view['table'] = icct_groups_table(icct_groups_rows($step, $group), $input, $view['columns']);
+    $view['table'] = icct_groups_table(
+        icct_groups_rows($step, $group, $input),
+        $input,
+        $view['columns'],
+    );
     $view['object'] = icct_groups_objects()[$step] ?? null;
     $view['parameters'] = ['id' => $id, 'step' => $step];
     foreach (

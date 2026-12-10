@@ -494,3 +494,30 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Keep policy controls compact and the effective-policy explanation on its own row. */
+.user-groups .group-policy .field {
+    flex: 0 1 320px;
+}
+.user-groups .group-policy > .button {
+    flex: 0 0 auto;
+}
+.group-policy-note {
+    flex-basis: 100%;
+    margin: 0;
+    color: #525252;
+}
+
+/* Graph titles need more room than numeric IDs or the compact action buttons. */
+#user-groups-table[data-step='graphs'] :is(th, td):nth-child(1) {
+    width: 52% !important;
+}
+#user-groups-table[data-step='graphs'] :is(th, td):nth-child(2) {
+    width: 8% !important;
+}
+#user-groups-table[data-step='graphs'] :is(th, td):nth-child(3) {
+    width: 25% !important;
+}
+#user-groups-table[data-step='graphs'] :is(th, td):nth-child(4) {
+    width: 15% !important;
+}
