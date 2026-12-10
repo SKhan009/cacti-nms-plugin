@@ -10,15 +10,15 @@
                 <?php if ($id || $key === 'general'): ?>
                     <a href="<?= icct_nms_h(icct_groups_url(['id' => $id, 'step' => $key])) ?>"
                         <?= $step === $key ? 'aria-current="step"' : '' ?>>
-                        <span class="step-marker" aria-hidden="true"><?= $index ?></span>
+                        <span class="step-marker" aria-hidden="true"></span>
                         <span><?= icct_nms_h($label) ?><small><?= $index ?>/<?= count(
     $view['steps'],
 ) ?></small></span>
                     </a>
                 <?php else: ?>
-                    <span class="group-step-disabled" aria-disabled="true"><?= icct_nms_h(
+                    <span class="group-step-disabled" aria-disabled="true"><span class="step-marker" aria-hidden="true"></span><span><?= icct_nms_h(
                         $label,
-                    ) ?><small><?= $index ?>/<?= count($view['steps']) ?></small></span>
+                    ) ?><small><?= $index ?>/<?= count($view['steps']) ?></small></span></span>
                 <?php endif; ?>
             </li>
         <?php endforeach; ?>

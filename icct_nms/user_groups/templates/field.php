@@ -11,12 +11,13 @@ $value = $field['value'];
         <?= icct_nms_h($field['friendly_name'] ?? $name) ?>
     </label>
     <?php if ($method === 'checkbox'): ?>
-        <label class="group-checkbox">
-            <input id="<?= icct_nms_h($controlId) ?>" type="checkbox" name="<?= icct_nms_h(
-    $name,
-) ?>"
+        <label class="switch-label group-switch">
+            <input id="<?= icct_nms_h(
+                $controlId,
+            ) ?>" type="checkbox" class="switch-input" role="switch" name="<?= icct_nms_h($name) ?>"
                 value="on" <?= $value === 'on' ? 'checked' : '' ?>>
-            <span>Enable</span>
+            <span class="switch-track" aria-hidden="true"></span>
+            <span class="group-switch-state" aria-hidden="true"></span>
         </label>
     <?php elseif ($field['choices']): ?>
         <span class="select-wrap">
