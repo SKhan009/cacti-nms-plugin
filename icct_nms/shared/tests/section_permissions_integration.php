@@ -12,6 +12,7 @@ require 'include/cli_check.php';
 require_once __DIR__ . '/../services/bootstrap.php';
 icct_nms_backend();
 require_once __DIR__ . '/../services/permissions.php';
+require_once __DIR__ . '/../services/backend_access.php';
 require_once __DIR__ . '/../../users/services/shared.php';
 foreach (['metadata', 'repository', 'mutations', 'view'] as $service) {
     require_once __DIR__ . '/../../users/services/' . $service . '.php';
@@ -74,14 +75,14 @@ try {
     $backend = (int) db_fetch_cell("SELECT id + 100 FROM plugin_realms WHERE plugin='icct_nms' AND file='icct_backend_view.php'");
     permission_check(isset($catalog['Plugin Permissions'][$backend]), 'Backend visibility appears in shared user/group catalog');
     icct_users_save_step($user, 'realms', ['realms' => [$backend]]);
-    permission_check(is_realm_allowed($backend, $user), 'User backend visibility grant persists');
+    permission_check(icct_nms_backend_access_granted($user), 'User backend access grant persists');
     icct_users_save_step($user, 'realms', ['realms' => []]);
-    permission_check(!is_realm_allowed($backend, $user), 'User backend visibility can be removed');
+    permission_check(!icct_nms_backend_access_granted($user), 'Direct backend requests denied after grant removed');
     icct_groups_save_step($group, 'realms', ['realms' => [$backend]]);
     db_execute_prepared('UPDATE user_auth_group SET enabled=? WHERE id=?', ['on', $group]);
-    permission_check(is_realm_allowed($backend, $user), 'Enabled group grants backend visibility');
+    permission_check(icct_nms_backend_access_granted($user), 'Enabled group grants backend access');
     db_execute_prepared('UPDATE user_auth_group SET enabled=? WHERE id=?', ['', $group]);
-    permission_check(!is_realm_allowed($backend, $user), 'Disabled group cannot grant backend visibility');
+    permission_check(!icct_nms_backend_access_granted($user), 'Disabled group cannot grant backend access');
 } finally {
     db_execute('ROLLBACK');
 }
