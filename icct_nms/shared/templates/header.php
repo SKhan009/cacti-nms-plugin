@@ -117,7 +117,7 @@ if (isset($headerContext['user'])) {
                             <div class="settings-submenu" id="user-setting-submenu" hidden>
                                 <?php if (is_realm_allowed(1)): ?>
                                     <a href="user_groups/controllers/user_groups.php">User Groups</a>
-                                    <a href="<?= icct_nms_h($config['url_path'] . 'user_admin.php') ?>">Users</a>
+                                    <a href="users/controllers/users.php">Users</a>
                                 <?php endif; ?>
                                 <?php if (is_realm_allowed(15)): ?>
                                     <a href="<?= icct_nms_h($config['url_path'] . 'settings.php?tab=authentication') ?>">Authentication</a>

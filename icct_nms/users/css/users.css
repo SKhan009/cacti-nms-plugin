@@ -1,0 +1,23 @@
+.users-page .group-list-filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.users-page .group-list-search {
+    grid-column: 2 / -1;
+}
+.users-page .group-clear-filters {
+    width: auto;
+    justify-self: start;
+}
+@media (max-width: 800px) {
+    .users-page .group-list-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .users-page .group-list-search {
+        grid-column: auto;
+    }
+}
+@media (max-width: 500px) {
+    .users-page .group-list-filters {
+        grid-template-columns: 1fr;
+    }
+}
