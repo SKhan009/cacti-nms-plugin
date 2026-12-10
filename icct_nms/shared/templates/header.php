@@ -194,9 +194,11 @@ if (isset($headerContext['user'])) {
                     <span title="<?= $label === 'DISK' ? 'Cacti filesystem usage' : 'Cacti server ' . $label . ' usage' ?>"><?= $label ?>: <?= $serverStatus[$metric] === null ? '—' : icct_nms_h($serverStatus[$metric]) . '%' ?></span>
                 <?php endforeach; ?>
             </div>
+            <?php if (icct_nms_can_view_backend()): ?>
             <a
                 class="cacti-backend-button"
                 href="<?= icct_nms_h($config['url_path']) ?>index.php">Cacti Backend</a>
+            <?php endif; ?>
             <a
                 class="profile"
                 href="<?= icct_nms_h($config['url_path']) ?>auth_profile.php">

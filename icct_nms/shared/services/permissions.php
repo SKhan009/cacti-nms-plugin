@@ -44,9 +44,41 @@ function icct_nms_can(string $section, string $access = 'view'): bool
             isset($ids[$section]['edit']) &&
             is_realm_allowed($ids[$section]['edit']));
 }
+/** Visibility of the plugin's Cacti Backend shortcut; native Cacti realms still apply. */
+function icct_nms_can_view_backend(): bool
+{
+    $realm = (int) db_fetch_cell(
+        "SELECT id + 100 FROM plugin_realms WHERE plugin='icct_nms' AND file='icct_backend_view.php'",
+    );
+    return $realm > 0 && is_realm_allowed($realm) && is_realm_allowed(8);
+}
+
 /** Stable virtual realm filenames keep native controller mappings intact. */
 function icct_nms_permissions_setup(): void
 {
+    $backendExists = db_fetch_cell(
+        "SELECT id FROM plugin_realms WHERE plugin='icct_nms' AND file='icct_backend_view.php'",
+    );
+    api_plugin_register_realm('icct_nms', 'icct_backend_view.php', 'View Cacti Backend', false);
+    if (!$backendExists) {
+        $backendRealm = (int) db_fetch_cell(
+            "SELECT id + 100 FROM plugin_realms WHERE plugin='icct_nms' AND file='icct_backend_view.php'",
+        );
+        foreach (
+            ['user_auth_realm' => 'user_id', 'user_auth_group_realm' => 'group_id']
+            as $table => $owner
+        ) {
+            if (
+                !db_execute_prepared(
+                    "INSERT IGNORE INTO $table ($owner, realm_id) SELECT $owner, ? FROM $table WHERE realm_id=8",
+                    [$backendRealm],
+                )
+            ) {
+                throw new RuntimeException('Could not initialize Cacti Backend visibility.');
+            }
+        }
+    }
+
     $legacy = (int) db_fetch_cell(
         "SELECT id + 100 FROM plugin_realms WHERE plugin='icct_nms' AND FIND_IN_SET('inventory.php', file)",
     );
