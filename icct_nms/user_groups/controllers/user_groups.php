@@ -44,6 +44,16 @@ try {
                 $submission['selected'] = [$submission['delete_group']];
                 $submission['operation'] = 'delete';
             }
+            // Row menu actions ignore unrelated bulk selections.
+            if ($step === 'list') {
+                foreach (['enable', 'disable', 'copy'] as $rowAction) {
+                    if (isset($submission['row_' . $rowAction])) {
+                        $submission['selected'] = [$submission['row_' . $rowAction]];
+                        $submission['operation'] = $rowAction;
+                        break;
+                    }
+                }
+            }
             $id = icct_groups_mutate($id, $step, $submission);
             $next = $step;
             if (isset($_POST['next'])) {

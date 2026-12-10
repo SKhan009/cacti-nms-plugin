@@ -43,6 +43,16 @@
             select.addEventListener('change', () => form.requestSubmit());
         });
     });
+    // Top-layer popovers avoid clipping inside the horizontally scrolling table.
+    root.querySelectorAll('.group-row-menu').forEach((menu) => {
+        menu.addEventListener('beforetoggle', (event) => {
+            if (event.newState !== 'open') return;
+            const trigger = root.querySelector(`[popovertarget="${menu.id}"]`);
+            const rect = trigger.getBoundingClientRect();
+            menu.style.left = `${Math.max(8, rect.right - 160)}px`;
+            menu.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 140)}px`;
+        });
+    });
     root.querySelectorAll('[data-group-bulk]').forEach((form) => {
         const selectedRows = () => form.querySelectorAll('input[name="selected[]"]:checked');
         const buttons = [...form.querySelectorAll('[data-bulk-action]')];
@@ -62,6 +72,7 @@
         const dialog = form.querySelector('.group-copy-dialog');
         const copyButton = buttons.find((button) => button.value === 'copy');
         let copyConfirmed = false;
+        let copySubmitter = copyButton;
         if (dialog) {
             // Enter in the copy field must not submit the first bulk action (Enable).
             dialog.addEventListener('keydown', (event) => {
@@ -77,7 +88,7 @@
                 if (!form.reportValidity()) return;
                 copyConfirmed = true;
                 dialog.close();
-                form.requestSubmit(copyButton);
+                form.requestSubmit(copySubmitter);
             });
         }
         form.addEventListener('submit', (event) => {
@@ -97,14 +108,17 @@
                 }
                 return;
             }
-            const count = selectedRows().length;
+            const rowAction = button.dataset.rowAction;
+            const count = rowAction ? 1 : selectedRows().length;
+            button.closest('[popover]')?.hidePopover();
             if (!count) {
                 event.preventDefault();
                 return;
             }
-            if (button.value === 'copy') {
+            if (rowAction === 'copy' || button.value === 'copy') {
                 if (!copyConfirmed) {
                     event.preventDefault();
+                    copySubmitter = button;
                     dialog.showModal();
                     dialog.querySelector('input[name="prefix"]').focus();
                 }

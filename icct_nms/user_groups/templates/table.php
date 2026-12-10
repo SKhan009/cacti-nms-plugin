@@ -150,6 +150,7 @@
                                         require __DIR__ . '/action_icon.php';
                                         ?>
                                     </button>
+                                    <?php require __DIR__ . '/row_menu.php'; ?>
                                 </div>
                             </td>
                         <?php endif; ?>

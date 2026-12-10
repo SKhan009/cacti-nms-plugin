@@ -361,3 +361,29 @@
 .group-choice .switch-track {
     flex-shrink: 0;
 }
+
+/* Native popovers close on Escape/outside click and stay above the table scroller. */
+.group-row-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 4px 0;
+    width: 160px;
+    border: 1px solid #e0e0e0;
+    background: white;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+}
+.group-row-menu button {
+    display: block;
+    width: 100%;
+    padding: 12px 16px;
+    border: 0;
+    background: white;
+    color: #161616;
+    text-align: left;
+    cursor: pointer;
+}
+.group-row-menu button:hover,
+.group-row-menu button:focus-visible {
+    background: #e8e8e8;
+}
