@@ -37,11 +37,20 @@
         event.preventDefault();
         event.returnValue = '';
     });
+    // Match Device Mgmt: changing a dropdown applies it; Enter/search submits text.
+    root.querySelectorAll('[data-group-list-filters]').forEach((form) => {
+        form.querySelectorAll('select').forEach((select) => {
+            select.addEventListener('change', () => form.requestSubmit());
+        });
+    });
     root.querySelectorAll('[data-group-bulk]').forEach((form) => {
         const selectedRows = () => form.querySelectorAll('input[name="selected[]"]:checked');
         const buttons = [...form.querySelectorAll('[data-bulk-action]')];
         const syncSelection = () => {
             const count = selectedRows().length;
+            if (root.classList.contains('user-groups-list')) {
+                form.querySelector('.group-action-toolbar').hidden = count === 0;
+            }
             form.querySelector('[data-selection-count]').textContent = `${count} selected`;
             buttons.forEach((button) => {
                 button.disabled = count === 0;

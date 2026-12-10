@@ -2,11 +2,20 @@
 /** Page composition only. Data and choices have already been resolved by the view service. */
 $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 12); ?>
 <link rel="stylesheet" href="user_groups/css/groups.css?v=<?= icct_nms_h($assetVersion) ?>">
-<section class="user-groups" aria-labelledby="groups-heading">
+<section class="user-groups <?= $step === 'list'
+    ? 'user-groups-list'
+    : '' ?>" aria-labelledby="groups-heading">
     <header class="inventory-heading">
         <div>
             <nav class="breadcrumb" aria-label="Breadcrumb">
+                <?php if ($step === 'list'): ?>
+                    <a href="dashboard/controllers/topology.php">Dashboard</a>
+                    <span aria-hidden="true">/</span>
+                <?php endif; ?>
                 <a href="<?= icct_nms_h(icct_groups_url()) ?>">User Groups</a>
+                <?php if ($step === 'list'): ?>
+                    <span aria-hidden="true">/</span><span aria-current="page">Table View</span>
+                <?php endif; ?>
                 <?php if ($step !== 'list'): ?>
                     <span aria-hidden="true">/</span>
                     <span><?= icct_nms_h($view['group']['name'] ?? 'Add Group') ?></span>
@@ -17,12 +26,14 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
                 : ($id
                     ? 'Edit User Group'
                     : 'Add User Group') ?></h1>
-            <p>Manage group members, permissions and user settings.</p>
+            <?php if (
+                $step !== 'list'
+            ): ?><p>Manage group members, permissions and user settings.</p><?php endif; ?>
         </div>
         <?php if ($step === 'list'): ?>
-            <a class="button primary" href="<?= icct_nms_h(
+            <div class="inventory-tools"><a class="button primary" href="<?= icct_nms_h(
                 icct_groups_url(['step' => 'general']),
-            ) ?>">Add User Group <span aria-hidden="true">＋</span></a>
+            ) ?>">Add User Group</a></div>
         <?php else: ?>
             <a class="button" href="<?= icct_nms_h(icct_groups_url()) ?>">Return to Groups</a>
         <?php endif; ?>

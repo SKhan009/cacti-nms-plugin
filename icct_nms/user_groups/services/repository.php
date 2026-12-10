@@ -142,10 +142,12 @@ function icct_groups_table(array $rows, array $input, array $columns): array
 {
     $search = is_scalar($input['search'] ?? '') ? trim((string) ($input['search'] ?? '')) : '';
     $associated = !empty($input['associated']);
+    $status = in_array($input['status'] ?? '', ['on', 'off'], true) ? $input['status'] : 'all';
     $template = filter_var($input['template'] ?? -1, FILTER_VALIDATE_INT);
     $rows = array_values(
-        array_filter($rows, static function ($row) use ($search, $associated, $template) {
+        array_filter($rows, static function ($row) use ($search, $associated, $template, $status) {
             return (!$associated || !empty($row['associated'])) &&
+                ($status === 'all' || (($row['enabled'] ?? '') === 'on') === ($status === 'on')) &&
                 ($template === false ||
                     $template < 0 ||
                     !isset($row['template_id']) ||
@@ -173,6 +175,7 @@ function icct_groups_table(array $rows, array $input, array $columns): array
     $page = max(1, min($pages, (int) ($input['page'] ?? 1)));
     return compact(
         'search',
+        'status',
         'associated',
         'template',
         'sort',

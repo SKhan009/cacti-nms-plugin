@@ -2,6 +2,9 @@
 /** Shared list/member/resource table. Filtering and pagination are server-side. */
 ?>
 <?php $table = $view['table']; ?>
+<?php if ($step === 'list'): ?>
+    <?php require __DIR__ . '/list_filters.php'; ?>
+<?php else: ?>
 <form method="get" action="<?= icct_nms_h(
     icct_groups_url(),
 ) ?>" class="inventory-filters group-filters">
@@ -35,6 +38,7 @@
         icct_groups_url(['id' => $id, 'step' => $step]),
     ) ?>">Clear</a>
 </form>
+<?php endif; ?>
 <?php if ($view['object']): ?>
     <form method="post" action="<?= icct_nms_h(
         icct_groups_url(),
@@ -66,7 +70,7 @@
     require __DIR__ . '/action_toolbar.php';
     ?>
     <div class="group-table-scroll">
-        <table class="group-table">
+        <table class="group-table" <?= $step === 'list' ? 'id="user-groups-table"' : '' ?>>
             <thead>
                 <tr>
                     <th scope="col"><input type="checkbox" aria-label="Select all displayed rows" data-select-all="selected[]"></th>
@@ -86,7 +90,13 @@
                                 ($table['direction'] === 'asc' ? 'ascending' : 'descending') .
                                 '"'
                             : '' ?>>
-                            <a href="<?= icct_nms_h($sortUrl) ?>"><?= icct_nms_h($label) ?></a>
+                            <a href="<?= icct_nms_h($sortUrl) ?>"><?= icct_nms_h($label) ?>
+                                <?php if (
+                                    $table['sort'] === $key
+                                ): ?><span aria-hidden="true"><?= $table['direction'] === 'asc'
+    ? '↑'
+    : '↓' ?></span><?php endif; ?>
+                            </a>
                         </th>
                     <?php endforeach; ?>
                     <?php if ($step === 'list'): ?><th scope="col">Actions</th><?php endif; ?>

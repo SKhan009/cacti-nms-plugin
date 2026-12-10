@@ -119,7 +119,10 @@ function icct_groups_view(int $id, string $step, array $input): array
     $view['table'] = icct_groups_table(icct_groups_rows($step, $group), $input, $view['columns']);
     $view['object'] = icct_groups_objects()[$step] ?? null;
     $view['parameters'] = ['id' => $id, 'step' => $step];
-    foreach (['search', 'associated', 'template', 'sort', 'direction', 'rows', 'page'] as $key) {
+    foreach (
+        ['search', 'status', 'associated', 'template', 'sort', 'direction', 'rows', 'page']
+        as $key
+    ) {
         if (isset($input[$key]) && is_scalar($input[$key])) {
             $view['parameters'][$key] = (string) $input[$key];
         }
