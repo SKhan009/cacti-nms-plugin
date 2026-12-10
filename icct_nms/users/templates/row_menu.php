@@ -13,7 +13,6 @@ $menuId = 'group-menu-' . (int) $row['id']; ?>
             'enable' => 'Enable',
             'disable' => 'Disable',
             'copy' => 'Copy',
-            'batch_copy' => 'Copy permissions from…',
         ]
         as $action => $caption
     ): ?>
