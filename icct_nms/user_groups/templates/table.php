@@ -1,0 +1,177 @@
+<?php
+/** Shared list/member/resource table. Filtering and pagination are server-side. */
+?>
+<?php $table = $view['table']; ?>
+<form method="get" action="<?= icct_nms_h(
+    icct_groups_url(),
+) ?>" class="inventory-filters group-filters">
+    <input type="hidden" name="id" value="<?= (int) $id ?>">
+    <input type="hidden" name="step" value="<?= icct_nms_h($step) ?>">
+    <label class="field">
+        <span class="field-label">Search</span>
+        <input type="search" name="search" value="<?= icct_nms_h(
+            $table['search'],
+        ) ?>" placeholder="Search <?= icct_nms_h(strtolower($view['steps'][$step] ?? 'groups')) ?>">
+    </label>
+    <?php if ($view['filter_choices']): ?>
+        <?php icct_nms_select(
+            'Template',
+            'template',
+            $view['filter_choices'],
+            $table['template'],
+        ); ?>
+    <?php endif; ?>
+    <?php icct_nms_select('Rows', 'rows', icct_groups_row_choices(), $table['rowChoice']); ?>
+    <?php if ($step !== 'list'): ?>
+        <label class="group-checkbox">
+            <input type="checkbox" name="associated" value="1" <?= $table['associated']
+                ? 'checked'
+                : '' ?>>
+            <?= $step === 'members' ? 'Only show members' : 'Only show exceptions' ?>
+        </label>
+    <?php endif; ?>
+    <button class="button primary" type="submit">Apply</button>
+    <a class="button" href="<?= icct_nms_h(
+        icct_groups_url(['id' => $id, 'step' => $step]),
+    ) ?>">Clear</a>
+</form>
+<?php if ($view['object']): ?>
+    <form method="post" action="<?= icct_nms_h(
+        icct_groups_url(),
+    ) ?>" class="group-policy" data-group-editor>
+        <?php require __DIR__ . '/form_context.php'; ?>
+        <?php icct_nms_select(
+            'Default Policy',
+            'policy',
+            [1 => 'Allow', 2 => 'Deny'],
+            $view['group'][$view['object']['policy']],
+        ); ?>
+        <button type="submit" name="operation" value="policy" class="button">Update Policy</button>
+        <p>Exceptions reverse the default policy. Graph access also follows Cacti’s graph authorization method.</p>
+    </form>
+<?php endif; ?>
+<form method="post" action="<?= icct_nms_h(icct_groups_url()) ?>" data-group-bulk>
+    <?php require __DIR__ . '/form_context.php'; ?>
+    <div class="group-table-scroll">
+        <table class="group-table">
+            <thead>
+                <tr>
+                    <th scope="col"><input type="checkbox" aria-label="Select all displayed rows" data-select-all="selected[]"></th>
+                    <?php foreach ($view['columns'] as $key => $label): ?>
+                        <?php $sortUrl = icct_groups_url(
+                            array_replace($view['parameters'], [
+                                'sort' => $key,
+                                'direction' =>
+                                    $table['sort'] === $key && $table['direction'] === 'asc'
+                                        ? 'desc'
+                                        : 'asc',
+                                'page' => 1,
+                            ]),
+                        ); ?>
+                        <th scope="col" <?= $table['sort'] === $key
+                            ? 'aria-sort="' .
+                                ($table['direction'] === 'asc' ? 'ascending' : 'descending') .
+                                '"'
+                            : '' ?>>
+                            <a href="<?= icct_nms_h($sortUrl) ?>"><?= icct_nms_h($label) ?></a>
+                        </th>
+                    <?php endforeach; ?>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($table['rows'] as $row): ?>
+                    <tr>
+                        <td><input type="checkbox" name="selected[]" value="<?= (int) $row[
+                            'id'
+                        ] ?>" aria-label="Select <?= icct_nms_h($row['name']) ?>"></td>
+                        <?php foreach ($view['columns'] as $key => $label): ?>
+                            <td>
+                                <?php if ($step === 'list' && $key === 'name'): ?>
+                                    <a href="<?= icct_nms_h(
+                                        icct_groups_url(['id' => $row['id'], 'step' => 'general']),
+                                    ) ?>"><?= icct_nms_h($row['name']) ?></a>
+                                <?php elseif ($key === 'permission' && !empty($row['reason'])): ?>
+                                    <span tabindex="0" data-tooltip="<?= icct_nms_h(
+                                        $row['reason'],
+                                    ) ?>"><?= icct_nms_h(icct_groups_cell($row, $key)) ?></span>
+                                <?php else: ?>
+                                    <?= icct_nms_h(icct_groups_cell($row, $key)) ?>
+                                <?php endif; ?>
+                            </td>
+                        <?php endforeach; ?>
+                    </tr>
+                <?php endforeach; ?>
+                <?php if (!$table['rows']): ?>
+                    <tr><td colspan="<?= count($view['columns']) +
+                        1 ?>">No matching records found.</td></tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+    <div class="group-pagination">
+        <span><?= $table['count'] ?> records · Page <?= $table['page'] ?> of <?= $table[
+     'pages'
+ ] ?></span>
+        <?php if ($table['page'] > 1): ?>
+            <a class="button" href="<?= icct_nms_h(
+                icct_groups_url(array_replace($view['parameters'], ['page' => $table['page'] - 1])),
+            ) ?>">← Previous</a>
+        <?php endif; ?>
+        <?php if ($table['page'] < $table['pages']): ?>
+            <a class="button" href="<?= icct_nms_h(
+                icct_groups_url(array_replace($view['parameters'], ['page' => $table['page'] + 1])),
+            ) ?>">Next →</a>
+        <?php endif; ?>
+    </div>
+    <div class="group-actions">
+        <?php
+        $actions =
+            $step === 'list'
+                ? [
+                    '' => 'Choose an action',
+                    'enable' => 'Enable',
+                    'disable' => 'Disable',
+                    'copy' => 'Copy',
+                    'delete' => 'Delete',
+                ]
+                : ($step === 'members'
+                    ? [
+                        '' => 'Choose an action',
+                        'add' => 'Add to group',
+                        'remove' => 'Remove from group',
+                    ]
+                    : [
+                        '' => 'Choose an action',
+                        'grant' => 'Grant access',
+                        'revoke' => 'Revoke access',
+                        'default' => 'Use default policy',
+                    ]);
+        icct_nms_select('Selected Rows', 'operation', $actions, '');
+        ?>
+        <?php if ($step === 'list'): ?>
+            <?php icct_nms_input('Copy Name Prefix', 'prefix', 'New Group'); ?>
+        <?php endif; ?>
+        <button class="button primary" type="submit">Apply to Selected</button>
+    </div>
+    <?php if (
+        $step === 'list'
+    ): ?><p>Copies include settings and permissions. Members are not copied.</p><?php endif; ?>
+</form>
+<?php if ($step !== 'list'): ?>
+    <nav class="group-actions" aria-label="Configuration steps">
+        <?php
+        $keys = array_keys($view['steps']);
+        $position = array_search($step, $keys, true);
+        ?>
+        <?php if ($position > 0): ?>
+            <a class="button" href="<?= icct_nms_h(
+                icct_groups_url(['id' => $id, 'step' => $keys[$position - 1]]),
+            ) ?>">← Previous Step</a>
+        <?php endif; ?>
+        <?php if ($position < count($keys) - 1): ?>
+            <a class="button primary" href="<?= icct_nms_h(
+                icct_groups_url(['id' => $id, 'step' => $keys[$position + 1]]),
+            ) ?>">Next Step →</a>
+        <?php endif; ?>
+    </nav>
+<?php endif; ?>

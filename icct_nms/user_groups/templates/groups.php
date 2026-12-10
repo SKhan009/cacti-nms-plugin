@@ -1,0 +1,76 @@
+<?php
+/** Page composition only. Data and choices have already been resolved by the view service. */
+$assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 12); ?>
+<link rel="stylesheet" href="user_groups/css/groups.css?v=<?= icct_nms_h($assetVersion) ?>">
+<section class="user-groups" aria-labelledby="groups-heading">
+    <header class="inventory-heading">
+        <div>
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+                <a href="<?= icct_nms_h(icct_groups_url()) ?>">User Groups</a>
+                <?php if ($step !== 'list'): ?>
+                    <span aria-hidden="true">/</span>
+                    <span><?= icct_nms_h($view['group']['name'] ?? 'Add Group') ?></span>
+                <?php endif; ?>
+            </nav>
+            <h1 id="groups-heading"><?= $step === 'list'
+                ? 'User Groups'
+                : ($id
+                    ? 'Edit User Group'
+                    : 'Add User Group') ?></h1>
+            <p>Manage group members, permissions and user settings.</p>
+        </div>
+        <?php if ($step === 'list'): ?>
+            <a class="button primary" href="<?= icct_nms_h(
+                icct_groups_url(['step' => 'general']),
+            ) ?>">Add User Group</a>
+        <?php else: ?>
+            <a class="button" href="<?= icct_nms_h(icct_groups_url()) ?>">Return to Groups</a>
+        <?php endif; ?>
+    </header>
+    <?php if ($errorMessage): ?>
+        <p class="group-message error" role="alert"><?= icct_nms_h($errorMessage) ?></p>
+    <?php endif; ?>
+    <?php if ($notice): ?>
+        <p class="group-message" role="status"><?= icct_nms_h($notice) ?></p>
+    <?php endif; ?>
+    <?php if ($step !== 'list'): ?>
+        <?php require __DIR__ . '/stepper.php'; ?>
+        <?php if (!$id): ?>
+            <p>Create the group to configure members, permissions and user settings.</p>
+        <?php elseif (empty($view['group']['enabled'])): ?>
+            <p class="group-message">This group is disabled. Its configured permissions do not currently grant access to members.</p>
+        <?php endif; ?>
+    <?php endif; ?>
+    <?php if ($view['fields'] || $step === 'realms'): ?>
+        <form method="post" action="<?= icct_nms_h(icct_groups_url()) ?>" data-group-editor>
+            <?php require __DIR__ . '/form_context.php'; ?>
+            <?php if ($step === 'realms'): ?>
+                <?php require __DIR__ . '/realms.php'; ?>
+            <?php else: ?>
+                <?php foreach ($view['fields'] as $section => $fields): ?>
+                    <fieldset class="group-section">
+                        <legend><?= icct_nms_h($section) ?></legend>
+                        <div class="group-field-grid">
+                            <?php foreach ($fields as $name => $field): ?>
+                                <?php require __DIR__ . '/field.php'; ?>
+                            <?php endforeach; ?>
+                        </div>
+                    </fieldset>
+                <?php endforeach; ?>
+            <?php endif; ?>
+            <div class="group-actions">
+                <button class="button primary" type="submit"><?= $id
+                    ? 'Save'
+                    : 'Create Group' ?></button>
+                <?php if ($step !== 'settings'): ?>
+                    <button class="button primary" type="submit" name="next" value="1">Save and Next →</button>
+                <?php endif; ?>
+            </div>
+        </form>
+    <?php else: ?>
+        <?php require __DIR__ . '/table.php'; ?>
+    <?php endif; ?>
+</section>
+<script src="user_groups/js/groups.js?v=<?= icct_nms_h(
+    substr(hash_file('sha256', __DIR__ . '/../js/groups.js'), 0, 12),
+) ?>" defer></script>

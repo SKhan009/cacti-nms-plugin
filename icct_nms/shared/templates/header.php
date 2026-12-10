@@ -2,20 +2,13 @@
  * Shared Inventory shell with the actual authenticated account and assigned collector.
  */
 
-require_once __DIR__ . '/../services/server_status.php';
 require_once __DIR__ . '/../services/presentation.php';
-$serverStatus = icct_nms_server_status($config['base_path']);
-
-if (!empty($chatPage)) {
-    // Chat supplies its authenticated local account and node without loading inventory services.
-    $collector = $node['name'];
-} else {
-    $user = db_fetch_row_prepared('SELECT username,full_name FROM user_auth WHERE id=?', [
-        icct_backend_current_user_id(),
-    ]);
-    $collector = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [
-        (int) $config['poller_id'],
-    ]);
+require_once __DIR__ . '/../services/shell_context.php';
+$headerContext = icct_nms_shell_context(!empty($chatPage), $node ?? []);
+$serverStatus = $headerContext['server_status'];
+$collector = $headerContext['collector'];
+if (isset($headerContext['user'])) {
+    $user = $headerContext['user'];
 } ?>
 <!doctype html>
 <html lang="en">
@@ -118,6 +111,9 @@ if (!empty($chatPage)) {
                         </div>
                     </div>
                     <a href="presets/controllers/presets.php#segment">Presets</a>
+                    <?php if (is_realm_allowed(1)): ?>
+                        <a href="user_groups/controllers/user_groups.php">User Groups</a>
+                    <?php endif; ?>
                     <div class="installation-settings-menu">
                         <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="mib-repo-submenu">MIB Repository</button>
                         <div class="settings-submenu" id="mib-repo-submenu" hidden>

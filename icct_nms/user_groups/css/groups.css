@@ -1,0 +1,136 @@
+/* User Groups uses the plugin's shared Carbon-style colors, fields and buttons. */
+.user-groups {
+    padding: 24px;
+    min-width: 0;
+}
+.user-groups .inventory-heading {
+    margin-bottom: 24px;
+}
+.user-groups .group-steps ol {
+    display: flex;
+    padding: 0;
+    list-style: none;
+    overflow-x: auto;
+}
+.user-groups .group-steps li {
+    flex: 1 0 145px;
+    border-top: 3px solid #c6c6c6;
+}
+.user-groups .group-steps li.current {
+    border-color: #0f62fe;
+}
+.user-groups .group-steps a,
+.group-step-disabled {
+    display: flex;
+    gap: 10px;
+    padding: 16px 8px;
+    color: inherit;
+    text-decoration: none;
+}
+.user-groups .group-steps small {
+    display: block;
+    margin-top: 8px;
+    color: #525252;
+}
+.group-step-disabled {
+    color: #8d8d8d;
+}
+.group-section {
+    border: 0;
+    border-bottom: 1px solid #e0e0e0;
+    margin: 24px 0;
+    padding: 16px 0 24px;
+}
+.group-section legend {
+    font-size: 18px;
+    font-weight: 600;
+}
+.group-field-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px 32px;
+}
+.group-checkbox {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 40px;
+}
+.user-groups input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    accent-color: #0f62fe;
+    flex-shrink: 0;
+}
+.group-actions,
+.group-pagination,
+.group-policy {
+    display: flex;
+    align-items: end;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin: 24px 0;
+}
+.group-actions .field,
+.group-policy .field {
+    min-width: 200px;
+}
+.group-pagination {
+    align-items: center;
+    justify-content: flex-end;
+}
+.group-pagination > span {
+    margin-right: auto;
+}
+.group-table-scroll {
+    width: 100%;
+    overflow-x: auto;
+}
+.group-table {
+    border-collapse: collapse;
+    width: 100%;
+    text-align: left;
+}
+.group-table th {
+    background: #e0e0e0;
+    font-weight: 600;
+}
+.group-table td,
+.group-table th {
+    padding: 16px;
+    border-bottom: 1px solid #e0e0e0;
+}
+.group-table tbody tr {
+    background: #f4f4f4;
+}
+.group-table tbody tr:hover {
+    background: #e8e8e8;
+}
+.group-table a {
+    color: #0f62fe;
+}
+.group-message {
+    background: #edf5ff;
+    border-left: 3px solid #0f62fe;
+    padding: 16px;
+}
+.group-message.error {
+    background: #fff1f1;
+    border-color: #da1e28;
+}
+.group-filters {
+    align-items: end;
+    flex-wrap: wrap;
+}
+.user-groups :focus-visible {
+    outline: 2px solid #0f62fe;
+    outline-offset: 2px;
+}
+@media (max-width: 640px) {
+    .user-groups {
+        padding: 16px;
+    }
+    .group-field-grid {
+        grid-template-columns: 1fr;
+    }
+}

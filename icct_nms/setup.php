@@ -7,7 +7,7 @@ function plugin_icct_nms_version()
 {
     return [
         'name' => 'icct_nms',
-        'version' => '1.4.63',
+        'version' => '1.4.64',
         'longname' => 'ICCT NMS Device Mgmt',
         'author' => 'NMS Project',
         'homepage' => 'https://www.cacti.net/',
@@ -81,6 +81,12 @@ function icct_nms_setup_registration()
         'icct_nms_poller_bottom',
         'shared/services/polling.php',
     );
+    // Remove the obsolete embedded-page adapter when upgrading an earlier preview.
+    db_execute_prepared('DELETE FROM plugin_hooks WHERE name = ? AND hook = ? AND function = ?', [
+        'icct_nms',
+        'page_head',
+        'icct_nms_user_groups_head',
+    ]);
     api_plugin_register_hook(
         'icct_nms',
         'poller_output',
@@ -93,19 +99,44 @@ function icct_nms_setup_registration()
         'icct_nms_syslog_device_created',
         'protocols/syslog/services/syslog_service.php',
     );
-    api_plugin_register_hook('icct_nms', 'add_graph_template_to_host',
-        'icct_nms_protocol_template_associated', 'protocols/shared/services/template_lifecycle.php');
-    api_plugin_register_hook('icct_nms', 'run_data_query',
-        'icct_nms_protocol_query_changed', 'protocols/shared/services/query_lifecycle.php');
-    api_plugin_register_hook('icct_nms', 'create_complete_graph_from_template',
-        'icct_nms_netflow_template_associated', 'protocols/netflow/services/netflow_template_lifecycle.php');
-    foreach (['device_remove'=>'icct_nms_snmp_device_removed',
-        'api_device_save'=>'icct_nms_snmp_device_saved'] as $hook => $callback) {
-        api_plugin_register_hook('icct_nms', $hook, $callback, 'protocols/snmp/services/sample_lifecycle.php');
+    api_plugin_register_hook(
+        'icct_nms',
+        'add_graph_template_to_host',
+        'icct_nms_protocol_template_associated',
+        'protocols/shared/services/template_lifecycle.php',
+    );
+    api_plugin_register_hook(
+        'icct_nms',
+        'run_data_query',
+        'icct_nms_protocol_query_changed',
+        'protocols/shared/services/query_lifecycle.php',
+    );
+    api_plugin_register_hook(
+        'icct_nms',
+        'create_complete_graph_from_template',
+        'icct_nms_netflow_template_associated',
+        'protocols/netflow/services/netflow_template_lifecycle.php',
+    );
+    foreach (
+        [
+            'device_remove' => 'icct_nms_snmp_device_removed',
+            'api_device_save' => 'icct_nms_snmp_device_saved',
+        ]
+        as $hook => $callback
+    ) {
+        api_plugin_register_hook(
+            'icct_nms',
+            $hook,
+            $callback,
+            'protocols/snmp/services/sample_lifecycle.php',
+        );
     }
     // Retire the login bridge registered in 1.4.23 on existing installations.
-    db_execute_prepared('DELETE FROM plugin_hooks WHERE name=? AND hook=? AND `function`=?',
-        ['icct_nms', 'logout_pre_session_destroy', 'icct_nms_auth_logout']);
+    db_execute_prepared('DELETE FROM plugin_hooks WHERE name=? AND hook=? AND `function`=?', [
+        'icct_nms',
+        'logout_pre_session_destroy',
+        'icct_nms_auth_logout',
+    ]);
     api_plugin_register_realm(
         'icct_nms',
         'installation.php,collectors.php,discovery.php,netflow.php,alarms.php,mib_repository.php,' .

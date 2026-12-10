@@ -1,0 +1,44 @@
+<?php
+/** Render one metadata-defined field using plugin controls and shared accessible tooltips. */
+$controlId = 'group-field-' . $name;
+$method = $field['method'] ?? 'textbox';
+$value = $field['value'];
+?>
+<div class="field">
+    <label class="field-label" for="<?= icct_nms_h($controlId) ?>"
+        data-field-help="<?= icct_nms_h($field['description']) ?>"
+        title="<?= icct_nms_h($field['description']) ?>">
+        <?= icct_nms_h($field['friendly_name'] ?? $name) ?>
+    </label>
+    <?php if ($method === 'checkbox'): ?>
+        <label class="group-checkbox">
+            <input id="<?= icct_nms_h($controlId) ?>" type="checkbox" name="<?= icct_nms_h(
+    $name,
+) ?>"
+                value="on" <?= $value === 'on' ? 'checked' : '' ?>>
+            <span>Enable</span>
+        </label>
+    <?php elseif ($field['choices']): ?>
+        <span class="select-wrap">
+            <select id="<?= icct_nms_h($controlId) ?>" name="<?= icct_nms_h($name) ?>">
+                <?php if (!array_key_exists((string) $value, $field['choices'])): ?>
+                    <option value="<?= icct_nms_h(
+                        $value,
+                    ) ?>" selected>Saved value unavailable: <?= icct_nms_h($value) ?></option>
+                <?php endif; ?>
+                <?php foreach ($field['choices'] as $option => $caption): ?>
+                    <option value="<?= icct_nms_h($option) ?>" <?= (string) $value ===
+(string) $option
+    ? 'selected'
+    : '' ?>><?= icct_nms_h($caption) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </span>
+    <?php else: ?>
+        <input id="<?= icct_nms_h($controlId) ?>" name="<?= icct_nms_h($name) ?>"
+            type="text" value="<?= icct_nms_h($value) ?>"
+            maxlength="<?= (int) ($field['max_length'] ?? 255) ?>" <?= $name === 'name'
+    ? 'required'
+    : '' ?>>
+    <?php endif; ?>
+</div>

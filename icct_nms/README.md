@@ -6,6 +6,12 @@
 
 `icct_nms` is an independent Cacti 1.2.31 plugin implementing the shared responsive Device Mgmt designs. It works with the NMS plugin disabled or uninstalled. Runtime requests and collectors use only Cacti core tables and this plugin's `plugin_icct_nms_*` tables. There is no other-plugin database lookup or fallback.
 
+## Version 1.4.64
+
+Adds **User Groups** with plugin-owned Carbon-style forms and an eight-step editor.
+It uses Cacti's existing group tables, authorization, realm catalog and settings
+metadata. See [User Groups structure and validation](user_groups/README.md).
+
 ## Version 1.4.63
 
 Adds **Chat** to the console and plugin menus, supporting local Cacti users and directly

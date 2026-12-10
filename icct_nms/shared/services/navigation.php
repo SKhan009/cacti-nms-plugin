@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Register the Inventory console menu while this presentation plugin is enabled.
+ * Register plugin navigation using the existing Cacti authorization realms.
  */
 
 /**
@@ -9,9 +9,18 @@
  */
 function icct_nms_navigation()
 {
-    global $config, $menu, $menu_glyphs;
+    global $config, $menu, $menu_glyphs, $user_auth_realm_filenames;
     if (!api_plugin_is_enabled('icct_nms')) {
         return;
+    }
+    // Reuse Cacti's User Administration permission, including group grants.
+    $user_auth_realm_filenames['user_groups.php'] = 1;
+    if (is_realm_allowed(1)) {
+        $menu['ICCT NMS'][
+            'EXTERNAL::' .
+                $config['url_path'] .
+                'plugins/icct_nms/user_groups/controllers/user_groups.php'
+        ] = 'User Groups';
     }
     // Cacti's native external-link flag bypasses its AJAX #main fragment loader.
     // The responsive Inventory is a complete document and opens in its own tab.
@@ -25,14 +34,18 @@ function icct_nms_navigation()
     ] = 'Chat';
     if (is_realm_allowed(3)) {
         $menu['ICCT NMS'][
-            'EXTERNAL::' . $config['url_path'] . 'plugins/icct_nms/inventory/diagnostics/controllers/general_diagnosis.php'
+            'EXTERNAL::' .
+                $config['url_path'] .
+                'plugins/icct_nms/inventory/diagnostics/controllers/general_diagnosis.php'
         ] = 'General Diagnosis';
     }
     $menu['ICCT NMS'][
         'EXTERNAL::' . $config['url_path'] . 'plugins/icct_nms/presets/controllers/presets.php'
     ] = 'Presets';
     $menu['ICCT NMS'][
-        'EXTERNAL::' . $config['url_path'] . 'plugins/icct_nms/dashboard/controllers/topology.php?configure=1'
+        'EXTERNAL::' .
+            $config['url_path'] .
+            'plugins/icct_nms/dashboard/controllers/topology.php?configure=1'
     ] = 'Widget Configuration';
     $menu['ICCT NMS'][
         'EXTERNAL::' .
