@@ -120,7 +120,7 @@ if (isset($headerContext['user'])) {
                                     <a href="users/controllers/users.php">Users</a>
                                 <?php endif; ?>
                                 <?php if (is_realm_allowed(15)): ?>
-                                    <a href="<?= icct_nms_h($config['url_path'] . 'settings.php?tab=authentication') ?>">Authentication</a>
+                                    <a href="authentication/controllers/authentication.php">Authentication</a>
                                 <?php endif; ?>
                             </div>
                         </div>
