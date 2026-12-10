@@ -50,6 +50,8 @@ function icct_users_general_fields(): array
             }
         }
     }
+    $result['login_opts']['description'] =
+        'Choose the landing page after login. Group login settings override this choice unless each assigned group uses Defer to the user’s setting. The plugin dashboard also requires Dashboard permission.';
     $result['realm']['array'] = get_auth_realms();
     return $result;
 }

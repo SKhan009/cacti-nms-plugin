@@ -98,7 +98,7 @@ function icct_groups_general_fields(): array
                 5 => 'Open plugin dashboard after login',
             ],
             'description' =>
-                'Choose the landing page after login. Console access also requires its permission.',
+                'This group’s login choice overrides individual user choices. Select Defer to the user’s setting to let each user choose. The destination also requires its permission.',
         ],
     ];
 }
