@@ -89,7 +89,7 @@ function icct_groups_general_fields(): array
         'login_opts' => [
             'friendly_name' => 'Login Options',
             'method' => 'drop_array',
-            'default' => 1,
+            'default' => 5,
             'array' => [
                 4 => 'Defer to the user’s setting',
                 1 => 'Open the requested page',

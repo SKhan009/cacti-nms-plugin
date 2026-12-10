@@ -4,6 +4,7 @@
 function icct_nms_login_fields()
 {
     global $fields_user_user_edit_host;
+    $fields_user_user_edit_host['login_opts']['default'] = '5';
     $fields_user_user_edit_host['login_opts']['items']['icct_nms'] = [
         'radio_value' => '5',
         'radio_caption' => 'Open plugin dashboard after login',
