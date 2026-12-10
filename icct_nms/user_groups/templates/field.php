@@ -3,9 +3,13 @@
 $controlId = 'group-field-' . $name;
 $method = $field['method'] ?? 'textbox';
 $value = $field['value'];
+// General rights and login choices remain mutually exclusive, as in Cacti.
+$showOptions = in_array($name, ['show_tree', 'show_list', 'show_preview', 'login_opts'], true);
 ?>
 <div class="field">
-    <label class="field-label" for="<?= icct_nms_h($controlId) ?>"
+    <label id="<?= icct_nms_h($controlId) ?>-label" class="field-label" for="<?= icct_nms_h(
+    $controlId,
+) ?>"
         data-field-help="<?= icct_nms_h($field['description']) ?>"
         title="<?= icct_nms_h($field['description']) ?>">
         <?= icct_nms_h($field['friendly_name'] ?? $name) ?>
@@ -19,6 +23,21 @@ $value = $field['value'];
             <span class="switch-track" aria-hidden="true"></span>
             <span class="group-switch-state" aria-hidden="true"></span>
         </label>
+    <?php elseif ($showOptions): ?>
+        <div class="group-choice-options" role="radiogroup" aria-labelledby="<?= icct_nms_h(
+            $controlId,
+        ) ?>-label">
+            <?php foreach ($field['choices'] as $option => $caption): ?>
+                <label class="switch-label group-switch group-choice">
+                    <input type="radio" class="switch-input" name="<?= icct_nms_h($name) ?>"
+                        value="<?= icct_nms_h($option) ?>" <?= (string) $value === (string) $option
+    ? 'checked'
+    : '' ?>>
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span><?= icct_nms_h($caption) ?></span>
+                </label>
+            <?php endforeach; ?>
+        </div>
     <?php elseif ($field['choices']): ?>
         <span class="select-wrap">
             <select id="<?= icct_nms_h($controlId) ?>" name="<?= icct_nms_h($name) ?>">

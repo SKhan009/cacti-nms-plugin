@@ -345,3 +345,19 @@
     margin-top: 8px;
     line-height: 18px;
 }
+
+/* Expose every General choice without changing Cacti's single-value fields. */
+.group-choice-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 12px;
+}
+.user-groups .group-choice {
+    margin-top: 0;
+    width: 100%;
+    line-height: 20px;
+}
+.group-choice .switch-track {
+    flex-shrink: 0;
+}
