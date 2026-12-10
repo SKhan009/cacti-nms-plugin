@@ -383,3 +383,28 @@
 .group-row-menu button:focus-visible {
     background: #e8e8e8;
 }
+
+/* General starts with two text inputs, followed by paired option sections. */
+.group-general-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.user-groups .group-editor-actions .button {
+    background: #393939;
+    color: #fff;
+}
+.user-groups .group-editor-actions .button:hover:not(:disabled) {
+    background: #161616;
+}
+.group-editor-actions .group-next {
+    margin-left: auto;
+}
+.user-groups .group-editor-actions .button:disabled {
+    background: #c6c6c6;
+    color: #8d8d8d;
+    cursor: not-allowed;
+}
+@media (max-width: 640px) {
+    .group-general-grid {
+        grid-template-columns: 1fr;
+    }
+}

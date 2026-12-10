@@ -61,7 +61,9 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
                 <?php foreach ($view['fields'] as $section => $fields): ?>
                     <fieldset class="group-section">
                         <legend><?= icct_nms_h($section) ?></legend>
-                        <div class="group-field-grid">
+                        <div class="group-field-grid <?= $step === 'general'
+                            ? 'group-general-grid'
+                            : '' ?>">
                             <?php foreach ($fields as $name => $field): ?>
                                 <?php require __DIR__ . '/field.php'; ?>
                             <?php endforeach; ?>
@@ -69,12 +71,20 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
                     </fieldset>
                 <?php endforeach; ?>
             <?php endif; ?>
-            <div class="group-actions">
-                <button class="button primary" type="submit"><?= $id
-                    ? 'Save'
-                    : 'Create Group' ?></button>
+            <div class="group-actions group-editor-actions">
+                <button class="button" type="submit"><?= $id ? 'Save' : 'Create Group' ?></button>
                 <?php if ($step !== 'settings'): ?>
-                    <button class="button primary" type="submit" name="next" value="1">Save and Next →</button>
+                    <?php
+                    $stepKeys = array_keys($view['steps']);
+                    $nextStep = $stepKeys[array_search($step, $stepKeys, true) + 1];
+                    ?>
+                    <?php if ($id): ?>
+                        <a class="button group-next" href="<?= icct_nms_h(
+                            icct_groups_url(['id' => $id, 'step' => $nextStep]),
+                        ) ?>">Next →</a>
+                    <?php else: ?>
+                        <button class="button group-next" type="button" disabled title="Create the group before continuing">Next →</button>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
         </form>
