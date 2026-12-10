@@ -24,7 +24,7 @@
             $table['template'],
         ); ?>
     <?php endif; ?>
-    <?php icct_nms_select('Rows', 'rows', icct_groups_row_choices(), $table['rowChoice']); ?>
+    <input type="hidden" name="rows" value="<?= (int) $table['rowChoice'] ?>">
     <?php if ($step !== 'list'): ?>
         <label class="group-checkbox">
             <input type="checkbox" name="associated" value="1" <?= $table['associated']
@@ -70,7 +70,9 @@
     require __DIR__ . '/action_toolbar.php';
     ?>
     <div class="group-table-scroll">
-        <table class="group-table" <?= $step === 'list' ? 'id="user-groups-table"' : '' ?>>
+        <table class="group-table <?= $step !== 'list'
+            ? 'group-selection-table'
+            : '' ?>" id="user-groups-table">
             <thead>
                 <tr>
                     <?php if (
@@ -167,24 +169,10 @@
             </tbody>
         </table>
     </div>
-    <div class="group-pagination">
-        <span><?= $table['count'] ?> records · Page <?= $table['page'] ?> of <?= $table[
-     'pages'
- ] ?></span>
-        <?php if ($table['page'] > 1): ?>
-            <a class="button" href="<?= icct_nms_h(
-                icct_groups_url(array_replace($view['parameters'], ['page' => $table['page'] - 1])),
-            ) ?>">← Previous</a>
-        <?php endif; ?>
-        <?php if ($table['page'] < $table['pages']): ?>
-            <a class="button" href="<?= icct_nms_h(
-                icct_groups_url(array_replace($view['parameters'], ['page' => $table['page'] + 1])),
-            ) ?>">Next →</a>
-        <?php endif; ?>
-    </div>
 </form>
+<?php require __DIR__ . '/pagination.php'; ?>
 <?php if ($step !== 'list'): ?>
-    <nav class="group-actions" aria-label="Configuration steps">
+    <nav class="group-actions group-step-actions" aria-label="Configuration steps">
         <?php
         $keys = array_keys($view['steps']);
         $position = array_search($step, $keys, true);
@@ -195,7 +183,7 @@
             ) ?>">← Previous Step</a>
         <?php endif; ?>
         <?php if ($position < count($keys) - 1): ?>
-            <a class="button primary" href="<?= icct_nms_h(
+            <a class="button group-next" href="<?= icct_nms_h(
                 icct_groups_url(['id' => $id, 'step' => $keys[$position + 1]]),
             ) ?>">Next Step →</a>
         <?php endif; ?>

@@ -408,3 +408,43 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Shared member/resource tables use the same spacing and pager as Device Mgmt. */
+.user-groups .group-filters {
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+    padding: 20px 0;
+}
+.group-filters > .field {
+    flex: 1 1 220px;
+}
+.group-filters > .button {
+    flex: 0 0 auto;
+    min-width: 100px;
+}
+.group-filters > .group-checkbox {
+    min-height: 40px;
+    margin-right: auto;
+}
+#user-groups-table.group-selection-table :is(th, td):first-child {
+    width: 48px !important;
+}
+.user-groups .group-table-pagination {
+    margin: 0;
+    border-top: 1px solid #c6c6c6;
+}
+.group-table-pagination .pagination-control {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    text-decoration: none;
+}
+.group-step-actions {
+    justify-content: space-between;
+}
+.group-step-actions .group-next {
+    background: #393939;
+    color: white;
+}

@@ -53,6 +53,14 @@
             menu.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 140)}px`;
         });
     });
+    root.querySelectorAll('[data-group-pagination]').forEach((form) => {
+        form.querySelectorAll('select').forEach((select) => {
+            select.addEventListener('change', () => {
+                if (select.name === 'rows') form.elements.page.value = '1';
+                form.requestSubmit();
+            });
+        });
+    });
     root.querySelectorAll('[data-group-bulk]').forEach((form) => {
         const selectedRows = () => form.querySelectorAll('input[name="selected[]"]:checked');
         const buttons = [...form.querySelectorAll('[data-bulk-action]')];
