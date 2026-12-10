@@ -59,7 +59,15 @@ try:
  r=get('plugins/icct_nms/login/controllers/login.php')
  assert 'dashboard/controllers/topology.php' in r.url
  print('PASS Signed-in login visits redirect without a loop')
- r=get('logout.php');r.read()
+ r=get('logout.php');body=r.read().decode()
+ assert 'You’re signed out' in body and 'Back to Login' in body
+ print('PASS Logout displays plugin confirmation and login button')
+ for action,message in [('timeout','Your session expired'),('disabled','Your account has been suspended'),('remote','data collector change')]:
+  r=get('logout.php?action='+action);body=r.read().decode()
+  assert message in body and 'Back to Login' in body
+  print('PASS Logout reason: '+action)
+ r=get('plugins/icct_nms/login/controllers/login.php');assert 'Sign in' in r.read().decode()
+ print('PASS Back to Login destination shows sign-in form')
  r=get('index.php');assert 'Sign in' in r.read().decode()
  print('PASS Logout returns to plugin sign-in flow')
 finally:

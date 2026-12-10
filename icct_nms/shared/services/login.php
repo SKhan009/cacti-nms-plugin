@@ -60,3 +60,27 @@ function icct_nms_login_screen($mode)
     require dirname(__DIR__, 2) . '/login/templates/login.php';
     return OPER_MODE_RESKIN;
 }
+
+/** Cacti has already destroyed the session before this presentation hook runs. */
+function icct_nms_logout_screen($mode)
+{
+    global $config;
+    if ($mode !== OPER_MODE_NATIVE) {
+        return $mode;
+    }
+    // Preserve the native default logout's additional remembered-cookie cleanup.
+    clear_auth_cookie();
+    header('Cache-Control: no-store');
+    $assetBase = $config['url_path'] . 'plugins/icct_nms/';
+    $logoutTitle = 'You’re signed out';
+    $logoutMessage = match ((string) get_request_var('action')) {
+        'timeout' => 'Your session expired. Sign in again to continue.',
+        'disabled' => 'Your account has been suspended. Contact your administrator.',
+        'remote',
+        'remove'
+            => 'Your session ended after a data collector change. Sign in again to continue.',
+        default => 'You have been signed out of ICCT NMS.',
+    };
+    require dirname(__DIR__, 2) . '/login/templates/logout.php';
+    return OPER_MODE_RESKIN;
+}
