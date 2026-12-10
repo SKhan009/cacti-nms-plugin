@@ -3,7 +3,7 @@
  * Users entry point: authenticate, validate the request, then render plugin templates.
  * Realm 1 is Cacti's User Administration permission; monitoring access is insufficient.
  */
-require dirname(__DIR__, 2) . '/../../include/auth.php';
+require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 2) . '/shared/services/bootstrap.php';
 if (!is_realm_allowed(1)) {
     http_response_code(403);

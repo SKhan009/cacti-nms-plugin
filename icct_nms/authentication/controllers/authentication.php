@@ -1,5 +1,5 @@
 <?php
-require dirname(__DIR__, 2) . '/../../include/auth.php';
+require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 2) . '/shared/services/bootstrap.php';
 if (!is_realm_allowed(15)) {
     http_response_code(403);

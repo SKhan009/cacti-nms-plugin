@@ -104,7 +104,10 @@ auth_test(
     'Render LDAP password confirmation',
 );
 $dom = new DOMDocument();
-@$dom->loadHTML($html);
+$previousErrors = libxml_use_internal_errors(true);
+$dom->loadHTML($html);
+libxml_clear_errors();
+libxml_use_internal_errors($previousErrors);
 $xpath = new DOMXPath($dom);
 $password = $xpath->query('//input[@name="ldap_specific_password"]')->item(0);
 auth_test(
