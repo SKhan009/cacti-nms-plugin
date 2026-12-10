@@ -184,21 +184,3 @@
     </div>
 </form>
 <?php require __DIR__ . '/pagination.php'; ?>
-<?php if ($step !== 'list'): ?>
-    <nav class="group-actions group-step-actions" aria-label="Configuration steps">
-        <?php
-        $keys = array_keys($view['steps']);
-        $position = array_search($step, $keys, true);
-        ?>
-        <?php if ($position > 0): ?>
-            <a class="button" href="<?= icct_nms_h(
-                icct_groups_url(['id' => $id, 'step' => $keys[$position - 1]]),
-            ) ?>">← Previous Step</a>
-        <?php endif; ?>
-        <?php if ($position < count($keys) - 1): ?>
-            <a class="button group-next" href="<?= icct_nms_h(
-                icct_groups_url(['id' => $id, 'step' => $keys[$position + 1]]),
-            ) ?>">Next Step →</a>
-        <?php endif; ?>
-    </nav>
-<?php endif; ?>

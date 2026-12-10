@@ -1,6 +1,8 @@
 <?php
 /** Page composition only. Data and choices have already been resolved by the view service. */
-$assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 12); ?>
+$hasEditorForm = !empty($view['fields']) || $step === 'realms';
+$assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 12);
+?>
 <link rel="stylesheet" href="user_groups/css/groups.css?v=<?= icct_nms_h($assetVersion) ?>">
 <section class="user-groups <?= $step === 'list'
     ? 'user-groups-list'
@@ -42,6 +44,15 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
                 icct_groups_url(['step' => 'general']),
             ) ?>">Add User Group</a></div>
 
+        <?php else: ?>
+            <div class="inventory-tools group-header-actions">
+                <a class="button" href="<?= icct_nms_h(icct_groups_url()) ?>">Cancel</a>
+                <?php if ($hasEditorForm): ?>
+                    <button class="button primary" type="submit" form="group-editor-form"><?= $id
+                        ? 'Save'
+                        : 'Create Group' ?></button>
+                <?php endif; ?>
+            </div>
         <?php endif; ?>
     </header>
     <?php if ($errorMessage): ?>
@@ -58,8 +69,10 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
             <p class="group-message">This group is disabled. Its configured permissions do not currently grant access to members.</p>
         <?php endif; ?>
     <?php endif; ?>
-    <?php if ($view['fields'] || $step === 'realms'): ?>
-        <form method="post" action="<?= icct_nms_h(icct_groups_url()) ?>" data-group-editor>
+    <?php if ($hasEditorForm): ?>
+        <form id="group-editor-form" method="post" action="<?= icct_nms_h(
+            icct_groups_url(),
+        ) ?>" data-group-editor>
             <?php require __DIR__ . '/form_context.php'; ?>
             <?php if ($step === 'realms'): ?>
                 <?php require __DIR__ . '/realms.php'; ?>
@@ -81,26 +94,13 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
                     </fieldset>
                 <?php endforeach; ?>
             <?php endif; ?>
-            <div class="group-actions group-editor-actions">
-                <button class="button" type="submit"><?= $id ? 'Save' : 'Create Group' ?></button>
-                <?php if ($step !== 'settings'): ?>
-                    <?php
-                    $stepKeys = array_keys($view['steps']);
-                    $nextStep = $stepKeys[array_search($step, $stepKeys, true) + 1];
-                    ?>
-                    <?php if ($id): ?>
-                        <a class="button group-next" href="<?= icct_nms_h(
-                            icct_groups_url(['id' => $id, 'step' => $nextStep]),
-                        ) ?>">Next →</a>
-                    <?php else: ?>
-                        <button class="button group-next" type="button" disabled title="Create the group before continuing">Next →</button>
-                    <?php endif; ?>
-                <?php endif; ?>
-            </div>
         </form>
     <?php else: ?>
         <?php require __DIR__ . '/table.php'; ?>
     <?php endif; ?>
+<?php if ($step !== 'list'): ?>
+    <?php require __DIR__ . '/step_navigation.php'; ?>
+<?php endif; ?>
 </section>
 <script src="user_groups/js/groups.js?v=<?= icct_nms_h(
     substr(hash_file('sha256', __DIR__ . '/../js/groups.js'), 0, 12),

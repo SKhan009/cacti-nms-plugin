@@ -388,21 +388,6 @@
 .group-general-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.user-groups .group-editor-actions .button {
-    background: #393939;
-    color: #fff;
-}
-.user-groups .group-editor-actions .button:hover:not(:disabled) {
-    background: #161616;
-}
-.group-editor-actions .group-next {
-    margin-left: auto;
-}
-.user-groups .group-editor-actions .button:disabled {
-    background: #c6c6c6;
-    color: #8d8d8d;
-    cursor: not-allowed;
-}
 @media (max-width: 640px) {
     .group-general-grid {
         grid-template-columns: 1fr;
@@ -441,12 +426,64 @@
     font-size: 24px;
     text-decoration: none;
 }
-.group-step-actions {
-    justify-content: space-between;
+/* Match the Device editor header and persistent step navigation. */
+.user-groups:not(.user-groups-list) {
+    padding-bottom: 100px;
 }
-.group-step-actions .group-next {
+.group-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.group-header-actions .button {
+    justify-content: center;
+    white-space: nowrap;
+}
+.group-header-actions .primary {
+    min-width: 148px;
+}
+.user-groups > .group-step-actions {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    z-index: 90;
+    margin: 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: #fff;
+    border-top: 1px solid #e0e0e0;
+    box-shadow: 0 -3px 12px #0000000d;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+}
+.user-groups .group-step-actions .button {
+    min-width: 128px;
+    justify-content: center;
+    white-space: nowrap;
     background: #393939;
-    color: white;
+    color: #fff;
+}
+.user-groups .group-step-actions .button:hover:not(:disabled) {
+    background: #161616;
+}
+.user-groups .group-step-actions .button:disabled {
+    background: #c6c6c6;
+    color: #8d8d8d;
+    cursor: not-allowed;
+}
+@media (max-width: 560px) {
+    .user-groups > .group-step-actions {
+        left: 0;
+        right: 0;
+    }
+    .group-step-actions > .button {
+        flex: 1;
+        min-width: 0;
+    }
+    .group-header-actions {
+        flex-wrap: wrap;
+    }
 }
 
 #user-groups-table .group-icon-button:disabled {
