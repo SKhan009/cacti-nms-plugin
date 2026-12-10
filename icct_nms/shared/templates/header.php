@@ -228,7 +228,7 @@ if (isset($headerContext['user'])) {
             </summary>
             <nav class="profile-dropdown" aria-label="Account actions">
                 <?php if (is_realm_allowed(20)): ?>
-                    <a href="<?= icct_nms_h($config['url_path']) ?>auth_profile.php">Profile</a>
+                    <a href="profile/controllers/profile.php">Profile</a>
                 <?php endif; ?>
                 <?php if ($headerContext['can_change_password']): ?>
                     <a href="<?= icct_nms_h($config['url_path']) ?>auth_changepassword.php">Change Password</a>
