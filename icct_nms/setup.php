@@ -7,7 +7,7 @@ function plugin_icct_nms_version()
 {
     return [
         'name' => 'icct_nms',
-        'version' => '1.4.70',
+        'version' => '1.4.71',
         'longname' => 'ICCT NMS Device Mgmt',
         'author' => 'NMS Project',
         'homepage' => 'https://www.cacti.net/',
@@ -86,6 +86,12 @@ function icct_nms_setup_registration()
         'config_form',
         'icct_nms_login_fields',
         'shared/services/login.php',
+    );
+    api_plugin_register_hook(
+        'icct_nms',
+        'custom_password',
+        'icct_nms_password_screen',
+        'profile/services/password.php',
     );
     api_plugin_register_hook(
         'icct_nms',

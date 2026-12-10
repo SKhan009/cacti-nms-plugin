@@ -1,0 +1,58 @@
+"""Deployment smoke test for the project VM; temporary account is removed in finally.
+Run with python3 icct_nms/login/tests/http_integration.py after deployment.
+"""
+import subprocess,json,urllib.request,urllib.parse,urllib.error,http.cookiejar,re,html
+php='''<?php
+set_exception_handler(function($e){fwrite(STDERR,$e->getMessage());exit(1);});
+chdir('/var/www/html/cacti'); require 'include/cli_check.php';
+$password='Qa!'.bin2hex(random_bytes(16)).'9';
+$name='loginqa'.bin2hex(random_bytes(6));
+$id=sql_save(['id'=>0,'username'=>$name,'full_name'=>'Temporary login test','password'=>password_hash($password,PASSWORD_DEFAULT),'realm'=>0,'enabled'=>'on','login_opts'=>5,'must_change_password'=>'','password_change'=>'on','lastchange'=>time()], 'user_auth');
+if (!$id) throw new RuntimeException('Fixture creation failed');
+db_execute_prepared("INSERT INTO user_auth_realm (realm_id,user_id) SELECT id+100,? FROM plugin_realms WHERE plugin='icct_nms' AND (FIND_IN_SET('topology.php',file) OR file='icct_permission_dashboard_view.php')",[$id]);
+echo json_encode(['id'=>$id,'username'=>$name,'password'=>$password]);
+'''
+def ssh(code):
+ return subprocess.run(['ssh','cacti-rhel9','sudo php'],input=code,text=True,capture_output=True,check=True).stdout
+fixture=json.loads(ssh(php))
+base='http://127.0.0.1:8080/cacti/'
+jar=http.cookiejar.CookieJar()
+opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+def get(path):return opener.open(base+path)
+def post(fields):
+ return opener.open(base+'plugins/icct_nms/login/controllers/login.php', urllib.parse.urlencode(fields).encode())
+def token(body):return html.unescape(re.search(r'name=[\'"]__csrf_magic[\'"] value=[\'"]([^\'"]+)',body)[1])
+try:
+ r=get('plugins/icct_nms/login/controllers/login.php');body=r.read().decode()
+ r=post({'__csrf_magic':token(body),'action':'login','login_username':fixture['username'],'login_password':fixture['password']});r.read()
+ r=get('auth_changepassword.php');body=r.read().decode()
+ assert 'Account Security' in body and 'Password Requirements' in body
+ print('PASS Native password URL uses plugin layout')
+ new_password=fixture['password']+'Next2!'
+ def change(current,new,confirm):
+  global body
+  fields={'__csrf_magic':token(body),'action':'changepassword','current_password':current,'password':new,'password_confirm':confirm}
+  r=opener.open(base+'auth_changepassword.php',urllib.parse.urlencode(fields).encode());body=r.read().decode();return r
+ change('incorrect',new_password,new_password)
+ assert 'current password is not correct' in body
+ print('PASS Cacti rejects incorrect current password')
+ change(fixture['password'],new_password,new_password+'mismatch')
+ assert 'do not match' in body
+ print('PASS Cacti rejects mismatched passwords')
+ change(fixture['password'],'short','short')
+ assert 'role="alert"' in body
+ print('PASS Cacti enforces configured complexity')
+ change(fixture['password'],fixture['password'],fixture['password'])
+ assert 'same as the old password' in body or 'previously entered password' in body
+ print('PASS Cacti rejects current password reuse')
+ r=change(fixture['password'],new_password,new_password)
+ assert 'logout.php' in r.url or 'login/controllers/login.php' in r.url
+ r=get('index.php');body=r.read().decode()
+ assert 'Sign in' in body
+ print('PASS Successful password change signs out the account')
+ r=post({'__csrf_magic':token(body),'action':'login','login_username':fixture['username'],'login_password':new_password});r.read()
+ assert 'dashboard/controllers/topology.php' in r.url
+ print('PASS Updated password authenticates through native login')
+
+finally:
+ ssh('''<?php chdir('/var/www/html/cacti'); require 'include/cli_check.php'; $id='''+str(fixture['id'])+'''; foreach(['user_auth_realm','user_auth_cache','settings_user'] as $table) db_execute_prepared("DELETE FROM $table WHERE user_id=?",[$id]); db_execute_prepared('DELETE FROM user_auth WHERE id=?',[$id]);''')
