@@ -33,3 +33,14 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Reserve room for Edit, Delete, Unlock and More without wrapping the actions. */
+.users-page #user-groups-table :is(th, td):last-child {
+    width: 164px !important;
+}
+.users-page #user-groups-table .row-actions {
+    flex-wrap: nowrap;
+}
+.users-page #user-groups-table .row-actions > .group-icon-button {
+    flex: 0 0 28px;
+}
