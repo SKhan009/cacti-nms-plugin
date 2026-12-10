@@ -1,0 +1,258 @@
+@font-face {
+    font-family: 'IBM Plex Sans';
+    src: url('../../shared/assets/fonts/ibm-plex-sans/IBMPlexSans-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'IBM Plex Sans';
+    src: url('../../shared/assets/fonts/ibm-plex-sans/IBMPlexSans-SemiBold.woff2') format('woff2');
+    font-weight: 600;
+    font-display: swap;
+}
+body.icct-login {
+    margin: 0;
+    min-height: 100vh;
+    height: auto !important;
+    background: #e1e6f2;
+    color: #262626;
+    font:
+        16px/1.5 'IBM Plex Sans',
+        sans-serif;
+    display: flex;
+    flex-direction: column;
+}
+.icct-login * {
+    box-sizing: border-box;
+}
+.icct-login .login-brand {
+    height: 88px;
+    padding: 16px 40px;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    border-bottom: 1px solid #d6dbe6;
+}
+.login-brand img {
+    object-fit: contain;
+}
+.login-brand span {
+    border-left: 1px solid #ddd;
+    padding-left: 24px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+}
+.icct-login .login-shell {
+    width: min(1120px, calc(100% - 64px));
+    margin: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 440px;
+    gap: 80px;
+    padding: 64px 0;
+    align-items: center;
+}
+.icct-login .login-eyebrow {
+    color: #525252;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    margin: 0 0 24px;
+}
+.icct-login h1 {
+    font-size: 48px;
+    line-height: 1.15;
+    letter-spacing: -1.5px;
+    margin: 0 0 24px;
+    font-weight: 600;
+}
+.icct-login .login-description {
+    max-width: 450px;
+    color: #525252;
+    line-height: 1.7;
+}
+.icct-login .login-network {
+    color: #0f62fe;
+    max-width: 460px;
+    margin-top: 30px;
+}
+.login-network svg {
+    width: 100%;
+    height: auto;
+}
+.login-network circle {
+    fill: #e1e6f2;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+.icct-login .login-intro-caption {
+    font-size: 13px;
+    color: #525252;
+    letter-spacing: 0.05em;
+}
+.icct-login .login-card {
+    background: white;
+    padding: 40px;
+    border-top: 4px solid #0f62fe;
+    box-shadow: 0 8px 28px #182b4b0a;
+}
+.icct-login h2 {
+    font-size: 28px;
+    font-weight: 400;
+    margin: 0 0 8px;
+}
+.icct-login .login-subtitle {
+    color: #525252;
+    font-size: 14px;
+    margin: 0 0 28px;
+}
+.icct-login form {
+    margin: 0;
+}
+.icct-login form > label {
+    display: block;
+    font-size: 13px;
+    margin: 22px 0 8px;
+    color: #525252;
+}
+.icct-login input[type='text'],
+.icct-login input[type='password'],
+.icct-login select {
+    width: 100%;
+    height: 48px;
+    border: 0;
+    border-bottom: 1px solid #8d8d8d;
+    border-radius: 0;
+    background: #f4f4f4;
+    color: #262626;
+    padding: 12px 16px;
+    font: inherit;
+    box-shadow: none;
+}
+.icct-login input:focus,
+.icct-login select:focus {
+    outline: 2px solid #0f62fe;
+    outline-offset: -2px;
+}
+.icct-login .login-password {
+    position: relative;
+}
+.icct-login .login-password input {
+    padding-right: 52px;
+}
+.icct-login button {
+    font: inherit;
+    border-radius: 0;
+    cursor: pointer;
+}
+.icct-login .login-reveal {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 48px;
+    height: 48px;
+    background: transparent;
+    border: 0;
+    color: #525252;
+    padding: 12px;
+    display: grid;
+    place-items: center;
+}
+.icct-login button:focus-visible {
+    outline: 2px solid #0f62fe;
+    outline-offset: 3px;
+}
+.icct-login form > .login-remember {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 22px 0;
+    font-size: 14px;
+    color: #262626;
+}
+.icct-login input[type='checkbox'] {
+    appearance: auto;
+    opacity: 1;
+    position: static;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: #0f62fe;
+}
+.icct-login .login-submit {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 52px;
+    margin-top: 28px;
+    padding: 0 16px;
+    background: #0f62fe;
+    border: 1px solid #0f62fe;
+    color: white;
+    font-size: 16px;
+}
+.icct-login .login-submit:hover {
+    background: #0353e9;
+}
+.icct-login .login-help {
+    font-size: 12px;
+    color: #6f6f6f;
+    margin: 24px 0 0;
+}
+.icct-login .login-error {
+    padding: 12px 16px;
+    border-left: 3px solid #da1e28;
+    background: #fff1f1;
+    color: #a2191f;
+    font-size: 14px;
+    margin: 0 0 20px;
+}
+.icct-login .login-footer {
+    text-align: center;
+    font-size: 12px;
+    color: #6f6f6f;
+    padding: 0 24px 24px;
+}
+@media (max-width: 900px) {
+    .icct-login .login-shell {
+        gap: 32px;
+        grid-template-columns: minmax(0, 1fr) 400px;
+    }
+    .icct-login h1 {
+        font-size: 36px;
+    }
+    .icct-login .login-card {
+        padding: 32px;
+    }
+}
+@media (max-width: 700px) {
+    .icct-login .login-brand {
+        height: 76px;
+        padding: 12px 20px;
+        gap: 16px;
+    }
+    .login-brand img:first-child {
+        width: 40px;
+    }
+    .login-brand img:nth-child(2) {
+        width: 145px;
+    }
+    .login-brand span {
+        font-size: 12px;
+        padding-left: 16px;
+    }
+    .icct-login .login-shell {
+        width: min(440px, calc(100% - 32px));
+        display: block;
+        padding: 32px 0;
+    }
+    .icct-login .login-intro {
+        display: none;
+    }
+    .icct-login .login-card {
+        padding: 28px 24px;
+    }
+    .icct-login .login-footer {
+        padding-bottom: 20px;
+    }
+}

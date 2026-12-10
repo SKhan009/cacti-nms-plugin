@@ -18,6 +18,7 @@ function icct_nms_navigation()
     $user_auth_realm_filenames['users.php'] = 1;
     $user_auth_realm_filenames['authentication.php'] = 15;
     $user_auth_realm_filenames['profile.php'] = 20;
+    $user_auth_realm_filenames['login.php'] = -1;
     if (is_realm_allowed(1)) {
         $menu['ICCT NMS'][
             'EXTERNAL::' .

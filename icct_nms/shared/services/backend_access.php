@@ -41,7 +41,7 @@ function icct_nms_backend_guard(): void
     header('Cache-Control: no-store');
     if (!$userId && in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
         // Authenticate first; do not let remember-me/basic-auth establish a session after this gate.
-        header('Location: ' . $config['url_path'] . 'auth_login.php', true, 303);
+        header('Location: ' . $config['url_path'] . 'plugins/icct_nms/login/controllers/login.php', true, 303);
         exit();
     }
     http_response_code(403);
