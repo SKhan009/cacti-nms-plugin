@@ -286,7 +286,7 @@
 }
 
 #user-groups-table .group-icon-button,
-.user-groups-list .group-action-toolbar .group-icon-button {
+.user-groups .group-action-toolbar .group-icon-button {
     background: #0f62fe;
     color: white;
     width: 28px;
@@ -294,7 +294,7 @@
     padding: 5px;
 }
 #user-groups-table .group-icon-button:hover,
-.user-groups-list .group-action-toolbar .group-icon-button:hover:not(:disabled) {
+.user-groups .group-action-toolbar .group-icon-button:hover:not(:disabled) {
     background: #0043ce;
     color: white;
 }
@@ -508,16 +508,17 @@
     color: #525252;
 }
 
-/* Graph titles need more room than numeric IDs or the compact action buttons. */
-#user-groups-table[data-step='graphs'] :is(th, td):nth-child(1) {
-    width: 52% !important;
+/* Reserve a compact selection column and room for permission row actions. */
+#user-groups-table.group-selection-table :is(th, td):last-child {
+    width: 130px !important;
+    min-width: 130px;
 }
 #user-groups-table[data-step='graphs'] :is(th, td):nth-child(2) {
-    width: 8% !important;
+    width: 50% !important;
 }
 #user-groups-table[data-step='graphs'] :is(th, td):nth-child(3) {
-    width: 25% !important;
+    width: 8% !important;
 }
 #user-groups-table[data-step='graphs'] :is(th, td):nth-child(4) {
-    width: 15% !important;
+    width: 25% !important;
 }

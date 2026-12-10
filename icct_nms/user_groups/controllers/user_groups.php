@@ -63,12 +63,12 @@ try {
                     }
                 }
             }
-            // Graph icons target one graph and retain the existing validation/CSRF path.
-            if ($step === 'graphs') {
-                foreach (['grant', 'revoke', 'default'] as $graphAction) {
-                    if (isset($submission['graph_' . $graphAction])) {
-                        $submission['selected'] = [$submission['graph_' . $graphAction]];
-                        $submission['operation'] = $graphAction;
+            // Permission icons target one resource and retain the existing validation/CSRF path.
+            if (isset(icct_groups_objects()[$step])) {
+                foreach (['grant', 'revoke', 'default'] as $permissionAction) {
+                    if (isset($submission['permission_' . $permissionAction])) {
+                        $submission['selected'] = [$submission['permission_' . $permissionAction]];
+                        $submission['operation'] = $permissionAction;
                         break;
                     }
                 }

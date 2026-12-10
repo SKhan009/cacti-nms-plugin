@@ -73,13 +73,13 @@
     require __DIR__ . '/action_toolbar.php';
     ?>
     <div class="group-table-scroll">
-        <table class="group-table <?= !in_array($step, ['list', 'members', 'graphs'], true)
+        <table class="group-table <?= !in_array($step, ['list', 'members'], true)
             ? 'group-selection-table'
             : '' ?>" id="user-groups-table" data-step="<?= icct_nms_h($step) ?>">
             <thead>
                 <tr>
                     <?php if (
-                        !in_array($step, ['list', 'members', 'graphs'], true)
+                        !in_array($step, ['list', 'members'], true)
                     ): ?><th scope="col"><input type="checkbox" aria-label="Select all displayed rows" data-select-all="selected[]"></th><?php endif; ?>
                     <?php foreach ($view['columns'] as $key => $label): ?>
                         <?php $sortUrl = icct_groups_url(
@@ -106,16 +106,14 @@
                             </a>
                         </th>
                     <?php endforeach; ?>
-                    <?php if (
-                        in_array($step, ['list', 'members', 'graphs'], true)
-                    ): ?><th scope="col">Actions</th><?php endif; ?>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($table['rows'] as $row): ?>
                     <tr>
                         <?php if (
-                            !in_array($step, ['list', 'members', 'graphs'], true)
+                            !in_array($step, ['list', 'members'], true)
                         ): ?><td><input type="checkbox" name="selected[]" value="<?= (int) $row[
     'id'
 ] ?>" aria-label="Select <?= icct_nms_h($row['name']) ?>"></td><?php endif; ?>
@@ -138,8 +136,8 @@
                                 <?php endif; ?>
                             </td>
                         <?php endforeach; ?>
-                        <?php if ($step === 'graphs'): ?>
-                            <td><?php require __DIR__ . '/graph_actions.php'; ?></td>
+                        <?php if ($view['object']): ?>
+                            <td><?php require __DIR__ . '/permission_actions.php'; ?></td>
                         <?php endif; ?>
                         <?php if ($step === 'members'): ?>
                             <td><?php require __DIR__ . '/member_actions.php'; ?></td>
@@ -179,7 +177,7 @@
                 <?php endforeach; ?>
                 <?php if (!$table['rows']): ?>
                     <tr><td colspan="<?= count($view['columns']) +
-                        1 ?>">No matching records found.</td></tr>
+                        ($view['object'] ? 2 : 1) ?>">No matching records found.</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>

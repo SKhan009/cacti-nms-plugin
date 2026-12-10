@@ -10,6 +10,7 @@
         );
         const sync = () => {
             const count = boxes.filter((box) => box.checked).length;
+            control.disabled = boxes.length === 0;
             control.checked = boxes.length > 0 && count === boxes.length;
             control.indeterminate = count > 0 && count < boxes.length;
         };

@@ -1,7 +1,7 @@
 <?php
 /** Bulk actions are available directly, with copy naming deferred to its dialog. */
 ?>
-<?php if (!in_array($step, ['list', 'members', 'graphs'], true)): ?>
+<?php if (!in_array($step, ['list', 'members'], true)): ?>
 <div class="group-action-toolbar" role="toolbar" aria-label="Selected record actions">
     <span data-selection-count aria-live="polite">0 selected</span>
     <div class="group-icon-actions">
