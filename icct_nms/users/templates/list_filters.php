@@ -40,10 +40,7 @@
     <input type="hidden" name="rows" value="<?= (int) $table['rowChoice'] ?>">
     <?php $hasFilters =
         $table['search'] !== '' || $table['status'] !== 'all' || count($view['parameters']) > 2; ?>
-    <a class="button group-clear-filters <?= $hasFilters ? '' : 'is-disabled' ?>"
-        href="<?= icct_nms_h(icct_users_url()) ?>" <?= $hasFilters
-    ? ''
-    : 'aria-disabled="true" tabindex="-1"' ?>>Clear All</a>
+    <div class="users-search-actions">
     <div class="field inventory-search group-list-search">
         <label class="sr-only" for="group-list-search">Search users</label>
         <input id="group-list-search" type="search" name="search" value="<?= icct_nms_h(
@@ -53,5 +50,10 @@
         <button type="submit" class="group-search-button" aria-label="Search users">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>
         </button>
+    </div>
+    <a class="button group-clear-filters <?= $hasFilters ? '' : 'is-disabled' ?>"
+        href="<?= icct_nms_h(icct_users_url()) ?>" <?= $hasFilters
+    ? ''
+    : 'aria-disabled="true" tabindex="-1"' ?>>Clear All</a>
     </div>
 </form>
