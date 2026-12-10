@@ -37,6 +37,10 @@ try {
         compat_password_verify($input['password'], icct_users_get($id)['password']),
         'Password stored as a compatible hash',
     );
+    $input['login_opts'] = 5;
+    icct_users_save_general($id, $input);
+    user_test((int) icct_users_get($id)['login_opts'] === 5, 'Save plugin dashboard login option');
+    $input['login_opts'] = 1;
     $hash = icct_users_get($id)['password'];
     $input['password'] = $input['password_confirm'] = '';
     icct_users_save_general($id, $input);

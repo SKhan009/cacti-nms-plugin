@@ -95,6 +95,7 @@ function icct_groups_general_fields(): array
                 1 => 'Open the requested page',
                 2 => 'Open Console',
                 3 => 'Open Graphs',
+                5 => 'Open plugin dashboard after login',
             ],
             'description' =>
                 'Choose the landing page after login. Console access also requires its permission.',
