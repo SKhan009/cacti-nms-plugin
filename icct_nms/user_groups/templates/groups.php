@@ -67,6 +67,9 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
                 <?php foreach ($view['fields'] as $section => $fields): ?>
                     <fieldset class="group-section">
                         <legend><?= icct_nms_h($section) ?></legend>
+                        <?php if ($step === 'settings'): ?>
+                            <?php require __DIR__ . '/settings_fields.php'; ?>
+                        <?php else: ?>
                         <div class="group-field-grid <?= $step === 'general'
                             ? 'group-general-grid'
                             : '' ?>">
@@ -74,6 +77,7 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
                                 <?php require __DIR__ . '/field.php'; ?>
                             <?php endforeach; ?>
                         </div>
+                        <?php endif; ?>
                     </fieldset>
                 <?php endforeach; ?>
             <?php endif; ?>

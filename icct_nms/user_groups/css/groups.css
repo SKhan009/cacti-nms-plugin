@@ -532,3 +532,32 @@
 .group-title-row .device-back {
     flex-shrink: 0;
 }
+
+/* User Settings: paired value controls, then a separate aligned switch section. */
+.group-settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.group-settings-toggles.has-inputs {
+    margin-top: 24px;
+    padding-top: 24px;
+    border-top: 1px solid #e0e0e0;
+}
+.group-settings-toggles .field {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+}
+.group-settings-toggles .field-label {
+    margin: 0;
+}
+.group-settings-toggles .group-switch {
+    flex-shrink: 0;
+    margin: 0;
+}
+@media (max-width: 700px) {
+    .group-settings-grid {
+        grid-template-columns: 1fr;
+    }
+}
