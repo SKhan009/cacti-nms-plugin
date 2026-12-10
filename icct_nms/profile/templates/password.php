@@ -32,7 +32,9 @@
                 <?php if (!empty($passwordAccount['password'])): ?>
                 <label class="field"><span class="field-label">Current Password</span><input type="password" name="current_password" autocomplete="current-password" required></label>
                 <?php else: ?><input type="hidden" name="current_password" value=""><?php endif; ?>
-                <label class="field"><span class="field-label">New Password</span><input type="password" name="password" autocomplete="new-password" aria-describedby="password-requirements" required></label>
+                <label class="field"><span class="field-label">New Password</span><input type="password" name="password" autocomplete="new-password" aria-describedby="password-requirements" required><span class="password-hint" id="password-requirements"><?= icct_nms_h(
+                    $requirements ? implode(' · ', $requirements) : 'Use a different password.',
+                ) ?></span></label>
                 <label class="field"><span class="field-label">Confirm New Password</span><input type="password" name="password_confirm" autocomplete="new-password" required></label>
             </div>
         </fieldset>
@@ -43,11 +45,6 @@
             <button class="button primary" type="submit" form="password-form">Save</button>
         </div>
     </form>
-    <aside class="password-guidance" id="password-requirements" aria-labelledby="password-requirements-title"><h2 id="password-requirements-title">Password Requirements</h2><ul>
-        <li>Choose a password different from your current password.</li>
-        <?php foreach ($requirements as $requirement): ?><li><?= icct_nms_h(
-    $requirement,
-) ?></li><?php endforeach; ?>
-    </ul><p>Your password is checked against the account security policy when you save.</p></aside>
+
     </div>
 </section>

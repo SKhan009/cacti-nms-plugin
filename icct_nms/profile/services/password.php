@@ -12,7 +12,8 @@ function icct_nms_password_screen($mode)
     $passwordError = html_entity_decode(strip_tags($errorMessage ?? ''), ENT_QUOTES, 'UTF-8');
     foreach (['csrf_timeout', 'csrf_ptimeout'] as $messageKey) {
         if (isset($_SESSION['sess_messages'][$messageKey])) {
-            $passwordError = 'Your security token expired or was invalid. No password was changed. Please enter your passwords again and save.';
+            $passwordError =
+                'Your security token expired or was invalid. No password was changed. Please enter your passwords again and save.';
             unset($_SESSION['sess_messages'][$messageKey]);
         }
     }
@@ -23,13 +24,13 @@ function icct_nms_password_screen($mode)
     $requirements = [];
     $minimum = (int) read_config_option('secpass_minlen');
     if ($minimum > 0) {
-        $requirements[] = "At least $minimum characters.";
+        $requirements[] = "$minimum+ characters";
     }
     foreach (
         [
-            'secpass_reqmixcase' => 'Include uppercase and lowercase letters.',
-            'secpass_reqnum' => 'Include at least one number.',
-            'secpass_reqspec' => 'Include at least one special character.',
+            'secpass_reqmixcase' => 'upper & lowercase',
+            'secpass_reqnum' => 'number',
+            'secpass_reqspec' => 'special character',
         ]
         as $option => $description
     ) {
@@ -39,7 +40,7 @@ function icct_nms_password_screen($mode)
     }
     $history = (int) read_config_option('secpass_history');
     if ($history > 0) {
-        $requirements[] = 'Do not reuse your last ' . ($history + 1) . ' passwords.';
+        $requirements[] = 'no reuse of last ' . ($history + 1) . ' passwords';
     }
     $title = 'Change Password';
     header('Cache-Control: no-store');

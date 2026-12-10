@@ -29,7 +29,7 @@ try:
  r=get('plugins/icct_nms/login/controllers/login.php');body=r.read().decode()
  r=post({'__csrf_magic':token(body),'action':'login','login_username':fixture['username'],'login_password':fixture['password']});r.read()
  r=get('auth_changepassword.php');body=r.read().decode()
- assert 'Account Security' in body and 'Password Requirements' in body
+ assert 'Account Security' in body and 'id="password-requirements"' in body
  print('PASS Native password URL uses plugin layout')
  assert 'You must change your password before continuing.' in body and '>Cancel</a>' not in body
  r=get('plugins/icct_nms/dashboard/controllers/topology.php');body=r.read().decode()
