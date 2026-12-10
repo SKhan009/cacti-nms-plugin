@@ -165,6 +165,27 @@ try {
         ]);
         group_test($view['table']['sort'] === 'name', "$step renders with safe sort fallback");
     }
+    $memberView = icct_groups_view($copy, 'members', []);
+    group_test(
+        $memberView['table']['associated'] && $memberView['table']['count'] === 0,
+        'Members defaults to group members like Cacti',
+    );
+    $allUsers = icct_groups_view($copy, 'members', ['associated' => 'false']);
+    group_test(
+        !$allUsers['table']['associated'] && $allUsers['table']['count'] > 0,
+        'Explicit false shows users available to add',
+    );
+    group_test(
+        array_values($allUsers['columns']) === [
+            'Login Name',
+            'Full Name',
+            'ID',
+            'Membership',
+            'Enabled',
+            'Realm',
+        ],
+        'Members column order matches Cacti',
+    );
     try {
         icct_groups_selection(['1 OR 1=1']);
         throw new RuntimeException('Invalid ID unexpectedly accepted');

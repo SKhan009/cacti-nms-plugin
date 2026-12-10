@@ -26,6 +26,7 @@
     <?php endif; ?>
     <input type="hidden" name="rows" value="<?= (int) $table['rowChoice'] ?>">
     <?php if ($step !== 'list'): ?>
+        <input type="hidden" name="associated" value="false">
         <label class="group-checkbox">
             <input type="checkbox" name="associated" value="1" <?= $table['associated']
                 ? 'checked'
@@ -120,6 +121,10 @@
                                     <a href="<?= icct_nms_h(
                                         icct_groups_url(['id' => $row['id'], 'step' => 'general']),
                                     ) ?>"><?= icct_nms_h($row['name']) ?></a>
+                                <?php elseif ($step === 'members' && $key === 'associated'): ?>
+                                    <?= $row['associated'] ? 'Group Member' : 'Non Member' ?>
+                                <?php elseif ($step === 'members' && $key === 'enabled'): ?>
+                                    <?= $row['enabled'] === 'on' ? 'Enabled' : 'Disabled' ?>
                                 <?php elseif ($key === 'permission' && !empty($row['reason'])): ?>
                                     <span tabindex="0" data-tooltip="<?= icct_nms_h(
                                         $row['reason'],

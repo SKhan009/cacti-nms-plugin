@@ -141,11 +141,18 @@ function icct_groups_rows(string $step, array $group): array
 function icct_groups_table(array $rows, array $input, array $columns): array
 {
     $search = is_scalar($input['search'] ?? '') ? trim((string) ($input['search'] ?? '')) : '';
-    $associated = !empty($input['associated']);
+    $associated = in_array($input['associated'] ?? false, [true, 1, '1', 'true', 'on'], true);
+    $memberSearch = !empty($input['_member_search']);
     $status = in_array($input['status'] ?? '', ['on', 'off'], true) ? $input['status'] : 'all';
     $template = filter_var($input['template'] ?? -1, FILTER_VALIDATE_INT);
     $rows = array_values(
-        array_filter($rows, static function ($row) use ($search, $associated, $template, $status) {
+        array_filter($rows, static function ($row) use (
+            $search,
+            $associated,
+            $template,
+            $status,
+            $memberSearch,
+        ) {
             return (!$associated || !empty($row['associated'])) &&
                 ($status === 'all' || (($row['enabled'] ?? '') === 'on') === ($status === 'on')) &&
                 ($template === false ||
@@ -153,7 +160,10 @@ function icct_groups_table(array $rows, array $input, array $columns): array
                     !isset($row['template_id']) ||
                     (int) $row['template_id'] === $template) &&
                 ($search === '' ||
-                    stripos(implode(' ', array_map('strval', $row)), $search) !== false);
+                    ($memberSearch
+                        ? stripos($row['name'], $search) !== false ||
+                            stripos($row['full_name'], $search) !== false
+                        : stripos(implode(' ', array_map('strval', $row)), $search) !== false));
         }),
     );
     $sort =

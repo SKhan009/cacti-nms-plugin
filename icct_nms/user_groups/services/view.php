@@ -21,11 +21,13 @@ function icct_groups_columns(string $step): array
         ];
     }
     if ($step === 'members') {
-        return $columns + [
+        return [
+            'name' => 'Login Name',
             'full_name' => 'Full Name',
-            'associated' => 'Member',
+            'id' => 'ID',
+            'associated' => 'Membership',
             'enabled' => 'Enabled',
-            'realm' => 'Authentication Realm',
+            'realm' => 'Realm',
         ];
     }
     $columns += ['permission' => 'Permission', 'associated' => 'Exception'];
@@ -115,6 +117,11 @@ function icct_groups_view(int $id, string $step, array $input): array
         $view['filter_choices'] =
             [-1 => 'Any Template', 0 => 'No Template'] +
             array_column(db_fetch_assoc("SELECT id, name FROM $table ORDER BY name"), 'name', 'id');
+    }
+    // Match Cacti's Members default; an explicit false value exposes users to add.
+    if ($step === 'members') {
+        $input['associated'] = $input['associated'] ?? 'true';
+        $input['_member_search'] = true;
     }
     $view['table'] = icct_groups_table(icct_groups_rows($step, $group), $input, $view['columns']);
     $view['object'] = icct_groups_objects()[$step] ?? null;
