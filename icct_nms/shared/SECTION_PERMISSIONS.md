@@ -20,3 +20,5 @@ sudo -u apache php plugins/icct_nms/shared/tests/section_permissions_integration
 The native integration checks create temporary accounts/groups inside a transaction and roll back all changes.
 
 The Plugin Permissions section includes **View Cacti Backend** in both account editors. It controls the plugin header shortcut and also requires native Console Access. Direct Cacti URLs remain governed by native Cacti realms. Enabled group grants are additive. On first registration, existing Console Access grants initialize shortcut visibility; later upgrades preserve administrator choices.
+
+Submenu View/Edit grants cover Automation / Networks and Discovered Devices; Configuration / Widget Configuration, Topology Configuration and General Diagnosis; MIB Repository / MIB Files; and Settings / Installation Checks. Each requires the matching parent access. New submenu grants copy the parent’s respective View/Edit grants once, preserving existing choices. Dashboard layout/widget saves require Widget Configuration Edit.

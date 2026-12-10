@@ -8,14 +8,31 @@ function icct_nms_permission_sections(): array
         'chat' => 'Chat',
         'alarms' => 'Alarms',
         'automation' => 'Automation',
+        'networks' => 'Automation / Networks',
+        'discovered' => 'Automation / Discovered Devices',
         'configuration' => 'Configuration',
+        'widgets' => 'Configuration / Widget Configuration',
+        'topology' => 'Configuration / Topology Configuration',
+        'diagnosis' => 'Configuration / General Diagnosis',
         'presets' => 'Presets',
         'users' => 'Users',
         'user_groups' => 'User Groups',
         'authentication' => 'Authentication',
         'mibs' => 'MIB Repository',
+        'mib_files' => 'MIB Repository / MIB Files',
         'settings' => 'Settings',
+        'installation' => 'Settings / Installation Checks',
     ];
+}
+function icct_nms_permission_parent(string $section): ?string
+{
+    return match ($section) {
+        'networks', 'discovered' => 'automation',
+        'widgets', 'topology', 'diagnosis' => 'configuration',
+        'mib_files' => 'mibs',
+        'installation' => 'settings',
+        default => null,
+    };
 }
 function icct_nms_permission_ids(): array
 {
@@ -34,6 +51,10 @@ function icct_nms_permission_ids(): array
 }
 function icct_nms_can(string $section, string $access = 'view'): bool
 {
+    $parent = icct_nms_permission_parent($section);
+    if ($parent && !icct_nms_can($parent, $access)) {
+        return false;
+    }
     static $ids;
     $ids ??= icct_nms_permission_ids();
     if (!isset($ids[$section][$access])) {
@@ -94,6 +115,13 @@ function icct_nms_permissions_setup(): void
             default => $legacy,
         };
         foreach (['view', 'edit'] as $access) {
+            $parent = icct_nms_permission_parent($section);
+            if ($parent) {
+                $source = (int) db_fetch_cell_prepared(
+                    'SELECT id + 100 FROM plugin_realms WHERE plugin=? AND file=?',
+                    ['icct_nms', 'icct_permission_' . $parent . '_' . $access . '.php'],
+                );
+            }
             $file = 'icct_permission_' . $section . '_' . $access . '.php';
             $exists = db_fetch_cell_prepared(
                 'SELECT id FROM plugin_realms WHERE plugin=? AND file=?',
@@ -129,14 +157,12 @@ function icct_nms_permissions_setup(): void
 function icct_nms_request_section(string $file, array $query = []): ?string
 {
     return match ($file) {
-        'topology.php' => isset($query['configure']) ? 'configuration' : 'dashboard',
-        'topology_configuration.php' => in_array(
-            $query['tab'] ?? '',
-            ['networks', 'discovered'],
-            true,
-        )
-            ? 'automation'
-            : 'configuration',
+        'topology.php' => isset($query['configure']) ? 'widgets' : 'dashboard',
+        'topology_configuration.php' => match ($query['tab'] ?? '') {
+            'networks' => 'networks',
+            'discovered' => 'discovered',
+            default => 'topology',
+        },
         'inventory.php',
         'device.php',
         'wizard_save.php',
@@ -150,16 +176,17 @@ function icct_nms_request_section(string $file, array $query = []): ?string
         'ssh_console.php',
         'diagnostics.php'
             => 'devices',
-        'general_diagnosis.php' => 'configuration',
-        'discovery.php', 'collectors.php', 'discovery_selection.php' => 'automation',
+        'general_diagnosis.php' => 'diagnosis',
+        'discovery.php', 'collectors.php' => 'networks',
+        'discovery_selection.php' => 'discovered',
         'presets.php', 'rack_placement.php' => 'presets',
         'chat.php' => 'chat',
         'alarms.php' => 'alarms',
         'users.php' => 'users',
         'user_groups.php' => 'user_groups',
         'authentication.php' => 'authentication',
-        'mib_repository.php' => 'mibs',
-        'installation.php' => 'settings',
+        'mib_repository.php' => 'mib_files',
+        'installation.php' => 'installation',
         default => null,
     };
 }
@@ -195,28 +222,22 @@ function icct_nms_operation_section(
 ): ?string {
     $section = icct_nms_request_section($file, $query);
     if ($file === 'topology_configuration.php' && $method === 'POST') {
-        $section = in_array(
-            $post['action'] ?? '',
-            [
-                'refresh_neighbours',
-                'cancel_scan',
-                'retry_scan',
-                'enable_network',
-                'disable_network',
-                'cancel_network',
-                'save_network',
-                'run_network',
-            ],
-            true,
-        )
-            ? 'automation'
-            : 'configuration';
+        $section = match ($post['action'] ?? '') {
+            'refresh_neighbours', 'cancel_scan', 'retry_scan' => 'discovered',
+            'enable_network',
+            'disable_network',
+            'cancel_network',
+            'save_network',
+            'run_network'
+                => 'networks',
+            default => 'topology',
+        };
     }
     if ($file === 'topology.php' && $method === 'POST') {
         $section =
             isset($post['dashboard_preferences']) && !isset($post['topology_positions'])
-                ? 'dashboard'
-                : 'configuration';
+                ? 'widgets'
+                : 'topology';
     }
 
     return $section;

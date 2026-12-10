@@ -1,6 +1,6 @@
 <fieldset class="group-section group-permission-section">
     <legend>ICCT NMS Section Permissions</legend>
-    <p>Edit includes View. These permissions also require the applicable Cacti permissions and plugin access above. Enabled group permissions are inherited.</p>
+    <p>Edit includes View. These permissions also require the applicable Cacti permissions and plugin access above. Enabled group permissions are inherited. Submenus require both their own permission and the parent section permission.</p>
     <table class="group-section-permissions">
         <thead><tr><th scope="col">Section</th><th scope="col">View</th><th scope="col">Edit</th></tr></thead>
         <tbody>
