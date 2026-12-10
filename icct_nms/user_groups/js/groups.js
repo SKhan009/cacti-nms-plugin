@@ -23,21 +23,101 @@
         sync();
     });
 
-    // Warn before abandoning field changes; saving intentionally clears this guard.
-    let dirty = false;
-    root.querySelectorAll('[data-group-editor]').forEach((form) => {
-        form.addEventListener('change', () => {
-            dirty = true;
-        });
-        form.addEventListener('submit', () => {
-            dirty = false;
-        });
-    });
+    // Compare actual values so typing is protected and reverting a field clears the warning.
+    const editors = [...root.querySelectorAll('[data-group-editor]')];
+    const snapshot = (form) =>
+        JSON.stringify([...new FormData(form)].filter(([key]) => key !== 'return_to'));
+    const initial = new Map(editors.map((form) => [form, snapshot(form)]));
+    let leaving = false;
+    const dirtyForm = () =>
+        editors.find((form) => snapshot(form) !== initial.get(form)) ||
+        (root.dataset.unsavedError === 'true' ? editors[0] : null);
+    editors.forEach((form) =>
+        form.addEventListener('submit', (event) => {
+            if (!event.defaultPrevented) leaving = true;
+        }),
+    );
     window.addEventListener('beforeunload', (event) => {
-        if (!dirty) return;
+        if (leaving || !dirtyForm()) return;
         event.preventDefault();
         event.returnValue = '';
     });
+    const leaveDialog = document.createElement('dialog');
+    leaveDialog.className = 'group-copy-dialog group-leave-dialog';
+    leaveDialog.setAttribute('aria-labelledby', 'group-leave-heading');
+    leaveDialog.innerHTML = `<h2 id="group-leave-heading">Unsaved changes</h2>
+        <p>Save your changes before leaving this page?</p>
+        <div class="group-actions">
+            <button type="button" class="button" data-stay>Stay</button>
+            <button type="button" class="button" data-discard>Discard changes</button>
+            <button type="button" class="button primary" data-save-leave>Save and leave</button>
+        </div>`;
+    root.append(leaveDialog);
+    let destination = null;
+    const askToLeave = (url) => {
+        destination = url;
+        leaveDialog.showModal();
+        leaveDialog.querySelector('[data-stay]').focus();
+    };
+    leaveDialog.querySelector('[data-stay]').addEventListener('click', () => leaveDialog.close());
+    leaveDialog.querySelector('[data-discard]').addEventListener('click', () => {
+        leaving = true;
+        window.location.assign(destination.href);
+    });
+    leaveDialog.querySelector('[data-save-leave]').addEventListener('click', () => {
+        const form = dirtyForm();
+        leaveDialog.close();
+        if (!form || !form.reportValidity()) return;
+        let returnTo = form.querySelector('[name="return_to"]');
+        if (!returnTo) {
+            returnTo = document.createElement('input');
+            returnTo.type = 'hidden';
+            returnTo.name = 'return_to';
+            form.append(returnTo);
+        }
+        returnTo.value = destination.pathname + destination.search + destination.hash;
+        // Policy saves require the named Update Policy submitter.
+        form.requestSubmit(form.querySelector('button[type="submit"]') || undefined);
+    });
+    document.addEventListener(
+        'click',
+        (event) => {
+            const link = event.target.closest('a[href]');
+            if (
+                !link ||
+                event.defaultPrevented ||
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey ||
+                link.target === '_blank' ||
+                link.hasAttribute('download') ||
+                !dirtyForm()
+            )
+                return;
+            const url = new URL(link.href, window.location.href);
+            if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol)) return;
+            if (url.pathname === location.pathname && url.search === location.search && url.hash)
+                return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            askToLeave(url);
+        },
+        true,
+    );
+    // Filters and pagination also leave the current editor.
+    root.addEventListener(
+        'submit',
+        (event) => {
+            if (event.target.method !== 'get' || !dirtyForm()) return;
+            event.preventDefault();
+            const url = new URL(event.target.action, location.href);
+            url.search = new URLSearchParams(new FormData(event.target)).toString();
+            askToLeave(url);
+        },
+        true,
+    );
     // Match Device Mgmt: changing a dropdown applies it; Enter/search submits text.
     root.querySelectorAll('[data-group-list-filters]').forEach((form) => {
         form.querySelectorAll('select').forEach((select) => {

@@ -6,7 +6,9 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
 <link rel="stylesheet" href="user_groups/css/groups.css?v=<?= icct_nms_h($assetVersion) ?>">
 <section class="user-groups <?= $step === 'list'
     ? 'user-groups-list'
-    : '' ?>" aria-labelledby="groups-heading">
+    : '' ?>" aria-labelledby="groups-heading" data-unsaved-error="<?= $errorMessage
+    ? 'true'
+    : 'false' ?>">
     <header class="inventory-heading">
         <div>
             <nav class="breadcrumb" aria-label="Breadcrumb">

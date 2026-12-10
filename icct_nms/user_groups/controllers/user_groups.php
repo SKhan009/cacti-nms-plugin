@@ -73,13 +73,43 @@ try {
                     }
                 }
             }
+            // Only local Cacti destinations are accepted after a successful save.
+            $returnTo = $submission['return_to'] ?? '';
+            if (
+                !is_string($returnTo) ||
+                ($returnTo !== '' &&
+                    (!str_starts_with($returnTo, $config['url_path']) ||
+                        str_starts_with($returnTo, '//') ||
+                        preg_match('/[\\\\\x00-\x20]/', $returnTo) ||
+                        parse_url($returnTo, PHP_URL_HOST) !== null))
+            ) {
+                throw new InvalidArgumentException('Invalid return destination.');
+            }
             $id = icct_groups_mutate($id, $step, $submission);
             $next = $step;
             if (isset($_POST['next'])) {
                 $keys = array_keys(icct_groups_steps());
                 $next = $keys[min(count($keys) - 1, array_search($step, $keys, true) + 1)];
             }
-            $_SESSION['icct_groups_notice'] = 'User group changes saved.';
+            $messages = [
+                'delete' => 'User group deleted successfully.',
+                'copy' => 'User group copied successfully.',
+                'enable' => 'User group enabled successfully.',
+                'disable' => 'User group disabled successfully.',
+                'add' => 'Member added to the group successfully.',
+                'remove' => 'Member removed from the group successfully.',
+                'grant' => 'Access granted successfully.',
+                'revoke' => 'Access revoked successfully.',
+                'default' => 'Default permissions restored successfully.',
+                'policy' => 'Default policy updated successfully.',
+            ];
+            $_SESSION['icct_groups_notice'] =
+                $messages[$submission['operation'] ?? ''] ??
+                'User group changes saved successfully.';
+            if ($returnTo !== '') {
+                header('Location: ' . $returnTo);
+                exit();
+            }
             header(
                 'Location: ' .
                     $config['url_path'] .
