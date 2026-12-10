@@ -284,11 +284,7 @@
     color: #0f62fe;
     text-decoration: underline;
 }
-#user-groups-table :is(th, td):first-child {
-    width: 40px !important;
-    padding-left: 16px;
-    padding-right: 6px;
-}
+
 #user-groups-table .group-icon-button,
 .user-groups-list .group-action-toolbar .group-icon-button {
     background: #0f62fe;

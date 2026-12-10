@@ -73,7 +73,9 @@
         <table class="group-table" <?= $step === 'list' ? 'id="user-groups-table"' : '' ?>>
             <thead>
                 <tr>
-                    <th scope="col"><input type="checkbox" aria-label="Select all displayed rows" data-select-all="selected[]"></th>
+                    <?php if (
+                        $step !== 'list'
+                    ): ?><th scope="col"><input type="checkbox" aria-label="Select all displayed rows" data-select-all="selected[]"></th><?php endif; ?>
                     <?php foreach ($view['columns'] as $key => $label): ?>
                         <?php $sortUrl = icct_groups_url(
                             array_replace($view['parameters'], [
@@ -105,9 +107,11 @@
             <tbody>
                 <?php foreach ($table['rows'] as $row): ?>
                     <tr>
-                        <td><input type="checkbox" name="selected[]" value="<?= (int) $row[
-                            'id'
-                        ] ?>" aria-label="Select <?= icct_nms_h($row['name']) ?>"></td>
+                        <?php if (
+                            $step !== 'list'
+                        ): ?><td><input type="checkbox" name="selected[]" value="<?= (int) $row[
+    'id'
+] ?>" aria-label="Select <?= icct_nms_h($row['name']) ?>"></td><?php endif; ?>
                         <?php foreach ($view['columns'] as $key => $label): ?>
                             <td>
                                 <?php if ($step === 'list' && $key === 'name'): ?>
@@ -158,7 +162,7 @@
                 <?php endforeach; ?>
                 <?php if (!$table['rows']): ?>
                     <tr><td colspan="<?= count($view['columns']) +
-                        ($step === 'list' ? 2 : 1) ?>">No matching records found.</td></tr>
+                        1 ?>">No matching records found.</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>

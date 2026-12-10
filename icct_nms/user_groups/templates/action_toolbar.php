@@ -1,6 +1,7 @@
 <?php
 /** Bulk actions are available directly, with copy naming deferred to its dialog. */
 ?>
+<?php if ($step !== 'list'): ?>
 <div class="group-action-toolbar" role="toolbar" aria-label="Selected record actions">
     <span data-selection-count aria-live="polite">0 selected</span>
     <div class="group-icon-actions">
@@ -17,6 +18,7 @@
         <?php endforeach; ?>
     </div>
 </div>
+<?php endif; ?>
 <?php if ($step === 'list'): ?>
     <dialog class="group-copy-dialog" aria-labelledby="group-copy-title">
         <h2 id="group-copy-title">Copy User Groups</h2>

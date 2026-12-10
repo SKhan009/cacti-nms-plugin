@@ -58,10 +58,8 @@
         const buttons = [...form.querySelectorAll('[data-bulk-action]')];
         const syncSelection = () => {
             const count = selectedRows().length;
-            if (root.classList.contains('user-groups-list')) {
-                form.querySelector('.group-action-toolbar').hidden = count === 0;
-            }
-            form.querySelector('[data-selection-count]').textContent = `${count} selected`;
+            const counter = form.querySelector('[data-selection-count]');
+            if (counter) counter.textContent = `${count} selected`;
             buttons.forEach((button) => {
                 button.disabled = count === 0;
             });
