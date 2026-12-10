@@ -10,6 +10,12 @@ function icct_nms_password_screen($mode)
     icct_nms_backend();
     $passwordAccount = $user;
     $passwordError = html_entity_decode(strip_tags($errorMessage ?? ''), ENT_QUOTES, 'UTF-8');
+    foreach (['csrf_timeout', 'csrf_ptimeout'] as $messageKey) {
+        if (isset($_SESSION['sess_messages'][$messageKey])) {
+            $passwordError = 'Your security token expired or was invalid. No password was changed. Please enter your passwords again and save.';
+            unset($_SESSION['sess_messages'][$messageKey]);
+        }
+    }
     $forced =
         ($passwordAccount['must_change_password'] ?? '') === 'on' ||
         !empty($_SESSION['sess_change_password']) ||

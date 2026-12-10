@@ -29,7 +29,7 @@ try:
  try:
   bad=post({'action':'login','login_username':fixture['username'],'login_password':fixture['password'],'__csrf_magic':'invalid'})
   assert 'dashboard/controllers/topology.php' not in bad.url
-  assert 'CSRF' in bad.read().decode() or bad.status==403
+  assert 'security token expired or was invalid' in bad.read().decode() or bad.status==403
  except urllib.error.HTTPError as error:
   assert error.code==403
  print('PASS Invalid CSRF token prevents login')
@@ -38,6 +38,20 @@ try:
  body=r.read().decode()
  assert 'role="alert"' in body and 'login_password' in body
  print('PASS Native invalid-password error displayed')
+
+ for username,password,label in [('', '', 'empty credentials'),(fixture['username'],'','empty password'),('missingqa'+fixture['username'],fixture['password'],'unknown user'),('<script>alert(1)</script>','invalid','HTML in username')]:
+  r=post({'__csrf_magic':token(body),'action':'login','login_username':username,'login_password':password});body=r.read().decode()
+  assert 'dashboard/controllers/topology.php' not in r.url and 'role="alert"' in body, label
+  assert '<script>alert(1)</script>' not in body
+  print('PASS Reject '+label+' with escaped error form')
+ def set_account(sql):
+  ssh("<?php chdir('/var/www/html/cacti'); require 'include/cli_check.php'; db_execute_prepared("+json.dumps(sql)+",["+str(fixture['id'])+"]);")
+ for setting,label in [("enabled=''",'disabled'),("enabled='on',locked='on',lastfail=UNIX_TIMESTAMP()",'locked')]:
+  set_account('UPDATE user_auth SET '+setting+' WHERE id=?')
+  r=post({'__csrf_magic':token(body),'action':'login','login_username':fixture['username'],'login_password':fixture['password']});body=r.read().decode()
+  assert 'dashboard/controllers/topology.php' not in r.url, label+' account authenticated'
+  print('PASS Reject '+label+' account')
+  set_account("UPDATE user_auth SET enabled='on',locked='',failed_attempts=0 WHERE id=?")
  r=post({'__csrf_magic':token(body),'action':'login','login_username':fixture['username'],'login_password':fixture['password']})
  body=r.read().decode()
  assert 'dashboard/controllers/topology.php' in r.url and r.status==200, r.url
@@ -49,4 +63,4 @@ try:
  r=get('index.php');assert 'Sign in' in r.read().decode()
  print('PASS Logout returns to plugin sign-in flow')
 finally:
- ssh('''<?php chdir('/var/www/html/cacti'); require 'include/cli_check.php'; $id='''+str(fixture['id'])+'''; foreach(['user_auth_realm','user_auth_cache','settings_user'] as $table) db_execute_prepared("DELETE FROM $table WHERE user_id=?",[$id]); db_execute_prepared('DELETE FROM user_auth WHERE id=?',[$id]);''')
+ ssh('''<?php chdir('/var/www/html/cacti'); require 'include/cli_check.php'; $id='''+str(fixture['id'])+'''; foreach(['user_auth_realm','user_auth_cache','settings_user','sessions'] as $table) db_execute_prepared("DELETE FROM $table WHERE user_id=?",[$id]); db_execute_prepared('DELETE FROM user_auth WHERE id=?',[$id]);''')

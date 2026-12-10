@@ -33,6 +33,13 @@ function icct_nms_login_screen($mode)
     if ($mode !== OPER_MODE_NATIVE) {
         return $mode;
     }
+    foreach (['csrf_timeout', 'csrf_ptimeout'] as $messageKey) {
+        if (isset($_SESSION['sess_messages'][$messageKey])) {
+            $error = true;
+            $error_msg = 'Your security token expired or was invalid. Please sign in again.';
+            unset($_SESSION['sess_messages'][$messageKey]);
+        }
+    }
     $assetBase = $config['url_path'] . 'plugins/icct_nms/';
     $realms = [];
     $method = (string) read_config_option('auth_method');
