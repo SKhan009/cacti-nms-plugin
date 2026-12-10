@@ -19,5 +19,10 @@ function icct_nms_shell_context(bool $chatPage, array $node = []): array
             (int) $config['poller_id'],
         ]);
     }
+    $account = db_fetch_row_prepared(
+        'SELECT realm, password_change FROM user_auth WHERE id=?',
+        [icct_backend_current_user_id()],
+    );
+    $context['can_change_password'] = $account && (int) $account['realm'] === 0 && $account['password_change'] === 'on';
     return $context;
 }

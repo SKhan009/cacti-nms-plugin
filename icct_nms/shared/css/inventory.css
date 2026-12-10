@@ -10090,3 +10090,26 @@ body:has(#site-editor:not([hidden])) .presets-heading,
 [data-netflow-alarm-tabs]:not([hidden]) { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 [data-netflow-alarm-tabs] [aria-pressed="true"] { background: #e8f1ff; color: #0043a8; }
 .netflow-anomaly-graph-link { display: inline-block; margin: .25rem 1rem .75rem; }
+
+
+/* Shared account dropdown, matching the plugin navigation palette. */
+.profile-menu { position: relative; flex-shrink: 0; }
+.profile-menu > summary { cursor: pointer; list-style: none; color: #161616; }
+.profile-menu > summary::-webkit-details-marker { display: none; }
+.profile-menu > summary:focus-visible { outline: 2px solid #0f62fe; outline-offset: 4px; }
+.profile-menu .profile-menu-caret { margin-left: auto; font-size: 20px; }
+.profile-dropdown {
+    position: absolute;
+    top: calc(100% + 12px);
+    right: 0;
+    z-index: 1100;
+    width: 220px;
+    max-width: calc(100vw - 32px);
+    background: #fff;
+    border: 1px solid #d6d6d6;
+    box-shadow: 0 6px 18px #0003;
+    padding: 4px 0;
+}
+.profile-dropdown a { display: block; padding: 14px 18px; color: #161616; text-decoration: none; font-size: 14px; }
+.profile-dropdown a:hover, .profile-dropdown a:focus-visible { background: #e8e8e8; color: #161616; }
+.profile-dropdown .profile-logout { border-top: 1px solid #dedede; }

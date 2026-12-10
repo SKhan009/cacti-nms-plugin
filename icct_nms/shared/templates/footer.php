@@ -281,5 +281,6 @@
         defer></script>
 <?php endif; ?>
 <script src="shared/js/permissions.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../js/permissions.js'), 0, 12) ?>" defer></script>
+<script src="shared/js/profile-menu.js?v=<?= substr(hash_file('sha256', __DIR__ . '/../js/profile-menu.js'), 0, 12) ?>" defer></script>
 </body>
 </html>

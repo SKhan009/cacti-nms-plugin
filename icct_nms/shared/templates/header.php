@@ -199,9 +199,8 @@ if (isset($headerContext['user'])) {
                 class="cacti-backend-button"
                 href="<?= icct_nms_h($config['url_path']) ?>index.php">Cacti Backend</a>
             <?php endif; ?>
-            <a
-                class="profile"
-                href="<?= icct_nms_h($config['url_path']) ?>auth_profile.php">
+            <details class="profile-menu">
+            <summary class="profile" aria-label="Account menu">
                 <svg
                     class="user-avatar"
                     viewBox="0 0 32 32"
@@ -225,7 +224,18 @@ if (isset($headerContext['user'])) {
                     <strong><?= icct_nms_h($user['username']) ?></strong>
                     <small><?= icct_nms_h($user['full_name']) ?></small>
                 </span>
-            </a>
+                <span class="profile-menu-caret" aria-hidden="true">⌄</span>
+            </summary>
+            <nav class="profile-dropdown" aria-label="Account actions">
+                <?php if (is_realm_allowed(20)): ?>
+                    <a href="<?= icct_nms_h($config['url_path']) ?>auth_profile.php">Profile</a>
+                <?php endif; ?>
+                <?php if ($headerContext['can_change_password']): ?>
+                    <a href="<?= icct_nms_h($config['url_path']) ?>auth_changepassword.php">Change Password</a>
+                <?php endif; ?>
+                <a class="profile-logout" href="<?= icct_nms_h($config['url_path']) ?>logout.php">Logout</a>
+            </nav>
+            </details>
         </header>
         <main class="workspace">
             <section class="device-panel">
