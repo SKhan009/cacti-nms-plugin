@@ -134,3 +134,66 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Device Mgmt-style outline actions, with labels available to keyboard and screen readers. */
+.group-action-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 48px;
+    padding: 0 16px;
+    background: #f4f4f4;
+    border-bottom: 1px solid #c6c6c6;
+}
+.group-icon-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.user-groups .group-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 10px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #161616;
+    cursor: pointer;
+}
+.group-icon-button svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.user-groups .group-icon-button:hover:not(:disabled) {
+    background: #e0e0e0;
+    color: #0f62fe;
+}
+.user-groups .group-icon-button:disabled {
+    color: #a8a8a8;
+    cursor: not-allowed;
+}
+.group-copy-dialog {
+    border: 0;
+    padding: 24px;
+    width: min(480px, calc(100vw - 32px));
+    background: #f4f4f4;
+    color: #161616;
+}
+.group-copy-dialog::backdrop {
+    background: rgb(22 22 22 / 50%);
+}
+.group-copy-dialog h2 {
+    margin: 0 0 16px;
+}
+.group-copy-dialog .group-actions {
+    justify-content: flex-end;
+    margin-bottom: 0;
+}

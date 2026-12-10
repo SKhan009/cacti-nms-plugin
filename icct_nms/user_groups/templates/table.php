@@ -52,6 +52,19 @@
 <?php endif; ?>
 <form method="post" action="<?= icct_nms_h(icct_groups_url()) ?>" data-group-bulk>
     <?php require __DIR__ . '/form_context.php'; ?>
+    <?php
+    $actions =
+        $step === 'list'
+            ? ['enable' => 'Enable', 'disable' => 'Disable', 'copy' => 'Copy', 'delete' => 'Delete']
+            : ($step === 'members'
+                ? ['add' => 'Add to group', 'remove' => 'Remove from group']
+                : [
+                    'grant' => 'Grant access',
+                    'revoke' => 'Revoke access',
+                    'default' => 'Use default policy',
+                ]);
+    require __DIR__ . '/action_toolbar.php';
+    ?>
     <div class="group-table-scroll">
         <table class="group-table">
             <thead>
@@ -76,6 +89,7 @@
                             <a href="<?= icct_nms_h($sortUrl) ?>"><?= icct_nms_h($label) ?></a>
                         </th>
                     <?php endforeach; ?>
+                    <?php if ($step === 'list'): ?><th scope="col">Actions</th><?php endif; ?>
                 </tr>
             </thead>
             <tbody>
@@ -99,11 +113,41 @@
                                 <?php endif; ?>
                             </td>
                         <?php endforeach; ?>
+                        <?php if ($step === 'list'): ?>
+                            <td>
+                                <div class="row-actions group-icon-actions">
+                                    <a class="group-icon-button" href="<?= icct_nms_h(
+                                        icct_groups_url(['id' => $row['id'], 'step' => 'general']),
+                                    ) ?>"
+                                        aria-label="Edit <?= icct_nms_h(
+                                            $row['name'],
+                                        ) ?>" data-tooltip="Edit group">
+                                        <?php
+                                        $icon = 'edit';
+                                        require __DIR__ . '/action_icon.php';
+                                        ?>
+                                    </a>
+                                    <button class="group-icon-button" type="submit" name="delete_group" value="<?= (int) $row[
+                                        'id'
+                                    ] ?>"
+                                        aria-label="Delete <?= icct_nms_h(
+                                            $row['name'],
+                                        ) ?>" data-tooltip="Delete group" data-group-name="<?= icct_nms_h(
+    $row['name'],
+) ?>">
+                                        <?php
+                                        $icon = 'delete';
+                                        require __DIR__ . '/action_icon.php';
+                                        ?>
+                                    </button>
+                                </div>
+                            </td>
+                        <?php endif; ?>
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$table['rows']): ?>
                     <tr><td colspan="<?= count($view['columns']) +
-                        1 ?>">No matching records found.</td></tr>
+                        ($step === 'list' ? 2 : 1) ?>">No matching records found.</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>
@@ -123,39 +167,6 @@
             ) ?>">Next →</a>
         <?php endif; ?>
     </div>
-    <div class="group-actions">
-        <?php
-        $actions =
-            $step === 'list'
-                ? [
-                    '' => 'Choose an action',
-                    'enable' => 'Enable',
-                    'disable' => 'Disable',
-                    'copy' => 'Copy',
-                    'delete' => 'Delete',
-                ]
-                : ($step === 'members'
-                    ? [
-                        '' => 'Choose an action',
-                        'add' => 'Add to group',
-                        'remove' => 'Remove from group',
-                    ]
-                    : [
-                        '' => 'Choose an action',
-                        'grant' => 'Grant access',
-                        'revoke' => 'Revoke access',
-                        'default' => 'Use default policy',
-                    ]);
-        icct_nms_select('Selected Rows', 'operation', $actions, '');
-        ?>
-        <?php if ($step === 'list'): ?>
-            <?php icct_nms_input('Copy Name Prefix', 'prefix', 'New Group'); ?>
-        <?php endif; ?>
-        <button class="button primary" type="submit">Apply to Selected</button>
-    </div>
-    <?php if (
-        $step === 'list'
-    ): ?><p>Copies include settings and permissions. Members are not copied.</p><?php endif; ?>
 </form>
 <?php if ($step !== 'list'): ?>
     <nav class="group-actions" aria-label="Configuration steps">

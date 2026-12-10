@@ -31,7 +31,9 @@ be created before dependent steps can be edited.
 
 Lists include search, row counts, sortable columns, pagination, template filters
 where applicable, membership/exception filters and selection actions. Group
-operations include create, edit, copy, enable, disable and delete. Copies retain
+operations include create, edit, copy, enable, disable and delete. The top toolbar
+uses labelled outline icons; each group has edit/delete icons. Copy naming appears
+in a dialog instead of a permanent form below the table. Copies retain
 permissions and settings without assigning members.
 
 The realm catalog includes core roles, external links, installed plugin realms

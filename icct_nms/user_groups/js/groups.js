@@ -38,17 +38,72 @@
         event.returnValue = '';
     });
     root.querySelectorAll('[data-group-bulk]').forEach((form) => {
+        const selectedRows = () => form.querySelectorAll('input[name="selected[]"]:checked');
+        const buttons = [...form.querySelectorAll('[data-bulk-action]')];
+        const syncSelection = () => {
+            const count = selectedRows().length;
+            form.querySelector('[data-selection-count]').textContent = `${count} selected`;
+            buttons.forEach((button) => {
+                button.disabled = count === 0;
+            });
+        };
+        form.addEventListener('change', syncSelection);
+        syncSelection();
+
+        const dialog = form.querySelector('.group-copy-dialog');
+        const copyButton = buttons.find((button) => button.value === 'copy');
+        let copyConfirmed = false;
+        if (dialog) {
+            // Enter in the copy field must not submit the first bulk action (Enable).
+            dialog.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' && event.target.matches('input')) {
+                    event.preventDefault();
+                    dialog.querySelector('[data-copy-confirm]').click();
+                }
+            });
+            dialog
+                .querySelector('[data-copy-cancel]')
+                .addEventListener('click', () => dialog.close());
+            dialog.querySelector('[data-copy-confirm]').addEventListener('click', () => {
+                if (!form.reportValidity()) return;
+                copyConfirmed = true;
+                dialog.close();
+                form.requestSubmit(copyButton);
+            });
+        }
         form.addEventListener('submit', (event) => {
-            const selected = form.querySelectorAll('input[name="selected[]"]:checked');
-            const action = form.elements.operation.value;
-            if (!selected.length || !action) {
+            const button = event.submitter;
+            if (!button) {
                 event.preventDefault();
-                window.alert('Select at least one row and choose an action.');
                 return;
             }
-            const caption = form.elements.operation.selectedOptions[0].textContent;
-            if (!window.confirm(`${caption} for ${selected.length} selected record(s)?`))
+            // A row delete never includes any other selected groups.
+            if (button.name === 'delete_group') {
+                if (
+                    !window.confirm(
+                        `Delete group “${button.dataset.groupName}”? This removes its membership and permissions.`,
+                    )
+                ) {
+                    event.preventDefault();
+                }
+                return;
+            }
+            const count = selectedRows().length;
+            if (!count) {
                 event.preventDefault();
+                return;
+            }
+            if (button.value === 'copy') {
+                if (!copyConfirmed) {
+                    event.preventDefault();
+                    dialog.showModal();
+                    dialog.querySelector('input[name="prefix"]').focus();
+                }
+                copyConfirmed = false;
+                return;
+            }
+            const caption = button.getAttribute('aria-label');
+            if (!window.confirm(`${caption}: ${count} record(s)?`)) event.preventDefault();
         });
     });
 })();

@@ -22,7 +22,7 @@ $assetVersion = substr(hash_file('sha256', __DIR__ . '/../css/groups.css'), 0, 1
         <?php if ($step === 'list'): ?>
             <a class="button primary" href="<?= icct_nms_h(
                 icct_groups_url(['step' => 'general']),
-            ) ?>">Add User Group</a>
+            ) ?>">Add User Group <span aria-hidden="true">＋</span></a>
         <?php else: ?>
             <a class="button" href="<?= icct_nms_h(icct_groups_url()) ?>">Return to Groups</a>
         <?php endif; ?>

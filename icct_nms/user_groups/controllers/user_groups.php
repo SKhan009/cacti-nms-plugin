@@ -38,7 +38,13 @@ try {
             exit('Your session token expired. Reload the page before saving.');
         }
         try {
-            $id = icct_groups_mutate($id, $step, $_POST);
+            // Row deletion deliberately targets only that row, ignoring bulk selections.
+            $submission = $_POST;
+            if ($step === 'list' && isset($submission['delete_group'])) {
+                $submission['selected'] = [$submission['delete_group']];
+                $submission['operation'] = 'delete';
+            }
+            $id = icct_groups_mutate($id, $step, $submission);
             $next = $step;
             if (isset($_POST['next'])) {
                 $keys = array_keys(icct_groups_steps());
