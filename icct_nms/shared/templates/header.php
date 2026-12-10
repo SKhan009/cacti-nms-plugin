@@ -111,8 +111,19 @@ if (isset($headerContext['user'])) {
                         </div>
                     </div>
                     <a href="presets/controllers/presets.php#segment">Presets</a>
-                    <?php if (is_realm_allowed(1)): ?>
-                        <a href="user_groups/controllers/user_groups.php">User Groups</a>
+                    <?php if (is_realm_allowed(1) || is_realm_allowed(15)): ?>
+                        <div class="installation-settings-menu">
+                            <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="user-setting-submenu">User Setting</button>
+                            <div class="settings-submenu" id="user-setting-submenu" hidden>
+                                <?php if (is_realm_allowed(1)): ?>
+                                    <a href="user_groups/controllers/user_groups.php">User Groups</a>
+                                    <a href="<?= icct_nms_h($config['url_path'] . 'user_admin.php') ?>">Users</a>
+                                <?php endif; ?>
+                                <?php if (is_realm_allowed(15)): ?>
+                                    <a href="<?= icct_nms_h($config['url_path'] . 'settings.php?tab=authentication') ?>">Authentication</a>
+                                <?php endif; ?>
+                            </div>
+                        </div>
                     <?php endif; ?>
                     <div class="installation-settings-menu">
                         <button type="button" class="settings-menu-trigger" aria-expanded="false" aria-controls="mib-repo-submenu">MIB Repository</button>
