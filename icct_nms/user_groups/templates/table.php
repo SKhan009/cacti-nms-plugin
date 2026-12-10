@@ -71,13 +71,13 @@
     require __DIR__ . '/action_toolbar.php';
     ?>
     <div class="group-table-scroll">
-        <table class="group-table <?= $step !== 'list'
+        <table class="group-table <?= !in_array($step, ['list', 'members'], true)
             ? 'group-selection-table'
             : '' ?>" id="user-groups-table">
             <thead>
                 <tr>
                     <?php if (
-                        $step !== 'list'
+                        !in_array($step, ['list', 'members'], true)
                     ): ?><th scope="col"><input type="checkbox" aria-label="Select all displayed rows" data-select-all="selected[]"></th><?php endif; ?>
                     <?php foreach ($view['columns'] as $key => $label): ?>
                         <?php $sortUrl = icct_groups_url(
@@ -104,14 +104,16 @@
                             </a>
                         </th>
                     <?php endforeach; ?>
-                    <?php if ($step === 'list'): ?><th scope="col">Actions</th><?php endif; ?>
+                    <?php if (
+                        in_array($step, ['list', 'members'], true)
+                    ): ?><th scope="col">Actions</th><?php endif; ?>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($table['rows'] as $row): ?>
                     <tr>
                         <?php if (
-                            $step !== 'list'
+                            !in_array($step, ['list', 'members'], true)
                         ): ?><td><input type="checkbox" name="selected[]" value="<?= (int) $row[
     'id'
 ] ?>" aria-label="Select <?= icct_nms_h($row['name']) ?>"></td><?php endif; ?>
@@ -134,6 +136,9 @@
                                 <?php endif; ?>
                             </td>
                         <?php endforeach; ?>
+                        <?php if ($step === 'members'): ?>
+                            <td><?php require __DIR__ . '/member_actions.php'; ?></td>
+                        <?php endif; ?>
                         <?php if ($step === 'list'): ?>
                             <td>
                                 <div class="row-actions group-icon-actions">

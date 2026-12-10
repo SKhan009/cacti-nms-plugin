@@ -54,6 +54,15 @@ try {
                     }
                 }
             }
+            if ($step === 'members') {
+                foreach (['add', 'remove'] as $memberAction) {
+                    if (isset($submission['member_' . $memberAction])) {
+                        $submission['selected'] = [$submission['member_' . $memberAction]];
+                        $submission['operation'] = $memberAction;
+                        break;
+                    }
+                }
+            }
             $id = icct_groups_mutate($id, $step, $submission);
             $next = $step;
             if (isset($_POST['next'])) {
