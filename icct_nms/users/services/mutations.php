@@ -224,7 +224,7 @@ function icct_users_bulk(array $input): void
     $operation = $input['operation'] ?? '';
     if (
         !$ids ||
-        !in_array($operation, ['enable', 'disable', 'delete', 'copy', 'batch_copy'], true)
+        !in_array($operation, ['enable', 'disable', 'unlock', 'delete', 'copy', 'batch_copy'], true)
     ) {
         throw new InvalidArgumentException('Choose a user and an action.');
     }
@@ -296,6 +296,12 @@ function icct_users_bulk(array $input): void
             if (db_fetch_cell_prepared('SELECT id FROM user_auth WHERE id = ?', [$id])) {
                 throw new RuntimeException('Cacti did not delete this user.');
             }
+        } elseif ($operation === 'unlock') {
+            // Match Cacti's account editor: unlocking also clears failed login attempts.
+            icct_users_execute(
+                "UPDATE user_auth SET locked = '', failed_attempts = 0 WHERE id = ?",
+                [$id],
+            );
         } elseif ($operation === 'enable') {
             user_enable($id);
         } else {

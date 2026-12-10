@@ -8,7 +8,7 @@
     notice.textContent = 'View only — editing is not permitted for this section.';
     workspace?.prepend(notice);
     const mutationLabel =
-        /^(save|add|edit|create|delete|remove|copy|enable|disable|upload|import|install|upgrade|run|execute|acknowledge|escalate|send|retry|update policy|grant|revoke|restore default)\b/i;
+        /^(save|add|edit|create|delete|remove|copy|enable|disable|unlock|upload|import|install|upgrade|run|execute|acknowledge|escalate|send|retry|update policy|grant|revoke|restore default)\b/i;
     const lock = (root) => {
         root.querySelectorAll('form[method="post" i]').forEach((form) => {
             form.querySelectorAll('input:not([type="hidden"]),select,textarea,button').forEach(

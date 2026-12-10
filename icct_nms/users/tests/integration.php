@@ -37,6 +37,22 @@ try {
         compat_password_verify($input['password'], icct_users_get($id)['password']),
         'Password stored as a compatible hash',
     );
+    db_execute_prepared("UPDATE user_auth SET locked = 'on', failed_attempts = 5 WHERE id = ?", [
+        $id,
+    ]);
+    $listed = array_column(icct_users_rows('list', ['id' => 0]), null, 'id');
+    user_test($listed[$id]['locked'] === 'on', 'List exposes locked account state');
+    icct_users_bulk(['operation' => 'unlock', 'selected' => [$id]]);
+    $unlocked = icct_users_get($id);
+    user_test(
+        $unlocked['locked'] === '' && (int) $unlocked['failed_attempts'] === 0,
+        'Unlock clears lock and failed attempts',
+    );
+    user_test(
+        $unlocked['enabled'] === '' &&
+            compat_password_verify($input['password'], $unlocked['password']),
+        'Unlock preserves disabled status and password',
+    );
     $input['login_opts'] = 5;
     icct_users_save_general($id, $input);
     user_test((int) icct_users_get($id)['login_opts'] === 5, 'Save plugin dashboard login option');

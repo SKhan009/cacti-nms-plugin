@@ -172,6 +172,17 @@
                                         require __DIR__ . '/action_icon.php';
                                         ?>
                                     </button>
+                                    <?php if (($row['locked'] ?? '') === 'on'): ?>
+                                        <button class="group-icon-button" type="submit" name="row_unlock" data-row-action="unlock"
+                                            value="<?= (int) $row['id'] ?>"
+                                            aria-label="Unlock <?= icct_nms_h($row['name']) ?>"
+                                            data-tooltip="Account locked — click to unlock">
+                                            <?php
+                                            $icon = 'lock';
+                                            require __DIR__ . '/action_icon.php';
+                                            ?>
+                                        </button>
+                                    <?php endif; ?>
                                     <?php require __DIR__ . '/row_menu.php'; ?>
                                 </div>
                             </td>

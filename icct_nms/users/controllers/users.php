@@ -47,7 +47,7 @@ try {
             }
             // Row menu actions ignore unrelated bulk selections.
             if ($step === 'list') {
-                foreach (['enable', 'disable', 'copy', 'batch_copy'] as $rowAction) {
+                foreach (['enable', 'disable', 'unlock', 'copy', 'batch_copy'] as $rowAction) {
                     if (isset($submission['row_' . $rowAction])) {
                         $submission['selected'] = [$submission['row_' . $rowAction]];
                         $submission['operation'] = $rowAction;
@@ -99,6 +99,7 @@ try {
                 'batch_copy' => 'User permissions and settings copied successfully.',
                 'enable' => 'User enabled successfully.',
                 'disable' => 'User disabled successfully.',
+                'unlock' => 'User unlocked successfully.',
                 'add' => 'Member added to the group successfully.',
                 'remove' => 'Member removed from the group successfully.',
                 'grant' => 'Access granted successfully.',

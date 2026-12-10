@@ -61,7 +61,7 @@ function icct_users_rows(string $step, array $group, array $input = []): array
 {
     $id = (int) $group['id'];
     if ($step === 'list') {
-        $rows = db_fetch_assoc('SELECT u.id, u.username AS name, u.full_name, u.enabled,
+        $rows = db_fetch_assoc('SELECT u.id, u.username AS name, u.full_name, u.enabled, u.locked,
             u.realm, u.policy_graphs, u.policy_hosts, u.policy_graph_templates, u.policy_trees,
             (SELECT MAX(time) FROM user_log l WHERE l.user_id = u.id) AS last_login
             FROM user_auth u');
