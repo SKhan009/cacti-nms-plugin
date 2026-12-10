@@ -2,11 +2,6 @@
 'use strict';
 (() => {
     if (document.body.dataset.pluginReadonly !== 'true') return;
-    const workspace = document.querySelector('.workspace') || document.querySelector('main');
-    const notice = document.createElement('p');
-    notice.className = 'group-message';
-    notice.textContent = 'View only — editing is not permitted for this section.';
-    workspace?.prepend(notice);
     const mutationLabel =
         /^(save|add|edit|create|delete|remove|copy|enable|disable|unlock|upload|import|install|upgrade|run|execute|acknowledge|escalate|send|retry|update policy|grant|revoke|restore default)\b/i;
     const lock = (root) => {
