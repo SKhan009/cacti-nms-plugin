@@ -12,13 +12,15 @@
             const count = boxes.filter((box) => box.checked).length;
             control.disabled = boxes.length === 0;
             control.checked = boxes.length > 0 && count === boxes.length;
-            control.indeterminate = count > 0 && count < boxes.length;
+            // A switch has only on/off states; table checkboxes retain a mixed state.
+            control.indeterminate = control.getAttribute('role') !== 'switch' && count > 0 && count < boxes.length;
         };
-        control.addEventListener('change', () =>
+        control.addEventListener('change', () => {
             boxes.forEach((box) => {
                 box.checked = control.checked;
-            }),
-        );
+            });
+            sync();
+        });
         boxes.forEach((box) => box.addEventListener('change', sync));
         sync();
     });
