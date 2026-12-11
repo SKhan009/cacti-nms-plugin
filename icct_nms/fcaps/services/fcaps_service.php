@@ -470,6 +470,9 @@ function icct_nms_fault_validate($rules, $catalogue, $associated)
                     $bounds,
                     (float) $scale,
                     $extra,
+                    // Different named alarms or distinct saved presets may share a threshold.
+                    $text['name'],
+                    $presetKey,
                 ],
                 JSON_THROW_ON_ERROR,
             ),
@@ -479,7 +482,7 @@ function icct_nms_fault_validate($rules, $catalogue, $associated)
             ($presetKey !== '' && isset($presetKeys[$presetKey]))
         ) {
             throw new InvalidArgumentException(
-                'The same measurement threshold or MIB preset is selected more than once.',
+                'The same named alarm and threshold or saved preset is selected more than once. Use a distinct alarm name for a separate rule.',
             );
         }
         $identities[$identity] = true;

@@ -140,10 +140,8 @@
     const protocolGraphHashes = new Map(protocolGraphItems.map(item => [
         item.protocol + '|' + item.template_hash, Number(item.template_id),
     ]));
-    const graphPresetMeasurements = new Set(protocolGraphItems
-        .map(item => item.template_id + '|' + item.metric_id));
-    const typeGraphPresets = templateLinks ? mibPresets.filter(preset => preset.source === 'rrd' &&
-        graphPresetMeasurements.has(preset.template_id + '|' + preset.metric_id)) : [];
+    // Both editors expose every saved alarm for the selected graph data source.
+    const typeGraphPresets = mibPresets.filter(preset => preset.source === 'rrd');
     const typeGraphPresetKeys = new Set(typeGraphPresets.map(preset => preset.preset_key));
     // Preserve existing UDP rules when saving other fault sources.
     const hiddenUdpRules = saved.filter((rule) => rule.source === 'iperf3_udp');
@@ -443,7 +441,7 @@
                             totals.rrd++;
                         }
                         const graphKey = graphAlarmKey(template, metric);
-                        if (templateLinks && graphKey) {
+                        if (graphKey) {
                             countGraphAlarm(graphCounts, graphKey, row.querySelector('[data-enabled]').checked);
                         }
                     }
@@ -466,7 +464,7 @@
             pendingMeasurement = null;
             selectedRow = preferred;
         }
-        const typeGraphView = templateLinks && selectedSource === 'rrd';
+        const typeGraphView = selectedSource === 'rrd';
         const graphItems = selectedSource === 'rrd'
             ? catalogue.filter(item => allowed.has(Number(item.template_id)) && matchesProtocol(item)) : [];
         if (!matching.includes(selectedRow)) selectedRow = matching[0] || null;
@@ -630,7 +628,7 @@
     function renderMibPresets(selectedGraphKey) {
         if (!mibPicker) return;
         const presetSection = document.querySelector('#fault-mib-preset-section');
-        const graphView = selectedSource === 'rrd' && templateLinks;
+        const graphView = selectedSource === 'rrd';
         const rows = [...list.children];
         const configuredByPreset = new Map(rows.filter(row => row.dataset.presetKey)
             .map(row => [row.dataset.presetKey, row]));
@@ -652,23 +650,14 @@
             mibPicker.append(empty);
             return;
         }
-        const configured = graphView ? rows.map(serializeRule) : [];
-        const comparable = value => value === '' || value == null ? null : Number(value);
         for (const preset of presets) {
             const row = configuredByPreset.get(preset.preset_key);
             const label = document.createElement('label');
             label.className = 'check-row';
-            const checked = row ? row.querySelector('[data-enabled]').checked : !panel.hasAttribute('data-type-alarms') && !!preset.enabled;
+            const checked = row ? row.querySelector('[data-enabled]').checked : false;
             const checkbox = sourcePicker ? alarmSwitch(preset.name, checked) : document.createElement('input');
             checkbox.type = 'checkbox';
             checkbox.checked = checked;
-            if (graphView && !row && configured.some(rule => rule.source === 'rrd' &&
-                Number(rule.template_id) === Number(preset.template_id) && Number(rule.metric_id) === Number(preset.metric_id) &&
-                rule.condition === preset.condition && comparable(rule.minimum) === comparable(preset.minimum) &&
-                comparable(rule.maximum) === comparable(preset.maximum))) {
-                checkbox.disabled = true;
-                checkbox.title = 'This threshold is already configured. Edit the preset to use a different threshold.';
-            }
             checkbox.setAttribute('aria-label', preset.name);
             const title = document.createElement('span');
             title.textContent = preset.name + ' · ';
@@ -683,7 +672,7 @@
                     (item) => item.dataset.presetKey === preset.preset_key,
                 );
                 if (current) current.querySelector('[data-enabled]').checked = checkbox.checked;
-                else if (list.children.length + hiddenUdpRules.length < (graphView ? 250 : 100))
+                else if (list.children.length + hiddenUdpRules.length < 250)
                     addRule({ ...preset, enabled: checkbox.checked });
                 else {
                     checkbox.checked = false;
@@ -702,7 +691,7 @@
                     (item) => item.dataset.presetKey === preset.preset_key,
                 );
                 const original = target && serializeRule(target);
-                if (!target && list.children.length + hiddenUdpRules.length < (graphView ? 250 : 100)) {
+                if (!target && list.children.length + hiddenUdpRules.length < 250) {
                     addRule(preset);
                     target = list.children[list.children.length - 1];
                 }
@@ -1738,7 +1727,7 @@
             return;
         }
         if (list.children.length + hiddenUdpRules.length < 250) {
-            const rule = pendingMeasurement || { source: selectedSource };
+            const rule = pendingMeasurement ? {...pendingMeasurement} : { source: selectedSource };
             if (selectedRow && !pendingMeasurement)
                 for (const key of [
                     'name',
@@ -1754,6 +1743,8 @@
                         key === 'template' ? 'template_id' : key === 'metric' ? 'metric_id' : key
                     ] = value;
                 }
+            // Each added alarm is a new rule, never an edit of the selected preset.
+            delete rule.preset_key;
             addRule(rule);
             sync();
             renderMeasurements(list.children[list.children.length - 1], false, true);
@@ -1806,6 +1797,7 @@
                 if (o.value && !allowed.has(Number(o.value)) && o.value !== value) o.remove();
         }
         sync();
+        renderMeasurements();
     }).observe(document.querySelector('.graph-accordion-list'), {
         childList: true,
         subtree: true,

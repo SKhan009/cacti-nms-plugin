@@ -93,7 +93,7 @@
                         class="fault-saved-alarms"
                         id="fault-mib-preset-section"
                         hidden>
-                        <h3><span data-fault-preset-title>MIB Fault Presets</span> <?php $ntpHelpText = 'Select saved MIB fault presets associated with this device. Each preset retains its native Cacti data source. Clear a selection to disable its rule or use Edit thresholds to change it.';
+                        <h3><span data-fault-preset-title>MIB Fault Presets</span> <?php $ntpHelpText = 'Select one or multiple alarm presets for the same data source. Each retains its own threshold, severity and enabled state. Use Add Rule for another independent alarm.';
                         require __DIR__ . '/../../protocols/ntp/templates/help.php'; ?></h3>
                         <div
                             id="fault-mib-presets"
@@ -153,7 +153,7 @@
     <script
         type="application/json"
         id="fault-mib-preset-values"><?= json_encode(
-            icct_nms_fault_presets($id, isset($typeAlarms)),
+            icct_nms_fault_presets($id, isset($typeAlarms) || !$id),
             JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR,
         ) ?></script>
     <script

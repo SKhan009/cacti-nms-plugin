@@ -93,6 +93,11 @@ foreach (['Information', 'Minor', 'Warning', 'Major', 'Critical'] as $severity) 
     ntpFaultCheck(icct_nms_fault_state($rule, null) === 'Unknown', 'Unknown threshold fabricated.');
     ntpFaultCheck(icct_nms_fault_state($rule, 5) === 'Normal', 'Strict comparison changed.');
 }
+$multiple = icct_nms_fault_validate([
+    array_replace($rules[0], ['name' => 'Warning threshold', 'severity' => 'Warning']),
+    array_replace($rules[0], ['name' => 'Critical threshold', 'severity' => 'Critical']),
+], [], []);
+ntpFaultCheck(count($multiple) === 2, 'Independent named alarms on one measurement were lost.');
 foreach (
     [
         [$rules[0], $rules[0]],
