@@ -314,9 +314,17 @@ function icct_nms_network_save($input)
         // Device protocols belong to the preset; network-level overrides are not accepted.
         $protocols = [];
     }
-    $save['snmp_id'] = isset($types[$type])
-        ? (int) ($types[$type]['snmp_id'] ?? 0)
-        : (int) ($existing['snmp_id'] ?? array_key_first($options['snmp_id']) ?? 0);
+    // Discovery credentials belong to the network, independently of the onboarding preset.
+    // Legacy clients without this field retain the network's saved credential set.
+    $save['snmp_id'] = icct_backend_topology_integer(
+        $input['snmp_id'] ?? $existing['snmp_id'] ?? array_key_first($options['snmp_id']) ?? 0,
+        0,
+        4294967295,
+        'SNMP credential set',
+    );
+    if ($save['snmp_id'] && !isset($options['snmp_id'][$save['snmp_id']])) {
+        throw new InvalidArgumentException('Select an existing Cacti SNMP credential set.');
+    }
     $extended = null;
     if (!empty($input['scan_methods_present'])) {
         $extended = icct_nms_scan_settings([

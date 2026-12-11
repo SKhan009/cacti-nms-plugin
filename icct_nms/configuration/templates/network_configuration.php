@@ -189,6 +189,22 @@ $networkField('monthly_day', 'Days of Week', 'multi', 'Choose the weekdays to us
         );
 $networkField('scan_timeout', 'Probe Timeout (ms)', 'number', '100–10000 ms per probe.'); ?>
     </div>
+    <h3>SNMP Discovery Credentials</h3>
+    <div class="form-grid">
+        <div class="field">
+            <label for="network_snmp_id" data-field-help="Required for SNMP, CDP and LLDP discovery. Select a native Cacti SNMP option set independently of the device type preset.">SNMP Credential Set</label>
+            <select id="network_snmp_id" name="snmp_id" aria-describedby="network-snmp-help">
+                <option value="0">Select credential set</option>
+                <?php foreach ($networkOptions['snmp_id'] as $credentialId => $credentialName): ?>
+                    <option value="<?= (int) $credentialId ?>" <?= (int) ($networkEdit['snmp_id'] ?? 0) === (int) $credentialId ? 'selected' : '' ?>><?= icct_nms_h($credentialName) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <p id="network-snmp-help">Required when SNMP, CDP or LLDP discovery is selected. Manage sets in Cacti Backend / Automation / SNMP Options.</p>
+            <?php if (!$networkOptions['snmp_id']): ?>
+                <p role="alert">No SNMP credential sets are available. Create one in Cacti before enabling SNMP discovery.</p>
+            <?php endif; ?>
+        </div>
+    </div>
     <h3>Add Device Defaults</h3>
     <input type="hidden" name="onboard_present" value="1">
     <div class="form-grid">
