@@ -126,16 +126,77 @@
             select.addEventListener('change', () => form.requestSubmit());
         });
     });
-    // Top-layer popovers avoid clipping inside the horizontally scrolling table.
-    root.querySelectorAll('.group-row-menu').forEach((menu) => {
-        menu.addEventListener('beforetoggle', (event) => {
-            if (event.newState !== 'open') return;
-            const trigger = root.querySelector(`[popovertarget="${menu.id}"]`);
-            const rect = trigger.getBoundingClientRect();
-            menu.style.left = `${Math.max(8, rect.right - 160)}px`;
-            menu.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 140)}px`;
-        });
+    // Native top-layer popovers where available; explicit fallback for older Firefox/ESR.
+    const rowMenus = [...root.querySelectorAll('.group-row-menu')];
+    const nativePopover = typeof HTMLElement.prototype.showPopover === 'function' &&
+        typeof HTMLElement.prototype.hidePopover === 'function';
+    const rowTrigger = (menu) => root.querySelector(`[popovertarget="${menu.id}"]`);
+    const closeRowMenu = (menu, restoreFocus = false) => {
+        const trigger = rowTrigger(menu);
+        if (nativePopover) {
+            menu.hidePopover();
+        } else {
+            menu.hidden = true;
+        }
+        trigger?.setAttribute('aria-expanded', 'false');
+        if (restoreFocus) trigger?.focus();
+    };
+    const positionRowMenu = (menu, trigger) => {
+        const rect = trigger.getBoundingClientRect();
+        const width = menu.offsetWidth || 160;
+        const height = menu.offsetHeight || 140;
+        const below = rect.bottom + 4;
+        const top = below + height <= window.innerHeight - 8
+            ? below : Math.max(8, rect.top - height - 4);
+        menu.style.left = `${Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))}px`;
+        menu.style.top = `${top}px`;
+    };
+    rowMenus.forEach((menu) => {
+        const trigger = rowTrigger(menu);
+        if (!trigger) return;
+        if (nativePopover) {
+            menu.removeAttribute('hidden');
+            menu.addEventListener('beforetoggle', (event) => {
+                trigger.setAttribute('aria-expanded', String(event.newState === 'open'));
+                if (event.newState === 'open') positionRowMenu(menu, trigger);
+            });
+            menu.addEventListener('toggle', (event) => {
+                if (event.newState === 'open') positionRowMenu(menu, trigger);
+            });
+        } else {
+            trigger.addEventListener('click', (event) => {
+                event.preventDefault();
+                const opening = menu.hidden;
+                rowMenus.forEach((item) => closeRowMenu(item));
+                if (!opening) return;
+                menu.hidden = false;
+                trigger.setAttribute('aria-expanded', 'true');
+                positionRowMenu(menu, trigger);
+            });
+        }
     });
+    if (!nativePopover) {
+        document.addEventListener('click', (event) => {
+            rowMenus.forEach((menu) => {
+                if (!menu.hidden && !menu.contains(event.target) &&
+                    !rowTrigger(menu)?.contains(event.target)) closeRowMenu(menu);
+            });
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            const open = rowMenus.find((menu) => !menu.hidden);
+            if (open) {
+                event.preventDefault();
+                closeRowMenu(open, true);
+            }
+        });
+        window.addEventListener('resize', () => rowMenus.forEach((menu) => closeRowMenu(menu)));
+        window.addEventListener('scroll', (event) => {
+            rowMenus.forEach((menu) => {
+                if (!menu.contains(event.target)) closeRowMenu(menu);
+            });
+        }, true);
+    }
     root.querySelectorAll('[data-group-pagination]').forEach((form) => {
         form.querySelectorAll('select').forEach((select) => {
             select.addEventListener('change', () => {
@@ -199,7 +260,8 @@
             }
             const rowAction = button.dataset.rowAction;
             const count = rowAction ? 1 : selectedRows().length;
-            button.closest('[popover]')?.hidePopover();
+            const rowMenu = button.closest('.group-row-menu');
+            if (rowMenu) closeRowMenu(rowMenu);
             if (!count) {
                 event.preventDefault();
                 return;

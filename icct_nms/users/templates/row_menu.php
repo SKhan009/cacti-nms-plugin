@@ -1,11 +1,11 @@
 <?php
 /** Per-row actions use the same CSRF-protected mutation service as the bulk toolbar. */
 $menuId = 'group-menu-' . (int) $row['id']; ?>
-<button type="button" class="group-icon-button" popovertarget="<?= $menuId ?>"
+<button type="button" class="group-icon-button" popovertarget="<?= $menuId ?>" aria-controls="<?= $menuId ?>" aria-expanded="false"
     aria-label="More actions for <?= icct_nms_h($row['name']) ?>" data-tooltip="More actions">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
 </button>
-<div id="<?= $menuId ?>" popover class="group-row-menu" aria-label="Actions for <?= icct_nms_h(
+<div id="<?= $menuId ?>" popover hidden class="group-row-menu" aria-label="Actions for <?= icct_nms_h(
     $row['name'],
 ) ?>">
     <?php foreach (
