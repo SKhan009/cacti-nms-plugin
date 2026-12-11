@@ -345,7 +345,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             </td>
                             <td>Automatic</td>
                             <td>
-                                <span class="device-status <?= $d['reachable'] ? 'online' : 'other' ?>"><?= $d['reachable'] ? 'Detected' : 'No response' ?></span>
+                                <span class="device-status <?= $tone ?>" title="Status at last discovery check"><?= icct_nms_h($status) ?></span>
                             </td>
                             <td><?= icct_nms_time_cell($d['observed_at']) ?></td>
                             <td>
@@ -580,7 +580,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 <label for="discoveredStatus">Status</label>
                 <select id="discoveredStatus">
                     <option value="">All statuses</option>
-                    <?php foreach (['Detected', 'No response', 'Up', 'Down', 'Observed'] as $statusLabel): ?>
+                    <?php foreach (['Detected', 'No response', 'Scan failed', 'Up', 'Down', 'Observed'] as $statusLabel): ?>
                         <option><?= $statusLabel ?></option>
                     <?php endforeach; ?>
                 </select>
@@ -599,6 +599,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
         </div>
         <div class="discovered-selection-bar">
             <p id="discoveredCount" aria-live="polite"></p>
+            <?php if ($management): ?><p id="discoveredSelected" role="status">0 selected</p><?php endif; ?>
             <?php if ($management): ?>
                 <form id="manual-device-form" action="inventory/controllers/discovery_selection.php" method="get">
                     <button class="button primary" id="manual-device-add" disabled>Add Device</button>
@@ -611,7 +612,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 id="discoveredTable">
                 <thead>
                     <tr>
-                        <?php if ($management): ?><th class="manual-device-choice" scope="col">Select</th><?php endif; ?>
+                        <?php if ($management): ?><th class="manual-device-choice" scope="col"><input type="checkbox" id="discoveredSelectAll" aria-label="Select all eligible devices on this page" title="Select all eligible devices on this page" disabled></th><?php endif; ?>
                         <th>Hostname / IP Address</th>
                         <th>Operating System</th>
                         <th>MAC Address</th>
@@ -625,6 +626,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 </thead>
                 <tbody>
                     <?php foreach ($scanResults as $d):
+                        $status = ($d['state'] ?? '') === 'failed' ? 'Scan failed' : ($d['reachable'] ? 'Detected' : 'No response');
+                        $tone = $status === 'Scan failed' ? 'offline' : ($status === 'Detected' ? 'online' : 'other');
                         $protocols = $d['confirmed_protocols'] ?: $d['configured_protocols'];
                         $label = $d['confirmed_protocols'] ? implode(' / ', $protocols)
                             : ($protocols ? 'Configured: ' . implode(' / ', $protocols) : 'Unknown');
@@ -634,9 +637,11 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             data-network="<?= (int) $d['network_id'] ?>">
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
-                                    <?php if ($d['reachable'] && !$d['host_id'] && empty($d['ambiguous'])): ?>
+                                    <?php if (($d['state'] ?? '') === 'observed' && $d['reachable'] && !$d['host_id'] && empty($d['ambiguous'])): ?>
                                         <input type="checkbox" form="manual-device-form" name="discovery_results[]"
                                             value="<?= (int) $d['id'] ?>" aria-label="Select <?= icct_nms_h($d['address']) ?> for manual addition">
+                                    <?php else: ?>
+                                        <input type="checkbox" disabled aria-label="Not eligible for addition" title="Only completed, reachable, unregistered and unambiguous devices can be added.">
                                     <?php endif; ?>
                                 </td>
                             <?php endif; ?>
@@ -673,6 +678,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                                     <?php if (!$d['known'] && !$d['host_id'] && filter_var($d['ip'], FILTER_VALIDATE_IP)): ?>
                                         <input type="checkbox" form="manual-device-form" name="automation_devices[]"
                                             value="<?= (int) $d['id'] ?>" aria-label="Select <?= icct_nms_h($d['ip']) ?> for manual addition">
+                                    <?php else: ?>
+                                        <input type="checkbox" disabled aria-label="Already registered or unavailable" title="Already registered or unavailable for addition.">
                                     <?php endif; ?>
                                 </td>
                             <?php endif; ?>
@@ -709,7 +716,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         <tr
                             data-protocols="<?= icct_nms_h($fdbMatches ? 'ARP|FDB' : $d['protocol']) ?>"
                             data-network="">
-                            <?php if ($management): ?><td></td><?php endif; ?>
+                            <?php if ($management): ?><td class="manual-device-choice"><input type="checkbox" disabled aria-label="Neighbour observation only" title="Neighbour observations cannot be added directly."></td><?php endif; ?>
                             <td><?php $discoveredIdentity($d['name'], $d['address']); ?></td>
                             <td><?= icct_nms_h($discoveryValue(icct_nms_discovery_operating_system($d))) ?></td>
                             <td><?= icct_nms_h($discoveryValue($d['mac'] ?? '')) ?></td>
@@ -730,7 +737,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             </td>
                             <td>
                                 <?php foreach ($sources as $i => $source): ?>
-                                    <span class="observation-value"><?= icct_nms_h($sourceLabels[$i] ?? '') ?><span class="device-status online">Observed</span></span>
+                                    <span class="observation-value"><?= icct_nms_h($sourceLabels[$i] ?? '') ?><span class="device-status in-use" title="Neighbour observation; reachability not verified">Observed</span></span>
                                 <?php endforeach; ?>
                             </td>
                             <td>

@@ -352,18 +352,30 @@
         row, Array.from(row.querySelectorAll('.device-status'), badge => badge.textContent.trim()),
     ]));
     const addDevice = document.querySelector('#manual-device-add');
+    const selectAll = document.querySelector('#discoveredSelectAll');
+    const selectedCount = document.querySelector('#discoveredSelected');
     const choices = document.querySelectorAll('input[form="manual-device-form"]');
     const eligibleChoices = () => Array.from(choices).filter(choice =>
         !choice.disabled && !choice.closest('tr').hidden);
     function updateSelection() {
         const eligible = eligibleChoices();
         const selected = eligible.filter(choice => choice.checked);
+        if (selectAll) {
+            selectAll.disabled = eligible.length === 0;
+            selectAll.checked = eligible.length > 0 && selected.length === eligible.length;
+            selectAll.indeterminate = selected.length > 0 && selected.length < eligible.length;
+        }
+        if (selectedCount) selectedCount.textContent = `${selected.length} selected · ${eligible.length} eligible on this page`;
         if (addDevice) {
             addDevice.disabled = selected.length === 0;
             addDevice.textContent = selected.length > 1 ? `Review Devices (${selected.length})` : 'Add Device';
         }
     }
     for (const choice of choices) choice.addEventListener('change', updateSelection);
+    selectAll?.addEventListener('change', () => {
+        eligibleChoices().forEach(choice => { choice.checked = selectAll.checked; });
+        updateSelection();
+    });
     let page = 1,
         filtered = [];
     function render() {

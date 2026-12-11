@@ -105,3 +105,49 @@ body.icct-inventory:has(table) {
     white-space: nowrap !important;
     overflow-wrap: normal !important;
 }
+
+/* Discovery is a wide operational table, not a generic equal-width form table. */
+.icct-inventory .discovered-list {
+    overflow: auto !important;
+    max-height: none !important;
+}
+.icct-inventory #discoveredTable {
+    width: max-content !important;
+    min-width: 100% !important;
+    max-width: none;
+    table-layout: auto !important;
+}
+.icct-inventory #discoveredTable :is(th, td) {
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal;
+    vertical-align: middle;
+    padding: 10px 14px;
+}
+.icct-inventory #discoveredTable :is(th, td) :is(a, span, small, strong, label, button) {
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal;
+}
+.icct-inventory #discoveredTable .device-status {
+    display: inline-flex;
+    align-items: center;
+    min-width: max-content;
+    font-size: 12px;
+    padding: 4px 10px;
+    line-height: 1.3;
+}
+.icct-inventory #discoveredTable .manual-device-choice {
+    min-width: 3rem !important;
+    width: 3rem !important;
+    text-align: center;
+}
+.icct-inventory #discoveredTable .manual-device-choice input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    accent-color: #0f62fe;
+    cursor: pointer;
+}
+.icct-inventory #discoveredTable .manual-device-choice input:disabled { cursor: not-allowed; }
+.icct-inventory #discoveredTable tr[hidden] { display: none !important; }
+.icct-inventory #discoveredTable .topology-row-actions { flex-wrap: nowrap; }
