@@ -2,11 +2,7 @@
 // Cacti owns authentication and sessions. Chat deliberately uses the local database afterward.
 $auth_json = isset($_GET['api']);
 require dirname(__DIR__, 2) . '/shared/services/auth.php';
-require_once __DIR__ . '/../services/database.php';
-require_once __DIR__ . '/../services/Store.php';
-require_once __DIR__ . '/../services/Pairing.php';
-require_once __DIR__ . '/../services/servers.php';
-require_once __DIR__ . '/../services/AttachmentSafety.php';
+function chat_h($value) { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); }
 function chat_upload_limit(): int {
     $bytes=static function($value) { $value=trim($value);$suffix=strtolower(substr($value,-1));return (int)$value*(['k'=>1024,'m'=>1048576,'g'=>1073741824][$suffix] ?? 1); };
     return max(0,min(\IcctChat\Protocol::MAX_FILE,$bytes(ini_get('upload_max_filesize')) ?: PHP_INT_MAX,($bytes(ini_get('post_max_size')) ?: PHP_INT_MAX)-65536));
@@ -16,6 +12,11 @@ header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 
 try {
+    require_once __DIR__ . '/../services/database.php';
+    require_once __DIR__ . '/../services/Store.php';
+    require_once __DIR__ . '/../services/Pairing.php';
+    require_once __DIR__ . '/../services/servers.php';
+    require_once __DIR__ . '/../services/AttachmentSafety.php';
     if (!api_plugin_is_enabled('icct_nms') || empty($_SESSION['sess_user_id']) || (int)$_SESSION['sess_user_id'] === (int)get_guest_account()) {
         throw new RuntimeException('Sign in with an enabled Cacti account to use Chat.');
     }
@@ -118,7 +119,18 @@ try {
         echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         exit;
     }
-} catch (Throwable $error) {
+    $token = csrf_get_tokens();
+    session_write_close();
+    $chatRenderLevel = ob_get_level();
+    ob_start();
+    require __DIR__ . '/../templates/chat.php';
+    ob_end_flush();
+ } catch (Throwable $error) {
+    if (isset($chatRenderLevel)) {
+        while (ob_get_level() > $chatRenderLevel) ob_end_clean();
+    }
+    // Log failure location and class, never message bodies, credentials or keys.
+    error_log('ICCT NMS Chat: ' . get_class($error) . ' at ' . $error->getFile() . ':' . $error->getLine());
     if (http_response_code() < 400) http_response_code($error instanceof InvalidArgumentException ? 400 : 503);
     $message = $error instanceof InvalidArgumentException ? $error->getMessage() : 'Chat is unavailable. Ask an administrator to install Chat on this server and check the local database.';
     if (isset($_GET['api'])) {
@@ -129,7 +141,4 @@ try {
     }
     exit;
 }
-$token = csrf_get_tokens();
-session_write_close();
-function chat_h($value) { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); }
-require __DIR__ . '/../templates/chat.php';
+

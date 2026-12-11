@@ -479,6 +479,7 @@ def services(root, user, group):
     os.chown(state, account.pw_uid, group_id)
     state.chmod(0o700)
     sources = {
+        "icct-nms-chat.service": "chat/deployment/icct-nms-chat.service",
         "icct-nms-diagnostics.service": "shared/deployment/icct-nms-diagnostics.service",
         "icct-nms-discovery.service": "inventory/discovery/deploy/icct-nms-discovery.service",
         "icct-nms-location.service": "inventory/discovery/deploy/icct-nms-location.service",
