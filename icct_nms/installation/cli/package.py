@@ -109,9 +109,35 @@ def build_archive(root, output, bundle=None, native_bundles=None, component_bund
         raise ValueError("Release archives must be written outside the plugin directory.")
     if output.exists():
         raise ValueError("Refusing to replace an existing release archive.")
+    required = [
+        "INFO",
+        "setup.php",
+        "install.py",
+        "installation/cli/launcher.py",
+        "installation/cli/package.py",
+        "installation/cli/deploy.py",
+        "installation/cli/setup.py",
+        "shared/services/auth.php",
+        "shared/services/backend_access.php",
+        "shared/services/login.php",
+        "shared/services/shell_context.php",
+        "shared/services/permissions.php",
+        "shared/services/polling_cadence.php",
+        "users/controllers/users.php",
+        "users/templates/field.php",
+        "users/services/repository.php",
+        "users/services/shared.php",
+        "users/templates/settings_fields.php",
+        "user_groups/controllers/user_groups.php",
+    ]
+    missing = [name for name in required if not (root / name).is_file() or not (root / name).stat().st_size]
+    if missing:
+        raise ValueError("Incomplete plugin source; extract the complete archive. Missing: " + ", ".join(missing))
+    info = re.search(r"^version\s*=\s*(\d+\.\d+\.\d+)\s*$", (root / "INFO").read_text(), re.MULTILINE)
+    php = re.search(r"'version'\s*=>\s*'(\d+\.\d+\.\d+)'", (root / "setup.php").read_text())
+    if not info or not php or info.group(1) != php.group(1):
+        raise ValueError("Plugin version mismatch between INFO and setup.php.")
     files = source_files(root)
-    if not (root / "setup.php").is_file() or not (root / "installation/cli/deploy.py").is_file():
-        raise ValueError("Incomplete plugin source.")
     if media:
         if bundle or native_bundles or component_bundles:
             raise ValueError("--media supplies the base, component and native bundles together.")

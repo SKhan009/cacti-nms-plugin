@@ -110,6 +110,9 @@ def check_release_version(directory, root):
     incoming = version(Path(directory) / "icct_nms/INFO")
     if incoming is None:
         raise ValueError("Release INFO is missing.")
+    incoming_php = re.search(r"'version'\s*=>\s*'(\d+\.\d+\.\d+)'", (Path(directory) / "icct_nms/setup.php").read_text())
+    if not incoming_php or tuple(map(int, incoming_php.group(1).split("."))) != incoming:
+        raise ValueError("Plugin version mismatch between INFO and setup.php.")
     current = version(Path(root) / "plugins/icct_nms/INFO")
     if current and current > incoming:
         raise ValueError(
