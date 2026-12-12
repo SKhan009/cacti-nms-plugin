@@ -24,10 +24,7 @@ deploy = load("deploy")
 class ReleasePackaging(unittest.TestCase):
     def fixture(self, root):
         for name in [
-            "INFO",
-            "setup.php",
-            "installation/cli/setup.py",
-            "installation/cli/deploy.py",
+            *package.REQUIRED_SOURCE,
             "config.local.json",
             "ssh.config.local.json",
             "protocols/snmp/mibs/storage/session.json",
@@ -38,6 +35,17 @@ class ReleasePackaging(unittest.TestCase):
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("version = 1.0.0\n" if name == "INFO" else "fixture")
+
+        (root / "setup.php").write_text("<?php return ['version' => '1.0.0'];")
+
+    def test_missing_reading_services_fail_before_packaging(self):
+        for file in ("shared/services/device_readings.php", "dashboard/topology/services/topology_protocols.php"):
+            with self.subTest(file=file), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / "plugin"
+                self.fixture(root)
+                (root / file).unlink()
+                with self.assertRaisesRegex(ValueError, file):
+                    package.build_archive(root, Path(directory) / "release.zip")
 
     def test_archive_excludes_secrets_and_runtime_data(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -135,6 +143,7 @@ class ReleasePackaging(unittest.TestCase):
             source = base / "release/icct_nms"
             source.mkdir(parents=True)
             (source / "INFO").write_text("version = 1.4.6\n")
+            (source / "setup.php").write_text("<?php return ['version' => '1.4.6'];")
             installed = base / "cacti/plugins/icct_nms"
             installed.mkdir(parents=True)
             (installed / "INFO").write_text("version = 1.5.0\n")
@@ -210,7 +219,7 @@ class ReleasePackaging(unittest.TestCase):
             self.assertEqual((destination / "installation/cli").stat().st_mode & 0o777, 0o755)
             self.assertEqual((destination / "setup.php").stat().st_mode & 0o777, 0o644)
             self.assertEqual((destination / "config.local.json").read_text(), "keep private config")
-            self.assertEqual((destination / "setup.php").read_text(), "fixture")
+            self.assertEqual((destination / "setup.php").read_bytes(), (source / "setup.php").read_bytes())
             self.assertFalse(list(destination.rglob(".icct-install-*")))
 
 

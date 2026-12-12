@@ -1621,7 +1621,7 @@
             if (widgets().includes('ntp')) url.searchParams.set('ntp_widget', '1');
             if (widgets().includes('netflow_talkers'))
                 url.searchParams.set('netflow_talkers_widget', '1');
-            const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+            const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: window.icctReadingSignal?.() });
             if (!response.ok) throw Error();
             const next = await response.json();
             readings = next;
@@ -1662,6 +1662,7 @@
     });
     let readingsTimer;
     function scheduleReadings(seconds) {
+        window.icctRefreshMs = seconds * 1000;
         clearInterval(readingsTimer);
         readingsTimer = setInterval(refreshReadings, Math.max(5, seconds) * 1000);
         document.dispatchEvent(new CustomEvent('icct:refresh-interval', { detail: seconds }));
@@ -1677,7 +1678,7 @@
         preferences.refresh_seconds = form.elements.seconds.valueAsNumber;
         if (await save()) {
             scheduleReadings(preferences.refresh_seconds);
-            showSavedMessage('Dashboard refresh interval saved.');
+            showSavedMessage('Live refresh interval saved.');
         } else {
             preferences.refresh_seconds = previous;
             showSavedMessage('Could not save the refresh interval. Try again.', true);

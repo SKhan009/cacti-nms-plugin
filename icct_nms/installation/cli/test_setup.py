@@ -13,6 +13,24 @@ spec.loader.exec_module(setup)
 
 
 class BundleSafety(unittest.TestCase):
+    def test_changed_worker_code_updates_only_affected_units(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(setup, 'PLUGIN', Path(directory)):
+            for name in ['shared/services/bootstrap.php', *setup.WORKER_SCRIPTS.values()]:
+                path = setup.PLUGIN / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('initial')
+            def units():
+                return {key: setup.worker_unit(key, '[Unit]') for key in setup.WORKER_SCRIPTS}
+            original = units()
+            self.assertEqual(original, units())
+            netflow = 'icct-nms-netflow.service'
+            (setup.PLUGIN / setup.WORKER_SCRIPTS[netflow]).write_text('updated')
+            changed = units()
+            self.assertEqual([key for key in changed if changed[key] != original[key]], [netflow])
+            (setup.PLUGIN / 'shared/services/bootstrap.php').write_text('shared change')
+            self.assertTrue(all(value != changed[key] for key, value in units().items()))
+            self.assertEqual(setup.worker_unit('other.service', '[Unit]'), '[Unit]')
+
     def test_configured_local_exporter_upgrade_is_repeatable(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

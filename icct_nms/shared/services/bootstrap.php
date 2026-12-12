@@ -22,6 +22,20 @@ function icct_nms_backend($lifecycle = false)
 }
 
 /**
+ * Aim for a start-to-start interval, including the work already done.
+ * Services can set ICCT_NMS_WORKER_SECONDS independently in their environment.
+ */
+function icct_nms_worker_wait(int $started): void
+{
+    $seconds = filter_var(getenv('ICCT_NMS_WORKER_SECONDS'), FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1, 'max_range' => 3600, 'default' => 5]]);
+    $remaining = $seconds * 1000000000 - (hrtime(true) - $started);
+    if ($remaining > 0) {
+        time_nanosleep(intdiv($remaining, 1000000000), $remaining % 1000000000);
+    }
+}
+
+/**
  * Escape dynamic values for HTML text and quoted attributes.
  */
 function icct_nms_h($value)

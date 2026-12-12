@@ -136,6 +136,15 @@ function icct_backend_nd_methods_validate($methods)
     return array_values(array_intersect(array_keys(icct_backend_nd_method_labels()), $methods));
 }
 
+/** Poller completion times vary. Suppress duplicate work only within the same scheduled slot. */
+function icct_nms_discovery_due($last, int $interval, int $now): bool
+{
+    $attempt = $last ? strtotime($last) : false;
+    if ($attempt === false || $attempt > $now) return true;
+    $interval = max(1, $interval);
+    return intdiv($attempt, $interval) < intdiv($now, $interval);
+}
+
 function icct_backend_nd_poll()
 {
     global $config;
@@ -160,10 +169,7 @@ function icct_backend_nd_poll()
         ) {
             continue;
         }
-        if (
-            $host['last_attempt'] &&
-            time() - strtotime($host['last_attempt']) < (int) $host['interval_seconds']
-        ) {
+        if (!icct_nms_discovery_due($host['last_attempt'], $host['interval_seconds'], time())) {
             continue;
         }
         $lock = 'icct_backend_discovery_' . (int) $host['id'];
@@ -175,7 +181,7 @@ function icct_backend_nd_poll()
                 'SELECT last_attempt FROM plugin_icct_nms_discovery_devices WHERE host_id=?',
                 [$host['id']],
             );
-            if ($last && time() - strtotime($last) < (int) $host['interval_seconds']) {
+            if (!icct_nms_discovery_due($last, $host['interval_seconds'], time())) {
                 continue;
             }
             $fresh = null;

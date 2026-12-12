@@ -248,7 +248,7 @@ function icct_nms_topology_discovery_rows($devices)
                 $row = [
                     'reporter_id' => (int) $device['id'],
                     'name' =>
-                        $item['remote_name'] ??
+                        trim((string) ($item['remote_name'] ?? '')) ?:
                         ($item['peer_label'] ?? ($item['ip'] ?? ($item['mac'] ?? 'Unknown'))),
                     'address' => implode(
                         ', ',

@@ -102,12 +102,15 @@ try {
             exit();
         }
         $cache = [];
-        require_once __DIR__ . '/../topology/services/topology_rrd_service.php';
+        require_once __DIR__ . '/../topology/services/topology_protocols.php';
         $readings = icct_nms_link_endpoints($selected, $cache, array_column(icct_backend_nd_hosts(), null, 'id'));
         // A next hop only identifies the local egress port. Never infer a remote port.
-        $ends = $selected['protocol'] === 'routes' ? ['source'] : ['source','target'];
-        foreach ($ends as $i => $end) {
-            $selected['readings'][] = icct_nms_graph_bandwidth($selected, $end, $readings[$i]);
+        $devices = array_column($fresh['devices'], null, 'id');
+        foreach (['source','target'] as $i => $end) {
+            $reading = $selected['protocol'] === 'routes' && $end === 'target'
+                ? ['device_only' => true, 'port' => 'Not specified']
+                : icct_nms_graph_bandwidth($selected, $end, $readings[$i]);
+            $selected['readings'][] = icct_nms_link_protocols($devices[$selected[$end]], $reading);
         }
         $selected['status'] = icct_nms_link_health($readings);
         echo json_encode($selected, JSON_THROW_ON_ERROR);
@@ -128,6 +131,13 @@ try {
             throw new RuntimeException('Device unavailable.');
         }
         $hosts = array_column(icct_nms_inventory(), null, 'id');
+        require_once __DIR__ . '/../../shared/services/device_readings.php';
+        $selected['summary'] = array_replace($selected['summary'], icct_nms_saved_device_settings($summaryId),
+            icct_nms_device_ping_fields($selected['ping']));
+        if (!empty($selected['netflow']['enabled'])) {
+            $flow = icct_nms_visible_flow_readings($summaryId);
+            $selected['summary']['Flow Records (5 min)'] = isset($flow['flows']) ? round($flow['flows'], 3) : $flow['health'];
+        }
         $selected['capacity'] = icct_nms_topology_capacity($hosts[$summaryId]);
         header('Content-Type: application/json');
         header('Cache-Control: no-store');

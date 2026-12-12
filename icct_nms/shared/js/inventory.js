@@ -116,6 +116,31 @@ function icctShowMessage({
         ),
     );
 }
+// Re-submit through normal validation, keeping the original button's name and value.
+const confirmedActions = new WeakMap();
+async function icctConfirmAction(event, options) {
+    const form = event.currentTarget;
+    const button = event.submitter ?? null;
+    if (confirmedActions.get(form) === button) return;
+    event.preventDefault();
+    if (!await icctShowMessage({ confirm: true, danger: true, ...options })) return;
+    if (!form.isConnected || (button && (button.form !== form || button.disabled))) return;
+    confirmedActions.set(form, button);
+    try {
+        if (button) form.requestSubmit(button);
+        else form.requestSubmit();
+    } finally {
+        confirmedActions.delete(form);
+    }
+}
+document.querySelectorAll('form[data-confirm-action]').forEach(form => {
+    form.addEventListener('submit', event => icctConfirmAction(event, {
+        title: form.dataset.confirmAction,
+        text: form.dataset.confirmText,
+        accept: form.dataset.confirmAction,
+        danger: form.dataset.confirmDanger !== 'false',
+    }));
+});
 if (messageDialog) {
     document
         .querySelector('#message-close')
@@ -1818,7 +1843,7 @@ document.addEventListener('click', (event) => {
         field('prev').disabled = page === 1;
         field('next').disabled = page === pages;
     };
-    const applyRange = () => {
+    const applyRange = (visibleOnly = false) => {
         const start = Math.floor(new Date(field('from').value).getTime() / 1000),
             end = Math.floor(new Date(field('to').value).getTime() / 1000);
         if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || start < 0) {
@@ -1827,7 +1852,7 @@ document.addEventListener('click', (event) => {
         }
         range = { start, end };
         graphs.forEach((g) => {
-            if (g.dataset.realtime === 'true') return;
+            if ((visibleOnly === true && g.hidden) || g.dataset.realtime === 'true') return;
             const image = g.querySelector('.device-graph-image img');
             const url = new URL(image.src, location.href);
             url.searchParams.set('graph_start', start);
@@ -1947,6 +1972,17 @@ document.addEventListener('click', (event) => {
         applyRange();
         render();
     });
+    // Roll relative windows forward even on devices without NTP or NetFlow.
+    // Preserve historical ranges, user edits and independently running real-time graphs.
+    function refreshWindow() {
+        if (document.hidden || grid.closest('[hidden]') || field('preset').value === 'custom' ||
+            document.activeElement === field('from') || document.activeElement === field('to')) return;
+        setPreset();
+        applyRange(true);
+    }
+    setInterval(refreshWindow, window.icctRefreshMs);
+    document.addEventListener('visibilitychange', refreshWindow);
+    window.addEventListener('hashchange', refreshWindow);
     document.addEventListener('icct-realtime-stopped', applyRange);
     for (const event of ['icct-ntp-graphs-updated', 'icct-netflow-graphs-updated']) {
         document.addEventListener(event, () => {
@@ -2032,6 +2068,9 @@ document.addEventListener('click', (event) => {
         const v = state.version;
         if (!active.has(state.figure)) return;
         state.request = new AbortController();
+        const request = state.request;
+        const deadline = setTimeout(() => request.abort(),
+            Math.max(window.icctRefreshMs, Number(interval.value) * 1000));
         state.status.textContent = 'Collecting real-time data…';
         const body = new URLSearchParams({
             action: 'init',
@@ -2070,13 +2109,15 @@ document.addEventListener('click', (event) => {
                 ' · Every ' +
                 interval.value +
                 ' seconds';
-            state.timer = setTimeout(() => refresh(state), Number(interval.value) * 1000);
         } catch (error) {
-            if (v !== state.version || error.name === 'AbortError') return;
-            state.status.textContent =
-                error instanceof SyntaxError
-                    ? 'Real-time response unavailable. Sign in again or check the collector.'
-                    : error.message;
+            if (v !== state.version) return;
+            state.status.textContent = (error instanceof SyntaxError
+                ? 'Real-time response unavailable. Check the session or collector.'
+                : error.message) + ' Retrying automatically.';
+        } finally {
+            clearTimeout(deadline);
+            if (v === state.version && active.get(state.figure) === state)
+                state.timer = setTimeout(() => refresh(state), Number(interval.value) * 1000);
         }
     }
     stopButton.addEventListener('click', stopAll);

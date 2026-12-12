@@ -159,24 +159,19 @@
     const status = panel.querySelector('#syslog-live-status');
     let busy = false;
     const visible = () => !panel.hidden && !document.hidden;
-    const ready = () => {
-        if (!visible() || panel.dataset.syslogLive !== '1') return false;
+    const reviewingHistory = () => {
         const results = panel.querySelector('#syslog-history-results');
-        if (panel.dataset.syslogPage !== '1' || results.querySelector('details[open]') ||
-            results.contains(document.activeElement)) {
-            status.textContent = 'Live updates paused while reviewing history.';
-            return false;
-        }
-        return true;
+        return panel.dataset.syslogPage !== '1' || results.querySelector('details[open]') ||
+            results.contains(document.activeElement);
     };
     async function refresh() {
-        if (busy || !ready()) return;
+        if (busy || !visible() || panel.dataset.syslogLive !== '1') return;
         busy = true;
         const url = new URL(location.href);
         url.hash = '';
         url.searchParams.set('fragment', 'syslog_history');
         try {
-            const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
+            const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', signal: window.AbortSignal?.timeout?.(Number(panel.dataset.refreshSeconds) * 1000)});
             if (!response.ok || response.redirected ||
                 !response.headers.get('content-type')?.includes('text/html')) {
                 throw new Error('Syslog refresh returned no history.');
@@ -184,17 +179,20 @@
             const next = new DOMParser().parseFromString(await response.text(), 'text/html')
                 .querySelector('#view-syslog');
             if (!next) throw new Error('Syslog history is missing from the response.');
-            if (!ready()) return;
+            if (!visible()) return;
+            const reviewing = reviewingHistory();
             panel.dataset.syslogLive = next.dataset.syslogLive;
             for (const selector of ['.syslog-summary', '#syslog-history-results']) {
+                if (reviewing && selector === '#syslog-history-results') continue;
                 const current = panel.querySelector(selector);
                 const updated = next.querySelector(selector);
                 if (current.innerHTML !== updated.innerHTML) current.replaceWith(updated);
             }
-            const normalStatus = next.querySelector('#syslog-live-status').textContent;
+            const normalStatus = reviewing ? 'Summary updated. Current history selection preserved.'
+                : next.querySelector('#syslog-live-status').textContent;
             if (status.textContent !== normalStatus) status.textContent = normalStatus;
         } catch {
-            if (visible()) status.textContent = 'Unable to refresh Syslog. Use Refresh to retry.';
+            if (visible()) status.textContent = 'Unable to refresh Syslog. Retrying automatically.';
         } finally {
             busy = false;
         }
@@ -211,5 +209,5 @@
     window.addEventListener('hashchange', refresh);
     window.addEventListener('pageshow', refresh);
     document.addEventListener('visibilitychange', refresh);
-    setInterval(refresh, 30000);
+    setInterval(refresh, Number(panel.dataset.refreshSeconds) * 1000);
 })();

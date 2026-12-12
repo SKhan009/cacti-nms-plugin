@@ -1,4 +1,5 @@
 <?php /** Read-only, device-scoped received Syslog history; device access is already checked. */
+require_once __DIR__ . '/../../shared/services/protocol_preset_service.php';
 require_once __DIR__ . '/../services/syslog_sessions.php';
 require_once __DIR__ . '/../services/syslog_systemd.php';
 require_once __DIR__ . '/../services/syslog_history_report.php';
@@ -100,6 +101,7 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
     id="view-syslog"
     data-device-view-panel="syslog"
     data-syslog-live="<?= $syslogLive ? '1' : '0' ?>"
+    data-refresh-seconds="<?= icct_nms_syslog_refresh_seconds(icct_nms_protocol_presets()['syslog'] ?? []) ?>"
     data-syslog-page="<?= (int) $syslogPage ?>"
     hidden>
     <div class="device-history-heading">

@@ -35,7 +35,7 @@
         if (results.contains(document.activeElement)) return;
         busy = true;
         try {
-            const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
+            const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(seconds * 1000)});
             if (!response.ok || response.redirected ||
                 !response.headers.get('content-type')?.includes('text/html')) {
                 throw new Error('Syslog results unavailable.');

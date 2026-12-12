@@ -14,6 +14,7 @@ try {
     require_once __DIR__ . '/../services/inventory_events.php';
     $options = getopt('', ['once']);
     do {
+        $cycleStarted = hrtime(true);
         icct_nms_snmp_reuse_reset();
         if (
             (int) db_fetch_cell_prepared('SELECT status FROM plugin_config WHERE directory=?', [
@@ -23,7 +24,7 @@ try {
             if (isset($options['once'])) {
                 break;
             }
-            sleep(5);
+            icct_nms_worker_wait($cycleStarted);
             continue;
         }
         icct_nms_scan_native_runs((int) $config['poller_id']);
@@ -33,7 +34,7 @@ try {
             echo json_encode(['job' => $id]) . PHP_EOL;
             break;
         }
-        sleep(5);
+        icct_nms_worker_wait($cycleStarted);
     } while (true);
 } catch (Throwable $e) {
     fwrite(STDERR, $e->getMessage() . PHP_EOL);

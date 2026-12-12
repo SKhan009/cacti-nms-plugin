@@ -249,13 +249,11 @@
             }
             // A row delete never includes any other selected groups.
             if (button.name === 'delete_group') {
-                if (
-                    !window.confirm(
-                        `Delete group “${button.dataset.groupName}”? This removes its membership and permissions.`,
-                    )
-                ) {
-                    event.preventDefault();
-                }
+                icctConfirmAction(event, {
+                    title: 'Delete group',
+                    text: `Delete group “${button.dataset.groupName}”? Its membership and permissions will be removed.`,
+                    accept: 'Delete',
+                });
                 return;
             }
             const rowAction = button.dataset.rowAction;
@@ -276,8 +274,13 @@
                 copyConfirmed = false;
                 return;
             }
-            const caption = button.getAttribute('aria-label');
-            if (!window.confirm(`${caption}: ${count} record(s)?`)) event.preventDefault();
+            const caption = button.getAttribute('aria-label') || button.title || button.textContent.trim() || 'Apply changes';
+            icctConfirmAction(event, {
+                title: caption,
+                text: `Apply this action to ${count} selected group${count === 1 ? '' : 's'}?`,
+                accept: 'Continue',
+                danger: /delete|disable|remove/i.test(caption),
+            });
         });
     });
 })();

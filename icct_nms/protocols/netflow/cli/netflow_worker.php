@@ -30,6 +30,7 @@ try {
         throw new RuntimeException('Cannot create collector root.');
     }
     do {
+        $cycleStarted = hrtime(true);
         $assignments = icct_nms_netflow_assignments();
         $configurationErrors = [];
         $assignments = icct_nms_netflow_worker_assignments($assignments, $configurationErrors);
@@ -248,7 +249,7 @@ try {
         if ($errors) {
             fwrite(STDERR, implode("\n", $errors) . "\n");
         }
-        sleep(5);
+        icct_nms_worker_wait($cycleStarted);
     } while (true);
 } catch (Throwable $e) {
     fwrite(STDERR, $e->getMessage() . "\n");

@@ -32,4 +32,8 @@ assertRoute(icct_nms_discovery_observed($snapshot, $host), 'Fresh route');
 foreach (['status'=>'failed','config_hash'=>'old','succeeded_at'=>date('Y-m-d H:i:s',time()-181)] as $key=>$value) {
     assertRoute(!icct_nms_discovery_observed(array_replace($snapshot,[$key=>$value]), $host), 'Ignore invalid route evidence');
 }
+assertRoute(icct_nms_discovery_due(null, 300, 900), 'First poll');
+assertRoute(icct_nms_discovery_due(date('Y-m-d H:i:s', 608), 300, 902), 'New poll with scheduling jitter');
+assertRoute(!icct_nms_discovery_due(date('Y-m-d H:i:s', 901), 300, 1199), 'Duplicate poll in same slot');
+assertRoute(icct_nms_discovery_due(date('Y-m-d H:i:s', 1200), 300, 900), 'Clock adjustment');
 echo "PASS: IPv4/IPv6 routing, interface mapping, direction, scope, duplicates, withdrawal and freshness.\n";

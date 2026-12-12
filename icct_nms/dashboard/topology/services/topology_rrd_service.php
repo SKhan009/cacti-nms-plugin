@@ -48,6 +48,25 @@ function icct_nms_traffic_sample(array $fetch, int $now, int $interval): ?array
     return $sample;
 }
 
+// While Cacti writes the next bucket, show at most one preceding complete pair.
+// Keep its real timestamp and never treat it as a current observation.
+function icct_nms_previous_traffic_sample(array $fetch, int $now, int $interval): ?array
+{
+    if ($interval <= 0) return null;
+    $boundary = $now - $now % $interval;
+    foreach (['traffic_in', 'traffic_out'] as $name) {
+        $column = array_search($name, $fetch['data_source_names'] ?? [], true);
+        if ($column === false) return null;
+        $points = $fetch['values'][$column] ?? [];
+        if (array_key_exists($boundary, $points) && !in_array($points[$boundary], ['U', null, 'NaN', 'nan'], true)) return null;
+    }
+    $previous = icct_nms_traffic_sample($fetch, $boundary - 1, $interval);
+    if (!$previous || $previous['sample_ended'] !== $boundary - $interval ||
+        $previous['sample_seconds'] !== $interval) return null;
+    return $previous + ['measurement_state' => 'previous',
+        'measurement_message' => 'Last complete sample. Waiting for the next graph reading.'];
+}
+
 function icct_nms_graph_bandwidth(array $link, string $end, array $reading): array
 {
     global $config;
@@ -93,6 +112,10 @@ function icct_nms_graph_bandwidth(array $link, string $end, array $reading): arr
             $interval = icct_nms_rrd_cadence($id, icct_nms_poller_seconds());
             $fetch = icct_nms_rrd_fetch($id, $now - 4 * $interval, $now, $interval);
             $sample = icct_nms_traffic_sample($fetch, $now, $interval);
+            if (!$sample || $now - $sample['sample_ended'] >= $interval) {
+                if (($reading['measurement_state'] ?? '') === 'valid') continue;
+                $sample = icct_nms_previous_traffic_sample($fetch, $now, $interval);
+            }
         } catch (Throwable $failure) {
             continue;
         }

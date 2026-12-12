@@ -40,9 +40,10 @@ class RedisRemoval(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             source = root / 'source'
-            (source / 'installation/cli').mkdir(parents=True)
-            (source / 'setup.php').write_text('<?php')
-            (source / 'installation/cli/deploy.py').write_text('# test fixture')
+            for name in package.REQUIRED_SOURCE:
+                path = source / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((setup.PLUGIN / name).read_bytes())
             media = root / 'media'
             base = media / 'packages'
             base.mkdir(parents=True)

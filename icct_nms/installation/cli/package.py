@@ -15,6 +15,38 @@ setup = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(setup)
 
 
+REQUIRED_SOURCE = (
+    "INFO",
+    "setup.php",
+    "install.py",
+    "installation/cli/launcher.py",
+    "installation/cli/package.py",
+    "installation/cli/deploy.py",
+    "installation/cli/setup.py",
+    "shared/services/auth.php",
+    "shared/services/backend_access.php",
+    "shared/services/login.php",
+    "shared/services/shell_context.php",
+    "shared/services/permissions.php",
+    "shared/services/polling_cadence.php",
+    "shared/services/device_readings.php",
+    "shared/services/bootstrap.php",
+    "shared/services/native_rrd.php",
+    "shared/js/browser-utils.js",
+    "dashboard/topology/services/topology_protocols.php",
+    "dashboard/topology/services/topology_rrd_service.php",
+    "dashboard/location/cli/location_worker.php",
+    "inventory/discovery/cli/discovery_worker.php",
+    "protocols/netflow/cli/netflow_worker.php",
+    "users/controllers/users.php",
+    "users/templates/field.php",
+    "users/services/repository.php",
+    "users/services/shared.php",
+    "users/templates/settings_fields.php",
+    "user_groups/controllers/user_groups.php",
+)
+
+
 def source_files(root):
     """Package code, never a running installation's credentials, uploads or runtime state."""
     files = []
@@ -109,28 +141,7 @@ def build_archive(root, output, bundle=None, native_bundles=None, component_bund
         raise ValueError("Release archives must be written outside the plugin directory.")
     if output.exists():
         raise ValueError("Refusing to replace an existing release archive.")
-    required = [
-        "INFO",
-        "setup.php",
-        "install.py",
-        "installation/cli/launcher.py",
-        "installation/cli/package.py",
-        "installation/cli/deploy.py",
-        "installation/cli/setup.py",
-        "shared/services/auth.php",
-        "shared/services/backend_access.php",
-        "shared/services/login.php",
-        "shared/services/shell_context.php",
-        "shared/services/permissions.php",
-        "shared/services/polling_cadence.php",
-        "users/controllers/users.php",
-        "users/templates/field.php",
-        "users/services/repository.php",
-        "users/services/shared.php",
-        "users/templates/settings_fields.php",
-        "user_groups/controllers/user_groups.php",
-    ]
-    missing = [name for name in required if not (root / name).is_file() or not (root / name).stat().st_size]
+    missing = [name for name in REQUIRED_SOURCE if not (root / name).is_file() or not (root / name).stat().st_size]
     if missing:
         raise ValueError("Incomplete plugin source; extract the complete archive. Missing: " + ", ".join(missing))
     info = re.search(r"^version\s*=\s*(\d+\.\d+\.\d+)\s*$", (root / "INFO").read_text(), re.MULTILINE)

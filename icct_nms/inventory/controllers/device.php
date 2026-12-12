@@ -29,7 +29,10 @@ if (($_GET['fragment'] ?? '') === 'live_readings' && $_SERVER['REQUEST_METHOD'] 
         $id = icct_nms_id($_GET['id'] ?? 0);
         $host = icct_nms_device($id);
         $scope = $_GET['scope'] ?? '';
-        if (in_array($scope, ['ntp', 'ntp_overview'], true)) {
+        if ($scope === 'details') {
+            require_once dirname(__DIR__, 2) . '/shared/services/device_readings.php';
+            $result = ['overview' => icct_nms_device_overview($host)];
+        } elseif (in_array($scope, ['ntp', 'ntp_overview'], true)) {
             $assignment = icct_nms_ntp_assignment($id);
             $ntp = $assignment ? icct_nms_ntp_latest($id) : null;
             if ($ntp !== null) {

@@ -1,17 +1,18 @@
 (() => {
     'use strict';
+    const details = document.querySelector('#view-details');
     const table = document.querySelector('#device-live-readings');
     const ntpPanel = document.querySelector('#view-ntp');
     const ntpOverview = ntpPanel?.querySelector('[data-ntp-overview]');
     const graphPanel = document.querySelector('#view-graphs');
     const hasNtpGraphs = !!graphPanel?.querySelector('[data-ntp-graph]');
-    if (!table && !ntpPanel && !hasNtpGraphs) return;
+    if (!details && !table && !ntpPanel && !hasNtpGraphs) return;
     const deviceId = new URLSearchParams(location.search).get('id');
     if (!deviceId) return;
     let busy = false;
     let graphAttempt = null;
     const active = () => !document.hidden &&
-        ((table && !document.querySelector('#view-fcaps').hidden) ||
+        ((details && !details.hidden) || (table && !document.querySelector('#view-fcaps').hidden) ||
             (ntpPanel && !ntpPanel.hidden &&
                 (ntpOverview || ntpPanel.querySelector('#ntp-history-results'))) ||
             (hasNtpGraphs && !graphPanel.hidden));
@@ -99,7 +100,7 @@
         if (history.dataset.lastNtpAttempt === attempted) return;
         const response = await fetch(location.href.split('#')[0], {
             credentials: 'same-origin',
-            cache: 'no-store',
+            cache: 'no-store', signal: window.icctReadingSignal?.(),
         });
         if (response.redirected || !response.headers.get('content-type')?.includes('text/html')) {
             throw new Error('Unable to refresh NTP history. Reload this page.');
@@ -123,15 +124,36 @@
                 query.set('scope', 'ntp_overview');
                 query.set('ntp_range', ntpOverview.dataset.ntpRange);
             }
+            if (details && !details.hidden) query.set('scope', 'details');
             const response = await fetch('inventory/controllers/device.php?' + query, {
                 credentials: 'same-origin',
-                cache: 'no-store',
+                cache: 'no-store', signal: window.icctReadingSignal?.(),
             });
             if (response.redirected || !response.headers.get('content-type')?.includes('application/json')) {
                 throw new Error('Session expired. Reload and sign in.');
             }
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Unable to refresh readings.');
+            const feedback = document.querySelector('#device-live-readings-status');
+            if (feedback) feedback.textContent = '';
+            if (query.get('scope') === 'details') {
+                const snapshot = data.overview;
+                for (const field of details.querySelectorAll('[data-device-setting]'))
+                    field.textContent = display(snapshot.settings[field.dataset.deviceSetting]);
+                for (const field of document.querySelectorAll('[data-device-metric]'))
+                    field.textContent = display(snapshot[field.dataset.deviceMetric]);
+                const dot = document.querySelector('.device-view-identity .device-status-dot');
+                if (dot) {
+                    dot.className = 'device-status-dot ' + window.icctStatusClass(snapshot.status);
+                    dot.setAttribute('aria-label', snapshot.status);
+                }
+                const badge = document.querySelector('.device-view-status');
+                if (badge) {
+                    badge.hidden = snapshot.status === 'Up';
+                    badge.textContent = snapshot.status;
+                }
+                return;
+            }
             if (data.rows) renderRows(data.rows);
             renderNtp(data.ntp);
             if (ntpOverview && data.overview) {
@@ -165,5 +187,5 @@
     }
     window.addEventListener('hashchange', refresh);
     document.addEventListener('visibilitychange', refresh);
-    setInterval(refresh, 30000);
+    setInterval(refresh, window.icctRefreshMs);
 })();

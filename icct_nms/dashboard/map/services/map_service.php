@@ -179,31 +179,15 @@ function icct_nms_map_measurement($host)
     ) {
         return $empty;
     }
-    $age = time() - strtotime($job['finished_at'] ?? '');
-    if ($age < 0 || $age > 900) {
-        return $empty;
+    $at = strtotime($job['finished_at'] ?? '');
+    if (!$at || $at > time()) return $empty;
+    if (time() - $at > 3 * icct_nms_poller_seconds()) {
+        return $empty + ['last_at' => $at];
     }
-    $output = $result['output'] ?? '';
-    if (
-        !preg_match(
-            '/(\d+) packets transmitted,\s*(\d+) (?:packets )?received.*?([0-9.]+)% packet loss/s',
-            $output,
-            $loss,
-        ) ||
-        (int) $loss[1] < 1 ||
-        (int) $loss[2] > (int) $loss[1] ||
-        (float) $loss[3] > 100
-    ) {
-        return $empty;
-    }
-    $latency = null;
-    if (preg_match('/(?:rtt|round-trip)[^=]*=\s*[0-9.]+\/([0-9.]+)\/[0-9.]+/', $output, $rtt)) {
-        $latency = (float) $rtt[1];
-    }
-    return [
+    $metrics = icct_backend_ping_metrics($result);
+    if (!$metrics) return $empty;
+    return $metrics + [
         'state' => 'Current',
-        'packet_loss' => round(100 * (1 - (int) $loss[2] / (int) $loss[1]), 2),
-        'latency_ms' => $latency,
         'method' => 'ping',
         'target' => $host['hostname'],
         'collector_id' => (int) $job['poller_id'],
@@ -343,7 +327,9 @@ function icct_nms_map_data()
         $device += icct_nms_map_metrics(icct_nms_map_readings($id));
         $device['diagnostics'] = is_realm_allowed(3) ? icct_backend_diag_selected_labels($id) : [];
         $device['diagnostic_measurement'] = icct_nms_map_measurement($row);
-        $device['packet_loss'] = $device['diagnostic_measurement']['packet_loss'];
+        require_once __DIR__ . '/../../../shared/services/device_readings.php';
+        $device['ping'] = icct_nms_link_diagnostics($device, icct_nms_link_sources($id)['ping'] ?? []);
+        $device['packet_loss'] = $device['ping']['packet_loss'] ?? null;
         $device = array_replace($device, icct_nms_dashboard_alarm_data($id));
         $portStates = [];
         foreach (icct_nms_fault_observations($row) as $fault) {

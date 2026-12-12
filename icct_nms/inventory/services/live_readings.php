@@ -4,6 +4,14 @@
 function icct_nms_device_live_readings($host)
 {
     $id = (int) $host['id'];
+    require_once __DIR__ . '/../../shared/services/device_readings.php';
+    require_once __DIR__ . '/../../dashboard/map/services/map_service.php';
+    $sources = icct_nms_link_sources($id);
+    $ping = icct_nms_link_diagnostics([
+        'id' => $id, 'status' => icct_backend_device_status_name($host),
+        'diagnostics' => is_realm_allowed(3) ? icct_backend_diag_selected_labels($id) : [],
+        'diagnostic_measurement' => icct_nms_map_measurement($host),
+    ], $sources['ping'] ?? []);
     $rows = [];
     $rules = icct_nms_fault_rules($id);
     $observations = icct_nms_fault_observations($host);
@@ -65,14 +73,17 @@ function icct_nms_device_live_readings($host)
             ];
         }
     }
+    foreach (icct_nms_device_ping_fields($ping) as $label => $value) {
+        $rows[] = ['source'=>'Diagnostics', 'name'=>$label, 'units'=>'—', 'reading'=>(string) $value, 'alarm_enabled'=>'—'];
+    }
     if (icct_nms_netflow_assignment($id)) {
         $enabled = $host['disabled'] === '' && icct_backend_protocol_enabled($id, 'netflow');
-        $live = $enabled ? icct_nms_netflow_native_current($id) : null;
+        $live = $enabled ? icct_nms_visible_flow_readings($id, $sources['flow'] ?? []) : null;
         $rows[] = [
             'source' => 'NetFlow / IPFIX', 'name' => 'Flow collection', 'units' => '—',
-            'reading' => !$enabled ? 'Disabled' : ($live['flows']
-                ? $live['flows'] . ' flows in the last 5 minutes; latest ' .
-                    icct_nms_protocol_time((int) $live['latest_epoch'])
+            'reading' => !$enabled ? 'Disabled' : (isset($live['flows'])
+                ? round($live['flows'], 3) . ' records in the last 5 minutes' .
+                    (!empty($live['latest_epoch']) ? ' · latest ' . icct_nms_protocol_time((int) $live['latest_epoch']) : '')
                 : ($live['health'] ?? 'Not collected')),
             'alarm_enabled' => '—',
         ];

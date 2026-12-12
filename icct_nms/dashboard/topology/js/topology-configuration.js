@@ -3,7 +3,7 @@
     if (document.querySelector('[data-live-discovery]'))
         setInterval(() => {
             if (!document.hidden) location.reload();
-        }, 5000);
+        }, window.icctRefreshMs);
     document.querySelectorAll('[data-interface-picker]').forEach((select) => {
         const end = select.dataset.interfacePicker;
         const device = document.getElementById(end);
@@ -254,7 +254,7 @@
         if (deviceMatch) {
             const reporter = rows.find((row) => row.dataset.reporterId === deviceMatch[1]);
             if (reporter) {
-                connectionSearch.value = reporter.cells[0].textContent.split(' / ')[0].trim();
+                connectionSearch.value = reporter.cells[0].firstElementChild.textContent.trim();
                 filter();
                 document.querySelector('#connectionResults').scrollIntoView({ block: 'start' });
             }

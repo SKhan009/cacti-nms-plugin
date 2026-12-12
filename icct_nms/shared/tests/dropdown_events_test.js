@@ -74,7 +74,7 @@ for (const [file, start, end, name, sizeName, pageName] of [
 console.log('PASS: seven client pagers, two server pagers, alarm filters and MIB graph dropdown native change events.');
 (async () => {
     const size = { value: '25' }, requests = [], rendered = [];
-    const context = { AbortController, setTimeout, clearTimeout, page: 1, activeView: 'records', busy: false, pending: false,
+    const context = { refreshInterval: 17000, AbortController, setTimeout, clearTimeout, page: 1, activeView: 'records', busy: false, pending: false,
         applied: new Map([['records', new URLSearchParams()]]), document: { querySelector: () => size },
         filterQuery: () => new URLSearchParams(), feedback: {},
         fetch: (url) => new Promise(resolve => requests.push({ url, resolve })),

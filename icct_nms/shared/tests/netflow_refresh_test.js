@@ -45,7 +45,7 @@ const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf
     for (const activeView of ['overview', ...reportViews, 'records', 'anomalies']) {
         let result, requested;
         const status = {};
-        const context = {AbortController, setTimeout, clearTimeout, activeView, page: 2, busy: false, pending: false, feedback: {},
+        const context = {refreshInterval:17000, AbortController, setTimeout, clearTimeout, activeView, page: 2, busy: false, pending: false, feedback: {},
             archivePages: new Map([['overview', 1], ['overuse', 1]]),
             reportPages: new Map([['hosts', {hosts: 2}], ['anomalies', {events: 2}]]),
             applied: new Map([[activeView, new URLSearchParams('hours=24')]]),
@@ -77,8 +77,8 @@ const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf
     let calls = 0, timer;
     const listeners = {};
     const context = {section:{hidden:false}, graphPanel:{hidden:true}, document:{hidden:false, addEventListener:(name,fn)=>listeners[name]=fn},
-        window:{addEventListener:(name,fn)=>listeners[name]=fn}, busy:false, refreshInterval:30000,
-        location:{hash:'#view-netflow'}, load:()=>calls++, setInterval:(fn, ms)=>{assert.equal(ms,30000);timer=fn;}};
+        window:{addEventListener:(name,fn)=>listeners[name]=fn}, busy:false, refreshInterval:17000,
+        location:{hash:'#view-netflow'}, load:()=>calls++, setInterval:(fn, ms)=>{assert.equal(ms,17000);timer=fn;}};
     vm.runInNewContext(source.slice(source.indexOf('    const refreshVisible ='), source.lastIndexOf('})();')),context);
     assert.equal(calls,1);timer();assert.equal(calls,2);
     context.section.hidden=true;timer();assert.equal(calls,2);
@@ -86,5 +86,5 @@ const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf
     context.document.hidden=true;timer();assert.equal(calls,3);
     context.document.hidden=false;listeners.visibilitychange();assert.equal(calls,4);
     context.busy=true;timer();assert.equal(calls,4);
-    console.log('PASS: all NetFlow tabs request report timestamps; refresh errors recover; visible readings/graphs refresh every 30 seconds and resume after visibility changes.');
+    console.log('PASS: all NetFlow tabs request report timestamps; refresh errors recover; visible readings/graphs refresh at the configured interval and resume after visibility changes.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

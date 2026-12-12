@@ -49,6 +49,8 @@ def verify_release(directory):
         "icct_nms/INFO",
         "icct_nms/setup.php",
         "icct_nms/installation/cli/setup.py",
+        "icct_nms/shared/services/device_readings.php",
+        "icct_nms/dashboard/topology/services/topology_protocols.php",
     ]:
         if required not in manifest["files"]:
             raise ValueError("Release is incomplete: " + required)

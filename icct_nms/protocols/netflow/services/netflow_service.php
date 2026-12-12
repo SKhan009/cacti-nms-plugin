@@ -816,6 +816,7 @@ function icct_nms_netflow_read($id, $input)
     $chartInterval = max(300, (int) ceil(($filter['end'] - $filter['start']) / 300 / 300) * 300);
     $chart = isset($input['view']) ? [] : icct_nms_netflow_chart($where, $args, $chartInterval);
     $live = $view === '' && ($input['live'] ?? '') === '1';
+    if ($live) require_once __DIR__ . '/../../../shared/services/device_readings.php';
     $events = [];
     $eventPager = null;
     if ($view === '' || $view === 'anomalies') {
@@ -856,7 +857,7 @@ function icct_nms_netflow_read($id, $input)
         'interface_reading' => $filter['interface']['index']
             ? icct_nms_link_reading($id, $filter['interface']['name'], $filter['interface']['index']) : null,
         'totals' => $totals,
-        'live_readings' => $live ? icct_nms_netflow_native_current($id, false) : null,
+        'live_readings' => $live ? icct_nms_visible_flow_readings((int) $id) : null,
         'rankings' => $rankings,
         'ranking_pages' => $rankingPages,
         'chart' => $chart,

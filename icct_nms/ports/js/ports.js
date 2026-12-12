@@ -252,7 +252,6 @@
             loading ||
             location.hash !== '#ports' ||
             document.hidden ||
-            rows.contains?.(document.activeElement) ||
             basic.dataset.staticPreview ||
             !Number(wizard.dataset.deviceId)
         )
@@ -261,7 +260,7 @@
         try {
             const response = await fetch(
                 'ports/controllers/ports.php?id=' + encodeURIComponent(wizard.dataset.deviceId),
-                { credentials: 'same-origin', cache: 'no-store' },
+                { credentials: 'same-origin', cache: 'no-store', signal: window.icctReadingSignal?.() },
             );
             if (!response.headers.get('content-type')?.includes('application/json'))
                 throw new Error('Reload the page and check your Cacti session.');
@@ -289,7 +288,8 @@
         }
     }
     window.addEventListener('hashchange', refresh);
-    setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    setInterval(refresh, window.icctRefreshMs);
     render();
     refresh();
 })();

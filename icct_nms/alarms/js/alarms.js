@@ -403,7 +403,7 @@
         if (refreshing || devicePicker.open || body.querySelector('details[open]')) return;
         refreshing = true;
         try {
-            rows = await request('?readings=1');
+            rows = await request('?readings=1', { cache: 'no-store', signal: window.icctReadingSignal() });
             devices();
             eventSources();
             status.textContent = '';
@@ -477,5 +477,6 @@
     devices();
     eventSources();
     render();
-    setInterval(refresh, 5000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    setInterval(refresh, window.icctRefreshMs);
 })();

@@ -149,7 +149,7 @@
             detail.dataset.summaryState = 'loading';
             fetch(source.dataset.summaryUrl + '?device_summary=' + encodeURIComponent(d.id), {
                 credentials: 'same-origin',
-                cache: 'no-store',
+                cache: 'no-store', signal: window.icctReadingSignal?.(),
             })
                 .then((response) => {
                     if (!response.ok) throw new Error('Summary unavailable');
@@ -338,7 +338,8 @@
     surface.append(linkTip);
     let activeLink = null,
         linkRequest = 0,
-        linkTimer = null;
+        linkTimer = null,
+        linkRefreshMs = window.icctRefreshMs;
     function hideLink() {
         clearTimeout(linkTimer);
         linkRequest++;
@@ -356,6 +357,46 @@
             i++;
         }
         return n.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' ' + units[i];
+    }
+    function appendProtocols(section, reading) {
+        const when = epoch => new Date(epoch * 1000).toLocaleString();
+        const add = (title, entries) => {
+            section.append(el('b', '', title));
+            const rows = el('dl', '');
+            for (const [label, value] of Object.entries(entries)) {
+                if (value != null) rows.append(el('dt', '', label), el('dd', '', String(value)));
+            }
+            section.append(rows);
+        };
+        if (reading.settings) add('Device settings', reading.settings);
+        const ping = reading.diagnostics;
+        if (ping) {
+            add('Diagnostics · device', {
+                Source: ping.source,
+                Reachability: ping.reachability ?? 'Unknown',
+                Latency: ping.latency_ms == null ? 'Unavailable' : Number(ping.latency_ms.toFixed(3)) + ' ms',
+                'Packet loss': ping.packet_loss == null ? 'Unavailable' : Number(ping.packet_loss.toFixed(2)) + '%',
+                'Last diagnostic': ping.last_ping || ping.at || ping.last_at ? when(ping.last_ping || ping.at || ping.last_at) : 'Unavailable',
+                'Graph updated': ping.last_ping && ping.at ? when(ping.at) : null,
+                Sample: ping.previous ? 'Last complete interval' : null,
+            });
+        }
+        const flow = reading.netflow;
+        if (!flow) return;
+        const protocols = flow.protocols?.map(p => ({1:'ICMP',6:'TCP',17:'UDP',58:'ICMPv6'})[p] ?? p);
+        add('NetFlow · 5 min', {
+            'Device records (RRD)': flow.device_records,
+            'RRD updated': flow.at ? when(flow.at) : null,
+            Status: flow.state,
+            Interface: flow.latest ? reading.port : null,
+            'Active flows': flow.active,
+            'Records in / out': flow.latest ? flow.inbound + ' / ' + flow.outbound : null,
+            'Top sources': flow.hosts?.join(', '),
+            'Top destinations': flow.destinations?.join(', '),
+            'Top applications': flow.applications?.join(', '),
+            'Top protocols': protocols?.join(', '),
+            'Last flow': flow.latest ? when(flow.latest) : null,
+        });
     }
     function showLink(link, anchor, event) {
         if (editing) return;
@@ -393,14 +434,14 @@
                     encodeURIComponent(link.target) +
                     '&link_id=' +
                     encodeURIComponent(link.id),
-                { credentials: 'same-origin', cache: 'no-store' },
+                { credentials: 'same-origin', cache: 'no-store', signal: window.icctReadingSignal?.() },
             )
                 .then((r) => {
                     if (!r.ok) throw Error();
                     return r.json();
                 })
                 .then((fresh) => {
-                    if (activeLink !== anchor || request !== linkRequest) return;
+                    if (!activeLink || request !== linkRequest) return;
                     const scrollTop = linkTip.scrollTop;
                     heading(fresh);
                     (fresh.readings || []).forEach((reading, i) => {
@@ -418,7 +459,8 @@
                         );
                         if (reading.measurement_message)
                             section.append(el('p', '', reading.measurement_message));
-                        if (!reading.available)
+                        if (reading.device_only) section.append(el('p', '', 'Routed next hop'));
+                        else if (!reading.available)
                             section.append(el('p', '', 'Bandwidth: unavailable'));
                         else {
                             const rows = el('dl', '');
@@ -452,6 +494,7 @@
                             });
                             section.append(rows);
                         }
+                        appendProtocols(section, reading);
                         linkTip.append(section);
                     });
                     linkTip.scrollTop = scrollTop;
@@ -462,14 +505,14 @@
                         ) + 'px';
                 })
                 .catch(() => {
-                    if (activeLink === anchor && request === linkRequest) {
+                    if (activeLink && request === linkRequest) {
                         heading(link);
                         linkTip.append(el('p', '', 'Readings unavailable'));
                     }
                 })
                 .finally(() => {
-                    if (activeLink === anchor && request === linkRequest)
-                        linkTimer = setTimeout(refresh, 10000);
+                    if (activeLink && request === linkRequest)
+                        linkTimer = setTimeout(refresh, linkRefreshMs);
                 });
         }
         refresh();
@@ -506,7 +549,9 @@
         }
     }
     function lines() {
-        hideLink();
+        // Rebind an open tooltip to its redrawn path without interrupting its request.
+        const selectedId = editing ? null : activeLink?.dataset.linkId;
+        let replacement = null;
         svg.replaceChildren();
         const w = canvas.clientWidth,
             h = canvas.clientHeight;
@@ -571,6 +616,8 @@
             }
             const hit = path.cloneNode();
             hit.classList.add('topology-link-hit');
+            hit.dataset.linkId = link.id;
+            if (selectedId && selectedId === String(link.id)) replacement = hit;
             hit.style.stroke = 'transparent';
             hit.style.removeProperty('stroke-width');
             hit.style.strokeDasharray = 'none';
@@ -593,6 +640,10 @@
             hit.addEventListener('click', (e) => showLink(link, hit, e));
             svg.append(hit);
         });
+        if (replacement) {
+            activeLink = replacement;
+            activeLink.classList.add('active-link');
+        } else if (activeLink) hideLink();
     }
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') hideLink();
@@ -803,7 +854,7 @@
         try {
             const response = await fetch('dashboard/controllers/topology.php?' + query, {
                 credentials: 'same-origin',
-                cache: 'no-store',
+                cache: 'no-store', signal: window.icctReadingSignal?.(),
             });
             if (!response.ok) throw Error('Discovery refresh unavailable.');
             const fresh = await response.json();
@@ -819,12 +870,19 @@
             const detail = document.querySelector('#topologyDeviceDialog');
             if (detail.open) {
                 const selected = devices.find(device => String(device.id) === detail.dataset.deviceId);
-                if (selected) updateDeviceStatus(selected.status);
+                if (selected) {
+                    updateDeviceStatus(selected.status);
+                    if (detail.dataset.summaryState !== 'loading') showDevice(selected);
+                }
                 else detail.close();
             }
             data.links = fresh.links;
             data.routed_links = fresh.routed_links;
             data.revision = fresh.revision;
+            if (message.dataset.refreshError) {
+                message.textContent = '';
+                delete message.dataset.refreshError;
+            }
             const ids = new Set(devices.map((device) => String(device.id)));
             Object.keys(positions).forEach((id) => {
                 if (!ids.has(id)) delete positions[id];
@@ -834,6 +892,7 @@
             render();
         } catch (error) {
             message.textContent = error.message;
+            message.dataset.refreshError = '1';
         } finally {
             topologyRefreshPending = false;
         }
@@ -841,10 +900,8 @@
     let topologyRefreshTimer;
     function scheduleTopologyRefresh(seconds) {
         clearInterval(topologyRefreshTimer);
-        topologyRefreshTimer = setInterval(
-            refreshTopology,
-            Math.max(5, Number(seconds) || 30) * 1000,
-        );
+        linkRefreshMs = Math.max(5, Number(seconds) || window.icctRefreshMs / 1000) * 1000;
+        topologyRefreshTimer = setInterval(refreshTopology, linkRefreshMs);
     }
     const dashboardConfig = document.querySelector('#dashboardData');
     scheduleTopologyRefresh(

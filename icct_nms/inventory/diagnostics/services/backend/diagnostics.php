@@ -770,6 +770,33 @@ function icct_backend_diag_tools($value)
     return array_values($valid);
 }
 
+/** Share measured values only. Never cache the command or raw diagnostic output. */
+function icct_backend_ping_metrics(array $result): ?array
+{
+    if (!empty($result['truncated']) || !empty($result['timed_out'])) return null;
+    $output = $result['output'] ?? '';
+    if (
+        !preg_match(
+            '/(\d+) packets transmitted,\s*(\d+) (?:packets )?received.*?([0-9.]+)% packet loss/s',
+            $output,
+            $loss,
+        ) ||
+        (int) $loss[1] < 1 ||
+        (int) $loss[2] > (int) $loss[1] ||
+        (float) $loss[3] > 100
+    ) {
+        return null;
+    }
+    $latency = null;
+    if (preg_match('/(?:rtt|round-trip)[^=]*=\s*[0-9.]+\/([0-9.]+)\/[0-9.]+/', $output, $rtt)) {
+        $latency = (float) $rtt[1];
+    }
+    return [
+        'packet_loss' => round(100 * (1 - (int) $loss[2] / (int) $loss[1]), 2),
+        'latency_ms' => $latency,
+    ];
+}
+
 /** Execute bounded Ping/Traceroute/ARP immediately on the device's assigned local collector. */
 function icct_backend_diag_run_instant($host_id, $tool)
 {
@@ -845,6 +872,15 @@ function icct_backend_diag_run_instant($host_id, $tool)
         }
         if (empty($reply['ok'])) {
             throw new RuntimeException($reply['error'] ?? 'The diagnostic could not run.');
+        }
+        if ($tool === 'ping' && ($reply['result']['target'] ?? '') === $row['hostname'] &&
+            (int) ($reply['result']['collector_id'] ?? 0) === (int) $row['poller_id'] &&
+            ($metrics = icct_backend_ping_metrics($reply['result']))) {
+            $key = 'instant_ping_' . $request['user_id'] . '_' . (int) $host_id;
+            $summary = $metrics + ['at' => time(), 'signature' => icct_backend_diag_signature($row)];
+            db_execute_prepared('INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at)
+                VALUES(?,?,NOW()) ON DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
+                [$key, json_encode($summary, JSON_THROW_ON_ERROR)]);
         }
         return $reply['result'];
     } finally {

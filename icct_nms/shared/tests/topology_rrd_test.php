@@ -15,6 +15,13 @@ $fetch = ['data_source_names'=>['traffic_out','traffic_in'],
 $s = icct_nms_traffic_sample($fetch, 602, 300);
 checkTraffic($s['out_bps'] === 0.0 && $s['in_bps'] === 84.0 && $s['sample_started']===300,'Convert octets once, preserve zero and direction');
 checkTraffic(icct_nms_traffic_sample($fetch, 902, 300)===null,'Unknown latest bucket');
+$previous = icct_nms_previous_traffic_sample($fetch, 902, 300);
+checkTraffic($previous['measurement_state'] === 'previous' && $previous['sample_ended'] === 600 &&
+    $previous['out_bps'] === 0.0, 'Label prior complete sample during rollover');
+checkTraffic(icct_nms_previous_traffic_sample($fetch, 1200, 300) === null, 'Never carry over multiple missed polls');
+$partial = $fetch;
+$partial['values'][0][900] = 14;
+checkTraffic(icct_nms_previous_traffic_sample($partial, 902, 300) === null, 'Partial data is a gap');
 foreach (['U',NAN,-1,INF] as $bad) {
     $fetch['values'][0][600]=$bad;
     checkTraffic(icct_nms_traffic_sample($fetch,602,300)===null,'Invalid rate');

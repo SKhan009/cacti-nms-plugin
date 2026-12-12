@@ -459,6 +459,23 @@ def refresh_local_exporter():
     return changed or unit_changed
 
 
+WORKER_SCRIPTS = {
+    "icct-nms-discovery.service": "inventory/discovery/cli/discovery_worker.php",
+    "icct-nms-location.service": "dashboard/location/cli/location_worker.php",
+    "icct-nms-netflow.service": "protocols/netflow/cli/netflow_worker.php",
+}
+
+
+def worker_unit(name, content):
+    """Let the existing changed-unit restart path pick up updated long-running PHP loops."""
+    if name not in WORKER_SCRIPTS:
+        return content
+    digest = hashlib.sha256()
+    for source in ("shared/services/bootstrap.php", WORKER_SCRIPTS[name]):
+        digest.update(hashlib.sha256((PLUGIN / source).read_bytes()).digest())
+    return "# ICCT worker SHA256 " + digest.hexdigest() + "\n" + content
+
+
 def services(root, user, group):
     php = shutil.which("php")
     if not php or not shutil.which("systemctl"):
@@ -503,7 +520,7 @@ def services(root, user, group):
                 raise ValueError(
                     "The dialout group is missing. Provision serial-device permissions before installing GNSS services."
                 )
-        changed[name] = write_unit(name, content)
+        changed[name] = write_unit(name, worker_unit(name, content))
     exporter_changed = refresh_local_exporter()
     run(["systemctl", "daemon-reload"])
     for name, updated in changed.items():

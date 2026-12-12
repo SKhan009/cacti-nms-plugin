@@ -14,7 +14,7 @@ if (isset($headerContext['user'])) {
     $user = $headerContext['user'];
 } ?>
 <!doctype html>
-<html lang="en">
+<html lang="en" data-refresh-seconds="<?= (int) $headerContext['refresh_seconds'] ?>">
     <head>
         <meta charset="utf-8" />
         <meta

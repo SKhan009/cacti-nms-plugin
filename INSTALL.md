@@ -329,6 +329,13 @@ sudo python3 install.py --cacti-root /usr/share/cacti --media /approved/offline-
 
 `--online` explicitly skips bundled media. `--no-packages` retains pre-provisioned dependencies. `--application-only` deploys the application without setting up services. Selection is also shown by `--plan`; it does not install packages or modify Cacti.
 
+### Worker refresh after upgrades
+
+During service setup, the installer checks the PHP worker scripts for discovery, location and NetFlow and their shared bootstrap. A change restarts the affected services so they load the installed code. The first upgrade with this check adds a checksum to each of these three systemd units and may briefly interrupt collection. Subsequent runs with unchanged code and units leave running workers in place.
+
+Each worker defaults to a five-second cycle. To override the interval for an individual service, use a systemd drop-in with `Environment=ICCT_NMS_WORKER_SECONDS=10` under `[Service]`, then reload systemd and restart that service. Valid values are whole seconds from 1 to 3600. This setting controls worker checks. Cacti's poller schedule, graph data-source intervals and the plugin's display refresh remain independent.
+
+
 Use the actual Cacti path, for example `/var/www/html/cacti`. The main-ZIP launcher detects a unique installation at these standard paths when `--cacti-root` is omitted. Release ZIPs include the prepared manifest and use the same installation process without rebuilding it.
 
 The installer verifies every payload hash, backs up the existing plugin, retains local configuration/uploads, installs all bundled dependencies and native components, enables the Cacti plugin, configures Syslog before unrelated collectors, and provisions the root-owned package runner and its timer. Subsequent Verify media, Install, and receiver-port operations run from Cacti without operator shell commands. Copying PHP files cannot create or upgrade the system's privileged runner; this one-time administrator installation is required on each system.

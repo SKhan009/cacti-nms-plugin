@@ -14,7 +14,7 @@
     const reportViews = ['hosts', 'protocols', 'applications', 'conversations'];
     const reportPages = new Map([...reportViews, 'anomalies'].map(view => [view, {}]));
     const archivePages = new Map([['overview', 1], ['overuse', 1]]);
-    const refreshInterval = 30000;
+    const refreshInterval = window.icctRefreshMs;
     const graphPanel = document.querySelector('#view-graphs');
     let graphReport = null;
     let page = 1,
@@ -644,7 +644,7 @@
             query.set('size', requestedSize);
         }
         const request = new AbortController();
-        const deadline = setTimeout(() => request.abort(), 15000);
+        const deadline = setTimeout(() => request.abort(), refreshInterval);
         try {
             const response = await fetch('protocols/netflow/controllers/netflow.php?' + query, {
                 credentials: 'same-origin',

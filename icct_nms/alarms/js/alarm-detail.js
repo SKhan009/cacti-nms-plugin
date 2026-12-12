@@ -226,7 +226,7 @@
             'alarms/controllers/alarms.php?view=' +
                 encodeURIComponent(root.dataset.alarmKey) +
                 '&readings=1',
-            { credentials: 'same-origin' },
+            { credentials: 'same-origin', cache: 'no-store', signal: window.icctReadingSignal() },
         );
         if (
             response.redirected ||
@@ -297,5 +297,6 @@
         }
     });
     render();
-    setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    setInterval(refresh, window.icctRefreshMs);
 })();

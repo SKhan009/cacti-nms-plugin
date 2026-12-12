@@ -20,36 +20,15 @@ foreach (icct_nms_device_types() as $type) {
 }
 require_once __DIR__ . '/../discovery/services/onboarding_snapshot.php';
 $profile = icct_nms_onboarding_type((int) $id, $values) ?? $profile;
-$discovery = icct_nms_discovery_assignment($id);
 $ssh = db_fetch_row_prepared(
     'SELECT p.username FROM plugin_icct_nms_ssh_devices d JOIN plugin_icct_nms_ssh_presets p ON p.id=d.preset_id WHERE d.host_id=?',
     [$id],
 );
-$protocols = [];
-$snmpInformationEnabled = (int) $old['snmp_version'] > 0 && icct_backend_protocol_enabled($id, 'snmp');
-if ($snmpInformationEnabled) {
-    $protocols[] = 'SNMP';
-}
-foreach (['lldp' => 'LLDP', 'cdp' => 'CDP'] as $key => $label) {
-    if (
-        stripos((string) ($discovery['protocol'] ?? ''), $key) !== false &&
-        icct_backend_protocol_enabled($id, $key)
-    ) {
-        $protocols[] = $label;
-    }
-}
-if ($ssh && icct_backend_protocol_enabled($id, 'ssh')) {
-    $protocols[] = 'SSH';
-}
-if (icct_backend_serial_assignment($id) && icct_backend_protocol_enabled($id, 'serial')) {
-    $protocols[] = 'Serial';
-}
-if (icct_nms_netflow_assignment($id) && icct_backend_protocol_enabled($id, 'netflow')) {
-    $protocols[] = 'NetFlow / IPFIX';
-}
-if (icct_nms_ntp_assignment($id) && icct_backend_protocol_enabled($id, 'ntp')) {
-    $protocols[] = 'NTP';
-}
+require_once __DIR__ . '/../../shared/services/device_readings.php';
+$icctOverview = icct_nms_device_overview($old);
+$icctDisplaySettings = $icctOverview['settings'];
+$protocols = explode(', ', $icctDisplaySettings['Configured Protocols']);
+$snmpInformationEnabled = in_array('SNMP', $protocols, true);
 $diagnostics = is_realm_allowed(3) ? icct_backend_diag_selected_labels($id) : [];
 $paths = [
     'ping' => 'M3 12h4l3-7 4 14 3-7h4',
@@ -86,26 +65,20 @@ $display = static function ($value) {
 
             </h1>
             <span><?= icct_nms_h($values['hostname']) ?></span>
-            <?php if ($status !== 'Up'): ?>
-                <span class="device-view-status"><?= icct_nms_h($status) ?></span>
-            <?php endif; ?>
+            <span class="device-view-status" <?= $status === 'Up' ? 'hidden' : '' ?>><?= icct_nms_h($status) ?></span>
         </div>
         <dl class="device-view-metrics">
             <div>
                 <dt>Packet Loss</dt>
-                <dd><?= isset($old['cur_loss']) && is_numeric($old['cur_loss'])
-                    ? $display($old['cur_loss']) . '%'
-                    : '—' ?></dd>
+                <dd data-device-metric="loss"><?= $display($icctOverview['loss']) ?></dd>
             </div>
             <div>
-                <dt>Response Time</dt>
-                <dd><?= isset($old['cur_time']) && is_numeric($old['cur_time'])
-                    ? number_format((float) $old['cur_time'], 2) . ' ms'
-                    : '—' ?></dd>
+                <dt>Cacti Response Time</dt>
+                <dd data-device-metric="response"><?= $display($icctOverview['response']) ?></dd>
             </div>
             <div>
                 <dt>System Uptime</dt>
-                <dd><?= icct_nms_h(icct_nms_uptime($old['snmp_sysUpTimeInstance'] ?? 0)) ?></dd>
+                <dd data-device-metric="uptime"><?= $display($icctOverview['uptime']) ?></dd>
             </div>
         </dl>
         <div
@@ -260,7 +233,7 @@ $display = static function ($value) {
                     'Device Type/Model' => $values['device_type'],
                     'Serial Number' => $values['serial_number'],
                     'MAC Address' => $values['mac_address'],
-                    'Polling Interval (Sec)' => read_config_option('poller_interval'),
+
                     'Rack Placement' => $rackName
                                 ? (
                                     $rack
@@ -275,29 +248,12 @@ $display = static function ($value) {
                                 )
                                 : '',
                     'Firmware Version' => $meta['firmware_version'] ?? '',
-                    'Configured Protocols' => implode(', ', $protocols),
-                    'Discovery Protocol' => implode(
-                        ', ',
-                        array_map(
-                            static fn ($key) => [
-                                'lldp' => 'LLDP',
-                                'cdp' => 'CDP',
-                                'arp' => 'IP neighbours (IPv4/IPv6)',
-                                'fdb' => 'MAC/FDB',
-                            ][$key] ?? strtoupper($key),
-                            array_filter(explode(',', (string) ($discovery['protocol'] ?? ''))),
-                        ),
-                    ),
-                    'Default SNMP Version' =>
-                                [0 => 'None', 1 => 'SNMP v1', 2 => 'SNMP v2c', 3 => 'SNMP v3'][
-                                    (int) $old['snmp_version']
-                                ] ?? '',
                     'Last Maintenance Date' => $meta['last_maintenance_date'] ?? '',
-                ] as $label => $value
+                ] + $icctDisplaySettings as $label => $value
             ): ?>
                 <div>
                     <dt><?= icct_nms_h($label) ?></dt>
-                    <dd><?= $display($value) ?></dd>
+                    <dd<?php if (array_key_exists($label, $icctDisplaySettings)): ?> data-device-setting="<?= icct_nms_h($label) ?>"<?php endif; ?>><?= $display($value) ?></dd>
                 </div>
             <?php endforeach; ?>
         </dl>

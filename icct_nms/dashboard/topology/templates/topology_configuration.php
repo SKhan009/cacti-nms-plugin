@@ -14,6 +14,18 @@ $discoveredIdentity = static function ($name, $address) use ($discoveryValue) {
     echo '<span class="discovered-hostname">' . icct_nms_h($hostname) . '</span>';
     echo '<span class="discovered-address">' . icct_nms_h($address) . '</span>';
 };
+$connectionEndpoint = static function ($name, $port, $address = '') {
+    $name = trim((string) $name);
+    $address = trim((string) $address);
+    if ($name === '' || $name === 'Unknown') {
+        $name = $address !== '' ? $address : 'Not identified';
+    }
+    if ($address !== '' && strcasecmp($name, $address) !== 0) {
+        $name .= ' (' . $address . ')';
+    }
+    $port = trim((string) $port);
+    echo '<span>' . icct_nms_h($name) . '</span><br>' . icct_nms_h($port === '' ? 'Not specified' : $port);
+};
 $connectionFieldHelp = static function ($label, $text) { ?>
     <span
         class="field-info"
@@ -275,12 +287,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 <tbody>
                     <?php foreach ($links as $key => $link): ?>
                         <tr data-origin="Manual">
-                            <td><?= icct_nms_h(
-                                $byId[$link['source']]['description'] . ' / ' . ($link['source_port'] ?: 'Not specified'),
-                            ) ?></td>
-                            <td><?= icct_nms_h(
-                                $byId[$link['target']]['description'] . ' / ' . ($link['target_port'] ?: 'Not specified'),
-                            ) ?></td>
+                            <td><?php $connectionEndpoint($byId[$link['source']]['description'], $link['source_port']); ?></td>
+                            <td><?php $connectionEndpoint($byId[$link['target']]['description'], $link['target_port']); ?></td>
                             <td><?= icct_nms_h($profiles[$link['profile']]['name'] ?? 'Custom') ?></td>
                             <td>Manual</td>
                             <td>
@@ -299,7 +307,9 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                                         </a>
                                         <form
                                             method="post"
-                                            class="topology-inline-form">
+                                            class="topology-inline-form"
+                                            data-confirm-action="Remove connection"
+                                            data-confirm-text="<?= icct_nms_h('Remove the manual connection between ' . $byId[$link['source']]['description'] . ' (' . $link['source_port'] . ') and ' . $byId[$link['target']]['description'] . ' (' . $link['target_port'] . ')? Both devices will stay in inventory.') ?>">
                                             <?php icct_nms_token(); ?>
                                             <input
                                                 type="hidden"
@@ -325,10 +335,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         <tr
                             data-origin="Automatic"
                             data-reporter-id="<?= (int) $d['reporter_id'] ?>">
-                            <td><?= icct_nms_h($d['reporter'] . ' / ' . ($d['port'] ?: 'Not specified')) ?></td>
-                            <td><?= icct_nms_h($d['name'] . ' / ' . ($d['remote_port'] ?: 'Not specified')) ?><?php if ($d['address']): ?><div><?= icct_nms_h($d['address']) ?></div>
-                                <?php endif; ?>
-                            </td>
+                            <td><?php $connectionEndpoint($d['reporter'], $d['port']); ?></td>
+                            <td><?php $connectionEndpoint($d['name'], $d['remote_port'], $d['address']); ?></td>
                             <td><?= icct_nms_h($d['protocol']) ?><div><?= icct_nms_h($d['detail']) ?></div>
                             </td>
                             <td>Automatic</td>
@@ -345,10 +353,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                     <?php endforeach; ?>
                     <?php foreach ($connectionScanResults as $d): ?>
                         <tr data-origin="Automatic">
-                            <td><?= icct_nms_h($d['name'] . ' / Not reported') ?><?php if ($d['name'] !== $d['address']): ?><div><?= icct_nms_h($d['address']) ?></div>
-                                <?php endif; ?>
-                            </td>
-                            <td>Not identified</td>
+                            <td><?php $connectionEndpoint($d['name'], 'Not reported', $d['address']); ?></td>
+                            <td><?php $connectionEndpoint('', 'Not reported'); ?></td>
                             <td><?= icct_nms_h($d['method']) ?><div><?= icct_nms_h($d['detail']) ?></div>
                             </td>
                             <td>Automatic</td>
@@ -486,7 +492,10 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                                             href="<?= icct_nms_h(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)) ?>?tab=networks&amp;network_edit=<?= (int) $network['id'] ?>"
                                             aria-label="Configure" title="Configure"><?php $rowIcon('edit'); ?></a>
                                         <?php $discoveryBusy = $nativeBusy || ($job && in_array($job['state'], ['queued', 'running'], true)); ?>
-                                        <form method="post" class="topology-inline-form">
+                                        <form method="post" class="topology-inline-form"
+                                            data-confirm-action="<?= $discoveryBusy ? 'Cancel discovery' : 'Run discovery' ?>"
+                                            data-confirm-danger="<?= $discoveryBusy ? 'true' : 'false' ?>"
+                                            data-confirm-text="<?= icct_nms_h(($discoveryBusy ? 'Cancel discovery on ' : 'Run discovery on ') . $network['name'] . ' (' . $network['subnet_range'] . ')?') ?>">
                                             <?php icct_nms_token(); ?>
                                             <input type="hidden" name="action" value="<?= $discoveryBusy ? 'cancel_network' : 'run_network' ?>">
                                             <input type="hidden" name="network_id" value="<?= (int) $network['id'] ?>">
@@ -499,7 +508,9 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                                             <summary aria-label="Network actions" title="Network actions" aria-expanded="false">&#8942;</summary>
                                             <div class="row-menu-panel">
                                                 <?php foreach (['enable_network' => 'Enable', 'disable_network' => 'Disable'] as $networkAction => $networkLabel): ?>
-                                                    <form method="post">
+                                                    <form method="post" data-confirm-action="<?= $networkLabel ?> network"
+                                                        data-confirm-danger="<?= $networkAction === 'disable_network' ? 'true' : 'false' ?>"
+                                                        data-confirm-text="<?= icct_nms_h($networkLabel . ' discovery on ' . $network['name'] . ' (' . $network['subnet_range'] . ')?') ?>">
                                                         <?php icct_nms_token(); ?>
                                                         <input type="hidden" name="action" value="<?= $networkAction ?>">
                                                         <input type="hidden" name="network_id" value="<?= (int) $network['id'] ?>">

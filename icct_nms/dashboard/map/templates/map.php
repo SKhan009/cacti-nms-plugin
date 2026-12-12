@@ -22,11 +22,11 @@
                 <button type="button" class="button primary" id="dashboardConfigAdd" aria-label="Add Dashboard">Add</button>
             </div>
             <form id="dashboardRefreshSettings" class="dashboard-saved-heading">
-                <label>Dashboard refresh (seconds)
+                <label>Live refresh (seconds)
                     <input type="number" name="seconds" min="5" max="3600" required
                         value="<?= (int) $dashboardPreferences['refresh_seconds'] ?>">
                 </label>
-                <span>Updates all your dashboards. Device polling follows the collector schedule.</span>
+                <span>Applies to dashboards, device readings and alarms. Collectors and Syslog use their own schedules.</span>
                 <button class="button" type="submit">Save interval</button>
             </form>
             <p id="dashboardSavedMessage" role="status" aria-live="polite" hidden></p>

@@ -214,10 +214,11 @@
     async function refresh() {
         const response = await fetch('presets/controllers/rack_placement.php', {
             credentials: 'same-origin',
-            cache: 'no-store',
+            cache: 'no-store', signal: window.icctReadingSignal?.(),
         });
         const result = await response.json();
         if (!response.ok || !result.ok) throw Error(result.error || 'Unable to refresh racks.');
+        if (editing || busy) return;
         data = scopedData(result.data);
         savedData = structuredClone(data);
         render();
@@ -530,18 +531,23 @@
                 .catch(() => (message.textContent = 'Fullscreen is unavailable.'));
     });
     render();
-    setInterval(
-        () => {
-            if (!editing && !busy && !document.querySelector('#icct-panel-rack').hidden)
-                refresh().catch((error) => (message.textContent = error.message));
-        },
-        Math.max(
-            5,
-            Number(
-                dashboardSource
-                    ? JSON.parse(dashboardSource.textContent).preferences.refresh_seconds
-                    : 30,
-            ) || 30,
-        ) * 1000,
-    );
+    let refreshing = false;
+    async function refreshRack() {
+        if (refreshing || editing || busy || document.hidden || document.querySelector('#icct-panel-rack').hidden) return;
+        refreshing = true;
+        try {
+            await refresh();
+        } catch (error) {
+            message.textContent = error.message;
+        } finally {
+            refreshing = false;
+        }
+    }
+    let rackTimer = setInterval(refreshRack, window.icctRefreshMs);
+    document.addEventListener('icct:refresh-interval', () => {
+        clearInterval(rackTimer);
+        rackTimer = setInterval(refreshRack, window.icctRefreshMs);
+    });
+    document.addEventListener('visibilitychange', refreshRack);
+    document.addEventListener('icct:view-change', refreshRack);
 })();

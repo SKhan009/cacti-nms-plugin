@@ -71,16 +71,16 @@
     filter();
     let loading = false, lastMarkup;
     async function refresh() {
-        if (loading || root.hidden || document.hidden || root.contains(document.activeElement)) return;
+        if (loading || root.hidden || document.hidden || document.activeElement === search) return;
         const url = new URL(location.href);
         url.hash = '';
         url.searchParams.set('fragment', 'ports');
         loading = true;
         try {
-            const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+            const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: window.icctReadingSignal?.() });
             if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) return;
             const markup = await response.text();
-            if (markup === lastMarkup || root.hidden || root.contains(document.activeElement)) return;
+            if (markup === lastMarkup || root.hidden || document.activeElement === search) return;
             const next = new DOMParser().parseFromString(markup, 'text/html').querySelector('#view-ports');
             if (!next?.querySelector('#device-port-search')) return;
             const query = search.value;
@@ -108,8 +108,11 @@
             loading = false;
         }
     }
+    root.addEventListener('focusout', event => {
+        if (event.target === search) queueMicrotask(refresh);
+    });
     window.addEventListener('hashchange', refresh);
     document.addEventListener('visibilitychange', refresh);
-    setInterval(refresh, 30000);
+    setInterval(refresh, window.icctRefreshMs);
     refresh();
 })();
