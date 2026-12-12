@@ -91,6 +91,18 @@ class BundleSafety(unittest.TestCase):
                     self.assertIn('traps', str(commands[1][1]))
                     self.assertEqual(commands[1][-2:], [authorization, listener])
 
+    def test_multiple_trap_listeners(self):
+        with tempfile.TemporaryDirectory() as directory:
+            auth = Path(directory) / 'senders'
+            auth.write_text('authCommunity log test-only 127.0.0.1\n')
+            local = 'udp:127.0.0.1:162'
+            target = {'family': 'rhel'}
+            self.assertEqual(setup.validate_trap_settings(
+                auth, local + ',udp:192.0.2.1:162', target), auth.resolve())
+            for invalid in ('', local, 'udp:192.0.2.1:65536', 'udp:999.1.1.1:162', 'bad'):
+                with self.assertRaises(ValueError):
+                    setup.validate_trap_settings(auth, local + ',' + invalid, target)
+
     def test_no_packages_receiver_does_not_require_embedded_media(self):
         with patch.object(setup, 'run') as run:
             setup.receiver_services(Path('/cacti'), 'worker', 'worker', {'family': 'rhel'}, no_packages=True)

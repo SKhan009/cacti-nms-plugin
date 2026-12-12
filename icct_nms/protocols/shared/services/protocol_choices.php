@@ -6,6 +6,7 @@ function icct_nms_protocol_choices(): array
     'cdp' => 'CDP (Cisco Discovery Protocol)',
     'lldp' => 'LLDP (Link Layer Discovery Protocol)',
     'snmp' => 'SNMP',
+    'snmp_notifications' => 'SNMP Traps',
     'ssh' => 'SSH',
     'serial' => 'Serial Communication',
     'syslog' => 'Syslog',

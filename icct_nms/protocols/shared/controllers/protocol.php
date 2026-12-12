@@ -91,6 +91,10 @@ try {
                     $_SESSION['icct_nms_notice'] = 'Device ' . $id . ' data queries re-indexed.';
                     icct_nms_redirect('inventory/controllers/inventory.php');
                     break;
+                case 'trap_sender':
+                    icct_backend_require_protocol_write($id, 'trap_sender', $_POST);
+                    icct_nms_save_trap_sender($id, $_POST);
+                    break;
                 case 'snmp':
                     if (!icct_backend_protocol_enabled($id, 'snmp')) {
                         throw new RuntimeException(
@@ -156,6 +160,7 @@ try {
             icct_nms_configuration_record($id, (string) ($_POST['action'] ?? 'Protocol saved'));
             $deviceName = '“' . $host['description'] . '”';
             $settingNames = [
+                'trap_sender' => 'SNMP Traps',
                 'snmp' => 'SNMP',
                 'ssh' => 'SSH',
                 'serial' => 'Serial communication',
@@ -225,6 +230,7 @@ try {
             'cdp',
             'lldp',
             'snmp',
+            'snmp_notifications',
             'ssh',
             'serial',
             'syslog',
@@ -236,6 +242,7 @@ try {
             array_intersect($allowedProtocols, (array) ($_POST['draft_protocols'] ?? [])),
         );
         $failedProtocol = (string) ($_POST['action'] ?? '');
+        if ($failedProtocol === 'trap_sender') $failedProtocol = 'snmp_notifications';
         if ($failedProtocol === 'discovery') {
             $failedProtocol = (string) ($_POST['discovery_protocol'] ?? '');
         }

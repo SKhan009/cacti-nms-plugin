@@ -75,7 +75,7 @@ foreach ([10, 60, 300] as $cadence) {
     $GLOBALS['testCadence'] = $cadence;
     foreach (['lldp', 'cdp', 'snmp_discovery'] as $section) {
         foreach ([null, 61, 3600, []] as $oldInterval) {
-            $input = ['refresh_seconds' => 30];
+            $input = $oldInterval === null ? [] : ['refresh_seconds' => 120];
             if ($oldInterval !== null) $input['interval_seconds'] = $oldInterval;
             checkState(icct_nms_protocol_preset_validate($section, $input) ===
                 (['interval_seconds' => $cadence, 'refresh_seconds' => 30] + ($section === 'snmp_discovery' ? [] : ['enabled' => 1])),
@@ -98,7 +98,7 @@ $meta['protocol_defaults'] = '{"cdp":{"enabled":1},"lldp":{"enabled":1}}';
 checkState(icct_backend_nd_host_methods(['host_id'=>7, 'protocol'=>'cdp,lldp']) === ['cdp','lldp'], 'Reactivated discovery did not resume');
 echo "PASS: Automatic discovery status saves without timings and controls background collection.\n";
 
-foreach (['snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'] as $protocol) {
+foreach (['snmp', 'snmp_notifications', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'] as $protocol) {
     icct_nms_save_protocol_preset(['preset_protocol'=>$protocol, 'preset_switch_only'=>'1', 'enabled'=>'0']);
     $meta['protocol_default_disabled_' . $protocol] = '1';
     checkState(!icct_backend_protocol_enabled(0, $protocol), 'Inactive preset did not reach new device state');

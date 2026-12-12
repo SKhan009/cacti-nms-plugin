@@ -522,8 +522,6 @@
         const active = changed.filter(
             (f) =>
                 f === basic ||
-                // Notification reception has its own enable control, independent of SNMP polling.
-                f.elements.action?.value === 'trap_sender' ||
                 !f.closest('.protocol-item') ||
                 f.closest('.protocol-item').querySelector('.protocol-enable input')?.checked,
         );

@@ -26,12 +26,13 @@ function icct_backend_protocol_state_write($id, $protocol, $enabled)
 function icct_backend_require_protocol_write($id, string $action, array $input): void
 {
     $protocol = match ($action) {
+        'trap_sender' => 'snmp_notifications',
         'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp' => $action,
         'discovery' => $input['discovery_protocol'] ?? 'snmp',
         default => null,
     };
     if ($protocol === null) return;
-    if (!is_string($protocol) || !in_array($protocol, ['snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'cdp', 'lldp'], true)) {
+    if (!is_string($protocol) || !in_array($protocol, ['snmp_notifications', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'cdp', 'lldp'], true)) {
         throw new InvalidArgumentException('Unsupported protocol.');
     }
     if (!icct_backend_protocol_enabled($id, $protocol) &&

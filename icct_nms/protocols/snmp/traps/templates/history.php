@@ -25,7 +25,16 @@ if ($trapPage > $trapPages) {
     $trapEvents = $readTraps($trapPage);
 }
 $trapUrl = 'inventory/controllers/device.php?' . http_build_query(['id' => (int) $id, 'view' => 1]);
-$trapSender = icct_nms_trap_sender($id);
+$trapSender = icct_backend_protocol_enabled($id, 'snmp_notifications') ? icct_nms_trap_sender($id) : '';
+$trapNames = [];
+if ($trapEvents) {
+    require_once __DIR__ . '/../../mibs/services/mib_repository_service.php';
+    try {
+        $trapNames = icct_mib_notification_index();
+    } catch (RuntimeException | JsonException $error) {
+        cacti_log('ICCT NMS: Unable to load MIB notification names. ' . $error->getMessage(), false, 'ICCT NMS');
+    }
+}
 $trapCollector = (int) ($old['poller_id'] ?? 0);
 $trapWorkerStatus = $trapSender !== '' ? icct_nms_trap_worker_status($trapCollector) : '';
 ?>
@@ -37,7 +46,7 @@ $trapWorkerStatus = $trapSender !== '' ? icct_nms_trap_worker_status($trapCollec
             href="<?= icct_nms_h($trapUrl . '&' . http_build_query($trapParams + ['trap_page' => $trapPage]) . '#view-traps') ?>">Refresh</a>
     </div>
     <?php if ($trapSender === ''): ?>
-        <p role="status">Trap collection is disabled for this device. Set its sender IP in Edit Device → Protocol Config → SNMP notifications.</p>
+        <p role="status">Trap collection is disabled for this device. Enable collection under Edit Device → Protocol Config → SNMP Traps.</p>
     <?php else: ?>
         <?php if ($trapWorkerStatus === 'unavailable'): ?>
             <p class="site-error" role="status">The trap worker is not reporting on this device’s collector. On RHEL, check <code>icct-nms-trap-receiver.service</code> and <code>icct-nms-trap-worker.service</code>.</p>
@@ -93,6 +102,9 @@ $trapWorkerStatus = $trapSender !== '' ? icct_nms_trap_worker_status($trapCollec
                     <span>
                         <small>Event</small>
                         <strong><?= icct_nms_h($explanation['title']) ?></strong>
+                        <?php if (isset($trapNames[$trapOid])): ?>
+                            <small><?= icct_nms_h($trapNames[$trapOid]) ?></small>
+                        <?php endif; ?>
                         <small><?= icct_nms_h($trapOid) ?></small>
                     </span>
                     <span><small>Source IP</small><?= icct_nms_h($trapEvent['source_ip']) ?></span>

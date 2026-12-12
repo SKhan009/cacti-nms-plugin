@@ -213,12 +213,13 @@ const initialValues = new Map(protocolForms.map(form => [form, formSnapshot(form
 // A disabled protocol remains configured; removing it drops it from the preset.
 for (const section of protocolSections) {
     const key = section.id.slice('protocol-'.length);
-    section.querySelector('.delete-protocol').setAttribute('aria-label', 'Remove ' + key.toUpperCase());
+    const protocolLabel = key === 'snmp_notifications' ? 'SNMP Traps' : key.toUpperCase();
+    section.querySelector('.delete-protocol').setAttribute('aria-label', 'Remove ' + protocolLabel);
     const toggle = document.createElement('input');
     toggle.type = 'checkbox';
     toggle.className = 'type-protocol-switch';
     toggle.setAttribute('role', 'switch');
-    toggle.setAttribute('aria-label', 'Enable ' + key.toUpperCase());
+    toggle.setAttribute('aria-label', 'Enable ' + protocolLabel);
     toggle.checked = true;
     toggle.addEventListener('click', event => event.stopPropagation());
     toggle.addEventListener('change', () => {

@@ -255,6 +255,8 @@ function icct_nms_remove_protocol($id, $host, $input)
             );
         case 'netflow':
             return icct_nms_netflow_remove($id);
+        case 'snmp_notifications':
+            return icct_nms_save_trap_sender($id, []);
         case 'syslog':
             return icct_nms_syslog_remove($id);
         case 'serial':
@@ -281,7 +283,7 @@ function icct_nms_toggle_protocol($id, $host, $input)
     if (
         !in_array(
             $protocol,
-            ['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'],
+            ['cdp', 'lldp', 'snmp', 'snmp_notifications', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'],
             true,
         ) ||
         !in_array($input['enabled'] ?? '', ['0', '1'], true)

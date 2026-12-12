@@ -10,18 +10,10 @@ $trapChoices = [
 ];
 $repositoryTraps = [];
 require_once __DIR__ . '/../../protocols/snmp/mibs/services/mib_repository_service.php';
-foreach (icct_mib_list() as $bundle) {
-    if (empty($bundle['object_parts'])) {
-        continue;
-    }
-    foreach (icct_mib_objects($bundle) as $object) {
-        if (in_array($object['kind'], ['NOTIFICATION-TYPE', 'TRAP-TYPE'], true) && $object['base_oid'] !== '') {
-            $oid = ltrim($object['base_oid'], '.');
-            if (!isset($trapChoices[$oid])) {
-                $trapChoices[$oid] = $object['symbol'];
-                $repositoryTraps[$oid] = true;
-            }
-        }
+foreach (icct_mib_notification_index() as $oid => $symbol) {
+    if (!isset($trapChoices[$oid])) {
+        $trapChoices[$oid] = $symbol;
+        $repositoryTraps[$oid] = true;
     }
 }
 $trapPayloadChoices = [];

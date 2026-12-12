@@ -26,6 +26,7 @@ $protocolPresetHelp = static function (string $key, string $label) use ($presetM
                         'Preset version, port, timeouts, retries and security options. When adding a device, '
         . 'enter its community or SNMPv3 credentials; changes apply only to that device.'
                     ),
+        'snmp_notifications' => 'Receive traps and informs from the device IP independently of SNMP polling. Authorize the sender on its collector.',
         'ssh' =>
                     (
                         'Preset port, authentication method, username and connection settings. When adding a '
@@ -129,14 +130,14 @@ $protocolPresetHelp = static function (string $key, string $label) use ($presetM
 require_once __DIR__ . '/../../../inventory/discovery/services/onboarding_snapshot.php';
 $removedProtocols = $presetMode ? [] : icct_nms_removed_protocols((int) $id);
 $protocolStates = [];
-foreach (['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as $key) {
+foreach (['cdp', 'lldp', 'snmp', 'snmp_notifications', 'ssh', 'serial', 'syslog', 'netflow', 'ntp'] as $key) {
     $protocolStates[$key] = icct_backend_protocol_enabled($id, $key);
     // Disabled assignments must remain reachable so they can be re-enabled.
     if (!$presetMode && !$protocolStates[$key] && !in_array($key, $removedProtocols, true)) $protocolDraft[] = $key;
 } ?>
 <?php if ($presetMode && empty($typeProtocolEditor)): ?>
     <?php $presetSwitchStates = [];
-    foreach (['snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'] as $presetSwitchProtocol) {
+    foreach (['snmp', 'snmp_notifications', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'] as $presetSwitchProtocol) {
         $presetSwitchStates[$presetSwitchProtocol] = (string) db_fetch_cell_prepared(
             'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
             ['protocol_default_disabled_' . $presetSwitchProtocol]
@@ -330,14 +331,16 @@ foreach (
 endforeach;
 ?>
         <?php
-        $showSnmpNotifications = $presetMode || !empty($wizard);
-        $trapSender = !$presetMode && $showSnmpNotifications && $id ? icct_nms_trap_sender($id) : '';
+        $trapBinding = !$presetMode && $id ? db_fetch_row_prepared(
+            'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['trap_sender_' . (int) $id]
+        ) : [];
+        $trapSender = $trapBinding['meta_value'] ?? '';
         ?>
         <details
             class="protocol-item"
             id="protocol-snmp"
             data-saved="<?= (int) $host['snmp_version'] > 0 ? '1' : '0' ?>"
-            <?= (int) $host['snmp_version'] > 0 || $trapSender !== '' || in_array('snmp', $protocolDraft, true) ? '' : 'hidden' ?>
+            <?= (int) $host['snmp_version'] > 0 || in_array('snmp', $protocolDraft, true) ? '' : 'hidden' ?>
             <?= $failedProtocol === 'snmp' ? 'open' : '' ?>>
             <summary>
                 <span
@@ -356,9 +359,7 @@ endforeach;
                 </button>
             </summary>
             <div class="protocol-content">
-                <?php if ($showSnmpNotifications): ?>
-                    <h3>SNMP polling</h3>
-                <?php endif; ?>
+
                 <?php if (!empty($typeProtocolEditor)): ?>
                     <?php require __DIR__ . '/../../../presets/templates/type_snmp_preset.php'; ?>
                 <?php else: ?>
@@ -383,64 +384,32 @@ $readonly = false; ?>
                         <button class="button primary">Save</button>
                     </div>
                 </form>
-                <?php $snmpDiscoveryDefaults = ($presetMode ? $protocolPresets : icct_nms_protocol_presets())['snmp_discovery'] ?? []; ?>
-                <form
-                    method="post"
-                    id="snmp-discovery-policy">
-                    <?php icct_nms_token(); ?>
-                    <input
-                        type="hidden"
-                        name="action"
-                        value="<?= $presetMode ? 'save_protocol_defaults' : 'discovery' ?>">
-                    <?php if ($presetMode): ?>
-                        <input type="hidden" name="preset_protocol" value="snmp_discovery">
-                    <?php else: ?>
+                <?php if (!$presetMode): ?>
+                    <form method="post" id="snmp-discovery-policy">
+                        <?php icct_nms_token(); ?>
+                        <input type="hidden" name="action" value="discovery">
                         <input type="hidden" name="discovery_policy" value="1">
-                    <?php endif; ?>
-                    <h3><?= $presetMode ? 'SNMP discovery timing defaults' : 'Network Discovery' ?></h3>
-                    <div class="protocol-grid cols-3">
-                        <?php foreach (
-                            [
-                                'interval_seconds' => 'Collection Interval (Sec)',
-                                'refresh_seconds' => 'Display Refresh (Seconds)',
-                            ] as $key => $label
-                        ) {
-                            icct_nms_input(
-                                $label,
-                                $key,
-                                $key === 'interval_seconds' ? max(1, (int) read_config_option('poller_interval')) : (($presetMode ? null : $discovery[$key] ?? null) ??
-                                    $snmpDiscoveryDefaults[$key] ??
-                                    [
-                                        'interval_seconds' => 300,
-                                        'refresh_seconds' => 30,
-                                    ][$key]),
-                                'number',
-                                ($key === 'interval_seconds' ? 'readonly ' : '') . 'required min="' .
-                                    [
-                                        'interval_seconds' => 1,
-                                        'refresh_seconds' => 10,
-                                    ][$key] .
-                                    '" max="' .
-                                    [
-                                        'interval_seconds' => 86400,
-                                        'refresh_seconds' => 300,
-                                    ][$key] .
-                                    '"',
-                            );
-                        } ?>
-                    </div>
-                    <?php if (!$presetMode): ?>
                         <?php require __DIR__ . '/discovery_observations.php'; ?>
-                    <?php endif; ?>
-                    <div class="protocol-actions">
-                        <button class="button primary">Save</button>
-                    </div>
-                </form>
+                        <div class="protocol-actions">
+                            <button class="button primary">Save</button>
+                        </div>
+                    </form>
+                <?php endif; ?>
                 <?php endif; ?>
             </div>
-            <?php if ($showSnmpNotifications): ?>
-                <?php require __DIR__ . '/../../snmp/traps/templates/settings.php'; ?>
-            <?php endif; ?>
+        </details>
+        <details class="protocol-item" id="protocol-snmp_notifications"
+            data-saved="<?= $trapBinding ? '1' : '0' ?>"
+            <?= $trapBinding || in_array('snmp_notifications', $protocolDraft, true) ? '' : 'hidden' ?>
+            <?= $failedProtocol === 'snmp_notifications' ? 'open' : '' ?>>
+            <summary>
+                <span class="accordion-chevron" aria-hidden="true"></span>
+                <span>SNMP Traps <?php $protocolPresetHelp('snmp_notifications', 'SNMP Traps'); ?></span>
+                <button type="button" class="delete-protocol" aria-label="Remove SNMP Traps">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M9 6V3h6v3M7 6l1 15h8l1-15M10 10v7M14 10v7" /></svg>
+                </button>
+            </summary>
+            <?php require __DIR__ . '/../../snmp/traps/templates/settings.php'; ?>
         </details>
         <?php require __DIR__ . '/../../ssh/templates/settings.php'; ?>
         <details

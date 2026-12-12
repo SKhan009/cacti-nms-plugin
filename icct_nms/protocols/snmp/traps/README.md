@@ -8,7 +8,9 @@ For a receiver restricted to the local VM, run:
 sudo bash protocols/snmp/traps/rhel/install_traps_rhel.sh /var/www/html/cacti /path/to/receiver-authorizations.conf udp:127.0.0.1:162
 ```
 
-For network devices, select the collector's interface IP, authorize the intended senders, and allow that UDP port from those devices in the local firewall. Use the same port in the sender configuration. A binding is scoped to the assigned Cacti collector. The receiver's observed UDP source must match the IP in **Inventory → Edit Device → Protocol Config → SNMP Traps**. Ambiguous sender IPs are rejected.
+For network devices, select the collector's interface IP, authorize the intended senders, and allow that UDP port from those devices in the local firewall. To keep local delivery, pass both addresses as one argument, e.g. `udp:127.0.0.1:162,udp:192.0.2.10:162` (replace the example interface IP). The installer saves the list for upgrades and generates a private Net-SNMP configuration under `/etc/snmp/icct-nms-traps`. SNMPTT is optional. The worker parses Net-SNMP notifications directly.
+
+Use the same destination port in the sender configuration. A binding is scoped to the assigned Cacti collector. Enable **Collect SNMP notifications** on the device. Its numeric address must match the observed UDP source. Ambiguous sender IPs are rejected. If NAT rewrites several senders to the same IP, use a routed or bridged collector interface that preserves their addresses.
 
 In **FCAPS → Fault**, save a **Syslog** or **SNMP Traps** rule for messages that should raise an alarm. A rule matches all fields that are filled in. For a cross-source incident, use the same name, severity and incident group on both rules. Include the port in both match conditions and in the group when the incident is port-specific. The first enabled matching rule wins.
 

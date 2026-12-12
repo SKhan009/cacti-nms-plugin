@@ -150,6 +150,14 @@ function icct_nms_device_types()
     }
     foreach ($types as &$type) {
         $type['shape'] = icct_nms_type_shape($type);
+        // Promote previously enabled nested trap settings without enabling polling.
+        if (!empty($type['protocol_settings']['snmp_notifications']['trap_enabled']) &&
+            !in_array('snmp_notifications', $type['configured_protocols'] ?? $type['protocols'] ?? [], true)) {
+            $type['protocols'] ??= !empty($type['snmp_id']) ? ['snmp'] : [];
+            $type['configured_protocols'] ??= $type['protocols'];
+            $type['configured_protocols'][] = 'snmp_notifications';
+            $type['protocols'][] = 'snmp_notifications';
+        }
         foreach (['protocols', 'configured_protocols'] as $field) {
             if (isset($type[$field])) {
                 $type[$field] = array_values(array_diff($type[$field], ['cdp', 'lldp']));
@@ -461,7 +469,6 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
             }
             $sections = array_diff($protocols, ['snmp']);
             if (in_array('snmp', $protocols, true)) {
-                $sections[] = 'snmp_notifications';
                 $sections[] = 'snmp_discovery';
             }
             $protocolSettings = array_intersect_key($old['protocol_settings'] ?? [], array_flip($sections));

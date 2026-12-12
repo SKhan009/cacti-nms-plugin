@@ -1192,7 +1192,7 @@ if (presetStatesNode) {
         checkbox.type = 'checkbox';
         checkbox.className = 'switch-input';
         checkbox.setAttribute('role', 'switch');
-        checkbox.setAttribute('aria-label', `Enable ${protocol.toUpperCase()} protocol`);
+        checkbox.setAttribute('aria-label', `Enable ${protocol === 'snmp_notifications' ? 'SNMP Traps' : protocol.toUpperCase()} protocol`);
         checkbox.checked = enabled;
         const track = document.createElement('span');
         track.className = 'switch-track';
@@ -1232,8 +1232,8 @@ if (protocolStatesNode) {
         checkbox.setAttribute('role', 'switch');
         const newDiscovery = ['cdp', 'lldp'].includes(protocol) && section.dataset.saved !== '1' && !document.querySelector('#device-wizard');
         checkbox.checked = newDiscovery ? false : enabled;
-        checkbox.setAttribute('aria-label', `Enable ${protocol.toUpperCase()} protocol`);
-        checkbox.dataset.tooltip = `Enable or disable ${protocol.toUpperCase()} for this device`;
+        checkbox.setAttribute('aria-label', `Enable ${protocol === 'snmp_notifications' ? 'SNMP Traps' : protocol.toUpperCase()} protocol`);
+        checkbox.dataset.tooltip = `Enable or disable ${protocol === 'snmp_notifications' ? 'SNMP Traps' : protocol.toUpperCase()} for this device`;
         const track = document.createElement('span');
         track.className = 'switch-track';
         track.setAttribute('aria-hidden', 'true');
@@ -1625,7 +1625,7 @@ if (protocolDefaultData) {
     const copyDefaults = (protocol, switching = false) => {
         // NTP is loaded from its saved assignment/type snapshot or explicit named picker.
         // The legacy default copier must not overwrite those values on page load.
-        if (protocol === 'ntp') return;
+        if (protocol === 'ntp' || protocol === 'snmp_notifications') return;
         const section = sectionFor(protocol);
         const form = formFor(protocol);
         if (!form || (!switching && copied.has(protocol)) || !defaults[protocol]) return;

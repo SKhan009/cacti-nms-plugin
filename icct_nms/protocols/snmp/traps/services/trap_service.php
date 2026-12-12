@@ -154,6 +154,12 @@ function icct_nms_save_trap_sender($id, $input)
     icct_backend_require_management(3);
     icct_backend_require_device_access($id);
     $key = 'trap_sender_' . (int) $id;
+    if (($input['action'] ?? '') === 'trap_sender' && ($input['trap_enabled'] ?? '') === '0') {
+        icct_backend_category_execute(
+            'REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())', [$key, '']
+        );
+        return;
+    }
     if (empty($input['trap_enabled'])) {
         icct_backend_category_execute('DELETE FROM plugin_icct_nms_meta WHERE meta_key=?', [$key]);
         return;
@@ -253,7 +259,8 @@ function icct_nms_trap_bound_hosts($collector, $source)
 {
     return db_fetch_assoc_prepared(
         "SELECT h.id FROM host h JOIN plugin_icct_nms_meta m ON m.meta_key=CONCAT('trap_sender_',h.id) " .
-            "WHERE h.deleted='' AND h.disabled='' AND h.poller_id=? AND INET6_ATON(h.hostname)=INET6_ATON(?)",
+            "WHERE m.meta_value<>'' AND h.deleted='' AND h.disabled='' AND h.poller_id=? AND INET6_ATON(h.hostname)=INET6_ATON(?) " .
+            "AND NOT EXISTS (SELECT 1 FROM plugin_icct_nms_meta d WHERE d.meta_key=CONCAT('protocol_disabled_snmp_notifications_',h.id) AND d.meta_value='1')",
         [(int) $collector, $source],
     );
 }

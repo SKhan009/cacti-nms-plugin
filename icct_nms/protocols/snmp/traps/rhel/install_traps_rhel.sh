@@ -13,8 +13,9 @@ fi
 cacti_root=$(realpath "$1")
 authorization=$(realpath "$2")
 listener=$3
+endpoint='udp:[0-9.]+:[0-9]+|udp6:\[[0-9a-fA-F:]+\]:[0-9]+'
 if [[ ! $cacti_root =~ ^/[a-zA-Z0-9_/.-]+$ ||
-    ( ! $listener =~ ^udp:[0-9.]+:[0-9]+$ && ! $listener =~ ^udp6:\[[0-9a-fA-F:]+\]:[0-9]+$ ) ||
+    ! $listener =~ ^($endpoint)(,($endpoint))*$ ||
     ! -r "$authorization" ||
     ! -x "$trap_binary" ||
     ! -x "$php_binary" ||
@@ -31,10 +32,16 @@ web_user=${ICCT_WEB_USER:-${WEB_USER:-apache}}
 web_group=${ICCT_WEB_GROUP:-$(id -gn "$web_user")}
 install -d -m 0750 -o root -g "$web_group" /var/log/icct-nms
 install -d -m 0700 /etc/icct-nms/traps
+# The web configuration tree may be labeled httpd_sys_content_t on RHEL.
+# Keep the daemon's generated file under the Net-SNMP configuration tree.
+receiver_dir=/etc/snmp/icct-nms-traps
+install -d -m 0700 -o root -g root "$receiver_dir"
 saved_auth=/etc/icct-nms/traps/authorized-senders
 if [[ "$authorization" != "$saved_auth" ]]; then
     install -m 0600 "$authorization" "$saved_auth"
 fi
+config_tmp=$(mktemp "$receiver_dir/.snmptrapd.XXXXXXXX")
+trap 'rm -f "$config_tmp"' EXIT
 {
     cat "$saved_auth"
     printf '\n'
@@ -43,19 +50,20 @@ fi
 format1 ICCT-TRAP-V1 %t %b\t%N\t%w\t%q\t%a\t%V\t%v\n
 format2 ICCT-TRAP %t %b\t%V\t%v\n
 FORMAT
-} > /etc/icct-nms/traps/snmptrapd.conf
-chmod 0600 /etc/icct-nms/traps/snmptrapd.conf
+} > "$config_tmp"
+mv -f "$config_tmp" "$receiver_dir/snmptrapd.conf"
 if [[ ! -e /var/log/icct-nms/traps.log ]]; then
     install -m 0640 -o root -g "$web_group" /dev/null /var/log/icct-nms/traps.log
 fi
 cat > /etc/systemd/system/icct-nms-trap-receiver.service <<EOF
 [Unit]
 Description=ICCT NMS SNMP notification receiver
-After=network.target
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Environment=MIBS=
-Environment=SNMPCONFPATH=/etc/icct-nms/traps
+Environment=SNMPCONFPATH=$receiver_dir
 StateDirectory=icct-nms-traps
 Environment=SNMP_PERSISTENT_DIR=/var/lib/icct-nms-traps
 # ICCT NMS reads the spool directly, so the receiver does not need AgentX registration.
@@ -106,10 +114,22 @@ EOF
 printf '%s\n' "$listener" > /etc/icct-nms/traps/listener
 chmod 0600 /etc/icct-nms/traps/listener
 if command -v restorecon >/dev/null 2>&1; then
-    restorecon -RF /etc/logrotate.d/icct-nms-traps /etc/icct-nms/traps /var/log/icct-nms /etc/systemd/system/icct-nms-trap-{receiver,worker}.service
+    restorecon -RF "$receiver_dir" /etc/logrotate.d/icct-nms-traps /etc/icct-nms/traps /var/log/icct-nms /etc/systemd/system/icct-nms-trap-{receiver,worker}.service
 fi
 systemd-analyze verify /etc/systemd/system/icct-nms-trap-{receiver,worker}.service
 systemctl daemon-reload
 systemctl enable icct-nms-trap-{receiver,worker}.service
+start_offset=$(stat -c %s /var/log/icct-nms/traps.log)
 systemctl restart icct-nms-trap-receiver.service icct-nms-trap-worker.service
+# snmptrapd can stay active even when it rejects every notification.
+for attempt in {1..20}; do
+    if tail -c "+$((start_offset + 1))" /var/log/icct-nms/traps.log | grep -F 'NET-SNMP version' | grep -v 'Stopped' >/dev/null; then
+        break
+    fi
+    sleep 0.1
+done
+if tail -c "+$((start_offset + 1))" /var/log/icct-nms/traps.log | grep -i '^Warning: no access control information configured' >/dev/null; then
+    echo "Trap receiver could not load sender authorization. Check $receiver_dir/snmptrapd.conf and its SELinux context." >&2
+    exit 1
+fi
 systemctl is-active icct-nms-trap-receiver.service icct-nms-trap-worker.service

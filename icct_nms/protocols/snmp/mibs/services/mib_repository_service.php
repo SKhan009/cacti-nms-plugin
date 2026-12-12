@@ -301,6 +301,23 @@ function icct_mib_parse_upload($upload, $allowUnresolved = false, $progress = nu
     ];
 }
 
+/** Use the same notification names in the rule picker and received trap history. */
+function icct_mib_notification_index(): array
+{
+    static $index = null;
+    if ($index !== null) return $index;
+    $names = [];
+    foreach (icct_mib_list() as $bundle) {
+        if (empty($bundle['object_parts'])) continue;
+        foreach (icct_mib_objects($bundle) as $object) {
+            if (!in_array($object['kind'], ['NOTIFICATION-TYPE', 'TRAP-TYPE'], true)) continue;
+            $oid = ltrim($object['base_oid'], '.');
+            if ($oid !== '') $names[$oid] ??= $object['symbol'];
+        }
+    }
+    return $index = $names;
+}
+
 function icct_mib_list()
 {
     $rows = db_fetch_assoc(

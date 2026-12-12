@@ -77,7 +77,8 @@ function icct_nms_onboarding_stage_saved(int $id, string $action, array $input):
 {
     $protocol = $action === 'remove_protocol' || $action === 'toggle_protocol' ? ($input['protocol'] ?? '')
         : ($action === 'discovery' ? ($input['discovery_protocol'] ?? '') : $action);
-    $supported = ['snmp','ssh','serial','syslog','netflow','ntp','cdp','lldp','diagnostics'];
+    if ($protocol === 'trap_sender') $protocol = 'snmp_notifications';
+    $supported = ['snmp_notifications','snmp','ssh','serial','syslog','netflow','ntp','cdp','lldp','diagnostics'];
     if (!in_array($protocol, $supported, true)) return;
     $removed = icct_nms_removed_protocols($id);
     $removed = array_values(array_diff($removed, [$protocol]));

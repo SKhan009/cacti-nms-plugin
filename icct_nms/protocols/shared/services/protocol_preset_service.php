@@ -206,8 +206,11 @@ function icct_nms_protocol_preset_validate($protocol, $input, array $previous = 
     if ($protocol === 'snmp_notifications') {
         $input['trap_source_mode'] = 'device';
     }
-    if (in_array($protocol, ['cdp', 'lldp'], true)) {
+    if (in_array($protocol, ['cdp', 'lldp', 'snmp_discovery'], true)) {
+        // Compatibility field for stored discovery presets. No separate display timer.
         $input['refresh_seconds'] = 30;
+    }
+    if (in_array($protocol, ['cdp', 'lldp'], true)) {
         $input['enabled'] ??= '1';
         if (!in_array($input['enabled'], [0, 1, '0', '1'], true)) {
             throw new InvalidArgumentException('Choose Active or Inactive.');
@@ -336,7 +339,7 @@ function icct_nms_save_protocol_preset($input)
     }
     if (($input['preset_switch_only'] ?? '') === '1') {
         icct_backend_require_management(3);
-        if (!in_array($protocol, ['snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'], true) ||
+        if (!in_array($protocol, ['snmp', 'snmp_notifications', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'], true) ||
             !in_array($input['enabled'] ?? null, ['0', '1'], true)) {
             throw new InvalidArgumentException('Invalid protocol preset state.');
         }

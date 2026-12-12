@@ -144,7 +144,10 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
                 $done[$protocol] = true;
                 continue;
             }
-            if ($protocol === 'syslog') {
+            if ($protocol === 'snmp_notifications') {
+                $sender = !empty($settings['trap_enabled']) ? icct_nms_syslog_ip($host['hostname']) : '';
+                icct_nms_onboarding_insert_meta('trap_sender_' . $id, $sender);
+            } elseif ($protocol === 'syslog') {
                 icct_nms_syslog_link_discovered($id, $host['hostname'], $settings);
             } elseif ($protocol === 'netflow' && !icct_nms_netflow_assignment($id)) {
                 icct_nms_netflow_store_assignment($id, $host, [], $settings);

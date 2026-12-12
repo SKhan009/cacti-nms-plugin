@@ -127,8 +127,8 @@ try {
                 throw new InvalidArgumentException('Unknown wizard save action.');
         }
     }
-    if ($action === 'syslog' || (in_array($action, ['toggle_protocol', 'remove_protocol'], true)
-            && ($_POST['protocol'] ?? '') === 'syslog')) {
+    if (in_array($action, ['syslog', 'trap_sender'], true) || (in_array($action, ['toggle_protocol', 'remove_protocol'], true)
+            && in_array($_POST['protocol'] ?? '', ['syslog', 'snmp_notifications'], true))) {
         icct_nms_onboarding_stage_saved((int) $id, $action, $_POST);
     }
     icct_nms_protocol_record_overrides($id, $action, $_POST);

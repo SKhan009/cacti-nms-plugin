@@ -558,13 +558,19 @@ def receiver_services(root, user, group, target, authorization=None, listener=No
 def validate_trap_settings(authorization, listener, target):
     if target["family"] not in ("rhel", "debian") or not authorization or not listener:
         raise ValueError("Trap setup requires both --trap-auth-file and --trap-listener.")
-    address = re.fullmatch(r"udp:([0-9.]+):([0-9]+)", listener)
-    family = 4
-    if not address:
-        address = re.fullmatch(r"udp6:\[([0-9a-fA-F:]+)\]:([0-9]+)", listener)
-        family = 6
-    if not address or ipaddress.ip_address(address[1]).version != family or not 1 <= int(address[2]) <= 65535:
-        raise ValueError("Use an explicit UDP IP address and port for the trap listener.")
+    endpoints = set()
+    for spec in listener.split(","):
+        address = re.fullmatch(r"udp:([0-9.]+):([0-9]+)", spec)
+        family = 4
+        if not address:
+            address = re.fullmatch(r"udp6:\[([0-9a-fA-F:]+)\]:([0-9]+)", spec)
+            family = 6
+        if not address or ipaddress.ip_address(address[1]).version != family or not 1 <= int(address[2]) <= 65535:
+            raise ValueError("Use an explicit UDP IP address and port for each trap listener.")
+        endpoint = (ipaddress.ip_address(address[1]), int(address[2]))
+        if endpoint in endpoints:
+            raise ValueError("Duplicate trap listener.")
+        endpoints.add(endpoint)
     path = Path(authorization).resolve(strict=True)
     if not path.is_file():
         raise ValueError("Use a local trap authorization file.")
@@ -658,7 +664,7 @@ def main():
     parser.add_argument("--ssh-state-directory", default="/var/lib/icct-nms-ssh")
     parser.add_argument("--ssh-guacd-port", type=int, default=4823)
     parser.add_argument("--trap-auth-file", help="Local Net-SNMP authorization file for trap setup")
-    parser.add_argument("--trap-listener", help="Explicit UDP listener, for example udp:127.0.0.1:162")
+    parser.add_argument("--trap-listener", help="Comma-separated UDP listeners, for example udp:127.0.0.1:162")
     parser.add_argument(
         "--all-components",
         action="store_true",

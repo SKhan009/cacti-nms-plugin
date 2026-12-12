@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $error) {
         $failedProtocol = $key;
     }
 }
-$protocolDraft = ['cdp', 'lldp', 'snmp', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'];
+$protocolDraft = ['cdp', 'lldp', 'snmp', 'snmp_notifications', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'];
 $host = array_replace(icct_nms_defaults(), $protocolPresets['snmp'] ?? []);
 $host['snmp_community'] = 'public';
 $host['description'] = 'Protocol defaults';
@@ -45,7 +45,7 @@ $connections = []; ?>
             'profiles' => icct_nms_protocol_profiles(),
             'variants' => icct_nms_protocol_variants(),
             'fields' => array_combine(
-                ['snmp', 'ssh', 'serial', 'syslog', 'cdp', 'lldp', 'ntp'],
+                ['snmp', 'ssh', 'serial', 'syslog', 'cdp', 'lldp', 'ntp', 'snmp_notifications'],
                 array_map('icct_nms_protocol_preset_fields', [
                     'snmp',
                     'ssh',
@@ -54,6 +54,7 @@ $connections = []; ?>
                     'cdp',
                     'lldp',
                     'ntp',
+                    'snmp_notifications',
                 ]),
             ),
         ],

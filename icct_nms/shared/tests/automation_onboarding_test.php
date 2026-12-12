@@ -3,6 +3,7 @@ if (PHP_SAPI !== 'cli') exit(1);
 set_error_handler(static function ($n,$m,$f,$l) { throw new ErrorException($m,0,$n,$f,$l); });
 // Exercise orchestration with deterministic native/service adapters, without a database or probes.
 require __DIR__ . '/../../inventory/discovery/services/onboarding_snapshot.php';
+require_once __DIR__ . '/../../protocols/syslog/services/syslog_normalize.php';
 require __DIR__ . '/../../protocols/shared/services/backend/protocol_state.php';
 require __DIR__ . '/../../presets/services/type_selections.php';
 $source = file_get_contents(__DIR__ . '/../../inventory/discovery/services/automation_onboarding.php');
@@ -31,7 +32,7 @@ function icct_backend_category_execute($sql,$a=[]) {
 function icct_nms_device_types() { return $GLOBALS['catalogue']; }
 function icct_nms_protocol_preset_fields($p) { return $p==='snmp' ? ['snmp_version','snmp_port'] : ['timeout']; }
 function icct_nms_protocol_presets() { return $GLOBALS['global']; }
-function icct_nms_protocol_choices() { return array_fill_keys(['snmp','ssh','serial','syslog','netflow','ntp','cdp','lldp'],''); }
+function icct_nms_protocol_choices() { return array_fill_keys(['snmp','snmp_notifications','ssh','serial','syslog','netflow','ntp','cdp','lldp'],''); }
 function icct_nms_syslog_link_discovered($id,$address,$settings) { $GLOBALS['assign']['syslog'] ??= $settings; }
 function icct_nms_netflow_assignment($id) { return $GLOBALS['assign']['netflow'] ?? []; }
 function icct_nms_netflow_store_assignment($id,$host,$input,?array $settings=null) {
@@ -57,9 +58,9 @@ function get_matching_hosts($rule,$type,$where) { return $rule['id']===3 ? [] : 
 function api_device_dq_add($id,$query,$method) { $GLOBALS['queries'][$query]=$method; }
 function create_dq_graphs($id,$query,$rule) { $GLOBALS['graphs'][]=$rule['id']; }
 function verifyOnboarding($ok,$message) { if (!$ok) throw new RuntimeException($message); }
-$type=['category_id'=>1,'name'=>'Switch','physical_ports'=>12,'protocols'=>['snmp','syslog','ntp','netflow','ssh','serial','lldp'],
-    'configured_protocols'=>['snmp','syslog','ntp','netflow','ssh','serial','lldp','cdp'],
-    'protocol_settings'=>['ntp'=>['timeout'=>7,'method'=>'auto','graphs'=>['quality','sync']], 'ssh'=>['port'=>2222], 'serial'=>['baud_rate'=>19200],
+$type=['category_id'=>1,'name'=>'Switch','physical_ports'=>12,'protocols'=>['snmp','snmp_notifications','syslog','ntp','netflow','ssh','serial','lldp'],
+    'configured_protocols'=>['snmp','snmp_notifications','syslog','ntp','netflow','ssh','serial','lldp','cdp'],
+    'protocol_settings'=>['snmp_notifications'=>['trap_enabled'=>'1'],'ntp'=>['timeout'=>7,'method'=>'auto','graphs'=>['quality','sync']], 'ssh'=>['port'=>2222], 'serial'=>['baud_rate'=>19200],
         'lldp'=>['interval_seconds'=>600,'stale_seconds'=>1800,'refresh_seconds'=>45]],
     'diagnostics'=>['tools'=>['ping']], 'notes'=>'Switch notes', 'cross_launch_url'=>'https://switch.example',
     'port_settings'=>['enabled'=>true,'ports'=>['slot:1'=>['oper_severity'=>'Critical']]],
@@ -80,6 +81,7 @@ $host=['id'=>8,'hostname'=>'192.0.2.8','poller_id'=>1,'snmp_version'=>3,'snmp_po
 $before=$host;
 icct_nms_automation_host_created($host,4);
 $snapshot=icct_nms_onboarding_snapshot(8);
+verifyOnboarding(($meta['trap_sender_8'] ?? '') === $host['hostname'], 'Automation binds SNMP Traps to the discovered IP');
 verifyOnboarding($host===$before,'Verified SNMP identity and native device template must survive');
 verifyOnboarding($assign['syslog']['transport']==='udp' && $assign['ntp']['timeout']===7,'All automatic protocols saved with type precedence');
 verifyOnboarding($assign['netflow']===array_replace($global['netflow'],$type['protocol_settings']['netflow']) &&

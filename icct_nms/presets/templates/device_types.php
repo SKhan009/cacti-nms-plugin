@@ -253,7 +253,7 @@ $pageUrl = static fn ($n) => $listUrl(['page' => $n]); ?>
                 $typeProtocolSettings = $editingType['protocol_settings'] ?? [];
                 $retrySections = [];
                 foreach ((array) ($typeValues['type_settings'] ?? []) as $section => $submitted) {
-                    $parent = in_array($section, ['snmp_notifications', 'snmp_discovery'], true) ? 'snmp' : $section;
+                    $parent = $section === 'snmp_discovery' ? 'snmp' : $section;
                     if (!isset(icct_nms_protocol_choices()[$parent]) || $parent === 'tacacs' ||
                         !in_array($parent, $selectedProtocols, true) || !is_array($submitted)) continue;
                     $fields = icct_nms_protocol_preset_fields($section);
