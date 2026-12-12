@@ -51,8 +51,12 @@ function icct_nms_save_device($id, $old, $input)
         if (!is_array($selected) || count($selected) > 20 || array_filter($selected, static fn($p) => !is_string($p))) {
             throw new InvalidArgumentException('Invalid new-device protocol selection.');
         }
-        if (array_intersect(['ntp', 'netflow'], $selected) && !in_array('snmp', $selected, true)) {
-            // Native protocol inputs report availability without an unconfigured SNMP gate.
+        if (in_array('syslog', $selected, true)) {
+            // Reject an unusable sender before the wizard creates the Cacti host.
+            icct_nms_syslog_ip(trim($values['hostname']));
+        }
+        if (array_intersect(['ntp', 'netflow', 'syslog'], $selected) && !in_array('snmp', $selected, true)) {
+            // Do not start native SNMP polling when it was excluded from the new device.
             $values['snmp_version'] = 0;
             $values['availability_method'] = 0;
         }
@@ -164,7 +168,7 @@ function icct_nms_save_device($id, $old, $input)
     if ($id && !icct_nms_meta('configuration_latest_' . $id)) {
         icct_nms_configuration_record($id, 'Initial baseline');
     }
-    $typedProtocols = !$id ? array_intersect(['ntp', 'netflow'], $profile['configured_protocols'] ?? $profile['protocols'] ?? []) : [];
+    $typedProtocols = !$id ? array_intersect(['ntp', 'netflow', 'syslog'], $profile['configured_protocols'] ?? $profile['protocols'] ?? []) : [];
     $saved = icct_nms_defer_protocol_hooks($typedProtocols, static fn() => icct_backend_device_save($id, $values));
     try {
         $classification = $id

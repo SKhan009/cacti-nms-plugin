@@ -26,8 +26,6 @@ function icct_nms_discovery_selection_values($id)
         'short_name' => '', 'serial_number' => '', 'mac_address' => '', 'chassis_id' => '',
         'category_id' => 0, 'device_type' => '', 'rack_id' => 0, 'rack_position' => '',
         'cross_launch_url' => '', 'notes' => '', 'enabled' => '1',
-        // Syslog requires the per-device protocol configuration flow.
-        'onboard_syslog' => '0',
     ], icct_nms_scan_wizard_values($id));
     $values['discovery_result'] = $id;
     if (trim((string) $values['description']) === '') $values['description'] = $values['hostname'];

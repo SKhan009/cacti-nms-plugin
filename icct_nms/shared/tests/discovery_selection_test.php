@@ -12,7 +12,7 @@ function icct_nms_scan_wizard_values($id) { return ['hostname'=>'192.0.2.'.$id, 
 $a=icct_nms_discovery_selection_values(12);$b=icct_nms_discovery_selection_values(13);
 checkSelection($a['poller_id']===12 && $b['poller_id']===13 && $a['discovery_result']===12);
 checkSelection($a['description']==='192.0.2.12' && $a['device_type']==='Router' && $a['rack_id']===0);
-checkSelection($a['onboard_syslog']==='0');
+checkSelection(!isset($a['new_device_protocols'])); // Bulk additions inherit the network's Device Type.
 echo "PASS: selection bounds, malformed IDs, deduplication and per-device defaults.\n";
 
 checkSelection(count(icct_nms_discovery_selection_ids(range(1, 100))) === 100);

@@ -86,6 +86,12 @@ sudo php "$PLUGIN/installation/cli/check.php" --save
 
 ## Syslog receiver, port editing and local logs
 
+**Add Device.** Enter the device's numeric IP and choose its collector in Basic Information. In Protocol Config, add and enable Syslog, select the transport, severity levels, facilities and optional keywords, then save. The read-only source IP follows the device address.
+
+**Automation.** Enable Syslog in the Device Type assigned to the discovery network. Newly added devices inherit that type's settings. A reviewed device can opt out. Edit an existing device directly to change its filters.
+
+**Check reception.** Configure each device to forward from its inventory IP to the assigned collector's receiver port. Send a distinct message from each device that matches its filters and check **Device View → Syslog** and the CSV export. If devices share an IP on one collector, use distinct filters. When filters overlap, the oldest eligible device receives the message.
+
 On an existing collector, the receiver installer sets up rsyslog, the importer and the offline port runner. Use **Presets → Protocols → Syslog → Receiver port → Save** for subsequent port changes. Device senders must use the chosen port.
 
 ```bash

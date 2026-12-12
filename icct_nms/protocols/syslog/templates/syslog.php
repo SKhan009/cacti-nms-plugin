@@ -33,6 +33,17 @@ $syslogHelp = static function ($label, $help) {
 };
 ?>
 <div class="protocol-grid cols-2">
+    <?php if (empty($presetMode) && empty($typeProtocolEditor)): ?>
+        <label class="field">
+            <span class="field-label">Source IP address <?php $syslogHelp(
+                'Source IP address',
+                'Messages must come from the device IP in Basic Information and reach its assigned collector.',
+            ); ?></span>
+            <input readonly data-syslog-device-ip
+                value="<?= icct_nms_h(filter_var($host['hostname'] ?? '', FILTER_VALIDATE_IP) ?: '') ?>"
+                placeholder="Device IP required in Basic Information">
+        </label>
+    <?php endif; ?>
     <?php
         $port = filter_var($syslogPortStatus['syslog_port'] ?? null, FILTER_VALIDATE_INT,
             ['options' => ['min_range' => 1, 'max_range' => 65535]]);

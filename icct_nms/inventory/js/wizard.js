@@ -547,11 +547,6 @@
                             .map(panel => panel.id.replace('protocol-', '')),
                     ));
                 }
-                if (data.get('discovery_result')) {
-                    const syslogPanel = document.getElementById('protocol-syslog');
-                    data.set('onboard_syslog', syslogPanel && !syslogPanel.hidden &&
-                        syslogPanel.querySelector('.protocol-enable input')?.checked ? '1' : '0');
-                }
                 await post(data);
                 baseline.set(basic, snapshot(basic));
                 saved++;

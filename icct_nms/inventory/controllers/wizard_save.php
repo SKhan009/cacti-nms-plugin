@@ -127,6 +127,10 @@ try {
                 throw new InvalidArgumentException('Unknown wizard save action.');
         }
     }
+    if ($action === 'syslog' || (in_array($action, ['toggle_protocol', 'remove_protocol'], true)
+            && ($_POST['protocol'] ?? '') === 'syslog')) {
+        icct_nms_onboarding_stage_saved((int) $id, $action, $_POST);
+    }
     icct_nms_protocol_record_overrides($id, $action, $_POST);
     if ($action !== 'basic' && $action !== 'configuration_backup') {
         icct_nms_configuration_record($id, $action);

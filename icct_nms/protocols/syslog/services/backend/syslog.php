@@ -164,21 +164,28 @@ function icct_backend_syslog_effective_filters(array $binding)
 
 function icct_backend_syslog_assignment($host_id)
 {
-    return db_fetch_row_prepared(
+    $binding = db_fetch_row_prepared(
         'SELECT d.*,h.description,h.hostname FROM plugin_icct_nms_syslog_devices d INNER JOIN ' .
             'host h ON h.id=d.host_id WHERE d.host_id=? AND h.deleted=\'\'',
         [(int) $host_id],
     );
+    // Native Cacti edits can change the device IP without rewriting the plugin row.
+    if ($binding) {
+        $binding['source_address'] = icct_backend_syslog_generated_source($binding);
+    }
+    return $binding;
 }
 
 function icct_backend_syslog_match_device($source_ip, $source_host, ?array $record = null)
 {
     $source_ip = icct_nms_syslog_ip($source_ip);
+    // MariaDB stores IPv4 and its IPv4-mapped IPv6 spelling at different binary lengths.
+    $mapped = str_contains($source_ip, ':') ? null : '::ffff:' . $source_ip;
     $rows = db_fetch_assoc_prepared(
         'SELECT d.*,h.description,h.hostname,h.poller_id FROM plugin_icct_nms_syslog_devices d ' .
             "JOIN host h ON h.id=d.host_id WHERE h.deleted='' AND h.disabled='' AND d.enabled=1 " .
-            'AND INET6_ATON(h.hostname)=INET6_ATON(?) AND h.poller_id=? ORDER BY h.id',
-        [$source_ip, icct_backend_inventory_collector_id()],
+            'AND INET6_ATON(h.hostname) IN (INET6_ATON(?),INET6_ATON(?)) AND h.poller_id=? ORDER BY h.id',
+        [$source_ip, $mapped, icct_backend_inventory_collector_id()],
     );
     if ($rows === false) {
         throw new IcctSyslogStorageException(
@@ -415,16 +422,8 @@ function icct_backend_syslog_availability_transition(
 
 function icct_backend_syslog_generated_source(array $row)
 {
-    foreach (
-        [(string) ($row['source_address'] ?? ''), (string) ($row['hostname'] ?? '')]
-        as $candidate
-    ) {
-        $candidate = trim($candidate);
-        if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
-            return $candidate;
-        }
-    }
-    return '';
+    $ip = $row['hostname'] ?? '';
+    return filter_var($ip, FILTER_VALIDATE_IP) ? icct_nms_syslog_ip($ip) : '';
 }
 
 /** Store a system-generated availability event in the same searchable event console without pretending it was wire Syslog. */
@@ -493,7 +492,7 @@ function icct_backend_syslog_collect_availability_events()
     try {
         icct_backend_syslog_execute('START TRANSACTION', []);
         $rows = db_fetch_assoc(
-            'SELECT h.id AS host_id,d.source_address,h.description,h.hostname,h.status,h.disabled,' .
+            'SELECT h.id AS host_id,h.description,h.hostname,h.status,h.disabled,' .
                 "h.status_event_count,h.status_fail_date,h.status_rec_date\n             FROM host h INNER " .
                 "JOIN plugin_icct_nms_syslog_devices d ON d.host_id=h.id AND d.enabled=1\n             " .
                 "WHERE h.deleted='' ORDER BY h.id",
