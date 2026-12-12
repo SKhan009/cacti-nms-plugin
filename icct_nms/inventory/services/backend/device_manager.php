@@ -364,7 +364,9 @@ function icct_backend_device_save($device_id, $input)
         throw new InvalidArgumentException('Select an availability method from Cacti.');
     }
     $ping_method = (int) $input['ping_method'];
-    if (!array_key_exists($ping_method, $ping_methods)) {
+    $unusedPing = !$is_new_device && (string) $input['ping_method'] === '0'
+        && !in_array($availability, [1, 3, 4], true);
+    if (!$unusedPing && !array_key_exists($ping_method, $ping_methods)) {
         throw new InvalidArgumentException('Select a ping method from Cacti.');
     }
     if (

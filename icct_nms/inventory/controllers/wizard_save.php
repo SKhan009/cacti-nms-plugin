@@ -127,8 +127,10 @@ try {
                 throw new InvalidArgumentException('Unknown wizard save action.');
         }
     }
-    if (in_array($action, ['syslog', 'trap_sender'], true) || (in_array($action, ['toggle_protocol', 'remove_protocol'], true)
-            && in_array($_POST['protocol'] ?? '', ['syslog', 'snmp_notifications'], true))) {
+    if (in_array($action, ['syslog', 'trap_sender'], true) ||
+        ($action === 'discovery' && isset($_POST['discovery_protocol'])) ||
+        (in_array($action, ['toggle_protocol', 'remove_protocol'], true)
+            && in_array($_POST['protocol'] ?? '', ['syslog', 'snmp_notifications', 'cdp', 'lldp'], true))) {
         icct_nms_onboarding_stage_saved((int) $id, $action, $_POST);
     }
     icct_nms_protocol_record_overrides($id, $action, $_POST);

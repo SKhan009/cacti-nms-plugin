@@ -335,6 +335,7 @@ function icct_nms_dashboard_readings($mapData, $includeNtp = false, $includeNetf
             static fn($device) => [
                 'id' => (int) ($device['id'] ?? 0),
                 'counts' => $device['fault_counts'] ?? [],
+                'latest_trap' => $device['latest_trap'] ?? null,
                 'alarm' => $device['alarm'] ?? null,
             ],
             $devices,

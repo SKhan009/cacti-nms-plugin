@@ -1682,6 +1682,10 @@ if (protocolDefaultData) {
         if (variantField)
             previousVariants.set(protocol, controlValue(controlsFor(form, variantField)));
         copied.add(protocol);
+        // SNMP presets can change which ping fields the device wizard must submit.
+        form.querySelector('[name=availability_method]')?.dispatchEvent(
+            new Event('change', { bubbles: true }),
+        );
         form.querySelector('[name=snmp_version]:checked')?.dispatchEvent(
             new Event('change', { bubbles: true }),
         );

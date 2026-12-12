@@ -73,7 +73,7 @@ function icct_nms_scan_reuse(string $address, array $v, float $deadline): array
     if ($host && icct_nms_snmp_sample_fresh(['time'=>$hostTime]) && (int) $host['ping_method'] === PING_ICMP &&
         in_array((int) $host['availability_method'],[AVAIL_PING,AVAIL_SNMP_AND_PING],true) &&
         (int) $host['status'] === HOST_UP) $out['icmp'] = true;
-    if (!array_intersect($v['methods'],['snmp','cdp','lldp'])) return $out;
+    if (empty($v['snmp_id']) || !array_intersect($v['methods'],['snmp','cdp','lldp'])) return $out;
     if ($native && empty($native['snmp']) && !empty($native['up'])) { $out['snmp'] = ['ok'=>false]; return $out; }
     $credentials = db_fetch_assoc_prepared('SELECT * FROM automation_snmp_items WHERE snmp_id=? ORDER BY sequence', [(int) $v['snmp_id']]);
     $credential = null;

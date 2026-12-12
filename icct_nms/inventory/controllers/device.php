@@ -344,7 +344,7 @@ try {
             $discoveryPreset !== 'snmp_discovery' &&
             !in_array($discoveryPreset, $discoveryMethods, true)
         ) {
-            $discoveryPreset = array_intersect(['arp', 'fdb'], $discoveryMethods)
+            $discoveryPreset = array_intersect(['arp', 'fdb', 'routes'], $discoveryMethods)
                 ? 'snmp_discovery'
                 : (in_array('lldp', $discoveryMethods, true)
                     ? 'lldp'

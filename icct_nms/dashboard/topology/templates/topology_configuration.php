@@ -185,10 +185,11 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         $deviceId = (int) ($edit[$end] ?? 0);
                         $choices = $deviceId && isset($byId[$deviceId])
                             ? icct_nms_link_interface_choices($deviceId) : ['interfaces' => [], 'message' => 'Select a device first.'];
+                        $manual = !empty($edit[$end . '_manual']) || ($edit[$end . '_ifindex'] ?? '') === 'manual';
                         $index = (int) ($edit[$end . '_ifindex'] ?? 0);
                         $identity = $edit[$end . '_identity'] ?? '';
                         // Upgrade legacy labels only when the current snapshot contains one exact match.
-                        if (!$index && !empty($edit[$end . '_port'])) {
+                        if (!$manual && !$index && !empty($edit[$end . '_port'])) {
                             $matches = array_values(array_filter($choices['interfaces'],
                                 fn($port) => in_array($edit[$end . '_port'], [$port['name'], $port['description']], true)));
                             if (count($matches) === 1) {
@@ -200,7 +201,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                         ?>
                         <div class="field">
                             <label for="<?= $end ?>_port"><?= $label ?> <?php $connectionFieldHelp(
-                                $label, 'Select an interface from the latest successful device collection. Leave unmapped when unknown. If the interface selection changes, select it again.',
+                                $label, 'Choose a collected interface for monitoring or enter a port name for documentation only.',
                             ); ?></label>
                             <select id="<?= $end ?>_port" name="<?= $end ?>_ifindex"
                                 title="<?= icct_nms_h($choices['message']) ?>"
@@ -210,6 +211,10 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                                 data-selected-index="<?= $index ?>"
                                 data-selected-identity="<?= icct_nms_h($identity) ?>">
                                 <option value="0">Interface not mapped</option>
+                                <option value="manual" <?= $manual ? 'selected' : '' ?>>Enter port name</option>
+                                <?php if ($deviceId && !$choices['interfaces']): ?>
+                                    <option disabled><?= icct_nms_h($choices['message'] ?: 'No collected interfaces available') ?></option>
+                                <?php endif; ?>
                                 <?php foreach ($choices['interfaces'] as $port): ?>
                                     <?php $selected = $index === $port['index'] && $identity === $port['identity']; $mapped = $mapped || $selected; ?>
                                     <option value="<?= $port['index'] ?>" data-identity="<?= icct_nms_h($port['identity']) ?>"
@@ -219,6 +224,9 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                                     <option value="<?= $index ?>" selected disabled>Saved interface changed or unavailable — select again</option>
                                 <?php endif; ?>
                             </select>
+                            <input name="<?= $end ?>_label" maxlength="128" aria-label="<?= $label ?> name"
+                                placeholder="Port name (unmonitored)" <?= $manual ? 'required' : 'hidden disabled' ?>
+                                value="<?= icct_nms_h($edit[$end . '_label'] ?? ($manual ? ($edit[$end . '_port'] ?? '') : '')) ?>">
                             <input type="hidden" name="<?= $end ?>_identity" value="<?= icct_nms_h($identity) ?>">
                         </div>
                     <?php endforeach; ?>

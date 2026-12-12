@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../../../snmp/services/discovery_version.php';
+
 /** ICCT-owned discovery services, derived from the existing ICCT NMS implementation. */
 
 function icct_backend_nd_assignment_write($host_id, $assignment)
@@ -70,7 +72,13 @@ function icct_backend_nd_host_methods($host, $active_only = true)
     $methods = empty($host['methods'])
         ? $preset
         : array_values(array_intersect($preset, icct_backend_nd_protocols($host['methods'])));
-    if (!$active_only || !function_exists('icct_backend_protocol_enabled')) {
+    if (!$active_only) {
+        return $methods;
+    }
+    if (!icct_nms_discovery_version_selected($host['snmp_version'] ?? null)) {
+        return [];
+    }
+    if (!function_exists('icct_backend_protocol_enabled')) {
         return $methods;
     }
     if (!icct_backend_protocol_enabled($host['host_id'] ?? ($host['id'] ?? 0), 'snmp')) {
@@ -111,12 +119,13 @@ function icct_backend_nd_method_labels()
         'cdp' => 'CDP neighbours',
         'arp' => 'IP neighbours (IPv4 / IPv6)',
         'fdb' => 'MAC/FDB table',
+        'routes' => 'Layer 3 next hops',
     ];
 }
 
 function icct_backend_nd_methods_validate($methods)
 {
-    if (!is_array($methods) || !$methods || count($methods) > 4) {
+    if (!is_array($methods) || !$methods || count($methods) > count(icct_backend_nd_method_labels())) {
         throw new InvalidArgumentException('Select at least one collection method.');
     }
     foreach ($methods as $method) {
@@ -138,8 +147,9 @@ function icct_backend_nd_poll()
     });
     foreach ($hosts as $host) {
         if (
-            function_exists('icct_backend_protocol_enabled') &&
-            !icct_backend_protocol_enabled($host['id'], 'snmp')
+            !icct_nms_discovery_version_selected($host['snmp_version'] ?? null) ||
+            (function_exists('icct_backend_protocol_enabled') &&
+                !icct_backend_protocol_enabled($host['id'], 'snmp'))
         ) {
             continue;
         }
@@ -176,6 +186,7 @@ function icct_backend_nd_poll()
             }
             if (
                 !$fresh ||
+                !icct_nms_discovery_version_selected($fresh['snmp_version'] ?? null) ||
                 !$fresh['enabled'] ||
                 !$fresh['collection_enabled'] ||
                 (int) $fresh['poller_id'] !== (int) $config['poller_id']
@@ -399,6 +410,7 @@ function icct_backend_nd_test_queue($host_id, $site_id)
             'The enabled device could not be read from the discovery assignment. Save its discovery settings and retry.',
         );
     }
+    icct_nms_require_discovery_version($host['snmp_version'] ?? null);
     icct_backend_category_execute(
         'UPDATE plugin_icct_nms_discovery_devices SET last_attempt=NULL WHERE host_id=?',
         [$host_id],

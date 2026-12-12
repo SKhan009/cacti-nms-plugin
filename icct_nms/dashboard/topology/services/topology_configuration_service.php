@@ -5,6 +5,7 @@ require_once __DIR__ .
     '/../../../protocols/shared/services/backend/discovery_management_addresses.php';
 require_once __DIR__ . '/../../../inventory/services/backend/identity.php';
 require_once __DIR__ . '/topology_link_service.php';
+require_once __DIR__ . '/../../../protocols/snmp/services/discovery_version.php';
 
 /** Make each visible, configured device due on its assigned Cacti collector. */
 function icct_nms_topology_queue_refresh($byId)
@@ -91,13 +92,23 @@ function icct_nms_connection_save($input)
     }
     $ports = [];
     foreach (['source' => $source, 'target' => $target] as $end => $id) {
-        $index = icct_backend_topology_integer($input[$end . '_ifindex'] ?? '0', 0, 2147483647, 'Interface index');
+        $choice = $input[$end . '_ifindex'] ?? '0';
+        $manual = $choice === 'manual';
+        $index = $manual ? 0 : icct_backend_topology_integer($choice, 0, 2147483647, 'Interface index');
+        $ports[$end . '_manual'] = $manual;
         $ports[$end . '_ifindex'] = $index;
         $ports[$end . '_identity'] = '';
         $ports[$end . '_port'] = '';
         if (!$index) {
             if (!empty($input[$end . '_identity'])) {
                 throw new InvalidArgumentException('The saved interface is unavailable. Select it again or explicitly leave it unmapped.');
+            }
+            if ($manual) {
+                $name = $input[$end . '_label'] ?? '';
+                if (!is_string($name) || trim($name) === '' || !preg_match('/^[^\p{C}]{1,128}$/uD', $name)) {
+                    throw new InvalidArgumentException('Enter a port name of 1–128 printable characters.');
+                }
+                $ports[$end . '_port'] = trim($name);
             }
             continue;
         }
@@ -124,6 +135,9 @@ function icct_nms_connection_save($input)
         throw new RuntimeException('Connections are busy. Retry shortly.');
     }
     try {
+        if (!isset(icct_nms_connections()[$profile])) {
+            throw new InvalidArgumentException('Connection preset changed. Select it again.');
+        }
         $links = icct_nms_manual_links();
         $key = $input['link_id'] ?? '';
         if ($key !== '' && !isset($links[$key])) {
@@ -199,6 +213,8 @@ function icct_nms_discovery_observed($snapshot, $host)
         !empty($host['enabled']) &&
         !empty($host['collection_enabled']) &&
         in_array($snapshot['status'] ?? '', ['success', 'running', 'failed'], true) &&
+        ($snapshot['protocol'] !== 'routes' || ($snapshot['status'] !== 'failed' &&
+            time() - strtotime($snapshot['succeeded_at'] ?? '') <= 3 * (int) $host['interval_seconds'])) &&
         in_array($snapshot['protocol'], icct_backend_nd_host_methods($host), true) &&
         hash_equals(icct_backend_nd_hash($host), (string) ($snapshot['config_hash'] ?? '')) &&
         strtotime($snapshot['succeeded_at'] ?? '') > 0;
@@ -361,14 +377,18 @@ function icct_nms_device_discovery_summary($id, $host = null)
             $snapshot &&
             in_array($snapshot['status'], ['queued', 'running'], true) &&
             hash_equals(icct_backend_nd_hash($host), (string) ($snapshot['config_hash'] ?? ''));
+        $data = $observed ? json_decode($snapshot['data_json'], true) ?? [] : [];
         $status = match (true) {
+            $active && in_array($method, ['cdp', 'lldp', 'routes'], true) &&
+                !icct_nms_discovery_version_selected($host['snmp_version'] ?? null) &&
+                icct_backend_protocol_enabled($id, $method) => 'Awaiting collection method',
             !$enabled => 'Disabled',
             $pending => ucfirst($snapshot['status']),
             ($snapshot['status'] ?? '') === 'failed' => 'Failed',
+            !empty($data['warning']) && in_array($method, ['cdp', 'lldp'], true) => 'Neighbour data unavailable',
             $observed => 'Collected',
             default => 'Not collected',
         };
-        $data = $observed ? json_decode($snapshot['data_json'], true) ?? [] : [];
         $items = array_filter(
             array_merge($data['neighbors'] ?? [], $data['endpoints'] ?? []),
             fn($item) => !isset($item['present']) || $item['present'],
@@ -379,11 +399,12 @@ function icct_nms_device_discovery_summary($id, $host = null)
             'status' => $status,
             'count' => $observed ? count($items) : null,
             'last_check' => $snapshot['succeeded_at'] ?? '',
-            'evidence' => in_array($method, ['lldp', 'cdp'], true)
-                ? 'Layer 2 neighbour adjacency'
-                : ($method === 'arp'
-                    ? 'IPv4 / IPv6 neighbour observation'
-                    : 'Learned MAC observation'),
+            'evidence' => match ($method) {
+                'routes' => 'Layer 3 routed next hop',
+                'lldp', 'cdp' => 'Layer 2 neighbour adjacency',
+                'arp' => 'IPv4 / IPv6 neighbour observation',
+                'fdb' => 'Learned MAC observation',
+            },
         ];
     }
     return $rows;

@@ -1,6 +1,8 @@
 <?php
 
 require_once __DIR__ . '/../native_samples.php';
+require_once __DIR__ . '/discovery_routes.php';
+require_once __DIR__ . '/../discovery_version.php';
 
 function icct_backend_nd_collect_battery($session, $deadline)
 {
@@ -50,13 +52,13 @@ function icct_backend_nd_collect_direct($host, $protocol, $jobDeadline)
         $values = icct_backend_nd_interface_values($session, $deadline, $budget, false);
         $interfaces = icct_backend_nd_snmp_interfaces($values);
         if ($protocol === 'lldp') {
-            $values += icct_backend_nd_snmp_optional_subtree(
+            $values += icct_backend_nd_snmp_subtree(
                 $session,
                 '1.0.8802.1.1.2.1.3',
                 $deadline,
                 $budget,
             );
-            $values += icct_backend_nd_snmp_optional_subtree(
+            $values += icct_backend_nd_snmp_subtree(
                 $session,
                 '1.0.8802.1.1.2.1.4.1.1',
                 $deadline,
@@ -78,7 +80,7 @@ function icct_backend_nd_collect_direct($host, $protocol, $jobDeadline)
                 );
             }
         } elseif ($protocol === 'cdp') {
-            $values += icct_backend_nd_snmp_optional_subtree(
+            $values += icct_backend_nd_snmp_subtree(
                 $session,
                 '1.3.6.1.4.1.9.9.23.1',
                 $deadline,
@@ -93,6 +95,8 @@ function icct_backend_nd_collect_direct($host, $protocol, $jobDeadline)
                     $e->getMessage(),
                 );
             }
+        } elseif ($protocol === 'routes') {
+            $data = icct_nms_collect_routes($session, $deadline, $interfaces);
         } elseif ($protocol === 'arp') {
             // Retain legacy IPv4 support and add the version-neutral IPv4/IPv6 table.
             foreach (['1.3.6.1.2.1.4.22.1', '1.3.6.1.2.1.4.35.1'] as $root) {
@@ -267,7 +271,7 @@ function icct_backend_nd_discovery_session($host)
     if ($host['disabled'] !== '' || (int) $host['poller_id'] !== (int) $config['poller_id']) {
         throw new RuntimeException('Device is disabled or assigned to another collector.');
     }
-    if (!in_array((string) $host['snmp_version'], ['1', '2', '3'], true)) {
+    if (!icct_nms_discovery_version_selected($host['snmp_version'] ?? null)) {
         throw new RuntimeException(
             'Discovery requires an explicitly configured SNMPv1, SNMPv2c, or SNMPv3 profile.',
         );
@@ -400,7 +404,7 @@ function icct_backend_nd_snmp_end_of_subtree($session)
 {
     return in_array((int) $session->getErrno(), [2, 8], true) &&
         preg_match(
-            '/No more variables left|End of MIB|endOfMibView|No Such (?:Object|Name)/i',
+            '/No more variables left|End of MIB|endOfMibView|noSuchName|No Such (?:Object|Name)/i',
             (string) $session->getError(),
         );
 }
@@ -601,8 +605,15 @@ function icct_backend_nd_snmp_subtree_live($session, $root, $deadline, &$budget)
         if (microtime(true) > $deadline) {
             throw new RuntimeException('Discovery time limit reached; partial result discarded.');
         }
-        $budget--;
+        if ($budget-- <= 0) throw new RuntimeException('SNMP table limit reached. Partial result discarded.');
         $result = @$session->getnext([$cursor]);
+        // Some PHP/Net-SNMP builds fail to reopen a reused socket without setting
+        // an SNMP error. Retry that cursor once, never a timeout or agent error.
+        if ($result === false && !$session->getErrno() && isset($GLOBALS['icct_nms_snmp_sessions'][$session])
+            && microtime(true) < $deadline) {
+            $session = icct_backend_nd_discovery_session($GLOBALS['icct_nms_snmp_sessions'][$session]);
+            $result = @$session->getnext([$cursor]);
+        }
         if ($result === false || $session->getErrno()) {
             // PHP reports normal SNMPv1 and SNMPv2+ table endings as errors.
             if (icct_backend_nd_snmp_end_of_subtree($session)) {

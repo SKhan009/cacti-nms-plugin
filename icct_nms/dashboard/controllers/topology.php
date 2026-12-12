@@ -83,7 +83,7 @@ try {
         $fresh = icct_nms_topology_data(icct_nms_map_data());
         $selected = null;
         $linkId = $_GET['link_id'] ?? '';
-        foreach ($fresh['links'] as $link) {
+        foreach (array_merge($fresh['links'], $fresh['routed_links']) as $link) {
             if (
                 is_string($linkId) &&
                 hash_equals($link['id'], $linkId) &&
@@ -101,20 +101,15 @@ try {
             echo json_encode(['error' => 'Link unavailable.']);
             exit();
         }
-        $selected['readings'] = [
-            icct_nms_link_reading(
-                $a,
-                $selected['source_port'] ?? '',
-                (int) ($selected['source_ifindex'] ?? 0),
-                $selected['source_identity'] ?? '',
-            ),
-            icct_nms_link_reading(
-                $b,
-                $selected['target_port'] ?? '',
-                (int) ($selected['target_ifindex'] ?? 0),
-                $selected['target_identity'] ?? '',
-            ),
-        ];
+        $cache = [];
+        require_once __DIR__ . '/../topology/services/topology_rrd_service.php';
+        $readings = icct_nms_link_endpoints($selected, $cache, array_column(icct_backend_nd_hosts(), null, 'id'));
+        // A next hop only identifies the local egress port. Never infer a remote port.
+        $ends = $selected['protocol'] === 'routes' ? ['source'] : ['source','target'];
+        foreach ($ends as $i => $end) {
+            $selected['readings'][] = icct_nms_graph_bandwidth($selected, $end, $readings[$i]);
+        }
+        $selected['status'] = icct_nms_link_health($readings);
         echo json_encode($selected, JSON_THROW_ON_ERROR);
         exit();
     }

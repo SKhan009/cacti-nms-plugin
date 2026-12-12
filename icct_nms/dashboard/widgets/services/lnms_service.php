@@ -255,6 +255,17 @@ function icct_nms_lnms_data($physicalLinks = [], $siteFilter = 0, $pollerFilter 
                         : 'other'))
         ]++;
     }
+    $links = icct_nms_lnms_links($nodes, $hosts, $physicalLinks);
+    // Report physical link availability separately from collector reachability.
+    $states = [];
+    foreach ($links as $edge) {
+        if ($edge['protocol'] === 'cacti') continue;
+        foreach (['source','target'] as $end) $states[$edge[$end]][] = $edge['status'];
+    }
+    foreach ($nodes as &$node) {
+        $node['link_status'] = icct_nms_lnms_availability($states[$node['id']] ?? []);
+    }
+    unset($node);
     $center = null;
     foreach ($nodes as $node) {
         if ($node['local']) {
@@ -275,7 +286,7 @@ function icct_nms_lnms_data($physicalLinks = [], $siteFilter = 0, $pollerFilter 
         'nodes' => $nodes,
         'center' => $center,
         'counts' => $counts,
-        'links' => icct_nms_lnms_links($nodes, $hosts, $physicalLinks),
+        'links' => $links,
         'updated' => date(DATE_ATOM),
     ];
 }
@@ -310,24 +321,7 @@ function icct_nms_lnms_links($nodes, $hosts, $physicalLinks)
         if ($source === $target || !isset($pollers[$source], $pollers[$target])) {
             continue;
         }
-        $readings = [
-            icct_nms_link_reading(
-                $a['id'],
-                $link['source_port'] ?? '',
-                (int) ($link['source_ifindex'] ?? 0),
-                $link['source_identity'] ?? '',
-            ),
-            icct_nms_link_reading($b['id'], $link['target_port'] ?? '',
-                (int) ($link['target_ifindex'] ?? 0), $link['target_identity'] ?? ''),
-        ];
-        $states = array_column($readings, 'status');
-        $status = in_array('Down', $states, true)
-            ? 'Down'
-            : (in_array('Disabled', $states, true)
-                ? 'Disabled'
-                : (count($states) === 2 && count(array_filter($states, fn($s) => $s === 'Up')) === 2
-                    ? 'Up'
-                    : 'Unknown'));
+        $status = $link['status'] ?? 'Unknown';
         $out[] = [
             'source' => $source,
             'target' => $target,
@@ -336,7 +330,17 @@ function icct_nms_lnms_links($nodes, $hosts, $physicalLinks)
             'label' => $link['label'] ?? 'Configured connection',
             'status' => $status,
             'protocol' => $link['protocol'] ?? 'manual',
+            'color' => $link['color'] ?? null,
+            'dash' => $link['dash'] ?? null,
         ];
     }
     return $out;
+}
+
+function icct_nms_lnms_availability(array $states): ?string
+{
+    if (!$states) return null;
+    if (count(array_unique($states)) === 1) return reset($states);
+    if (in_array('Down', $states, true)) return 'Degraded';
+    return 'Unknown';
 }

@@ -58,7 +58,7 @@ function icct_nms_save_device($id, $old, $input)
             // Reject an unusable sender before the wizard creates the Cacti host.
             icct_nms_syslog_ip(trim($values['hostname']));
         }
-        if (array_intersect(['ntp', 'netflow', 'syslog', 'snmp_notifications'], $selected) && !in_array('snmp', $selected, true)) {
+        if (array_intersect(['ntp', 'netflow', 'syslog', 'snmp_notifications', 'cdp', 'lldp'], $selected) && !in_array('snmp', $selected, true)) {
             // Do not start native SNMP polling when it was excluded from the new device.
             $values['snmp_version'] = 0;
             $values['availability_method'] = 0;
@@ -296,7 +296,8 @@ function icct_nms_save_snmp($id, $old, $input)
 {
     // The UI omits disabled reachability controls. Keep their native values.
     $availability = (string) ($input['availability_method'] ?? '');
-    $hidden = !in_array($availability, ['1', '3', '4'], true) ? ['ping_method'] : [];
+    $usesPing = in_array($availability, ['1', '3', '4'], true);
+    $hidden = [];
     if ($availability === '0') {
         $hidden = array_merge($hidden, ['ping_timeout', 'ping_retries']);
     }
@@ -358,7 +359,8 @@ function icct_nms_save_snmp($id, $old, $input)
         'snmp_timeout',
         'max_oids',
         'availability_method',
-        'ping_method',
+        // Automation can leave the unused ping method at zero. Keep it when the selector is hidden.
+        ...($usesPing ? ['ping_method'] : []),
         'ping_timeout',
         'ping_retries',
         'snmp_username',

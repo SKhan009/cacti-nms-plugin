@@ -140,10 +140,10 @@ function icct_nms_scan_settings($input)
         'SNMP credential set',
     );
     if (
-        array_intersect($methods, ['snmp', 'cdp', 'lldp']) &&
+        (in_array('snmp', $methods, true) || ($snmp && array_intersect($methods, ['cdp', 'lldp']))) &&
         !db_fetch_cell_prepared('SELECT id FROM automation_snmp WHERE id=?', [$snmp])
     ) {
-        throw new InvalidArgumentException('Choose a Cacti SNMP credential set for SNMP/CDP/LLDP.');
+        throw new InvalidArgumentException('Choose a Cacti SNMP credential set for SNMP polling.');
     }
     return [
         'name' => $name,

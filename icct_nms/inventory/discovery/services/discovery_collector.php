@@ -231,7 +231,11 @@ function icct_nms_scan_probe($row, $v, $deadline)
             $e['reachable'] = true;
         }
     }
-    if (array_intersect($v['methods'], ['snmp', 'cdp', 'lldp'])) {
+    if (empty($v['snmp_id'])) {
+        foreach (array_intersect($v['methods'], ['cdp', 'lldp']) as $method) {
+            $e['method_errors'][$method] = 'Awaiting collection method';
+        }
+    } elseif (array_intersect($v['methods'], ['snmp', 'cdp', 'lldp'])) {
         try {
             $s = $reuse['snmp'] ?? icct_nms_scan_snmp($address, $v, $deadline);
         } catch (Throwable $error) {

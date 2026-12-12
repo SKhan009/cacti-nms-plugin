@@ -68,6 +68,9 @@ function icct_nms_topology_store_link(&$links, $link)
         [$link['source_identity'], $link['target_identity']] = [
             $link['target_identity'] ?? '', $link['source_identity'] ?? '',
         ];
+        [$link['source_manual'], $link['target_manual']] = [
+            $link['target_manual'] ?? false, $link['source_manual'] ?? false,
+        ];
         $prefix = explode(' · ', $link['label'], 2)[0];
         $link['label'] =
             $prefix . ' · ' . ($link['source_port'] ?: '?') . ' / ' . ($link['target_port'] ?: '?');
@@ -76,6 +79,39 @@ function icct_nms_topology_store_link(&$links, $link)
     $link['id'] = hash('sha256', $key);
     $links[$key] = $link;
 }
+// Match only unique IPs from the permitted, filtered inventory. Names and learned MACs
+// cannot establish routing relationships. Keep direction and interface for each path.
+function icct_nms_topology_routes(array $devices, array $reports): array
+{
+    $addresses = [];
+    $names = [];
+    foreach ($devices as $device) {
+        $names[$device['id']] = $device['name'];
+        if (filter_var($device['address'], FILTER_VALIDATE_IP)) {
+            $addresses[inet_ntop(inet_pton($device['address']))][] = (int) $device['id'];
+        }
+    }
+    $links = [];
+    foreach ($reports as $id=>$report) {
+        if (!isset($names[$id])) continue;
+        foreach ($report['rows'] as $row) {
+            if (empty($row['present'])) continue;
+            $targets = $addresses[$row['ip']] ?? [];
+            if (count($targets) !== 1 || $targets[0] === (int) $id) continue;
+            $target = $targets[0];
+            $links[] = [
+                'source'=>(int) $id, 'target'=>$target, 'protocol'=>'routes',
+                'label'=>'Layer 3 · ' . $names[$id] . ' → ' . $names[$target],
+                'id'=>hash('sha256', json_encode(['routes', $id, $target, $row['ip'], $row['local_port']], JSON_THROW_ON_ERROR)),
+                'source_ifindex'=>(int) ($row['local_ifindex'] ?? 0),
+                'source_port'=>$row['local_port'], 'gateway'=>$row['ip'],
+                'observed'=>icct_nms_display_time($report['observed']),
+            ];
+        }
+    }
+    return $links;
+}
+
 function icct_nms_topology_data($mapData)
 {
     $devices = $mapData['unlocated'];
@@ -94,6 +130,7 @@ function icct_nms_topology_data($mapData)
     $types = icct_nms_device_types();
     $index = [];
     $snapshots = [];
+    $routeReports = [];
     $discoveryHosts = array_column(icct_backend_nd_hosts(), null, 'id');
     $addIdentity = static function ($value, $id) use (&$index) {
         if (is_string($value) && trim($value) !== '') {
@@ -152,7 +189,7 @@ function icct_nms_topology_data($mapData)
         }
         $rows = db_fetch_assoc_prepared(
             'SELECT data_json,protocol,status,succeeded_at,config_hash FROM ' .
-                'plugin_icct_nms_discovery_snapshots WHERE host_id=? AND protocol IN (\'cdp\',\'lldp\')',
+                'plugin_icct_nms_discovery_snapshots WHERE host_id=? AND protocol IN (\'cdp\',\'lldp\',\'routes\')',
             [$device['id']],
         );
         foreach ($rows as $row) {
@@ -160,6 +197,10 @@ function icct_nms_topology_data($mapData)
                 continue;
             }
             $payload = json_decode($row['data_json'], true) ?? [];
+            if ($row['protocol'] === 'routes') {
+                $routeReports[$device['id']] = ['rows'=>$payload['neighbors'] ?? [], 'observed'=>$row['succeeded_at']];
+                continue;
+            }
             // Index each device's own reported identity before resolving any neighbours.
             foreach ([$payload['name'] ?? '', $payload['identity'] ?? ''] as $value) {
                 $addIdentity($value, $device['id']);
@@ -232,12 +273,10 @@ function icct_nms_topology_data($mapData)
         if (!isset($allowed[$link['source']], $allowed[$link['target']])) {
             continue;
         }
-        if (!isset($profiles[$link['profile']])) {
-            throw new RuntimeException(
-                'A topology connection preset is missing. Review the saved connection.',
-            );
-        }
-        $profile = $profiles[$link['profile']];
+        // Keep the rest of the canvas available if a legacy reference is orphaned.
+        $profile = $profiles[$link['profile']] ?? [
+            'name' => 'Missing preset', 'color' => '#64748b',
+        ];
         $link = [
             'source' => $link['source'],
             'target' => $link['target'],
@@ -248,7 +287,11 @@ function icct_nms_topology_data($mapData)
             'target_ifindex' => (int) ($link['target_ifindex'] ?? 0),
             'source_identity' => $link['source_identity'] ?? '',
             'target_identity' => $link['target_identity'] ?? '',
+            'source_manual' => !empty($link['source_manual']),
+            'target_manual' => !empty($link['target_manual']),
             'color' => $profile['color'],
+            'dash' => icct_nms_connection_styles()[$profile['line_style'] ?? ''] ?? '',
+            'symbol' => $profile['symbol'] ?? 'none',
             'label' =>
                 $profile['name'] .
                 ' · ' .
@@ -259,11 +302,17 @@ function icct_nms_topology_data($mapData)
         // A manual description replaces only this exact port pair, never another cable.
         icct_nms_topology_store_link($links, $link);
     }
+    $cache = [];
+    foreach ($links as &$edge) {
+        $edge['status'] = icct_nms_link_health(icct_nms_link_endpoints($edge, $cache, $discoveryHosts));
+    }
+    unset($edge);
     $layout = icct_nms_topology_layout();
     return [
         'core_id' => icct_nms_topology_core_id(array_values($inventory)),
         'devices' => $devices,
         'links' => array_values($links),
+        'routed_links' => icct_nms_topology_routes($devices, $routeReports),
         'layout' => $layout,
         'revision' => hash('sha256', json_encode($layout)),
         'management' => is_realm_allowed(3),

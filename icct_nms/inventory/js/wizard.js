@@ -71,6 +71,27 @@
             { hidden: p.hidden, enabled: p.querySelector('.protocol-enable input')?.checked },
         ]),
     );
+    const snmp = forms.find(form => form.elements.action?.value === 'snmp');
+    const snmpPanel = snmp?.closest('.protocol-item');
+    const neighbours = forms.filter(form => form.elements.discovery_protocol);
+    const snmpEnabled = () => !snmpPanel?.hidden && snmpPanel?.querySelector('.protocol-enable input')?.checked;
+    const selectedVersion = () => snmpEnabled() ? snmp.elements.snmp_version.value : '';
+    const hasVersion = () => ['1', '2', '3'].includes(selectedVersion());
+    const versionNotice = document.getElementById('neighbour-version-notice');
+    function updateNeighbourNotice() {
+        if (!versionNotice) return;
+        versionNotice.hidden = hasVersion() || !neighbours.some(form => {
+            const panel = form.closest('.protocol-item');
+            return !panel.hidden && panel.querySelector('.protocol-enable input')?.checked;
+        });
+    }
+    panels.addEventListener('change', updateNeighbourNotice);
+    const visibility = new MutationObserver(updateNeighbourNotice);
+    for (const form of [snmp, ...neighbours]) {
+        const panel = form?.closest('.protocol-item');
+        if (panel) visibility.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+    }
+    updateNeighbourNotice();
     // The network draft and observed assignments are the starting point for type defaults.
     if (typeProfiles) {
         const profiles = JSON.parse(typeProfiles.textContent);
@@ -513,7 +534,8 @@
                 !panel.hidden &&
                 (form.dataset.presetSyncPending === '1' ||
                     !id ||
-                    protocolInitial.get(panel.id)?.hidden) &&
+                    protocolInitial.get(panel.id)?.hidden ||
+                    (form.elements.discovery_protocol && panel.dataset.saved !== '1')) &&
                 !changed.includes(form)
             )
                 changed.push(form);
@@ -526,6 +548,8 @@
                 f.closest('.protocol-item').querySelector('.protocol-enable input')?.checked,
         );
         if (onlyForm && !active.includes(onlyForm)) return false;
+        const enablingSnmp = !onlyForm && snmpEnabled() && !protocolInitial.get(snmpPanel.id)?.enabled;
+        if (enablingSnmp && !active.includes(snmp)) active.push(snmp);
         if (active.some((f) => !(scopedFaultSave ? validFaultSource(f, faultSource) : valid(f))))
             return false;
         busy = true;
@@ -549,6 +573,19 @@
                 baseline.set(basic, snapshot(basic));
                 saved++;
             }
+            // Save SNMP once before the first neighbour assignment when both are selected.
+            if (active.includes(snmp) && (enablingSnmp || neighbours.some(form => active.includes(form)))) {
+                errorContext = snmp;
+                const settings = new FormData(snmp);
+                if (enablingSnmp) settings.set('enable_protocol', '1');
+                await post(settings);
+                protocolInitial.set(snmpPanel.id, { hidden: false, enabled: true });
+                snmpPanel.dataset.saved = '1';
+                delete snmp.dataset.presetSyncPending;
+                baseline.set(snmp, snapshot(snmp));
+                active.splice(active.indexOf(snmp), 1);
+                saved++;
+            }
             for (const [name, state] of onlyForm && !onlyPanel ? [] : protocolChanges()) {
                 if (onlyPanel && name !== onlyPanel.id) continue;
                 const p = document.getElementById(name),
@@ -566,14 +603,7 @@
                     data.set('action', 'toggle_protocol');
                     data.set('enabled', enabled ? '1' : '0');
                 } else continue;
-                if (name === 'protocol-snmp' && data.get('action') === 'toggle_protocol' && enabled) {
-                    const snmp = forms.find(form => form.elements.action?.value === 'snmp');
-                    const settings = new FormData(snmp);
-                    settings.set('enable_protocol', '1');
-                    await post(settings);
-                } else {
-                    await post(data);
-                }
+                await post(data);
                 protocolInitial.set(name, { hidden: p.hidden, enabled });
                 saved++;
             }

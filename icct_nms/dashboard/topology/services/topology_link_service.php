@@ -23,13 +23,14 @@ function icct_nms_link_port($ports, $label, $index = 0, $identity = '')
 }
 
 /** Reuse the assigned collector's typed interface snapshot; page requests never probe devices. */
-function icct_nms_link_snapshot($id)
+function icct_nms_link_snapshot($id, $hosts = null)
 {
     $empty = ['available' => false, 'interfaces' => [],
         'measurement_state' => 'collection_disabled',
         'measurement_message' => ''];
-    $hosts = array_column(icct_backend_nd_hosts(), null, 'id');
+    $hosts ??= array_column(icct_backend_nd_hosts(), null, 'id');
     $host = $hosts[$id] ?? null;
+    $empty['measurement_message'] = 'Enable SNMP and network discovery collection for interface readings.';
     if (!$host || empty($host['enabled']) || empty($host['collection_enabled']) ||
         !icct_backend_protocol_enabled($id, 'snmp')) {
         return $empty;
@@ -76,15 +77,18 @@ function icct_nms_link_interface_choices($id)
         'collected' => $snapshot['collected'] ?? null];
 }
 
-function icct_nms_link_reading($id, $label, $index = 0, $identity = '')
+function icct_nms_link_reading($id, $label, $index = 0, $identity = '', $manual = false, $snapshot = null)
 {
     $empty = ['port' => $label ?: 'Not specified', 'available' => false,
         'in_bps' => null, 'out_bps' => null, 'capacity_bps' => null,
         'measurement_state' => 'interface_not_mapped', 'measurement_message' => 'Interface not mapped.'];
+    if ($manual) {
+        return array_replace($empty, ['measurement_message' => 'Manually named port. Map a collected interface to monitor it.']);
+    }
     if ($label === '' && $index <= 0) {
         return $empty;
     }
-    $snapshot = icct_nms_link_snapshot($id);
+    $snapshot ??= icct_nms_link_snapshot($id);
     if (!$snapshot['available']) {
         unset($snapshot['interfaces']);
         return array_replace($empty, $snapshot);
@@ -111,8 +115,8 @@ function icct_nms_link_reading($id, $label, $index = 0, $identity = '')
         'sample_seconds' => $port['sample_seconds'] ?? null,
         'sample_started' => $port['sample_started'] ?? null, 'sample_ended' => $port['sample_ended'] ?? null,
         'interval_seconds' => $snapshot['interval_seconds'], 'measurement_state' => $state,
-        'measurement_message' => $port['measurement_message'] ?? ($state === 'counters_inaccessible'
-            ? 'Counters inaccessible. Check the SNMP view and IF-MIB support.' : 'Waiting for the second sample.'),
+        'measurement_message' => $port['measurement_message'] ?? ($state === 'valid' ? '' : ($state === 'counters_inaccessible'
+            ? 'Counters inaccessible. Check the SNMP view and IF-MIB support.' : 'Waiting for the second sample.')),
     ]);
     foreach (['in', 'out'] as $direction) {
         $value = $port[$direction . '_bps'] ?? null;
@@ -120,4 +124,30 @@ function icct_nms_link_reading($id, $label, $index = 0, $identity = '')
             is_finite((float) $value) && $value >= 0 ? (float) $value : null;
     }
     return $result;
+}
+
+/** Never infer a working cable from device reachability or a typed port label. */
+function icct_nms_link_health(array $readings): string
+{
+    $states = array_column($readings, 'status');
+    if (in_array('Down', $states, true)) return 'Down';
+    if (in_array('Disabled', $states, true)) return 'Disabled';
+    return $states === ['Up', 'Up'] ? 'Up' : 'Unknown';
+}
+
+function icct_nms_link_endpoints(array $link, array &$cache, array $hosts): array
+{
+    $readings = [];
+    foreach (['source', 'target'] as $end) {
+        $id = $link[$end];
+        $manual = !empty($link[$end . '_manual']);
+        $index = (int) ($link[$end . '_ifindex'] ?? 0);
+        $port = $link[$end . '_port'] ?? '';
+        if (!$manual && ($port !== '' || $index)) {
+            $cache[$id] ??= icct_nms_link_snapshot($id, $hosts);
+        }
+        $readings[] = icct_nms_link_reading($id, $port, $index,
+            $link[$end . '_identity'] ?? '', $manual, $cache[$id] ?? null);
+    }
+    return $readings;
 }

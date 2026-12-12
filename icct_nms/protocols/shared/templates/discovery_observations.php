@@ -5,6 +5,10 @@
     value="1">
 <fieldset class="device-discovery-observations">
     <legend>SNMP Network Discovery</legend>
+    <label class="check-row" title="Show logical links to unique inventory IPs reported as remote route next hops.">
+        <input type="checkbox" name="methods[]" value="routes"
+            <?= in_array('routes', $savedMethods, true) ? 'checked' : '' ?>> Layer 3 next hops (routing table)
+    </label>
     <?php foreach (
         ['arp' => 'IP neighbours (IPv4 / IPv6)', 'fdb' => 'MAC/FDB table'] as $method => $label
     ): ?>

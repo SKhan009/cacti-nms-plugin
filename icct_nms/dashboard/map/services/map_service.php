@@ -225,11 +225,16 @@ function icct_nms_dashboard_alarm_data($id)
     $counts = array_fill_keys(['Critical', 'Major', 'Minor', 'Warning', 'Information'], 0);
     $alarms = [];
     $highest = null;
+    $latestTrap = null;
     foreach ($byHost[(int) $id] ?? [] as $row) {
         if (!isset($counts[$row['severity']])) {
             continue;
         }
         $counts[$row['severity']]++;
+        // Alarm rows are ordered by most recent first occurrence.
+        if ($latestTrap === null && $row['source'] === 'SNMP Traps') {
+            $latestTrap = ['name'=>$row['name'], 'severity'=>$row['severity']];
+        }
         $alarms[] = [
             'name' => $row['name'],
             'severity' => $row['severity'],
@@ -247,7 +252,7 @@ function icct_nms_dashboard_alarm_data($id)
             $highest = ['severity' => $row['severity'], 'message' => $row['name']];
         }
     }
-    return ['fault_counts' => $counts, 'fault_alarms' => $alarms, 'alarm' => $highest];
+    return ['fault_counts' => $counts, 'fault_alarms' => $alarms, 'alarm' => $highest, 'latest_trap' => $latestTrap];
 }
 function icct_nms_map_data()
 {

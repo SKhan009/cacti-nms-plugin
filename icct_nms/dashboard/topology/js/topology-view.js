@@ -169,6 +169,16 @@
                 });
         }
     }
+    function alarmTitle(device) {
+        const highest = device.alarm;
+        if (!highest) return 'No active fault';
+        const title = highest.severity + ': ' + highest.message;
+        const trap = device.latest_trap;
+        if (!trap) return title;
+        const detail = 'SNMP Traps · ' + trap.severity + ' · ' + trap.name;
+        return highest.message === trap.name && highest.severity === trap.severity
+            ? detail : title + '\n' + detail;
+    }
     function render() {
         cards.replaceChildren();
         canvas.style.transform = 'scale(' + scale + ')';
@@ -226,7 +236,10 @@
             card.tabIndex = 0;
             card.setAttribute('role', 'button');
             card.setAttribute('aria-label', d.name + ' · ' + d.status);
-            card.title = d.name + ' · ' + d.status;
+            const discovery = (d.discovery || []).filter(row => ['cdp', 'lldp', 'routes'].includes(row.method));
+            card.title = [d.name + ' · ' + d.status, ...discovery.map(row =>
+                row.label + ' · ' + row.status + (row.count == null ? '' : ' (' + row.count + ')')
+            )].join('\n');
             card.style.left = positions[d.id][0] * 100 + '%';
             card.style.top = positions[d.id][1] * 100 + '%';
             card.classList.toggle('has-device-image', !!assetForDevice(d)?.includes('/uploads/'));
@@ -247,7 +260,7 @@
             }
             const badge = el('span', 'topology-alarm', String(d.fault_count || 0));
             badge.style.background = d.alarm ? severityColors[d.alarm.severity] || '#aaa' : 'white';
-            badge.title = d.alarm ? d.alarm.severity + ': ' + d.alarm.message : 'No active fault';
+            badge.title = alarmTitle(d);
             card.append(badge);
             card.addEventListener('click', () => {
                 if (!editing && !busy) showDevice(d);
@@ -359,6 +372,17 @@
         linkTip.hidden = false;
         linkTip.style.left = Math.max(8, Math.min(left + 14, window.innerWidth - 350)) + 'px';
         linkTip.style.top = Math.max(8, Math.min(top + 14, window.innerHeight - 300)) + 'px';
+        const heading = current => {
+            linkTip.replaceChildren(el('strong', '', current.label || 'Network link'));
+            if (current.protocol === 'routes') {
+                linkTip.append(el('p', '', 'Outgoing interface · ' + current.source_port),
+                    el('p', '', 'Next hop · ' + current.gateway),
+                    el('p', '', 'Last observed · ' + current.observed));
+            } else {
+                linkTip.append(el('p', '', 'Link status · ' + (current.status || 'Unknown')));
+            }
+        };
+        heading(link);
         const loading = el('p', '', 'Loading link readings…');
         linkTip.append(loading);
         function refresh() {
@@ -378,7 +402,7 @@
                 .then((fresh) => {
                     if (activeLink !== anchor || request !== linkRequest) return;
                     const scrollTop = linkTip.scrollTop;
-                    linkTip.replaceChildren(el('strong', '', link.label || 'Network link'));
+                    heading(fresh);
                     (fresh.readings || []).forEach((reading, i) => {
                         const device = devices.find(
                             (d) => Number(d.id) === Number(i ? link.target : link.source),
@@ -399,7 +423,8 @@
                         else {
                             const rows = el('dl', '');
                             const values = {
-                                'Link status': reading.status,
+                                Source: reading.bandwidth_source || 'SNMP interface',
+                                'Port status': reading.status || 'Unknown',
                                 Capacity: bandwidth(reading.capacity_bps),
                                 Inbound: bandwidth(reading.in_bps),
                                 Outbound: bandwidth(reading.out_bps),
@@ -438,7 +463,8 @@
                 })
                 .catch(() => {
                     if (activeLink === anchor && request === linkRequest) {
-                        linkTip.replaceChildren(el('p', '', 'Readings unavailable'));
+                        heading(link);
+                        linkTip.append(el('p', '', 'Readings unavailable'));
                     }
                 })
                 .finally(() => {
@@ -448,6 +474,37 @@
         }
         refresh();
     }
+    // Place preset symbols just outside each card, including on scaled Image View cards.
+    function endpointSymbols(path, link, bounds) {
+        if (!['circle', 'square', 'arrow'].includes(link.symbol)) return;
+        const length = path.getTotalLength();
+        for (const end of ['source', 'target']) {
+            const box = bounds.get(String(link[end]));
+            if (!box) continue;
+            const at = distance => path.getPointAtLength(end === 'source' ? distance : length - distance);
+            const center = at(0);
+            let lo = 0, hi = length / 2;
+            for (let i = 0; i < 12; i++) {
+                const mid = (lo + hi) / 2, point = at(mid);
+                if (Math.abs(point.x - center.x) <= box.width / 2 + 5 &&
+                    Math.abs(point.y - center.y) <= box.height / 2 + 5) lo = mid;
+                else hi = mid;
+            }
+            if (hi >= length / 2) continue;
+            const p = at(hi), next = at(hi + 1);
+            const marker = document.createElementNS(svg.namespaceURI, 'path');
+            const shape = { circle: 'M-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0',
+                square: 'M-4 -4h8v8h-8z', arrow: 'M4 -4L-2 0L4 4' };
+            marker.setAttribute('d', shape[link.symbol]);
+            marker.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ') rotate(' +
+                Math.atan2(next.y - p.y, next.x - p.x) * 180 / Math.PI + ')');
+            marker.style.stroke = link.color;
+            marker.style.strokeWidth = '2';
+            if (link.symbol !== 'arrow') marker.style.fill = link.color;
+            marker.setAttribute('aria-hidden', 'true');
+            svg.append(marker);
+        }
+    }
     function lines() {
         hideLink();
         svg.replaceChildren();
@@ -456,8 +513,14 @@
         // Group once so drawing parallel cables stays linear in the link count.
         const groups = new Map(),
             offsets = new Map();
-        for (const link of data.links) {
-            const pair = link.source + ':' + link.target;
+        const bounds = new Map();
+        const density = Number(canvas.style.getPropertyValue('--topology-device-scale')) || 1;
+        for (const card of cards.children) {
+            bounds.set(card.dataset.deviceId, { width: card.offsetWidth * density, height: card.offsetHeight * density });
+        }
+        const visible = [...data.links, ...(data.routed_links || [])];
+        for (const link of visible) {
+            const pair = [link.source, link.target].sort((a,b) => a-b).join(':');
             if (!groups.has(pair)) groups.set(pair, []);
             groups.get(pair).push(link);
         }
@@ -466,7 +529,7 @@
                 offsets.set(link, (index - (parallel.length - 1) / 2) * 18),
             );
         }
-        data.links.forEach((link) => {
+        visible.forEach((link) => {
             const offset = offsets.get(link);
             const a = positions[link.source],
                 b = positions[link.target];
@@ -477,14 +540,43 @@
                 X = b[0] * w,
                 Y = b[1] * h,
                 mid = (y + Y) / 2 + offset;
-            path.setAttribute('d', `M${x} ${y} V${mid} H${X} V${Y}`);
-            if (link.color) path.style.stroke = link.color;
+            if (link.protocol === 'routes') {
+                const dx = X - x, dy = Y - y, length = Math.hypot(dx, dy) || 1;
+                const bend = (link.source < link.target ? 1 : -1) * (32 + offset * 2);
+                path.setAttribute('d', `M${x} ${y} Q${(x+X)/2 - bend*dy/length} ${(y+Y)/2 + bend*dx/length} ${X} ${Y}`);
+                path.classList.add('routed-link');
+            } else {
+                if (Math.abs(X - x) < Math.abs(Y - y) && offset) {
+                    const middle = (x + X) / 2 + offset;
+                    path.setAttribute('d', `M${x} ${y} H${middle} V${Y} H${X}`);
+                } else {
+                    path.setAttribute('d', `M${x} ${y} V${mid} H${X} V${Y}`);
+                }
+                const health = { Up: '#21864a', Down: '#c83232', Disabled: '#454545' };
+                path.style.stroke = health[link.status] || link.color || '#777';
+                path.style.strokeWidth = '2';
+                if (link.dash) path.style.strokeDasharray = link.dash;
+            }
             svg.append(path);
+            endpointSymbols(path, link, bounds);
+            if (link.color && link.status === 'Unknown') {
+                const point = path.getPointAtLength(path.getTotalLength() / 2);
+                const dot = document.createElementNS(svg.namespaceURI, 'circle');
+                dot.setAttribute('cx', point.x);
+                dot.setAttribute('cy', point.y);
+                dot.setAttribute('r', '4');
+                dot.setAttribute('fill', '#777');
+                dot.setAttribute('stroke', 'white');
+                svg.append(dot);
+            }
             const hit = path.cloneNode();
             hit.classList.add('topology-link-hit');
             hit.style.stroke = 'transparent';
+            hit.style.removeProperty('stroke-width');
+            hit.style.strokeDasharray = 'none';
             hit.setAttribute('tabindex', '0');
-            hit.setAttribute('aria-label', 'Link bandwidth: ' + link.label);
+            hit.setAttribute('aria-label', (link.protocol === 'routes' ? '' : 'Link bandwidth: ') + link.label +
+                (link.status ? ' · Link status ' + link.status : ''));
             hit.setAttribute('aria-describedby', linkTip.id);
             hit.addEventListener('pointerenter', (e) => {
                 if (!activeLink) showLink(link, hit, e);
@@ -677,15 +769,14 @@
             d.fault_counts = update.counts;
             d.fault_count = Object.values(update.counts).reduce((a, b) => a + b, 0);
             d.alarm = update.alarm;
+            d.latest_trap = update.latest_trap;
             const badge = cards.querySelector('[data-device-id="' + d.id + '"] .topology-alarm');
             if (badge) {
                 badge.textContent = String(d.fault_count);
                 badge.style.background = d.alarm
                     ? severityColors[d.alarm.severity] || '#aaa'
                     : 'white';
-                badge.title = d.alarm
-                    ? d.alarm.severity + ': ' + d.alarm.message
-                    : 'No active fault';
+                badge.title = alarmTitle(d);
             }
         });
         alarmTotals();
@@ -732,6 +823,7 @@
                 else detail.close();
             }
             data.links = fresh.links;
+            data.routed_links = fresh.routed_links;
             data.revision = fresh.revision;
             const ids = new Set(devices.map((device) => String(device.id)));
             Object.keys(positions).forEach((id) => {
@@ -762,6 +854,9 @@
         scheduleTopologyRefresh(event.detail),
     );
     document.addEventListener('icct:refresh-topology', refreshTopology);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) refreshTopology();
+    });
     function selectTopologyView(next) {
         if (!['topology', 'image'].includes(next)) return;
         view = next;

@@ -71,7 +71,8 @@ function icct_nms_connection_preview($profile)
 }
 function icct_nms_save_connection($input)
 {
-    $lock = 'icct_connections_' . substr(sha1((string) db_fetch_cell('SELECT DATABASE()')), 0, 20);
+    // Serialize preset deletion with topology assignment and removal.
+    $lock = 'icct_topology_connections';
     if ((int) db_fetch_cell_prepared('SELECT GET_LOCK(?,5)', [$lock]) !== 1) {
         throw new RuntimeException('Network connections are busy. Please retry.');
     }
@@ -85,6 +86,12 @@ function icct_nms_save_connection($input)
         if (($input['action'] ?? '') === 'delete_connection') {
             if (!$old) {
                 throw new InvalidArgumentException('Choose a saved network connection.');
+            }
+            $raw = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['topology_manual_links']);
+            foreach ($raw ? json_decode($raw, true, 512, JSON_THROW_ON_ERROR) : [] as $link) {
+                if (($link['profile'] ?? '') === $id) {
+                    throw new InvalidArgumentException('This preset is in use. Reassign its links in Topology Configuration first.');
+                }
             }
             unset($profiles[$id]);
         } else {

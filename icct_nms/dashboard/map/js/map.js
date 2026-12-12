@@ -247,8 +247,9 @@
             label.textContent = node.name;
             markers[node.id] = L.circleMarker(displayPositions.get(node.id), {
                 radius: node.local ? 7 : 5,
-                color: '#fff',
-                weight: 1,
+                color: { Up: '#21864a', Down: '#c83232', Disabled: '#454545', Degraded: '#e58000',
+                    Unknown: '#888' }[node.link_status] || '#fff',
+                weight: node.link_status ? 2 : 1,
                 fillColor:
                     { Online: '#21864a', Offline: '#c83232', Disabled: '#777' }[node.status] ||
                     '#aa740a',
@@ -267,7 +268,8 @@
                 });
             labelSiteMarker(
                 markers[node.id],
-                node.name + ' · ' + node.address + ' · ' + node.status,
+                node.name + ' · ' + node.address + ' · ' + node.status +
+                    (node.link_status ? ' · Physical links ' + node.link_status : ''),
             );
         });
         const byId = Object.fromEntries(lnms.nodes.map((node) => [node.id, node]));
@@ -280,9 +282,9 @@
             pollerLinks.push(
                 L.polyline([displayPositions.get(a.id), displayPositions.get(b.id)], {
                     color:
-                        { Up: '#21864a', Down: '#c83232', Disabled: '#777' }[link.status] || '#777',
+                        { Up: '#21864a', Down: '#c83232', Disabled: '#454545' }[link.status] || link.color || '#777',
                     weight: 2,
-                    dashArray: link.protocol === 'cacti' || link.status === 'Unknown' ? '5 5' : null,
+                    dashArray: link.dash ?? (link.protocol === 'cacti' || link.status === 'Unknown' ? '5 5' : null),
                 })
                     .addTo(map)
                     .bindTooltip(label),

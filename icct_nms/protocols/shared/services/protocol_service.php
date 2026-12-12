@@ -38,10 +38,10 @@ function icct_nms_save_discovery($id, $input)
         }
         if (!empty($input['discovery_methods_present'])) {
             $observations = $input['methods'] ?? [];
-            if (!is_array($observations) || array_diff($observations, ['arp', 'fdb'])) {
+            if (!is_array($observations) || array_diff($observations, ['arp', 'fdb', 'routes'])) {
                 throw new InvalidArgumentException('Choose supported SNMP observation methods.');
             }
-            $methods = array_merge(array_diff($methods, ['arp', 'fdb']), $observations);
+            $methods = array_merge(array_diff($methods, ['arp', 'fdb', 'routes']), $observations);
         } else {
             $input['collection_enabled'] = $hadMethods ? (int) $previous['collection_enabled'] : 1;
         }

@@ -48,9 +48,10 @@ function icct_nms_ntp_store_assignment($id,$s,$defaults=true) {
     $GLOBALS['assign']['ntp']=$s;
 }
 function icct_nms_discovery_assignment($id) { return $GLOBALS['assign']['neighbours'] ?? []; }
+function icct_backend_nd_host_methods($assignment, $active) { return $assignment['methods']; }
 function read_config_option($n) { return $n==='automation_graphs_enabled' ? 'on' : 300; }
 function icct_backend_nd_preset_validate($s) { return $s; }
-function icct_nms_store_discovery_preset($id,$s,$enabled) { $GLOBALS['assign']['neighbours']=$s; }
+function icct_nms_store_discovery_preset($id,$s,$enabled) { $GLOBALS['assign']['neighbours']=$s + ['collection_enabled'=>$enabled]; }
 function icct_backend_diag_tools($s) { return $s; }
 function icct_nms_store_diagnostic_profile($id,$s) { $GLOBALS['assign']['diagnostics']=$s; }
 function cacti_log($m,...$a) { $GLOBALS['logs'][]=$m; }
@@ -126,6 +127,20 @@ $failNetflow=false;
 icct_nms_automation_host_created($host,4);
 verifyOnboarding($assign['netflow']['port']===9995 && $assign['netflow']['expected_version']===10,
     'NetFlow retries use the original snapshot after preset edits');
+// Native and reviewed additions both support network-only neighbour discovery.
+foreach ([null, []] as $chosen) {
+    $meta=['discovery_network_4'=>json_encode(['onboard_protocols'=>['cdp','lldp']])];
+    $assign=[]; $writes=[];
+    icct_nms_automation_host_created($host,4,$chosen);
+    verifyOnboarding($assign['neighbours']['methods'] === ['cdp','lldp'] && $assign['neighbours']['collection_enabled'],
+        'Network neighbour methods apply without a Device Type');
+    verifyOnboarding(!isset($meta['fault_rules_8']) && !isset($meta['icct_cross_launch_8']), 'No unrelated device defaults applied');
+}
+$meta=['discovery_network_4'=>json_encode(['onboard_protocols'=>['cdp','lldp']]), 'device_removed_protocols_8'=>'["cdp"]'];
+$assign=['neighbours'=>['methods'=>['arp','fdb'], 'collection_enabled'=>false]];
+icct_nms_automation_host_created($host,4);
+verifyOnboarding($assign['neighbours']['methods'] === ['arp','fdb','lldp'] && !$assign['neighbours']['collection_enabled'],
+    'Preserve other observations, explicit removals and a paused collector');
 // The manual discovered-device path uses its chosen type, not an unrelated network preset.
 $meta=[]; $assign=[]; $graphs=[]; $queries=[]; $writes=[];
 $meta['discovery_network_4']=json_encode(['onboard_type'=>'switch']);

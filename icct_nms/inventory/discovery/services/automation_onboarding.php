@@ -70,10 +70,13 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
             $selected = array_values(array_unique(array_merge($type['protocols'] ?? [],
                 array_values(array_intersect($network['onboard_protocols'] ?? [], ['cdp', 'lldp'])))));
         }
-        if (!$type) return;
-        $global = icct_nms_protocol_presets();
-        foreach (array_unique(array_merge($selected, $type['configured_protocols'] ?? [])) as $protocol) {
-            $type['protocol_settings'][$protocol] = array_replace($global[$protocol] ?? [], $type['protocol_settings'][$protocol] ?? []);
+        // A network can request neighbour collection without assigning a Device Type.
+        if (!$type && !$selected) return;
+        if ($type) {
+            $global = icct_nms_protocol_presets();
+            foreach (array_unique(array_merge($selected, $type['configured_protocols'] ?? [])) as $protocol) {
+                $type['protocol_settings'][$protocol] = array_replace($global[$protocol] ?? [], $type['protocol_settings'][$protocol] ?? []);
+            }
         }
         $snapshot = ['type'=>$type, 'protocols'=>$selected, 'network_id'=>$networkId];
         icct_nms_onboarding_insert_meta('automation_preset_' . $id, json_encode($snapshot, JSON_THROW_ON_ERROR));
@@ -91,7 +94,7 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
             [$id, $type['category_id'], $type['name']]
         );
     }
-    if (empty($done['metadata'])) {
+    if ($type && empty($done['metadata'])) {
         // Save empty lists too: an intentionally empty preset must not inherit future alarms.
         foreach (['fault_rules'=>'fault_rules_', 'passive_rules'=>'passive_fault_rules_', 'netflow_rules'=>'netflow_fault_rules_'] as $group=>$prefix) {
             icct_nms_onboarding_insert_meta($prefix . $id, json_encode($type['alarms'][$group] ?? [], JSON_THROW_ON_ERROR));
@@ -124,7 +127,7 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
         }
         icct_nms_onboarding_insert_meta($key, $enabled ? '0' : '1');
     }
-    if (empty($done['template'])) {
+    if ($type && empty($done['template'])) {
         try {
             // The interactive wizard already saved its explicitly selected template.
             if ($chosenType === null) {
@@ -165,13 +168,16 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
             cacti_log('ICCT Automation host ' . $id . ' could not apply ' . $protocol . ': ' . $error->getMessage(), false, 'ICCT NMS');
         }
     }
-    $methods = array_values(array_intersect(['cdp', 'lldp'], $selected));
+    $methods = array_values(array_diff(array_intersect(['cdp', 'lldp'], $selected), icct_nms_removed_protocols($id)));
     if ($methods && empty($done['neighbours'])) {
         require_once __DIR__ . '/../../../protocols/shared/services/protocol_service.php';
         icct_backend_category_execute('START TRANSACTION');
         try {
             db_fetch_cell_prepared('SELECT id FROM host WHERE id=? FOR UPDATE', [$id]);
-            if (!icct_nms_discovery_assignment($id)) {
+            $previous = icct_nms_discovery_assignment($id);
+            $configured = $previous ? icct_backend_nd_host_methods($previous, false) : [];
+            // Preserve explicit unassignment and paused collection. An ARP/FDB policy can coexist with neighbours.
+            if (!$previous || ($configured && array_diff($methods, $configured))) {
                 $cadence = max(1, (int) read_config_option('poller_interval'));
                 $interval = intdiv(60 + $cadence - 1, $cadence) * $cadence;
                 // CDP and LLDP share one native neighbour assignment; LLDP owns timing when both are selected.
@@ -180,12 +186,12 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
                     (icct_nms_protocol_presets()[$timingProtocol] ?? []);
                 $preset = icct_backend_nd_preset_validate([
                     'name' => 'ICCT device ' . $id . ' neighbours',
-                    'methods' => $methods,
-                    'enabled' => 1,
+                    'methods' => array_unique(array_merge($configured, $methods)),
+                    'enabled' => $previous['enabled'] ?? 1,
                     'interval_seconds' => $timing['interval_seconds'] ?? $interval,
-                    'refresh_seconds' => $timing['refresh_seconds'] ?? 30,
+                    'refresh_seconds' => $previous['refresh_seconds'] ?? $timing['refresh_seconds'] ?? 30,
                 ]);
-                icct_nms_store_discovery_preset($id, $preset, true);
+                icct_nms_store_discovery_preset($id, $preset, (bool) ($previous['collection_enabled'] ?? true));
             }
             icct_backend_category_execute('COMMIT');
             $done['neighbours'] = true;
@@ -195,7 +201,7 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
             cacti_log('ICCT Automation host ' . $id . ' could not apply neighbour discovery: ' . $error->getMessage(), false, 'ICCT NMS');
         }
     }
-    if (empty($done['diagnostics'])) {
+    if ($type && empty($done['diagnostics'])) {
         try {
             $diag = $type['diagnostics'] ?? [];
             if (!empty($diag['tools']) && !db_fetch_cell_prepared(
@@ -211,7 +217,7 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
             cacti_log('ICCT Automation diagnostics for host ' . $id . ': ' . $error->getMessage(), false, 'ICCT NMS');
         }
     }
-    if (empty($done['graphs']) && !isset($errors['template'])) {
+    if ($type && empty($done['graphs']) && !isset($errors['template'])) {
         try {
             icct_nms_automation_graph_defaults($host, $type);
             $done['graphs'] = true;

@@ -3031,3 +3031,9 @@
 .lnms-server-status[data-status="Online"]::before { background: #21864a; }
 .lnms-server-status[data-status="Offline"]::before { background: #c83232; }
 .lnms-server-status[data-status="Disabled"]::before { background: #777; }
+
+#topologyLinks path.routed-link:not(.topology-link-hit) {
+    stroke: #1964cd;
+    stroke-width: 2;
+    stroke-dasharray: 7 4;
+}

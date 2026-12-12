@@ -29,6 +29,28 @@ function format_snmp_string($value,$included,$format) { return trim($value); }
 if (!defined('SNMP_STRING_OUTPUT_ASCII')) define('SNMP_STRING_OUTPUT_ASCII',2);
 if (!defined('SNMP_STRING_OUTPUT_HEX')) define('SNMP_STRING_OUTPUT_HEX',3);
 function checkReuse($ok,$message) { if (!$ok) throw new RuntimeException($message); }
+// SNMPv1 can end a table with noSuchName after returning legitimate rows.
+$walkSession = new class {
+    public int $calls = 0;
+    public int $error = 8;
+    public function getnext($cursor) {
+        if (++$this->calls > 1) return false;
+        return ['.1.3.6.1.1'=>(object) ['type'=>4, 'value'=>'switch']];
+    }
+    public function getErrno() { return $this->calls > 1 ? $this->error : 0; }
+    public function getError() { return $this->error === 8 ? '(noSuchName) There is no such variable name in this MIB.' : 'Timeout'; }
+};
+$budget = 10;
+$walk = icct_backend_nd_snmp_subtree_live($walkSession, '1.3.6.1', PHP_FLOAT_MAX, $budget);
+checkReuse($walk['1.3.6.1.1']['value'] === 'switch', 'Valid SNMPv1 rows must survive the end of the table');
+$walkSession->calls = 0;
+$walkSession->error = 4;
+try {
+    icct_backend_nd_snmp_subtree_live($walkSession, '1.3.6.1', PHP_FLOAT_MAX, $budget);
+    throw new LogicException('A timed out table must not be accepted as a complete result');
+} catch (RuntimeException $expected) {
+    checkReuse($walkSession->calls === 2, 'Do not retry an agent timeout');
+}
 function resetReuse() {
     icct_nms_snmp_reuse_reset();
     // Existing scenarios replace the fake database independently; discard their collected snapshots too.

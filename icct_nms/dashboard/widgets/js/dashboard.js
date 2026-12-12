@@ -912,6 +912,7 @@
                         (site.ip_address || site.address || 'IP unavailable') +
                         ' · ' +
                         site.status +
+                        (site.link_status ? ' · Physical links ' + site.link_status : '') +
                         (distance === undefined ? '' : ' · ' + distance.toFixed(1) + ' m from reference site') +
                         ' · Last report: ' + (site.last_seen || 'Not reported'),
                 ),
@@ -950,8 +951,9 @@
                               : site.status === 'Disabled'
                                 ? '#999'
                                 : '#ffb14e',
-                    stroke: 'white',
-                    'stroke-width': 0.6,
+                    stroke: { Up: '#21864a', Down: '#c83232', Disabled: '#454545', Degraded: '#e58000',
+                        Unknown: '#888' }[site.link_status] || 'white',
+                    'stroke-width': site.link_status ? 2 : 0.6,
                 }),
             );
             const right = distance === undefined || (!isCenter && x >= cx),
@@ -1013,9 +1015,9 @@
                 y1: a[1],
                 x2: b[0],
                 y2: b[1],
-                stroke: { Up: '#21864a', Down: '#c83232', Disabled: '#777' }[link.status] || '#777',
+                stroke: { Up: '#21864a', Down: '#c83232', Disabled: '#454545' }[link.status] || link.color || '#777',
                 'stroke-width': 2,
-                'stroke-dasharray': link.protocol === 'cacti' || link.status === 'Unknown' ? '4 4' : '',
+                'stroke-dasharray': link.dash ?? (link.protocol === 'cacti' || link.status === 'Unknown' ? '4 4' : ''),
             });
             line.append(svg('title', {}, link.label + ' · ' + link.status));
             radar.append(line);
@@ -1658,9 +1660,30 @@
         document.dispatchEvent(new Event('icct:refresh-topology'));
         refreshReadings(true);
     });
-    const refreshSeconds = Number(preferences.refresh_seconds) || 30;
-    setInterval(refreshReadings, Math.max(5, refreshSeconds) * 1000);
-    document.dispatchEvent(new CustomEvent('icct:refresh-interval', { detail: refreshSeconds }));
+    let readingsTimer;
+    function scheduleReadings(seconds) {
+        clearInterval(readingsTimer);
+        readingsTimer = setInterval(refreshReadings, Math.max(5, seconds) * 1000);
+        document.dispatchEvent(new CustomEvent('icct:refresh-interval', { detail: seconds }));
+    }
+    scheduleReadings(Number(preferences.refresh_seconds) || 30);
+    document.querySelector('#dashboardRefreshSettings')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = form.querySelector('button');
+        if (button.disabled) return;
+        button.disabled = true;
+        const previous = preferences.refresh_seconds;
+        preferences.refresh_seconds = form.elements.seconds.valueAsNumber;
+        if (await save()) {
+            scheduleReadings(preferences.refresh_seconds);
+            showSavedMessage('Dashboard refresh interval saved.');
+        } else {
+            preferences.refresh_seconds = previous;
+            showSavedMessage('Could not save the refresh interval. Try again.', true);
+        }
+        button.disabled = false;
+    });
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) refreshReadings();
     });

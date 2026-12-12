@@ -177,6 +177,9 @@ foreach (['cdp', 'lldp', 'snmp', 'snmp_notifications', 'ssh', 'serial', 'syslog'
 </form>
 <div class="device-form protocol-form">
     <div id="protocol-workspace" data-network-protocols="<?= icct_nms_h(json_encode($networkProtocolChoices ?? ($prefill['onboard_protocols'] ?? []))) ?>">
+        <?php if (!empty($wizard) && !$presetMode): ?>
+            <p id="neighbour-version-notice" class="network-protocol-summary" role="status" hidden><strong>Awaiting collection method</strong> — CDP and LLDP selections can be saved now. Configure SNMP to collect neighbours.</p>
+        <?php endif; ?>
         <?php if (!$presetMode && $id):
             $onboardingStatus = json_decode((string) icct_nms_meta('automation_onboarding_' . (int) $id), true) ?: [];
             $needsConnection = [];

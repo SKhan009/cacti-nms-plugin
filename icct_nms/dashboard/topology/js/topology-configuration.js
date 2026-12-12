@@ -8,6 +8,7 @@
         const end = select.dataset.interfacePicker;
         const device = document.getElementById(end);
         const identity = select.form.elements[end + '_identity'];
+        const label = select.form.elements[end + '_label'];
         const describe = (message) => {
             select.title = message;
             select.setAttribute('aria-description', message);
@@ -16,6 +17,10 @@
         let loadedDevice = select.dataset.interfaceDevice || '';
         let pending;
         const updateIdentity = () => {
+            if (label) {
+                label.hidden = label.disabled = select.value !== 'manual';
+                label.required = !label.disabled;
+            }
             identity.value = select.selectedOptions[0]?.dataset.identity || '';
         };
         select.addEventListener('change', updateIdentity);
@@ -30,7 +35,11 @@
             pending = new AbortController();
             const controller = pending;
             select.replaceChildren(new Option('Interface not mapped', '0'));
-            identity.value = '';
+            if (label) {
+                label.value = '';
+                if (id) select.append(new Option('Enter port name', 'manual'));
+            }
+            updateIdentity();
             select.setCustomValidity(id ? 'Wait for discovered interfaces to load.' : '');
             describe(id ? 'Loading discovered interfaces…' : 'Select a device first.');
             select.removeAttribute('aria-busy');

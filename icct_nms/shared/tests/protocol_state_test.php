@@ -93,9 +93,26 @@ $meta['protocol_defaults'] = '{"cdp":{"enabled":0},"lldp":{"enabled":1}}';
 icct_backend_protocol_state_write(7, 'snmp', true);
 icct_backend_protocol_state_write(7, 'cdp', true);
 icct_backend_protocol_state_write(7, 'lldp', true);
-checkState(icct_backend_nd_host_methods(['host_id'=>7, 'protocol'=>'cdp,lldp']) === ['lldp'], 'Inactive discovery was collected');
+$discoveryHost = ['host_id'=>7, 'protocol'=>'cdp,lldp'];
+checkState(icct_backend_nd_host_methods($discoveryHost + ['snmp_version'=>2]) === ['lldp'], 'Inactive discovery was collected');
 $meta['protocol_defaults'] = '{"cdp":{"enabled":1},"lldp":{"enabled":1}}';
-checkState(icct_backend_nd_host_methods(['host_id'=>7, 'protocol'=>'cdp,lldp']) === ['cdp','lldp'], 'Reactivated discovery did not resume');
+foreach ([null, 0, '0', 4, '2c', true, ''] as $version) {
+    $device = $discoveryHost + ['snmp_version'=>$version];
+    checkState(icct_backend_nd_host_methods($device) === [], 'Discovery ran without a selected SNMP version');
+    checkState(icct_backend_nd_host_methods($device, false) === ['cdp','lldp'], 'Saved methods lost while paused');
+    foreach (['cdp', 'lldp'] as $method) {
+        icct_nms_toggle_protocol(7, $device, ['protocol'=>$method, 'enabled'=>'0']);
+        icct_nms_toggle_protocol(7, $device, ['protocol'=>$method, 'enabled'=>'1']);
+        checkState(icct_backend_protocol_enabled(7, $method), 'Neighbour selection must be independent of SNMP');
+    }
+}
+foreach ([1, '1', 2, '2', 3, '3'] as $version) {
+    $device = $discoveryHost + ['snmp_version'=>$version];
+    checkState(icct_backend_nd_host_methods($device) === ['cdp','lldp'], 'Selected version should be sufficient for neighbour validation');
+    foreach (['cdp', 'lldp'] as $method) {
+        icct_nms_toggle_protocol(7, $device, ['protocol'=>$method, 'enabled'=>'1']);
+    }
+}
 echo "PASS: Automatic discovery status saves without timings and controls background collection.\n";
 
 foreach (['snmp', 'snmp_notifications', 'ssh', 'serial', 'syslog', 'netflow', 'ntp', 'tacacs'] as $protocol) {
