@@ -106,6 +106,17 @@ function icct_backend_ports_parse($columns)
         $port['last_change_ticks'] = icct_backend_ports_ticks(
             $columns['last_change'][$index] ?? '',
         );
+        // Preserve the actual IF-MIB values independently of normalized port state.
+        $port['if_mib'] = [];
+        foreach (['index','description','type','mtu','speed_bps','phys_address','admin','oper','last_change',
+            'in_octets','in_ucast','in_nucast','in_discards','in_errors','in_unknown','out_octets',
+            'out_ucast','out_nucast','out_discards','out_errors','out_qlen','specific'] as $field) {
+            $raw = $columns[$field][$index] ?? null;
+            if ($raw === null || $raw === false || !is_scalar($raw)) continue;
+            $raw = trim((string) $raw);
+            if ($raw === '' || preg_match('/^(?:no such |end of mib|endofmibview)/i', $raw)) continue;
+            $port['if_mib'][$field] = $raw;
+        }
         $port['addresses'] = [];
         foreach ($columns['address_index'] ?? [] as $address=>$mapped) {
             if (icct_backend_ports_integer($mapped) === (int) $index && filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
@@ -345,6 +356,21 @@ function icct_backend_collect_ports()
                     [
                         'index' => '1.3.6.1.2.1.2.2.1.1',
                         'description' => '1.3.6.1.2.1.2.2.1.2',
+                        'mtu' => '1.3.6.1.2.1.2.2.1.4',
+                        'phys_address' => '1.3.6.1.2.1.2.2.1.6',
+                        'in_octets' => '1.3.6.1.2.1.2.2.1.10',
+                        'in_ucast' => '1.3.6.1.2.1.2.2.1.11',
+                        'in_nucast' => '1.3.6.1.2.1.2.2.1.12',
+                        'in_discards' => '1.3.6.1.2.1.2.2.1.13',
+                        'in_errors' => '1.3.6.1.2.1.2.2.1.14',
+                        'in_unknown' => '1.3.6.1.2.1.2.2.1.15',
+                        'out_octets' => '1.3.6.1.2.1.2.2.1.16',
+                        'out_ucast' => '1.3.6.1.2.1.2.2.1.17',
+                        'out_nucast' => '1.3.6.1.2.1.2.2.1.18',
+                        'out_discards' => '1.3.6.1.2.1.2.2.1.19',
+                        'out_errors' => '1.3.6.1.2.1.2.2.1.20',
+                        'out_qlen' => '1.3.6.1.2.1.2.2.1.21',
+                        'specific' => '1.3.6.1.2.1.2.2.1.22',
                         'name' => '1.3.6.1.2.1.31.1.1.1.1',
                         'admin' => '1.3.6.1.2.1.2.2.1.7',
                         'oper' => '1.3.6.1.2.1.2.2.1.8',
