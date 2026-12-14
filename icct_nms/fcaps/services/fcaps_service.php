@@ -66,6 +66,80 @@ function icct_nms_fault_unit_scale($units)
     }
     return ['scale' => $scale, 'units' => $label];
 }
+/** Discover numeric instances with the saved device profile, bounded to protect the web request. */
+function icct_nms_fault_discovered_parameters(int $id): ?array
+{
+    global $config;
+    $host = db_fetch_row_prepared("SELECT * FROM host WHERE id=? AND deleted='' AND disabled=''", [$id]);
+    if (!$host || (int) $host['poller_id'] !== (int) $config['poller_id'] ||
+        (int) $host['snmp_version'] < 1 || !icct_backend_protocol_enabled($id, 'snmp')) return null;
+    $key = 'fault_oid_discovery_' . $id;
+    $signature = icct_nms_snmp_profile($host);
+    $cached = json_decode((string) db_fetch_cell_prepared(
+        'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', [$key]), true);
+    if (($cached['signature'] ?? '') === $signature && time() - (int) $cached['time'] < 300 &&
+        time() >= (int) $cached['time']) return $cached['rows'];
+    $session = null;
+    $rows = [];
+    $readable = false;
+    try {
+        $host['snmp_timeout'] = min(1000, max(1, (int) $host['snmp_timeout']));
+        $host['icct_backend_snmp_retries'] = 0;
+        $session = icct_nms_snmp_transport($host);
+        $deadline = microtime(true) + 5;
+        $budget = 800;
+        $roots = ['1.3.6.1.2.1.1', '1.3.6.1.4.1.9.9.109', '1.3.6.1.2.1.2.2.1.7',
+            '1.3.6.1.2.1.2.2.1.8', '1.3.6.1.2.1.2.2.1.5', '1.3.6.1.4.1.9.9.48',
+            '1.3.6.1.4.1.9.9.13', '1.3.6.1.4.1', '1.3.6.1.2.1'];
+        $labels = [
+            '1.3.6.1.2.1.1.3.0'=>['System Uptime','seconds',0.01],
+            '1.3.6.1.4.1.9.9.109.1.1.1.1.8'=>['CPU Utilization (5 min)','%',1],
+            '1.3.6.1.2.1.2.2.1.7'=>['Interface Administrative Status','status',1],
+            '1.3.6.1.2.1.2.2.1.8'=>['Interface Operational Status','status',1],
+            '1.3.6.1.2.1.2.2.1.5'=>['Interface Speed','bps',1],
+            '1.3.6.1.4.1.9.9.48.1.1.1.5'=>['Memory Used','bytes',1],
+            '1.3.6.1.4.1.9.9.48.1.1.1.6'=>['Memory Free','bytes',1],
+        ];
+        foreach ($roots as $root) {
+            $cursor = $root;
+            while ($budget-- > 0 && microtime(true) < $deadline) {
+                $reply = @$session->getnext([$cursor]);
+                if (!is_array($reply) || count($reply) !== 1) break;
+                $oid = ltrim((string) array_key_first($reply), '.');
+                if (!str_starts_with($oid, $root . '.') || icct_backend_nd_oid_compare($oid, $cursor) <= 0) break;
+                $cursor = $oid;
+                try { $wire = icct_backend_nd_snmp_value(current($reply), $oid); }
+                catch (RuntimeException $e) { break; }
+                $readable = true;
+                // Counter32/64 require rate calculation, not raw numeric threshold comparisons.
+                if (!in_array($wire['type'], [2, 66, 67], true) || icct_nms_fault_numeric($wire['value']) === null) continue;
+                if (isset($rows[$oid])) continue;
+                $name = $oid; $units = ''; $scale = 1;
+                foreach ($labels as $base => $meta) {
+                    if ($oid === $base || str_starts_with($oid, $base . '.')) {
+                        [$name, $units, $scale] = $meta;
+                        if ($oid !== $base) $name .= ' [' . substr($oid, strlen($base)+1) . ']';
+                        break;
+                    }
+                }
+                $rows[$oid] = ['oid'=>$oid,'parameter'=>$name,'label'=>$name,'units'=>$units,
+                    'scale'=>$scale,'type_id'=>'','template_id'=>0,'metric_id'=>0,'discovered'=>true];
+            }
+            if ($budget <= 0 || microtime(true) >= $deadline) break;
+        }
+    } catch (Throwable $e) {
+        // A failed refresh is not evidence that previously observed objects disappeared.
+    } finally {
+        if ($session) $session->close();
+    }
+    if (!$readable) return is_array($cached) && ($cached['signature'] ?? '') === $signature ? $cached['rows'] : null;
+    $result = array_values($rows);
+    icct_backend_category_execute(
+        'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
+        [$key, json_encode(['signature'=>$signature,'time'=>time(),'rows'=>$result], JSON_THROW_ON_ERROR)]
+    );
+    return $result;
+}
 /** Numeric parameters from this device's resolved SNMP inputs and uploaded MIBs. */
 function icct_nms_fault_parameters($id)
 {
@@ -215,6 +289,13 @@ function icct_nms_fault_parameters($id)
                 'template_id' => (int) $row['template_id'],
                 'metric_id' => (int) $row['metric_id'],
             ];
+        }
+    }
+    if ($id) {
+        $discovered = icct_nms_fault_discovered_parameters((int) $id);
+        if ($discovered !== null) {
+            $parameters = array_merge($discovered, array_values(array_filter($parameters,
+                static fn($row) => !empty($row['repository']))));
         }
     }
     $out = [];
