@@ -233,7 +233,6 @@
             detail.textContent = [
                 row.dataset.alarmSaved ? 'Saved' : 'Draft',
                 typeGraphPresetKeys.has(row.dataset.presetKey) ? 'Graph preset' : row.dataset.presetKey ? 'MIB preset' : '',
-                field('severity').value,
                 field('enabled').checked ? 'Enabled' : 'Disabled',
             ]
                 .filter(Boolean)
@@ -246,7 +245,11 @@
                 nameField.focus({ preventScroll: true });
                 nameField.scrollIntoView({ block: 'center' });
             });
-            entry.append(text);
+            const severity = document.createElement('span');
+            severity.className = 'severity-badge';
+            severity.textContent = field('severity').value;
+            icctSetSeverity(severity, field('severity').value);
+            entry.append(text, severity);
             if (sourcePicker) {
                 const enabled = field('enabled');
                 const toggle = alarmSwitch(`Enable ${name}`, enabled.checked);
