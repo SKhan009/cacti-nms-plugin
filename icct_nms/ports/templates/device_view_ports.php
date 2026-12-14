@@ -242,7 +242,7 @@ $portTone = static function ($port) {
                     id="device-port-search"
                     type="search"
                     aria-label="Search interfaces"
-                    placeholder="Search by port name, IP or MAC address"
+                    placeholder="Search by port name, IP, MAC or OID"
                     aria-controls="device-port-rows">
             </div>
             <button
@@ -278,6 +278,7 @@ $portTone = static function ($port) {
                                 'ifSpeed (Gb/s)',
                                 'Last change Time',
                                 'Traffic usage',
+                                'SNMP OID (status)',
                             ] as $heading
                         ): ?>
                             <th><?= icct_nms_h($heading) ?></th>
@@ -290,6 +291,12 @@ $portTone = static function ($port) {
                 <tbody id="device-port-rows">
                     <?php foreach ($portView['ports'] as $port):
                         $reported = empty($port['placeholder']);
+                        $statusOids = [];
+                        if ($reported && empty($port['hardware']) && !empty($portView['fresh']) && str_starts_with($portView['source'] ?? '', 'SNMP') && (int) $port['index'] > 0) {
+                            foreach (['admin' => '7', 'oper' => '8'] as $field => $column) {
+                                if (isset($port[$field])) $statusOids[$field] = '1.3.6.1.2.1.2.2.1.' . $column . '.' . (int) $port['index'];
+                            }
+                        }
                         $port = $portDisplayState($port);
                         [$device, $address, $vlan] = icct_nms_port_connection_cells(
                             $port,
@@ -342,6 +349,9 @@ $portTone = static function ($port) {
                             <td><?php if ($reported && empty($port['hardware']) && icct_nms_port_kind($port) === 'Physical'): ?>
                                 <a href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1&amp;nf_interface=<?= (int) $port['index'] ?>#view-netflow">Bandwidth / hosts</a>
                             <?php else: ?>—<?php endif; ?></td>
+                            <td class="port-status-oids"><?php foreach ($statusOids as $field => $oid): ?>
+                                <div><small><?= $field === 'admin' ? 'ifAdminStatus' : 'ifOperStatus' ?></small><code><?= icct_nms_h($oid) ?></code></div>
+                            <?php endforeach; ?><?= !$statusOids ? 'Not reported' : '' ?></td>
                             <?php if ($isPhysicalTab): ?>
                                 <?php $learned = $portConnections[$port['index']]['endpoints'] ?? []; ?>
                                 <td class="device-port-endpoints">
