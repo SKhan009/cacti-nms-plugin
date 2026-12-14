@@ -131,13 +131,15 @@ try {
             throw new RuntimeException('Device unavailable.');
         }
         $hosts = array_column(icct_nms_inventory(), null, 'id');
-        require_once __DIR__ . '/../../shared/services/device_readings.php';
-        $selected['summary'] = array_replace($selected['summary'], icct_nms_saved_device_settings($summaryId),
-            icct_nms_device_ping_fields($selected['ping']));
-        if (!empty($selected['netflow']['enabled'])) {
-            $flow = icct_nms_visible_flow_readings($summaryId);
-            $selected['summary']['Flow Records (5 min)'] = isset($flow['flows']) ? round($flow['flows'], 3) : $flow['health'];
-        }
+        // The topology popup has a deliberately compact Figma summary.
+        // Detailed protocol and diagnostic information remains on device pages.
+        $selected['summary'] = array_intersect_key($selected['summary'], array_flip([
+            'System Uptime (DD:HH:MM:SS)',
+            'Device Type/Model',
+            'Polling Interval (Sec)',
+            'Serial Number',
+            'Rack Placement',
+        ]));
         $selected['capacity'] = icct_nms_topology_capacity($hosts[$summaryId]);
         header('Content-Type: application/json');
         header('Cache-Control: no-store');
@@ -149,6 +151,7 @@ try {
                     'address',
                     'status',
                     'network_asset',
+                    'image_asset',
                     'summary',
                     'capacity',
                     'fault_counts',
