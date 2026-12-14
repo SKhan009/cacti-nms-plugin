@@ -356,6 +356,9 @@
             item.classList.toggle('completed', i < index);
             item.removeAttribute('aria-disabled');
             const link = item.querySelector('a');
+            const stepUrl = new URL(window.location.href);
+            stepUrl.hash = steps[i];
+            link.href = stepUrl.href;
             link.setAttribute(
                 'aria-label',
                 link.dataset.stepLabel +
@@ -388,7 +391,13 @@
         label.className = 'wizard-step-label';
         label.append(...a.childNodes);
         a.replaceChildren(icon, label);
-        a.href = '#' + steps[i];
+        // The document base points at the plugin root, not the device controller.
+        // Resolve step links against the real address, including the current device ID.
+        a.addEventListener('click', event => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            window.location.hash = steps[i];
+        });
     });
     previous.addEventListener('click', () => {
         location.hash = steps[Math.max(0, steps.indexOf(currentStep()) - 1)];
@@ -706,6 +715,7 @@
                         document.baseURI,
                     ).href,
                 );
+            showStep();
             return true;
         } catch (error) {
             const panel = errorContext.closest('.protocol-item');
