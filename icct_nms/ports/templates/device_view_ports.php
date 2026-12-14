@@ -149,16 +149,28 @@ $portAvailability = static function ($port) {
         default => 'Unknown',
     };
 };
-$portTone = static function ($port) {
-    if (!empty($port['placeholder'])) {
-        return 'unknown';
+$portTone = static function ($port) use ($portView) {
+    if (!empty($port['placeholder'])) return 'unknown';
+    if (!empty($port['hardware'])) {
+        return match ($port['oper'] ?? null) { 1 => 'up', 2 => 'down', default => 'unknown' };
     }
-    return match ($port['oper'] ?? null) {
-        1 => 'up',
-        2, 7 => 'down',
-        default => 'unknown',
-    };
+    if (empty($portView['fresh'])) return 'unknown';
+    $admin = $port['admin'] ?? null;
+    $oper = $port['oper'] ?? null;
+    if ($admin === 2) return 'down';
+    if ($admin === 1 && $oper === 1) return 'up';
+    if ($admin === 1 && in_array($oper, [2, 7], true)) return 'amber';
+    return 'unknown';
 };
+$ifMibFields = [
+    'ifIndex'=>'index', 'ifDescr'=>'description', 'ifType'=>'type', 'ifMtu'=>'mtu',
+    'ifSpeed'=>'speed_bps', 'ifPhysAddress'=>'phys_address', 'ifAdminStatus'=>'admin',
+    'ifOperStatus'=>'oper', 'ifLastChange'=>'last_change', 'ifInOctets'=>'in_octets',
+    'ifInUcastPkts'=>'in_ucast', 'ifInNUcastPkts'=>'in_nucast', 'ifInDiscards'=>'in_discards',
+    'ifInErrors'=>'in_errors', 'ifInUnknownProtos'=>'in_unknown', 'ifOutOctets'=>'out_octets',
+    'ifOutUcastPkts'=>'out_ucast', 'ifOutNUcastPkts'=>'out_nucast', 'ifOutDiscards'=>'out_discards',
+    'ifOutErrors'=>'out_errors', 'ifOutQLen'=>'out_qlen', 'ifSpecific'=>'specific'
+];
 ?>
 <section
     id="view-ports"
@@ -201,12 +213,12 @@ $portTone = static function ($port) {
                         <div class="device-port-pair <?= count($pair) === 1 && count($bank) === 1 ? 'single' : '' ?>">
                             <?php
                             foreach ($pair as $port):
-                                $port = $portDisplayState($port);
+                                // Panel colors use current evidence, not retained status.
                                 $label = !empty($port['placeholder'])
                                         ? (!empty($port['usb_slot']) ? 'USB port ' : 'Slot ') . $port['panel_port']
-                                        : $port['name'];
+                                        : (($port['description'] ?? '') !== '' ? $port['description'] : $port['name']);
                                 $shortLabel = !empty($port['hardware']) || !empty($port['usb_slot'])
-                                    ? $port['panel_port'] : $label;
+                                    ? $port['panel_port'] : (string) $port['index'];
                                 $stateLabel = !empty($port['placeholder']) ? 'Not discovered'
                                     : (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN'));
                                 $description = $label . ' · ' . $portAvailability($port) . ' · ' . $stateLabel; ?>
@@ -233,6 +245,14 @@ $portTone = static function ($port) {
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
+    <?php if ($portBanks): ?>
+        <div class="device-port-legend">
+            <span><i class="port-key up"></i> Admin up / Oper up</span>
+            <span><i class="port-key amber"></i> Admin up / Oper down</span>
+            <span><i class="port-key down"></i> Admin down</span>
+            <span><i class="port-key unknown"></i> Unknown</span>
+        </div>
+    <?php endif; ?>
     <?php if ($portHistoryActive): ?>
         <?php require __DIR__ . '/device_port_history.php'; ?>
     <?php else: ?>
@@ -242,7 +262,7 @@ $portTone = static function ($port) {
                     id="device-port-search"
                     type="search"
                     aria-label="Search interfaces"
-                    placeholder="Search by port name, IP, MAC or OID"
+                    placeholder="Search by interface description, index, MAC or OID"
                     aria-controls="device-port-rows">
             </div>
             <button
@@ -265,21 +285,7 @@ $portTone = static function ($port) {
                 <thead>
                     <tr>
                         <?php foreach (
-                            [
-                                'ifIndex',
-                                'ifName',
-                                'Port No',
-                                'Availability',
-                                'Status',
-                                'Connected Device',
-                                'Connected IP',
-                                'VLAN ID',
-                                'Admin Status',
-                                'ifSpeed (Gb/s)',
-                                'Last change Time',
-                                'Traffic usage',
-                                'SNMP OID (status)',
-                            ] as $heading
+                            array_merge(array_keys($ifMibFields), ['Index Value', 'SNMP OID (status)']) as $heading
                         ): ?>
                             <th><?= icct_nms_h($heading) ?></th>
                         <?php endforeach; ?>
@@ -290,97 +296,33 @@ $portTone = static function ($port) {
                 </thead>
                 <tbody id="device-port-rows">
                     <?php foreach ($portView['ports'] as $port):
-                        $reported = empty($port['placeholder']);
-                        $statusOids = [];
-                        if ($reported && empty($port['hardware']) && !empty($portView['fresh']) && str_starts_with($portView['source'] ?? '', 'SNMP') && (int) $port['index'] > 0) {
-                            foreach (['admin' => '7', 'oper' => '8'] as $field => $column) {
-                                if (isset($port[$field])) $statusOids[$field] = '1.3.6.1.2.1.2.2.1.' . $column . '.' . (int) $port['index'];
-                            }
-                        }
-                        $port = $portDisplayState($port);
-                        [$device, $address, $vlan] = icct_nms_port_connection_cells(
-                            $port,
-                            $portConnections[$port['index']] ?? [],
-                            $reported,
-                        );
-                        $speed = ($port['high_speed_mbps'] ?? 0) * 1000000 ?: $port['speed_bps'] ?? 0;
-                        $lastChange = 'Not reported';
-                        $ticks = $port['last_change_ticks'] ?? null;
-                        $uptime = $portView['uptime_ticks'];
-                        if ($reported && $ticks !== null) {
-                            if ($ticks === 0) {
-                                $lastChange = 'Before last agent restart';
-                            } elseif ($uptime !== null && $uptime >= $ticks) {
-                                $lastChange = icct_nms_display_time(
-                                    (int) ($portView['collected'] - ($uptime - $ticks) / 100),
-                                );
-                            }
-                        }
-                        $availability = $portAvailability($port);
-                        $cells = [
-                            !empty($port['hardware']) ? '—' : (empty($port['placeholder']) ? (int) $port['index'] : 'Not reported'),
-                            $port['name'],
-                            $port['panel_port'] ?? 'Not reported',
-                            $availability,
-                            !empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN'),
-                            $device,
-                            $address,
-                            $vlan,
-                            !empty($port['hardware']) ? '—' : ($states[$port['admin'] ?? 0] ?? 'UNKNOWN'),
-                            !empty($port['hardware']) ? '—' : ($speed > 0
-                                        ? rtrim(rtrim(number_format($speed / 1e9, 6, '.', ''), '0'), '.')
-                                        : 'Not reported'),
-                            !empty($port['hardware']) ? '—' : $lastChange,
-                        ];
+                        $raw = !empty($portView['fresh']) && str_starts_with($portView['source'] ?? '', 'SNMP')
+                            && empty($port['hardware']) && empty($port['placeholder']) ? ($port['if_mib'] ?? []) : [];
+                        $tone = $portTone($port);
                         ?>
-                        <tr data-port-row="<?= (int) $port['index'] ?>" data-interface-type="<?= icct_nms_h(icct_nms_port_type_label($port)) ?>" class="<?= !empty($port['hardware']) ? 'device-port-hardware-row' : '' ?>">
-                            <?php foreach (
-                                $cells as $column => $cell
-                            ): ?>
-                                <td<?php if (in_array($column, [4, 8], true)): ?>
-
-                                    class="port-state <?= in_array($cell, ['UP', 'connected'], true)
-                                            ? 'up'
-                                            : (in_array($cell, ['DOWN', 'LOWER LAYER DOWN', 'disconnected', 'Not present'], true)
-                                                ? 'down'
-                                                : 'unknown') ?>"
-                                    <?php endif; ?>><?= $column === 10 && $cell !== '—' && $cell !== 'Not reported' && $cell !== 'Before last agent restart' ? icct_nms_time_cell($cell) : icct_nms_h($cell) ?></td>
+                        <tr data-port-row="<?= (int) $port['index'] ?>" data-interface-type="<?= icct_nms_h(icct_nms_port_type_label($port)) ?>">
+                            <?php foreach ($ifMibFields as $heading => $field):
+                                $value = $raw[$field] ?? null;
+                                if ($value !== null && in_array($field, ['admin','oper'], true)) {
+                                    $value = $states[icct_backend_ports_integer($value) ?? 0] ?? $value;
+                                } elseif ($value !== null && $field === 'type' && icct_backend_ports_integer($value) === 6) {
+                                    $value = 'ethernetCsmacd';
+                                } elseif ($value !== null && $field === 'last_change') {
+                                    $ticks = icct_backend_ports_ticks($value);
+                                    if ($ticks !== null) $value = ($ticks * 10) . ' ms';
+                                }
+                                ?>
+                                <td<?= in_array($field, ['admin','oper'], true) ? ' class="port-state ' . icct_nms_h($tone) . '"' : '' ?>><?= icct_nms_h($value ?? 'Not reported') ?></td>
                             <?php endforeach; ?>
-                            <td><?php if ($reported && empty($port['hardware']) && icct_nms_port_kind($port) === 'Physical'): ?>
-                                <a href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1&amp;nf_interface=<?= (int) $port['index'] ?>#view-netflow">Bandwidth / hosts</a>
-                            <?php else: ?>—<?php endif; ?></td>
-                            <td class="port-status-oids"><?php foreach ($statusOids as $field => $oid): ?>
-                                <div><small><?= $field === 'admin' ? 'ifAdminStatus' : 'ifOperStatus' ?></small><code><?= icct_nms_h($oid) ?></code></div>
-                            <?php endforeach; ?><?= !$statusOids ? 'Not reported' : '' ?></td>
-                            <?php if ($isPhysicalTab): ?>
-                                <?php $learned = $portConnections[$port['index']]['endpoints'] ?? []; ?>
-                                <td class="device-port-endpoints">
-                                    <?php if ($learned): ?>
-                                        <details>
-                                            <summary><?= count($learned) ?> learned</summary>
-                                            <ul>
-                                                <?php foreach ($learned as $endpoint): ?>
-                                                    <li>
-                                                        <a
-                                                            href="dashboard/topology/controllers/topology_configuration.php?tab=discovered&amp;mac=<?= rawurlencode($endpoint['mac']) ?>"
-                                                            title="Find this MAC in Discovered Devices"><?= icct_nms_h($endpoint['mac']) ?></a>
-                                                        <?php if ($endpoint['ips']): ?>
-                                                            <div>IP seen on this interface: <?= icct_nms_h(implode(', ', $endpoint['ips'])) ?></div>
-                                                        <?php else: ?>
-                                                            <div>No IP matched on this interface</div>
-                                                        <?php endif; ?>
-                                                        <?php if ($endpoint['vlans']): ?>
-                                                            <div>VLANs reported by the switch: <?= icct_nms_h(implode(', ', $endpoint['vlans'])) ?></div>
-                                                        <?php endif; ?>
-                                                    </li>
-                                                <?php endforeach; ?>
-                                            </ul>
-                                        </details>
-                                    <?php else: ?>
-                                        <?= !empty($port['hardware']) ? '—' : 'None reported' ?>
+                            <td><?= !$raw ? 'Not reported' : (int) $port['index'] ?></td>
+                            <td class="port-status-oids">
+                                <?php foreach (['admin'=>'7','oper'=>'8'] as $field=>$column): ?>
+                                    <?php if (isset($raw[$field])): ?>
+                                        <div><small><?= $field === 'admin' ? 'ifAdminStatus' : 'ifOperStatus' ?></small><code><?= icct_nms_h('1.3.6.1.2.1.2.2.1.' . $column . '.' . (int) $port['index']) ?></code></div>
                                     <?php endif; ?>
-                                </td>
-                            <?php endif; ?>
+                                <?php endforeach; ?>
+                                <?= !isset($raw['admin']) && !isset($raw['oper']) ? 'Not reported' : '' ?>
+                            </td>
                         </tr>
                     <?php
                     endforeach; ?>
