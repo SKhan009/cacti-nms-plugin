@@ -10147,3 +10147,10 @@ body:has(#site-editor:not([hidden])) .presets-heading,
     min-width: 0;
     overflow-wrap: anywhere;
 }
+
+/* Indexed status OIDs remain readable in both port views. */
+#view-ports .device-port-table { min-width: 1900px; }
+#view-ports .device-port-table .port-status-oids { width: 230px; max-width: none; }
+#view-ports .port-status-oids code { display: block; font-size: 12px; overflow-wrap: anywhere; }
+#view-ports .port-status-oids div + div { margin-top: 6px; }
+@media (min-width: 951px) { .port-alarm-history { --device-record-columns: 1fr 1.2fr .7fr .65fr 1fr 1fr minmax(190px, 1.5fr); } }
