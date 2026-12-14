@@ -59,7 +59,7 @@
     function updateDeviceStatus(status) {
         const state = document.querySelector('#topologyDeviceStatus');
         state.className = 'device-status ' + window.icctStatusClass(status);
-        state.textContent = status;
+        state.textContent = status === 'Up' ? 'Online' : status === 'Down' ? 'Offline' : status;
     }
     function showDevice(d, refreshed = false) {
         const detail = document.querySelector('#topologyDeviceDialog');
@@ -68,17 +68,25 @@
         document.querySelector('#topologyDeviceAddress').textContent = d.address;
         updateDeviceStatus(d.status);
         const image = document.querySelector('#topologyDeviceImage');
-        image.hidden = !assetForDevice(d);
-        if (assetForDevice(d)) image.src = assetForDevice(d);
+        const popupAsset = d.image_asset || d.network_asset || '';
+        image.hidden = !popupAsset;
+        if (popupAsset) image.src = popupAsset;
         else image.removeAttribute('src');
         image.alt = d.name;
         const summary = document.querySelector('#topologyDeviceSummary');
         summary.replaceChildren();
-        Object.entries(d.summary || {}).forEach(([label, value]) => {
+        [
+            'System Uptime (DD:HH:MM:SS)',
+            'Device Type/Model',
+            'Polling Interval (Sec)',
+            'Serial Number',
+            'Rack Placement',
+        ].forEach((label) => {
+            const value = d.summary?.[label];
             const row = el('div', '');
             row.append(
                 el('dt', '', label),
-                el('dd', '', value === null || value === '' ? '—' : String(value)),
+                el('dd', '', value === null || value === undefined || value === '' ? '—' : String(value)),
             );
             summary.append(row);
         });
