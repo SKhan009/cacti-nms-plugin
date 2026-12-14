@@ -17,6 +17,25 @@ foreach (icct_mib_notification_index() as $oid => $symbol) {
     }
 }
 $trapPayloadChoices = [];
+// Standard link notifications contain indexed IF-MIB varbinds. Offer known
+// interface instances even before the first trap arrives, without claiming receipt.
+if ($id) {
+    $indices = db_fetch_assoc_prepared(
+        "SELECT DISTINCT snmp_index FROM host_snmp_cache WHERE host_id=? AND field_name='ifIndex'",
+        [(int) $id],
+    );
+    foreach ($indices ?: [] as $entry) {
+        $index = (string) ($entry['snmp_index'] ?? '');
+        if (!preg_match('/^[1-9][0-9]{0,9}$/D', $index) || (float) $index > 2147483647) continue;
+        foreach (['1.3.6.1.6.3.1.1.5.3', '1.3.6.1.6.3.1.1.5.4'] as $notification) {
+            foreach (['1.3.6.1.2.1.2.2.1.1', '1.3.6.1.2.1.2.2.1.7', '1.3.6.1.2.1.2.2.1.8'] as $base) {
+                $instance = $base . '.' . $index;
+                $trapPayloadChoices[$notification][$instance] = $instance;
+            }
+        }
+    }
+}
+
 if ($id) {
     $receivedTraps = db_fetch_assoc_prepared(
         "SELECT DISTINCT program,JSON_KEYS(raw_message) AS payload_oids
@@ -133,8 +152,9 @@ $passiveHelp = static function (string $headingHelpText): void {
                                 readonly>
                         </label>
                         <label class="field">
-                            <span class="field-label">Payload field OID <?php $passiveHelp('Choose a field from a trap already received from this device, such as the interface index. Choose Any payload to match every notification with the selected Trap OID.'); ?></span>
-                            <span class="select-wrap"><select data-field="varbind" aria-label="Payload field OID"><option value="">Any payload</option></select></span>
+                            <span class="field-label">Payload field OID <?php $passiveHelp('Choose a suggested interface instance or a received payload field, or enter a full numeric OID manually. Leave blank to match any payload. Suggested instances are not proof of receipt.'); ?></span>
+                            <input data-field="varbind" aria-label="Payload field OID" placeholder="Any payload (leave blank)" maxlength="128" pattern="[0-2](\.[0-9]+)+" autocomplete="off">
+                            <datalist data-trap-payload-options></datalist>
                         </label>
                         <label class="field">
                             <span class="field-label">Expected field value <?php $passiveHelp('Copy the exact reported value for the selected field from SNMP Trap History. For example, enter 7 if the interface index is reported as 7. This field is unavailable when Any payload is selected.'); ?></span>
