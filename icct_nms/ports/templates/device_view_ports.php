@@ -163,7 +163,7 @@ $portTone = static function ($port) use ($portView) {
     return 'unknown';
 };
 $ifMibFields = [
-    'Port No'=>'port_number', 'ifDescr'=>'description', 'ifSpeed (Gb/s)'=>'speed_bps', 'ifType'=>'type',
+    'Port No - ifIndex'=>'port_number', 'ifDescr'=>'description', 'ifSpeed (Gb/s)'=>'speed_bps', 'ifType'=>'type',
     'ifOperStatus'=>'oper', 'ifAdminStatus'=>'admin', 'Interface OID'=>'interface_oid'
 ];
 ?>
