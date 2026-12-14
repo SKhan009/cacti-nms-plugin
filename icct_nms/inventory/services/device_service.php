@@ -160,7 +160,7 @@ function icct_nms_save_device($id, $old, $input)
         }
         if (
             db_fetch_cell_prepared(
-                'SELECT host_id FROM plugin_icct_nms_rack_devices WHERE rack_id=? AND host_id<>? AND start_unit<=? AND start_unit+unit_height-1>=?',
+                'SELECT host_id FROM plugin_icct_nms_rack_devices WHERE rack_id=? AND EXISTS (SELECT 1 FROM host h WHERE h.id=plugin_icct_nms_rack_devices.host_id AND h.deleted=\'\') AND host_id<>? AND start_unit<=? AND start_unit+unit_height-1>=?',
                 [$rack, $id, $start + $height - 1, $start],
             )
         ) {
