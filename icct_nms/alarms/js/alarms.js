@@ -101,8 +101,10 @@
     function eventSources() {
         const select = controls.source;
         const selected = select.value.toLowerCase() === 'syslog' ? '' : select.value;
-        const sources = [...new Set(rows.map((row) => row.source)
-            .filter(source => source && source.toLowerCase() !== 'syslog'))];
+        // Keep supported event sources selectable even before the first alarm arrives.
+        const sources = [...new Set(['Availability', 'Cacti', 'SNMP', 'SNMP Traps',
+            'NTP', 'NetFlow', 'Port', 'SSH', 'Serial', 'LLDP', 'CDP', 'iPerf3 UDP',
+            ...rows.map(row => row.source).filter(source => source && source.toLowerCase() !== 'syslog')])];
         if (selected && !sources.includes(selected)) sources.push(selected);
         sources.sort((a, b) => a.localeCompare(b));
         if (sources.length === select.options.length - 1 &&
