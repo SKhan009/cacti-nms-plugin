@@ -96,6 +96,25 @@ function icct_nms_alarm_history_write($key, $event, $actor = 0, $note = '', $tic
         [$key, $event, $actor, $note, json_encode($row, JSON_THROW_ON_ERROR)],
     );
 }
+/** Resolve graph alarm protocol from native data-input metadata, not alarm names. */
+function icct_nms_alarm_graph_source(int $graphId, int $hostId): string
+{
+    if (!$graphId) return 'Cacti';
+    require_once __DIR__ . '/../../fcaps/services/fcaps_service.php';
+    $inputs = db_fetch_assoc_prepared(
+        'SELECT DISTINCT di.type_id AS input_type,di.input_string,di.name AS data_input_name
+         FROM graph_local gl JOIN graph_templates_item gi ON gi.local_graph_id=gl.id
+         JOIN data_template_rrd dr ON dr.id=gi.task_item_id
+         JOIN data_template_data dd ON dd.local_data_id=dr.local_data_id
+         JOIN data_input di ON di.id=dd.data_input_id
+         WHERE gl.id=? AND gl.host_id=? AND dr.local_data_id>0',
+        [$graphId, $hostId]
+    );
+    $protocols = array_unique(array_map('icct_nms_fault_input_protocol', $inputs ?: []));
+    if (count($protocols) !== 1) return 'Cacti';
+    return ['snmp'=>'SNMP','ntp'=>'NTP','netflow'=>'NetFlow','ssh'=>'SSH',
+        'serial'=>'Serial','lldp'=>'LLDP','cdp'=>'CDP'][$protocols[0]] ?? 'Cacti';
+}
 function icct_nms_alarm_record($host, $rule, $observation, $transaction = true)
 {
     $key = icct_nms_alarm_key($host, $rule, $observation);
@@ -138,6 +157,9 @@ function icct_nms_alarm_record($host, $rule, $observation, $transaction = true)
                         'passive' => 'Passive events',
                         'netflow' => 'NetFlow',
                     ][$rule['source'] ?? 'rrd'] ?? 'Cacti';
+            if (($rule['source'] ?? 'rrd') === 'rrd' && $source === 'Cacti') {
+                $source = icct_nms_alarm_graph_source((int) $observation['graph_id'], (int) $host['id']);
+            }
             $automaticAck =
                 $source === 'Port' &&
                 $sample > 0 &&
@@ -179,10 +201,11 @@ function icct_nms_alarm_record($host, $rule, $observation, $transaction = true)
             } else {
                 icct_backend_category_execute(
                     'UPDATE plugin_icct_nms_alarms SET ' .
-                        ('graph_id=?,name=?,description=?,fix=?,severity=?,state=?,first_seen=CASE WHEN ? THEN COALESCE(?,NOW()) ELSE first_seen END,last_seen=COALESCE(?,NOW()),sample_time=?,' .
+                        ('source=?,graph_id=?,name=?,description=?,fix=?,severity=?,state=?,first_seen=CASE WHEN ? THEN COALESCE(?,NOW()) ELSE first_seen END,last_seen=COALESCE(?,NOW()),sample_time=?,' .
                             'occurrences=?,acknowledged=?,escalated=?,ticket_state=?,revision=revision+1 ') .
                         'WHERE alarm_key=?',
                     [
+                        $source,
                         (int) $observation['graph_id'],
                         $name,
                         $description,
@@ -323,7 +346,7 @@ function icct_nms_collect_alarms()
         if ($current || $host['disabled'] !== '') {
             foreach (
                 db_fetch_assoc_prepared(
-                    "SELECT * FROM plugin_icct_nms_alarms WHERE host_id=? AND source NOT IN ('Syslog','SNMP Traps','Passive events','NetFlow') AND state IN ('Active','Closed')",
+                    "SELECT * FROM plugin_icct_nms_alarms WHERE host_id=? AND source NOT IN ('Syslog','SNMP Traps','Passive events') AND (source<>'NetFlow' OR graph_id>0) AND state IN ('Active','Closed')",
                     [(int) $host['id']],
                 )
                 as $saved
@@ -387,6 +410,9 @@ function icct_nms_alarm_rows()
     }
     foreach ($rows as &$row) {
         $host = $devices[$row['host_id']];
+        if ($row['source'] === 'Cacti' && (int) $row['graph_id']) {
+            $row['source'] = icct_nms_alarm_graph_source((int) $row['graph_id'], (int) $row['host_id']);
+        }
         $row['device_name'] = $host['description'];
         $row['short_name'] = $host['short_name'] ?? '';
         $row['address'] = in_array($row['source'], ['Syslog', 'SNMP Traps', 'Passive events'], true)
@@ -560,6 +586,9 @@ function icct_nms_alarm_detail($key)
     $device = $devices[$row['host_id']] ?? null;
     if (!$device) {
         throw new RuntimeException('Alarm unavailable.');
+    }
+    if ($row['source'] === 'Cacti' && (int) $row['graph_id']) {
+        $row['source'] = icct_nms_alarm_graph_source((int) $row['graph_id'], (int) $row['host_id']);
     }
     $row += [
         'device_name' => $device['description'],
