@@ -22,7 +22,7 @@ function icct_backend_topology_config_apply($action, $site_id, $input)
         }
         if (
             (int) db_fetch_cell_prepared(
-                'SELECT COUNT(*) FROM plugin_icct_nms_rack_devices WHERE rack_id = ? AND start_unit + unit_height - 1 > ?',
+                'SELECT COUNT(*) FROM plugin_icct_nms_rack_devices WHERE rack_id = ? AND EXISTS (SELECT 1 FROM host h WHERE h.id=plugin_icct_nms_rack_devices.host_id AND h.deleted=\'\') AND start_unit + unit_height - 1 > ?',
                 [$rack_id, $units],
             )
         ) {
@@ -65,7 +65,7 @@ function icct_backend_topology_config_apply($action, $site_id, $input)
             }
             if (
                 (int) db_fetch_cell_prepared(
-                    'SELECT COUNT(*) FROM plugin_icct_nms_rack_devices WHERE rack_id = ? AND host_id != ? ' .
+                    'SELECT COUNT(*) FROM plugin_icct_nms_rack_devices WHERE rack_id = ? AND EXISTS (SELECT 1 FROM host h WHERE h.id=plugin_icct_nms_rack_devices.host_id AND h.deleted=\'\') AND host_id != ? ' .
                         'AND start_unit <= ? AND start_unit + unit_height - 1 >= ?',
                     [$rack_id, $host_id, $start + $height - 1, $start],
                 )
