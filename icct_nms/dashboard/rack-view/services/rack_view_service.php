@@ -197,7 +197,7 @@ function icct_nms_rack_view_data()
         $rack['reservation_revision'] = icct_nms_rack_reservation_revision((int) $rack['id']);
         foreach (
             db_fetch_assoc_prepared(
-                'SELECT host_id,start_unit,unit_height FROM plugin_icct_nms_rack_devices WHERE rack_id=?',
+                'SELECT host_id,start_unit,unit_height FROM plugin_icct_nms_rack_devices WHERE rack_id=? AND EXISTS (SELECT 1 FROM host h WHERE h.id=plugin_icct_nms_rack_devices.host_id AND h.deleted=\'\')',
                 [(int) $rack['id']],
             )
             as $placement
@@ -359,7 +359,7 @@ function icct_nms_rack_save_draft($moves, $reservations = [])
                 }
                 if (
                     (int) db_fetch_cell_prepared(
-                        'SELECT COUNT(*) FROM plugin_icct_nms_rack_devices WHERE rack_id=? AND start_unit<=? AND start_unit+unit_height-1>=?',
+                        'SELECT COUNT(*) FROM plugin_icct_nms_rack_devices WHERE rack_id=? AND EXISTS (SELECT 1 FROM host h WHERE h.id=plugin_icct_nms_rack_devices.host_id AND h.deleted=\'\') AND start_unit<=? AND start_unit+unit_height-1>=?',
                         [$rack, $start + $height - 1, $start],
                     )
                 ) {
