@@ -112,6 +112,14 @@ function icct_nms_port_evidence(
             : $old['if_last_change_ticks'] ?? null,
         'uptime_ticks' => $fresh ? $view['uptime_ticks'] ?? null : $old['uptime_ticks'] ?? null,
         'if_type' => $fresh ? $port['type'] ?? null : $old['if_type'] ?? null,
+        // Event-specific IF-MIB evidence: never backfill from a previous sample.
+        'if_descr' => $fresh && str_starts_with($view['source'] ?? '', 'SNMP') && empty($port['hardware'])
+            ? ($port['description'] ?? null) : null,
+        'if_speed_bps' => $fresh && str_starts_with($view['source'] ?? '', 'SNMP') && empty($port['hardware'])
+            ? ($port['speed_bps'] ?? null) : null,
+        'if_descr_oid' => $fresh && str_starts_with($view['source'] ?? '', 'SNMP') && empty($port['hardware'])
+            && trim((string) ($port['description'] ?? '')) !== '' && (int) ($port['index'] ?? 0) > 0
+            ? '1.3.6.1.2.1.2.2.1.2.' . (int) $port['index'] : null,
         'connector_present' => $fresh
             ? $port['connector'] ?? null
             : $old['connector_present'] ?? null,
