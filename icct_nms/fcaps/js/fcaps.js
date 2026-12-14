@@ -515,7 +515,7 @@
                     items.push({
                         template_id: template.value,
                         metric_id: metric.value,
-                        template_name: 'Unavailable template ' + template.value,
+                        template_name: (catalogue.find(item => String(item.template_id) === template.value)?.template_name || 'Removed template ' + template.value) + (allowed.has(Number(template.value)) ? ' (saved data source)' : ' (not associated)'),
                         data_source_name:
                             row.querySelector('[data-parameter]').value ||
                             'Data source ' + metric.value,
@@ -634,7 +634,7 @@
             .map(row => [row.dataset.presetKey, row]));
         const presets = graphView ? typeGraphPresets.filter(preset =>
             graphAlarmKey(preset.template_id, preset.metric_id) === selectedGraphKey &&
-            (!configuredByPreset.has(preset.preset_key) || rowGraphAlarmKey(configuredByPreset.get(preset.preset_key)) === selectedGraphKey)
+            !configuredByPreset.has(preset.preset_key)
         ) : mibPresets.filter(preset => !typeGraphPresetKeys.has(preset.preset_key));
         if (presetSection) {
             presetSection.hidden = (!graphView && selectedSource !== 'snmp') || !presets.length;
@@ -705,7 +705,7 @@
                     else target.querySelector('[data-name]')?.focus();
                 }
             });
-            if (panel.hasAttribute('data-type-alarms')) {
+            if (sourcePicker) {
                 const entry = document.createElement('div');
                 entry.className = 'type-alarm-preset';
                 title.textContent = preset.name;
@@ -1016,9 +1016,9 @@
         return new Set(
             [
                 ...document.querySelectorAll(
-                    '.graph-association:not([hidden]) [name=graph_template_id],.wizard-pending[data-graph-template-id]',
+                    '.graph-association:not([hidden]):not([data-graph-removed])[data-graph-template-id],.wizard-pending:not([data-graph-removed])[data-graph-template-id]',
                 ),
-            ].map((node) => Number(node.value || node.dataset.graphTemplateId)),
+            ].map((node) => Number(node.dataset.graphTemplateId)),
         );
     }
     const parameters = JSON.parse(document.querySelector('#fault-parameters')?.textContent || '[]');
