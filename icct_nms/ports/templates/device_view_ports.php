@@ -163,13 +163,8 @@ $portTone = static function ($port) use ($portView) {
     return 'unknown';
 };
 $ifMibFields = [
-    'ifIndex'=>'index', 'ifDescr'=>'description', 'Interface OID'=>'interface_oid', 'ifType'=>'type', 'ifMtu'=>'mtu',
-    'ifSpeed'=>'speed_bps', 'ifPhysAddress'=>'phys_address', 'ifAdminStatus'=>'admin',
-    'ifOperStatus'=>'oper', 'ifLastChange'=>'last_change', 'ifInOctets'=>'in_octets',
-    'ifInUcastPkts'=>'in_ucast', 'ifInNUcastPkts'=>'in_nucast', 'ifInDiscards'=>'in_discards',
-    'ifInErrors'=>'in_errors', 'ifInUnknownProtos'=>'in_unknown', 'ifOutOctets'=>'out_octets',
-    'ifOutUcastPkts'=>'out_ucast', 'ifOutNUcastPkts'=>'out_nucast', 'ifOutDiscards'=>'out_discards',
-    'ifOutErrors'=>'out_errors', 'ifOutQLen'=>'out_qlen', 'ifSpecific'=>'specific'
+    'ifDescr'=>'description', 'ifSpeed (Gb/s)'=>'speed_bps', 'ifType'=>'type',
+    'ifOperStatus'=>'oper', 'ifAdminStatus'=>'admin', 'Interface OID'=>'interface_oid'
 ];
 ?>
 <section
@@ -262,7 +257,7 @@ $ifMibFields = [
                     id="device-port-search"
                     type="search"
                     aria-label="Search interfaces"
-                    placeholder="Search by interface description, index, MAC or OID"
+                    placeholder="Search by interface description or OID"
                     aria-controls="device-port-rows">
             </div>
             <button
@@ -285,7 +280,7 @@ $ifMibFields = [
                 <thead>
                     <tr>
                         <?php foreach (
-                            array_merge(array_keys($ifMibFields), ['Index Value', 'SNMP OID (status)']) as $heading
+                            array_keys($ifMibFields) as $heading
                         ): ?>
                             <th><?= icct_nms_h($heading) ?></th>
                         <?php endforeach; ?>
@@ -296,36 +291,30 @@ $ifMibFields = [
                 </thead>
                 <tbody id="device-port-rows">
                     <?php foreach ($portView['ports'] as $port):
-                        $raw = !empty($portView['fresh']) && str_starts_with($portView['source'] ?? '', 'SNMP')
-                            && empty($port['hardware']) && empty($port['placeholder']) ? ($port['if_mib'] ?? []) : [];
+                        // The normalized snapshot already contains these directly collected IF-MIB fields.
+                        // Do not depend on the new optional raw-field map or substitute last_reported values.
+                        $snmp = str_starts_with($portView['source'] ?? '', 'SNMP')
+                            && empty($port['hardware']) && empty($port['placeholder']);
+                        $fresh = $snmp && !empty($portView['fresh']);
+                        $descr = $snmp ? trim((string) ($port['description'] ?? '')) : '';
+                        $index = (int) ($port['index'] ?? 0);
+                        $speed = $fresh ? ($port['speed_bps'] ?? null) : null;
+                        $values = [
+                            'description' => $descr !== '' ? $descr : null,
+                            'speed_bps' => is_numeric($speed) ? (string) ((float) $speed / 1e9) : null,
+                            'type' => $snmp && !empty($port['type']) ? icct_nms_port_kind($port) : null,
+                            'oper' => $fresh ? ($states[$port['oper'] ?? 0] ?? 'UNKNOWN') : 'UNKNOWN',
+                            'admin' => $fresh ? ($states[$port['admin'] ?? 0] ?? 'UNKNOWN') : 'UNKNOWN',
+                            'interface_oid' => $descr !== '' && $index > 0 ? '1.3.6.1.2.1.2.2.1.2.' . $index : null,
+                        ];
                         $tone = $portTone($port);
                         ?>
-                        <tr data-port-row="<?= (int) $port['index'] ?>" data-interface-type="<?= icct_nms_h(icct_nms_port_type_label($port)) ?>">
+                        <tr data-port-row="<?= $index ?>" data-interface-type="<?= icct_nms_h(icct_nms_port_type_label($port)) ?>">
                             <?php foreach ($ifMibFields as $heading => $field):
-                                $value = $raw[$field] ?? null;
-                                if ($field === 'interface_oid' && isset($raw['description']) && (int) $port['index'] > 0) {
-                                    $value = '1.3.6.1.2.1.2.2.1.2.' . (int) $port['index'];
-                                }
-                                if ($value !== null && in_array($field, ['admin','oper'], true)) {
-                                    $value = $states[icct_backend_ports_integer($value) ?? 0] ?? $value;
-                                } elseif ($value !== null && $field === 'type' && icct_backend_ports_integer($value) === 6) {
-                                    $value = 'ethernetCsmacd';
-                                } elseif ($value !== null && $field === 'last_change') {
-                                    $ticks = icct_backend_ports_ticks($value);
-                                    if ($ticks !== null) $value = ($ticks * 10) . ' ms';
-                                }
+                                $value = $values[$field];
                                 ?>
-                                <td<?= in_array($field, ['admin','oper'], true) ? ' class="port-state ' . icct_nms_h($tone) . '"' : '' ?>><?= icct_nms_h($value ?? 'Not reported') ?></td>
+                                <td<?= in_array($field, ['admin','oper'], true) ? ' class="port-state ' . icct_nms_h($value === 'UNKNOWN' ? 'unknown' : $tone) . '"' : '' ?>><?= icct_nms_h($value ?? 'Not reported') ?></td>
                             <?php endforeach; ?>
-                            <td><?= !$raw ? 'Not reported' : (int) $port['index'] ?></td>
-                            <td class="port-status-oids">
-                                <?php foreach (['admin'=>'7','oper'=>'8'] as $field=>$column): ?>
-                                    <?php if (isset($raw[$field])): ?>
-                                        <div><small><?= $field === 'admin' ? 'ifAdminStatus' : 'ifOperStatus' ?></small><code><?= icct_nms_h('1.3.6.1.2.1.2.2.1.' . $column . '.' . (int) $port['index']) ?></code></div>
-                                    <?php endif; ?>
-                                <?php endforeach; ?>
-                                <?= !isset($raw['admin']) && !isset($raw['oper']) ? 'Not reported' : '' ?>
-                            </td>
                         </tr>
                     <?php
                     endforeach; ?>
