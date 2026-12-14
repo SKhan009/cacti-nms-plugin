@@ -359,7 +359,7 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
         $inUse =
             $old &&
             (int) db_fetch_cell_prepared(
-                'SELECT COUNT(*) FROM plugin_icct_nms_device_classification WHERE category_id=? AND device_type=?',
+                'SELECT COUNT(*) FROM plugin_icct_nms_device_classification c JOIN host h ON h.id=c.host_id WHERE c.category_id=? AND c.device_type=?',
                 [$old['category_id'], $old['name']],
             );
         if (($input['action'] ?? '') === 'delete_type') {
@@ -391,7 +391,7 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
             if ($reclassify) {
                 foreach (
                     db_fetch_assoc_prepared(
-                        'SELECT host_id FROM plugin_icct_nms_device_classification WHERE category_id=? AND device_type=?',
+                        'SELECT c.host_id FROM plugin_icct_nms_device_classification c JOIN host h ON h.id=c.host_id WHERE c.category_id=? AND c.device_type=?',
                         [$old['category_id'], $old['name']],
                     )
                     as $device
@@ -624,9 +624,9 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
         }
         if ($reclassify) {
             icct_backend_category_execute(
-                'UPDATE plugin_icct_nms_device_classification SET ' .
-                    'category_id=?,device_type=?,updated_by=?,updated_at=NOW() WHERE category_id=? AND ' .
-                    'device_type=?',
+                'UPDATE plugin_icct_nms_device_classification c JOIN host h ON h.id=c.host_id SET ' .
+                    'c.category_id=?,c.device_type=?,c.updated_by=?,c.updated_at=NOW() WHERE c.category_id=? AND ' .
+                    'c.device_type=?',
                 [
                     $category,
                     $name,
