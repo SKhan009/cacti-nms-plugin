@@ -163,7 +163,7 @@ $portTone = static function ($port) use ($portView) {
     return 'unknown';
 };
 $ifMibFields = [
-    'ifDescr'=>'description', 'ifSpeed (Gb/s)'=>'speed_bps', 'ifType'=>'type',
+    'Port No'=>'port_number', 'ifDescr'=>'description', 'ifSpeed (Gb/s)'=>'speed_bps', 'ifType'=>'type',
     'ifOperStatus'=>'oper', 'ifAdminStatus'=>'admin', 'Interface OID'=>'interface_oid'
 ];
 ?>
@@ -299,10 +299,13 @@ $ifMibFields = [
                         $descr = $snmp ? trim((string) ($port['description'] ?? '')) : '';
                         $index = (int) ($port['index'] ?? 0);
                         $speed = $fresh ? ($port['speed_bps'] ?? null) : null;
+                        $type = $snmp ? ($port['type'] ?? null) : null;
+                        $typeNames = [6=>'ethernetCsmacd', 24=>'softwareLoopback', 53=>'propVirtual', 71=>'ieee80211', 131=>'tunnel', 135=>'l2vlan', 136=>'l3ipvlan', 161=>'ieee8023adLag', 209=>'bridge'];
                         $values = [
+                            'port_number' => $snmp && $index > 0 ? $index : null,
                             'description' => $descr !== '' ? $descr : null,
                             'speed_bps' => is_numeric($speed) ? (string) ((float) $speed / 1e9) : null,
-                            'type' => $snmp && !empty($port['type']) ? icct_nms_port_kind($port) : null,
+                            'type' => $type !== null && (int) $type > 0 ? ($typeNames[(int) $type] ?? (string) $type) : null,
                             'oper' => $fresh ? ($states[$port['oper'] ?? 0] ?? 'UNKNOWN') : 'UNKNOWN',
                             'admin' => $fresh ? ($states[$port['admin'] ?? 0] ?? 'UNKNOWN') : 'UNKNOWN',
                             'interface_oid' => $descr !== '' && $index > 0 ? '1.3.6.1.2.1.2.2.1.2.' . $index : null,
