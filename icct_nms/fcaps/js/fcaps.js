@@ -491,6 +491,47 @@
         if (empty) empty.hidden = sourcePicker ? !!editingRow || measurementRows.length > 0 : !!selectedRow;
         rows.forEach((row) => (row.hidden = sourcePicker ? row !== editingRow : !sameMeasurement(row, selectedRow)));
         renderAlarmList(alarmList, measurementRows, false, (row) => renderMeasurements(row, false, true));
+        // Both Device Type and Add/Edit Device use this same measurement-scoped
+        // bulk selector. Never change rules belonging to a different data source.
+        if (sourcePicker && typeGraphView && selectedGraphKey) {
+            const configured = new Set(rows.map(row => row.dataset.presetKey).filter(Boolean));
+            const available = typeGraphPresets.filter(preset =>
+                graphAlarmKey(preset.template_id, preset.metric_id) === selectedGraphKey &&
+                allowed.has(Number(preset.template_id)) && !configured.has(preset.preset_key));
+            const total = measurementRows.length + available.length;
+            if (total) {
+                const bulk = document.createElement('li');
+                bulk.className = 'type-alarm-bulk';
+                const label = document.createElement('label');
+                const toggle = document.createElement('input');
+                toggle.type = 'checkbox';
+                const enabled = measurementRows.filter(row => row.querySelector('[data-enabled]').checked).length;
+                toggle.checked = enabled === total;
+                toggle.indeterminate = enabled > 0 && enabled < total;
+                const count = document.createElement('span');
+                count.textContent = enabled + ' of ' + total + ' enabled';
+                label.append(toggle, document.createTextNode(' Select all alarms'));
+                bulk.append(label, count);
+                toggle.addEventListener('change', () => {
+                    const enable = toggle.checked;
+                    if (enable && list.children.length + hiddenUdpRules.length + available.length > 250) {
+                        toggle.checked = enabled === total;
+                        toggle.indeterminate = enabled > 0 && enabled < total;
+                        count.textContent = 'Maximum 250 rules. Remove unused rules first.';
+                        count.setAttribute('role', 'alert');
+                        return;
+                    }
+                    measurementRows.forEach(row => {
+                        row.querySelector('[data-enabled]').checked = enable;
+                    });
+                    if (enable) available.forEach(preset => addRule({...preset, enabled: true}));
+                    sync();
+                    renderMeasurements();
+                    alarmList.querySelector('.type-alarm-bulk input')?.focus({preventScroll:true});
+                });
+                alarmList.prepend(bulk);
+            }
+        }
         graphSection.hidden = selectedSource !== 'rrd';
         navigation.replaceChildren();
         if (selectedSource === 'rrd') {
