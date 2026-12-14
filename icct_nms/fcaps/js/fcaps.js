@@ -913,18 +913,26 @@
                 }),
             ]);
         }
+        let trapPayloadListSequence = 0;
         function updateTrapPayload(row, selectedOid) {
             const oid = row.querySelector('[data-field="oid"]')?.value;
             const varbind = row.querySelector('[data-field="varbind"]');
             const expected = row.querySelector('[data-field="value"]');
-            varbind.replaceChildren(new Option('Any payload', ''));
-            for (const fieldOid of payloadOids[oid] || []) {
-                varbind.add(new Option(fieldOid, fieldOid));
+            const options = row.querySelector('[data-trap-payload-options]');
+            if (!options.id) {
+                options.id = 'trap-payload-options-' + (++trapPayloadListSequence);
+                varbind.setAttribute('list', options.id);
             }
-            varbind.value = [...varbind.options].some((option) => option.value === selectedOid)
-                ? selectedOid
-                : '';
-            expected.disabled = varbind.value === '';
+            options.replaceChildren();
+            for (const fieldOid of new Set(payloadOids[oid] || [])) {
+                const option = document.createElement('option');
+                option.value = fieldOid;
+                const match = fieldOid.match(/^1\.3\.6\.1\.2\.1\.2\.2\.1\.(1|7|8)\.([0-9]+)$/);
+                if (match) option.label = ({1:'ifIndex',7:'ifAdminStatus',8:'ifOperStatus'})[match[1]] + '.' + match[2];
+                options.append(option);
+            }
+            varbind.value = selectedOid || '';
+            expected.disabled = varbind.value.trim() === '';
             expected.required = !expected.disabled;
             if (expected.disabled) expected.value = '';
         }
