@@ -16,7 +16,7 @@ if (!is_realm_allowed(3)): ?>
         'SELECT e.*,last_event.details_json AS incident_details,ack.event AS ack_event,ack.actor_id AS ack_actor_id,ack.created_at AS ack_time,u.username AS ack_username ' .
         'FROM plugin_icct_nms_port_alarm_events e ' .
         'LEFT JOIN plugin_icct_nms_port_alarm_events last_event ON last_event.id=(' .
-        'SELECT MAX(t.id) FROM plugin_icct_nms_port_alarm_events t WHERE t.host_id=e.host_id AND t.incident_key=e.incident_key) ' .
+        'SELECT MAX(t.id) FROM plugin_icct_nms_port_alarm_events t WHERE t.host_id=e.host_id AND t.if_index=e.if_index AND t.incident_key=e.incident_key) ' .
         'LEFT JOIN plugin_icct_nms_alarm_history ack ON ack.id=(' .
         'SELECT MAX(a.id) FROM plugin_icct_nms_alarm_history a WHERE a.alarm_key=BINARY e.alarm_key ' .
         "AND a.event IN ('Acknowledged','Automatically acknowledged') AND JSON_VALID(a.snapshot_json) " .
@@ -39,6 +39,15 @@ if (!is_realm_allowed(3)): ?>
             $evidence = icct_nms_port_history_context($event, $portCurrentEvidence);
             $recorded = $evidence['recorded'];
             $latest = $evidence['latest'];
+            $ifIndex = (int) $event['if_index'];
+            $isSnmp = str_starts_with($recorded['source'] ?? '', 'SNMP') && $ifIndex > 0;
+            $ifType = $isSnmp ? ($recorded['if_type'] ?? null) : null;
+            $typeNames = [6=>'ethernetCsmacd', 24=>'softwareLoopback', 53=>'propVirtual', 71=>'ieee80211', 131=>'tunnel', 135=>'l2vlan', 136=>'l3ipvlan', 161=>'ieee8023adLag', 209=>'bridge'];
+            $typeLabel = $ifType !== null && (int) $ifType > 0 ? ($typeNames[(int) $ifType] ?? (string) $ifType) : 'Not recorded';
+            $ifDescr = trim((string) ($recorded['if_descr'] ?? ''));
+            $interfaceOid = $isSnmp ? '1.3.6.1.2.1.2.2.1.2.' . $ifIndex : 'Not recorded';
+            $adminLabel = icct_nms_port_state_label(isset($event['admin_status']) ? (int) $event['admin_status'] : null);
+            $operLabel = icct_nms_port_state_label(isset($event['oper_status']) ? (int) $event['oper_status'] : null);
             $eventOids = [];
             if (str_starts_with($recorded['source'] ?? '', 'SNMP') && (int) $event['if_index'] > 0) {
                 foreach (['admin_status' => '7', 'oper_status' => '8'] as $field => $column) {
@@ -58,9 +67,10 @@ if (!is_realm_allowed(3)): ?>
                         <small>Time</small><?= icct_nms_time_cell($event['created_at']) ?>
                     </span>
                     <span>
-                        <small>Port / interface group</small>
-                        <strong><?= icct_nms_h($event['port_name']) ?></strong>
-                        <span class="port-history-interface">ifIndex <?= (int) $event['if_index'] ?> · <?= icct_nms_h($recorded['kind'] ?? 'Not recorded') ?></span>
+                        <small>Interface / ifIndex</small>
+                        <strong><?= icct_nms_h($ifDescr !== '' ? $ifDescr : $event['port_name']) ?></strong>
+                        <span class="port-history-interface">ifIndex <?= (int) $event['if_index'] ?> · <?= icct_nms_h($typeLabel) ?></span>
+                        <span class="port-history-interface">Admin: <?= icct_nms_h($adminLabel) ?> · Oper: <?= icct_nms_h($operLabel) ?></span>
                     </span>
                     <span>
                         <small>Event</small><?= icct_nms_h($event['event']) ?>
@@ -69,16 +79,14 @@ if (!is_realm_allowed(3)): ?>
                         <small>Severity</small><?= icct_nms_severity_badge($severity) ?>
                     </span>
                     <span>
-                        <small>Observed down span</small><?= icct_nms_h($duration) ?>
+                        <small>Incident down span</small><?= icct_nms_h($duration) ?>
                     </span>
                     <span>
                         <small>Acknowledgement</small><?= icct_nms_h($acknowledgement) ?>
                     </span>
                     <span class="port-status-oids">
-                        <small>SNMP OID (status)</small>
-                        <?php foreach ($eventOids as $field => $oid): ?>
-                            <div><small><?= $field === 'admin_status' ? 'ifAdminStatus' : 'ifOperStatus' ?></small><code><?= icct_nms_h($oid) ?></code></div>
-                        <?php endforeach; ?><?= !$eventOids ? 'Not recorded' : '' ?>
+                        <small>Interface OID (ifDescr)</small>
+                        <code><?= icct_nms_h($interfaceOid) ?></code>
                     </span>
                 </summary>
                 <div class="device-record-body">
@@ -87,8 +95,13 @@ if (!is_realm_allowed(3)): ?>
                         <?php foreach ([
                             'Why this alarm or event was recorded' => icct_nms_port_history_story($event, $recorded),
                             'Collection source' => $recorded['source'] ?? 'Not recorded',
-                            'Original observed issue' => $latest['issue'] ?? 'Not recorded',
-                            'Measurement OIDs' => $eventOids ? implode('; ', $eventOids) : 'Not recorded',
+                            'Issue recorded at this event' => $recorded['issue'] ?? 'Not recorded',
+                            'ifIndex' => $isSnmp ? (string) $ifIndex : 'Not recorded',
+                            'ifDescr at this event' => $ifDescr !== '' ? $ifDescr : 'Not recorded',
+                            'Interface OID (derived from recorded ifIndex)' => $interfaceOid,
+                            'ifSpeed (Gb/s) at this event' => isset($recorded['if_speed_bps']) && is_numeric($recorded['if_speed_bps']) ? (string) ((float) $recorded['if_speed_bps'] / 1e9) : 'Not recorded',
+                            'ifAdminStatus OID' => $eventOids['admin_status'] ?? 'Not recorded',
+                            'ifOperStatus OID' => $eventOids['oper_status'] ?? 'Not recorded',
                             'Previous administrative status' => icct_nms_port_state_label($recorded['previous_admin_status'] ?? null),
                             'Previous operational status' => icct_nms_port_state_label($recorded['previous_oper_status'] ?? null),
                             'Administrative status at this event' => icct_nms_port_state_label($event['admin_status'] === null ? null : (int) $event['admin_status']),
@@ -97,7 +110,7 @@ if (!is_realm_allowed(3)): ?>
                             'Recorded alarm severity / state' => $severity,
                             'First observed down' => $portEvidenceTime($latest['down_since'] ?? null),
                             'Recovery observed' => $portEvidenceTime($latest['recovered_at'] ?? null),
-                            'Observed down duration' => $duration,
+                            'Incident observed down span (latest evidence)' => $duration,
                             'Duration evidence' => $hasIncident ? (!empty($latest['observation_gap']) ? 'Missing observations occurred during this span; continuous downtime is not confirmed.' : 'Measured between saved polling samples, not the exact physical failure or repair time.') : 'No outage episode was recorded for this event.',
                             'Recovery / repair information' => $latest['recovery'] ?? 'No recovery or repair action was recorded for this event.',
                             'Acknowledged by' => $acknowledgement,
@@ -105,7 +118,8 @@ if (!is_realm_allowed(3)): ?>
                             'Reading time at this event' => $event['collected_at'] ? icct_nms_display_time($event['collected_at']) : 'Not recorded',
                             'Device-reported last change (ticks)' => isset($recorded['if_last_change_ticks']) ? (string) $recorded['if_last_change_ticks'] : 'Not recorded',
                             'Device-reported uptime (ticks)' => isset($recorded['uptime_ticks']) ? (string) $recorded['uptime_ticks'] : 'Not recorded',
-                            'Device-reported interface type' => isset($recorded['if_type']) ? (string) $recorded['if_type'] : 'Not recorded',
+                            'ifType at this event' => $typeLabel,
+                            'Interface classification' => $recorded['kind'] ?? 'Not recorded',
                         ] as $label => $value): ?>
                             <div>
                                 <dt><?= icct_nms_h($label) ?></dt>
