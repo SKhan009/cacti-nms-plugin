@@ -163,7 +163,7 @@ $portTone = static function ($port) use ($portView) {
     return 'unknown';
 };
 $ifMibFields = [
-    'ifIndex'=>'index', 'ifDescr'=>'description', 'ifType'=>'type', 'ifMtu'=>'mtu',
+    'ifIndex'=>'index', 'ifDescr'=>'description', 'Interface OID'=>'interface_oid', 'ifType'=>'type', 'ifMtu'=>'mtu',
     'ifSpeed'=>'speed_bps', 'ifPhysAddress'=>'phys_address', 'ifAdminStatus'=>'admin',
     'ifOperStatus'=>'oper', 'ifLastChange'=>'last_change', 'ifInOctets'=>'in_octets',
     'ifInUcastPkts'=>'in_ucast', 'ifInNUcastPkts'=>'in_nucast', 'ifInDiscards'=>'in_discards',
@@ -303,6 +303,9 @@ $ifMibFields = [
                         <tr data-port-row="<?= (int) $port['index'] ?>" data-interface-type="<?= icct_nms_h(icct_nms_port_type_label($port)) ?>">
                             <?php foreach ($ifMibFields as $heading => $field):
                                 $value = $raw[$field] ?? null;
+                                if ($field === 'interface_oid' && isset($raw['description']) && (int) $port['index'] > 0) {
+                                    $value = '1.3.6.1.2.1.2.2.1.2.' . (int) $port['index'];
+                                }
                                 if ($value !== null && in_array($field, ['admin','oper'], true)) {
                                     $value = $states[icct_backend_ports_integer($value) ?? 0] ?? $value;
                                 } elseif ($value !== null && $field === 'type' && icct_backend_ports_integer($value) === 6) {
