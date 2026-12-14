@@ -41,6 +41,14 @@ function icct_nms_alarm_key($host, $rule, $observation)
     if (isset($observation['passive_key'])) {
         return $observation['passive_key'];
     }
+    // Port identity must include its observed interface index, not just its display name.
+    if (($rule['source'] ?? '') === 'port' &&
+        preg_match('/^port:([1-9][0-9]*)$/D', (string) ($observation['rule'] ?? ''), $match)) {
+        return hash('sha256', json_encode([
+            'port-index-v1', (int) $host['id'], (string) ($host['hostname'] ?? ''),
+            $match[1], (string) ($rule['name'] ?? $observation['graph'] ?? ''),
+        ], JSON_THROW_ON_ERROR));
+    }
     if (($rule['source'] ?? '') === 'netflow') {
         return hash('sha256', 'netflow:' . (int) $host['id'] . ':' . $observation['event_key']);
     }
