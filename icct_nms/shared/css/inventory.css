@@ -10154,3 +10154,20 @@ body:has(#site-editor:not([hidden])) .presets-heading,
 #view-ports .port-status-oids code { display: block; font-size: 12px; overflow-wrap: anywhere; }
 #view-ports .port-status-oids div + div { margin-top: 6px; }
 @media (min-width: 951px) { .port-alarm-history { --device-record-columns: 1fr 1.2fr .7fr .65fr 1fr 1fr minmax(190px, 1.5fr); } }
+
+/* Full IF-MIB table: preserve readable values with horizontal scrolling. */
+#view-ports .device-port-table { min-width: 3400px; table-layout: auto; }
+#view-ports .device-port-table :is(th,td) { width: auto; min-width: 112px; max-width: none; text-align: left; white-space: nowrap; }
+#view-ports .device-port-table :is(th,td):nth-child(2) { min-width: 240px; }
+#view-ports .device-port-table .port-status-oids { min-width: 250px; }
+#view-ports .device-port-jack span,
+#view-ports .device-port-pair.single .device-port-jack span { width: 30px; max-width: 30px; overflow: hidden; text-overflow: ellipsis; text-align: center; white-space: nowrap; }
+#view-ports .device-port-jack.amber { color: #ffb000; }
+#view-ports .port-state.amber { color: #946200; }
+#view-ports .port-state.unknown { color: #6f6f6f; }
+#view-ports .device-port-legend { justify-content: center; flex-wrap: wrap; margin: 0 0 16px; }
+#view-ports .device-port-legend span { display: inline-flex; gap: 6px; align-items: center; }
+#view-ports .port-key { width: 12px; height: 12px; display: inline-block; border-radius: 2px; background: #8d8d8d; }
+#view-ports .port-key.up { background: #24a148; }
+#view-ports .port-key.down { background: #da1e28; }
+#view-ports .port-key.amber { background: #ffb000; }
