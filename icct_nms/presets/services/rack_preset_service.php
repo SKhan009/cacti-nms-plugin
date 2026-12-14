@@ -129,7 +129,7 @@ function icct_nms_device_rack_choices($excludeDevice = 0)
         $row['occupied'] = icct_nms_rack_reserved_units((int) $row['id']);
         foreach (
             db_fetch_assoc_prepared(
-                'SELECT start_unit,unit_height FROM plugin_icct_nms_rack_devices WHERE rack_id=? AND host_id<>?',
+                'SELECT start_unit,unit_height FROM plugin_icct_nms_rack_devices WHERE rack_id=? AND EXISTS (SELECT 1 FROM host h WHERE h.id=plugin_icct_nms_rack_devices.host_id AND h.deleted=\'\') AND host_id<>?',
                 [(int) $row['id'], (int) $excludeDevice],
             )
             as $placement
@@ -212,7 +212,7 @@ function icct_nms_rack_delete_block_reason($profile)
     ) {
         if (
             db_fetch_cell_prepared(
-                'SELECT COUNT(*) FROM plugin_icct_nms_rack_devices WHERE rack_id=?',
+                'SELECT COUNT(*) FROM plugin_icct_nms_rack_devices WHERE rack_id=? AND EXISTS (SELECT 1 FROM host h WHERE h.id=plugin_icct_nms_rack_devices.host_id AND h.deleted=\'\')',
                 [$rack['id']],
             ) ||
             db_fetch_cell_prepared(
