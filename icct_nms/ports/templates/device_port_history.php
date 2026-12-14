@@ -39,6 +39,12 @@ if (!is_realm_allowed(3)): ?>
             $evidence = icct_nms_port_history_context($event, $portCurrentEvidence);
             $recorded = $evidence['recorded'];
             $latest = $evidence['latest'];
+            $eventOids = [];
+            if (str_starts_with($recorded['source'] ?? '', 'SNMP') && (int) $event['if_index'] > 0) {
+                foreach (['admin_status' => '7', 'oper_status' => '8'] as $field => $column) {
+                    if (isset($event[$field])) $eventOids[$field] = '1.3.6.1.2.1.2.2.1.' . $column . '.' . (int) $event['if_index'];
+                }
+            }
             $hasIncident = !empty($event['incident_key']) || icct_nms_port_alarm_severity($event['severity_before']) || icct_nms_port_alarm_severity($event['severity_after']) || in_array($event['event'], ['Raised', 'Cleared'], true);
             $severity = icct_nms_port_history_severity($event['severity_after'], $event['state_after']);
             $acknowledgement = icct_nms_port_history_ack($event, $hasIncident);
@@ -68,6 +74,12 @@ if (!is_realm_allowed(3)): ?>
                     <span>
                         <small>Acknowledgement</small><?= icct_nms_h($acknowledgement) ?>
                     </span>
+                    <span class="port-status-oids">
+                        <small>SNMP OID (status)</small>
+                        <?php foreach ($eventOids as $field => $oid): ?>
+                            <div><small><?= $field === 'admin_status' ? 'ifAdminStatus' : 'ifOperStatus' ?></small><code><?= icct_nms_h($oid) ?></code></div>
+                        <?php endforeach; ?><?= !$eventOids ? 'Not recorded' : '' ?>
+                    </span>
                 </summary>
                 <div class="device-record-body">
                     <h4>Event details</h4>
@@ -76,7 +88,7 @@ if (!is_realm_allowed(3)): ?>
                             'Why this alarm or event was recorded' => icct_nms_port_history_story($event, $recorded),
                             'Collection source' => $recorded['source'] ?? 'Not recorded',
                             'Original observed issue' => $latest['issue'] ?? 'Not recorded',
-                            'Measurement OIDs' => str_starts_with($recorded['source'] ?? '', 'SNMP') ? 'ifAdminStatus: 1.3.6.1.2.1.2.2.1.7.' . (int) $event['if_index'] . '; ifOperStatus: 1.3.6.1.2.1.2.2.1.8.' . (int) $event['if_index'] : 'Not recorded for this collection source',
+                            'Measurement OIDs' => $eventOids ? implode('; ', $eventOids) : 'Not recorded',
                             'Previous administrative status' => icct_nms_port_state_label($recorded['previous_admin_status'] ?? null),
                             'Previous operational status' => icct_nms_port_state_label($recorded['previous_oper_status'] ?? null),
                             'Administrative status at this event' => icct_nms_port_state_label($event['admin_status'] === null ? null : (int) $event['admin_status']),
