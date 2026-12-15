@@ -865,6 +865,7 @@ def main():
     php = preflight(root)
     run([php, root / "cli/plugin_manage.php", "--plugin=icct_nms", "--install"])
     run([php, root / "cli/plugin_manage.php", "--plugin=icct_nms", "--enable"])
+    run([php, PLUGIN / "installation/cli/cisco_core.php", "--optional"])
     run([php, PLUGIN / "installation/cli/check_protocol_templates.php"])
     if args.application_only:
         print(

@@ -6,6 +6,23 @@
 
 `icct_nms` is an independent Cacti 1.2.31 plugin implementing the shared responsive Device Mgmt designs. It works with the NMS plugin disabled or uninstalled. Runtime requests and collectors use only Cacti core tables and this plugin's `plugin_icct_nms_*` tables. There is no other-plugin database lookup or fallback.
 
+## Interface graphs and Port Config
+
+In Edit Device → Data Query, expand SNMP - Interface Statistics. Select the desired
+interfaces and create Traffic, Errors/Discards, Status and Administrative Status
+graphs for each. If the last option is missing, a Cacti administrator can run
+`php plugins/icct_nms/ports/cli/admin_status_template.php` from the Cacti root.
+This adds a query option using a copy of the native Status template once.
+It requires a query exposing ifAdminStatus as input-output.
+
+In Port Config, hover over Port Name to see the permitted graph readings, graph IDs
+and sample times. Cacti supplies interface identity and metadata. The plugin matches
+the host, query, interface index, name and data source. Traffic is in bits per
+second and errors and discards are per-second rates. New graphs can need several
+polls. Missing or fractional status samples are unknown. Both status graphs should
+use the same polling interval. Existing port severity rules use these status values.
+Interfaces without a graph for a state retain the existing IF-MIB collection path.
+
 ## Version 1.4.64
 
 Adds **User Groups** with plugin-owned Carbon-style forms and an eight-step editor.
@@ -582,3 +599,15 @@ The one-time seed marker prevents later upgrades from recreating deleted starter
 renames or restoring intentionally removed images. All assets are shipped locally, including
 Image View, preset thumbnails/edit previews and Device Image. Custom uploads remain PNG,
 JPEG or WebP; bundled SVG support does not permit SVG uploads.
+
+### Cisco Router and Switch SNMP Core
+
+The installer resolves both Cisco SNMP Core exports by Cacti hash. If setup reports missing dependencies, import the two Core XML files in Cacti and run `php plugins/icct_nms/installation/cli/cisco_core.php` from the Cacti root on the main poller.
+
+Select the router or switch template and save the device with SNMP enabled. Both link Polling Time, Uptime, Cisco CPU Usage and Interface Statistics. The router also links BGP and HSRP. Select the desired interfaces, peers and graph types under Data Query. Existing devices can add missing queries there without changing templates.
+
+Four additional CISCO-ENVMON-MIB queries discover temperature, voltage, fan and power supply sensors. Each successful query creates missing native graphs by sensor index for available values and states. The fan graph reports state, not RPM. A device exposing no supported objects produces no sensor graphs. RRD readings follow the Cacti polling schedule.
+
+Under Alarms → Graph alarms, select a measurement to see its editable RRD rules. The Cisco device editor lists indexed presets after Cacti creates the corresponding graph. Device Type presets show all options linked to the template. One rule applies to each matching graph index. Existing administrator presets, including intentionally empty lists, take precedence.
+
+The installer prepares temperature, voltage, fan, power, CPU, uptime, polling time and interface alarms, plus router BGP and HSRP alarms. New rules start disabled with email and audio off. Review limits before enabling them, especially the example 12 V rail range (11,400–12,600 mV). State alarms use the ENVMON values for warning, critical, shutdown, absent and nonfunctional sensors.

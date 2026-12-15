@@ -1,0 +1,28 @@
+{
+    "f8703a0030464852959fff20554b5bbc": {
+        "name": "Cisco Router - SNMP Core",
+        "class": "router",
+        "graph_templates": [
+            "cd8d52f25b080c482485b61b236a433f",
+            "ab37cbed8610deeffbb20dc1fe57b330",
+            "9a5e6d7781cc1bd6cf24f64dd6ffb423"
+        ],
+        "data_queries": [
+            "d75e406fdeca4fcef45b8be3a9a63cbc",
+            "cc7ed6742d19998d6976b86c5f50c434",
+            "0db01e294a0904ed6b6c5321e1a2bf9a"
+        ]
+    },
+    "f662867814ab46feb9e8b71b3a7fa323": {
+        "name": "Cisco Switch - SNMP Core",
+        "class": "switch",
+        "graph_templates": [
+            "cd8d52f25b080c482485b61b236a433f",
+            "ab37cbed8610deeffbb20dc1fe57b330",
+            "9a5e6d7781cc1bd6cf24f64dd6ffb423"
+        ],
+        "data_queries": [
+            "d75e406fdeca4fcef45b8be3a9a63cbc"
+        ]
+    }
+}

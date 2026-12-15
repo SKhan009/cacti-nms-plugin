@@ -323,6 +323,15 @@ function icct_nms_fault_parameters($id)
     }
     return $out;
 }
+// The device editor shows Core query alarms once Cacti has instantiated the graph.
+// Device Type presets continue to offer every graph option in the template.
+function icct_nms_cisco_graphs_only(int $id): bool
+{
+    require_once __DIR__.'/../../protocols/snmp/services/cisco_core.php';
+    $hash = db_fetch_cell_prepared('SELECT t.hash FROM host h JOIN host_template t ON t.id=h.host_template_id WHERE h.id=?',[$id]);
+    return isset(icct_cisco_core_templates()[$hash]);
+}
+
 /** Native query options are graph templates too; a rule remains awaiting data until a graph instance exists. */
 function icct_nms_fault_basic_profile($id): ?array
 {
@@ -341,8 +350,13 @@ function icct_nms_fault_basic_filter(array $rules, ?array $profile): array
     }));
 }
 
-function icct_nms_fault_query_graph_ids($id): array
+function icct_nms_fault_query_graph_ids($id, bool $createdOnly = false): array
 {
+    if ($createdOnly) {
+        return array_map('intval', array_column(db_fetch_assoc_prepared(
+            'SELECT DISTINCT graph_template_id FROM graph_local WHERE host_id=? AND snmp_query_id>0',
+            [$id]), 'graph_template_id'));
+    }
     return array_map('intval', array_column(db_fetch_assoc_prepared(
         'SELECT DISTINCT sqg.graph_template_id FROM host_snmp_query hsq
          JOIN snmp_query_graph sqg ON sqg.snmp_query_id=hsq.snmp_query_id

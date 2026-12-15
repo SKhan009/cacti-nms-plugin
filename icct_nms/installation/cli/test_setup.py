@@ -78,8 +78,9 @@ class BundleSafety(unittest.TestCase):
               patch.object(setup, 'preflight', return_value='/usr/bin/php'),
               patch.object(setup, 'run', side_effect=command)):
             setup.main()
-        self.assertEqual(commands[-3][-1], '--install')
-        self.assertEqual(commands[-2][-1], '--enable')
+        self.assertEqual(commands[-4][-1], '--install')
+        self.assertEqual(commands[-3][-1], '--enable')
+        self.assertTrue(commands[-2][1].endswith('/installation/cli/cisco_core.php'))
         self.assertTrue(commands[-1][-1].endswith('/installation/cli/check_protocol_templates.php'))
 
     def test_rhel_peer_discovery_is_provisioned_with_required_packages(self):

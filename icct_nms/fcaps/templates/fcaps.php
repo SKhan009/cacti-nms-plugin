@@ -106,6 +106,7 @@
         </form>
         <?php require __DIR__ . '/passive_faults.php'; ?>
         <?php $faultCatalogue = icct_nms_fault_catalogue();
+        $createdQueriesOnly = $id && !isset($typeAlarms) && icct_nms_cisco_graphs_only((int)$id);
         $faultRules = $typeAlarms['fault_rules'] ?? icct_nms_fault_rules($id);
         $faultObservations = $id ? icct_nms_fault_observations($old) : []; ?>
         <script
@@ -119,7 +120,7 @@
         $id ? (icct_nms_fault_basic_profile($id)['graph_ids'] ?? null) : null, JSON_THROW_ON_ERROR,
     ) ?></script>
     <script type="application/json" id="fault-query-graphs"><?= json_encode(
-        $id ? icct_nms_fault_query_graph_ids($id) : [], JSON_THROW_ON_ERROR,
+        $id ? icct_nms_fault_query_graph_ids($id, $createdQueriesOnly) : [], JSON_THROW_ON_ERROR,
     ) ?></script>
     <script
         type="application/json"
@@ -157,7 +158,7 @@
     <script
         type="application/json"
         id="fault-mib-preset-values"><?= json_encode(
-            icct_nms_fault_presets($id, isset($typeAlarms) || !$id, true),
+            icct_nms_fault_presets($id, isset($typeAlarms) || !$id, !$createdQueriesOnly),
             JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR,
         ) ?></script>
     <script
