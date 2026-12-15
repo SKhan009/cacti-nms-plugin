@@ -10,6 +10,7 @@ require_once __DIR__ . '/../../protocols/snmp/services/native_samples.php';
 require_once __DIR__ . '/../../ports/services/port_monitoring_service.php';
 require_once __DIR__ . '/ntp_fault_service.php';
 require_once __DIR__ . '/graph_alarm_binding.php';
+require_once __DIR__ . '/device_limits.php';
 /** Device thresholds include template presets and explicit device overrides. */
 /** Classify the data input, never infer protocol from a graph title. */
 function icct_nms_fault_input_protocol(array $input): string
@@ -457,7 +458,7 @@ function icct_nms_fault_current_graph_rules(array $rules, array $catalogue, arra
     }));
 }
 
-function icct_nms_fault_rules($id)
+function icct_nms_fault_rules($id, ?array $collectHost = null, array &$limits = [])
 {
     $stored = db_fetch_cell_prepared(
         'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
@@ -473,6 +474,7 @@ function icct_nms_fault_rules($id)
     }
     $rules = icct_nms_fault_basic_filter($rules, icct_nms_fault_basic_profile($id));
     $rules = icct_nms_fault_current_graph_rules($rules, icct_nms_fault_catalogue(), icct_nms_fault_associated_graph_ids($id));
+    $rules = icct_fault_device_limits($rules,(int)$id,$collectHost,$limits);
     return array_map('icct_nms_fault_readable_preset', $rules);
 }
 function icct_nms_fault_validate($rules, $catalogue, $associated)
@@ -522,6 +524,9 @@ function icct_nms_fault_validate($rules, $catalogue, $associated)
             }
         }
         $extra = [];
+        if ($source === 'rrd' && !empty($rule['limit_graph_id'])) {
+            $extra['limit_graph_id'] = icct_nms_id($rule['limit_graph_id']);
+        }
         if ($source === 'ntp') {
             $ntpParameters = icct_nms_ntp_fault_parameters();
             if (!isset($ntpParameters[$parameter])) {
@@ -730,6 +735,27 @@ function icct_nms_save_faults($id, $input)
     }
     $associated = icct_nms_fault_associated_graph_ids($id);
     $rules = icct_nms_fault_validate($rules, icct_nms_fault_catalogue(), $associated);
+    // Device limits are refreshed on the collector, never trusted from a browser.
+    if ($source === 'rrd' || $source === '') {
+        $current = array_column(icct_nms_fault_rules($id),null,'preset_key');
+        foreach ($rules as $i=>$rule) {
+            $bound = $current[$rule['preset_key']] ?? [];
+            if (empty($rule['limit_graph_id']) && empty($bound['limit_graph_id'])) continue;
+            if (!empty($bound['limit_missing']) || empty($bound['limit_graph_id']) ||
+                $bound['limit_graph_id'] !== ($rule['limit_graph_id'] ?? null)) {
+                throw new InvalidArgumentException('Device limit changed. Reload the device and review the sensor.');
+            }
+            foreach (['condition','minimum','maximum','template_id','metric_id','parameter','units'] as $field) {
+                $rules[$i][$field] = $bound[$field];
+            }
+        }
+        foreach ($current as $bound) {
+            if (!empty($bound['limit_missing'])) {
+                unset($bound['limit_missing']);
+                $rules[] = $bound;
+            }
+        }
+    }
     $ntpRules = array_filter($rules, fn($rule) => $rule['source'] === 'ntp');
     $supportedNtp = [];
     if ($ntpRules || $source === 'ntp') {
@@ -792,6 +818,7 @@ function icct_nms_fault_summary_fields($rule, $readings)
     $minimum = $rule['minimum'] ?? null;
     $maximum = $rule['maximum'] ?? null;
     $condition = $rule['condition'] ?? 'outside';
+    if ($minimum === null && $maximum === null) $condition = '—';
     if ($condition === 'outside' && $minimum === null) $condition = 'above';
     if ($condition === 'outside' && $maximum === null) $condition = 'below';
     $labels = [
@@ -830,6 +857,8 @@ function icct_nms_fault_state($rule, $value)
     if ($value === null || !is_numeric($value) || !is_finite((float) $value)) {
         return 'Unknown';
     }
+    if (!empty($rule['limit_missing']) ||
+        (($rule['minimum'] ?? null) === null && ($rule['maximum'] ?? null) === null)) return 'Unknown';
     $condition = $rule['condition'] ?? 'outside';
     switch ($condition) {
         case 'at_or_above':
@@ -905,7 +934,8 @@ function icct_backend_collect_faults()
     );
     foreach ($hosts as $host) {
         $id = (int) $host['id'];
-        $rules = icct_nms_fault_rules($id);
+        $limits = [];
+        $rules = icct_nms_fault_rules($id,$host,$limits);
         $results = [];
         $cache = [];
         $snmpCache = [];
@@ -991,7 +1021,7 @@ function icct_backend_collect_faults()
                         if (
                             $now - $sample <= 2 * $interval &&
                             is_numeric($point) &&
-                            is_finite((float) $point)
+                            is_finite((float) $point) && icct_core_valid_sample($source['template_hash'], (float)$point)
                         ) {
                             $value = (float) $point;
                         }
@@ -1014,6 +1044,7 @@ function icct_backend_collect_faults()
             'time' => $now,
             'rules_hash' => hash('sha256', json_encode($rules, JSON_THROW_ON_ERROR)),
             'results' => $results,
+            'limits' => $limits,
         ];
         icct_backend_category_execute(
             'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON ' .
@@ -1023,7 +1054,7 @@ function icct_backend_collect_faults()
     }
 }
 /** Preview the selected native source independently of whether an alarm rule is enabled. */
-function icct_nms_fault_rrd_read($host, $templateId, $metricId)
+function icct_nms_fault_rrd_read($host, $templateId, $metricId, int $graphId = 0)
 {
     global $config;
     require_once $config['base_path'] . '/lib/rrd.php';
@@ -1032,13 +1063,13 @@ function icct_nms_fault_rrd_read($host, $templateId, $metricId)
         array_column(icct_nms_device_graphs((int) $host['id']), 'local_graph_id'),
     );
     $sources = db_fetch_assoc_prepared(
-        'SELECT DISTINCT gl.id AS graph_id,dtr.local_data_id,dtr.data_source_name,di.input_string,gtg.vertical_label AS units ' .
-            'FROM graph_local gl JOIN graph_templates_item gti ON gti.local_graph_id=gl.id ' .
+        'SELECT DISTINCT gl.id AS graph_id,gt.hash AS template_hash,gl.snmp_index,dtr.local_data_id,dtr.data_source_name,di.input_string,gtg.vertical_label AS units ' .
+            'FROM graph_local gl JOIN graph_templates gt ON gt.id=gl.graph_template_id JOIN graph_templates_item gti ON gti.local_graph_id=gl.id ' .
             'LEFT JOIN graph_templates_graph gtg ON gtg.graph_template_id=gl.graph_template_id AND gtg.local_graph_id=0 ' .
             'JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id ' .
             'JOIN data_template_rrd origin ON origin.id=? AND origin.local_data_id=0 ' .
             'AND origin.data_template_id=dtr.data_template_id AND origin.data_source_name=dtr.data_source_name ' .
-            'JOIN data_template_data dtd ON dtd.local_data_id=dtr.local_data_id ' .
+            'JOIN data_local dl ON dl.id=dtr.local_data_id AND dl.host_id=gl.host_id JOIN data_template_data dtd ON dtd.local_data_id=dtr.local_data_id ' .
             'LEFT JOIN data_input di ON di.id=dtd.data_input_id WHERE gl.host_id=? AND gl.graph_template_id=?',
         [$metricId, (int) $host['id'], $templateId],
     );
@@ -1046,7 +1077,7 @@ function icct_nms_fault_rrd_read($host, $templateId, $metricId)
     $now = time();
     $interval = $baseInterval = icct_nms_poller_seconds();
     foreach ($sources as $source) {
-        if (!in_array((int) $source['graph_id'], $allowed, true)) {
+        if (($graphId && (int)$source['graph_id'] !== $graphId) || !in_array((int) $source['graph_id'], $allowed, true)) {
             continue;
         }
         $interval = icct_nms_rrd_cadence((int) $source['local_data_id'], $baseInterval);
@@ -1101,7 +1132,13 @@ function icct_nms_fault_rrd_read($host, $templateId, $metricId)
                         : 'SSH monitoring is disabled in Protocol Config.';
             }
         }
-        $results[] = ['value' => $value, 'reason' => $value === null ? $reason : '',
+        $states = icct_core_state_labels($source['template_hash']);
+        if ($value !== null && !icct_core_valid_sample($source['template_hash'],$value)) {
+            $value = null;
+            $reason = 'No discrete status in the latest graph sample.';
+        }
+        $results[] = ['state_label'=>$value !== null ? ($states[(int)$value] ?? '') : '',
+            'index'=>(string)$source['snmp_index'], 'value' => $value, 'reason' => $value === null ? $reason : '',
             'units' => $source['units'] ?? ''];
     }
     return $results ?: [

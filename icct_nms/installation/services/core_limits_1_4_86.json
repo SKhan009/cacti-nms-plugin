@@ -1,0 +1,120 @@
+{
+    "5min_cpu": [
+        "7edfe07fb7c94cb9cb73d648c21e5a03bcb2d3481bd8519489f298df5b19308d",
+        "2134ba92eed6353267467c9a40921da6954b510b581f855f390b23937855dc5b"
+    ],
+    "alarms_present": [
+        "06393fd2fca93d6ea4fe64d3c4a33ef77bad293603ded7e560c4e5e07eb4e21b"
+    ],
+    "battery_current": [
+        "4d626b381cf2dbf51347a7318f1ed79cdfbcda5d2cef48ec032c5999cc6efd57"
+    ],
+    "battery_temp": [
+        "8e0f3c068436d3869898087044206d63f6ca7f1d75e1633ba3559408c7547dad"
+    ],
+    "battery_voltage": [
+        "f69b0a15e693babeba09375ae147e2ef26efbe6fdbb059f065676f1b2400e7bb"
+    ],
+    "bgpPeerInUpdates": [
+        "87d4d58b34bdd86e1ab90ae2c0c8e1994374c951fd7766e5b3f9a353da931d7c"
+    ],
+    "bgpPeerOutUpdates": [
+        "6260853c1cb436bcfd3abe9d25c62c7df333d0e070fd4e342c2532e703288218"
+    ],
+    "bypass_current": [
+        "746fbfb4f882f6107a52e4e2742589de5dc0119526a7b8817d146094b4516a61"
+    ],
+    "bypass_freq": [
+        "b55cd94bd229d1d8b3d7b6da21ba2f099cfc892cdf74aaf7068bb86ee5645f58"
+    ],
+    "bypass_power": [
+        "e95e0d1ff8f9df346fe5618e62b03e3b699d50f6f76f7d345c83c2e7fca3a136"
+    ],
+    "bypass_voltage": [
+        "3baed87c18fbf7d084e549cec36870cfc1e78b5d07cfbbf1e6a6f90b5a93cb33"
+    ],
+    "charge_left": [
+        "9ce42d5ae9ff23ca86335e43f2001badc8db4b16f42b97e26969230e9a9ba482"
+    ],
+    "input_current": [
+        "85b2844f8cdd27795426645a1c47f0437b0717d49d95e753ddebe690d6baea66"
+    ],
+    "input_freq": [
+        "98a4030ef421fb767966cd1639effbfef36b91155964e34ed2cfd0f005047227"
+    ],
+    "input_power": [
+        "e5f6eb845b9e62abbc3ed1945fa6c0334d61e9aaa8c987e6d7ffc87204628494"
+    ],
+    "input_voltage": [
+        "a57b08879693fd32fc93d28dad050c89992613358e8dcb869efe6d2a09c9553f"
+    ],
+    "line_bads": [
+        "a703a2b75f8bbc0896c4653595fc0c6a5ecfd359392b7cebdbcad54f97eef416"
+    ],
+    "nonunicast_in": [
+        "24e57ddecad641c59f96e4e0654675ba4bc7a2e5f9280d9aa918e01ea35659f8",
+        "3030f7e2451d2eedc71d550061e5a6b93ae9a3934418b081cd20916b49b7ea3e"
+    ],
+    "nonunicast_out": [
+        "74a06dcdfc05f121820e93853e74d8cd1ac67bd8844061517dc6bc6d082d88b4",
+        "a593cf322c1137d4f4204e94b68525035497e03df4309131cd77875a896141ab"
+    ],
+    "on_battery": [
+        "cde4c3533eacfdc7d28b0c11591f9167f1f9b1635f56097ca21b66f30f0fb282"
+    ],
+    "output_current": [
+        "7d90c8d89701de2b690825336f3b886187a9c8a405ab32c68a94eeb5736b4987"
+    ],
+    "output_freq": [
+        "77fef69993ffd88ef7bbb67b401cbc602958aabf496b332cea70027d8b42e67d"
+    ],
+    "output_load": [
+        "443cd8829dbafb86856f4f7bf240b37fc3c13778bf0032a26bba7e6663671416",
+        "a4256a05b7ac878d539dd31b5de97ff665823a95b2501da526c825373c604950"
+    ],
+    "output_power": [
+        "89f1060a4dea0988db774f5e5b58b463716ff30f0c282e67022db3bd101a917d"
+    ],
+    "output_voltage": [
+        "4585906e6bb0a8bcd84bed14735610a78a8acd42f251a8454734bcb6ba6595da"
+    ],
+    "polling_time": [
+        "c7564e38980873925511ffeff3e8045e36f459577ce4d46c896bd915877b1bb9"
+    ],
+    "runtime_left": [
+        "0b131b9a5e4168c704ce0c979b87b1c919c235a41e8a20184d90e9a11ea09c87"
+    ],
+    "temperature": [
+        "d866030cb4a9ad3601480a6eae4ea071c5cb7653c5e140aa920fc5dca7832eed",
+        "447e6fb3ba230a5a50216aacec6f7f3fa5a4fb507be8adec47ba9d4e3605ea6f",
+        "29f931487059a876cb82de235b0bf747fb23fb0724d7cf08b10bb1f97942e329"
+    ],
+    "traffic_in": [
+        "ac744af1fa1bf61eb7f76f7b24d87222f75bec442993b2f469e9a2f4cef9f225",
+        "a246d505a8f5d2334d8ad279d5ebabd71a1a0aaa0c8a60e52006a32eb008f8a3",
+        "d98463383695cff64a7d1b9117b2436d2bba77ec71fabaf0d23c898040491304",
+        "9158d17d38d6850668fa52f970c3eacd4944cc7fd33140266fb89b2c693a4551",
+        "8395c5ccec43aabb995d58732d91553cd7de4a6b10f4cc9db01b3c8277198041"
+    ],
+    "traffic_out": [
+        "3be6d08f1b0a89e61b54fbeef090a09fd9c4d266818e62cd5d3646565d625856",
+        "ef9e2f8654e40eb7d9d6da340faaa348ea1caa646c1dbf24dc9398242f64e686",
+        "a847ba9410aef00f809fed2f41a8ba4885c44a803d3e53d10506345bdc871db1",
+        "fb9976a3242bede0ee07347ae4df7698475140574124dc02ef20b2603e3296d2",
+        "446570b754e9663af07382207aa8a57f7491d29107d5eefcdde7a2f7ea1aa791"
+    ],
+    "unicast_in": [
+        "d970dd58e7d5b7cf3b5844713cf504cc1bed50d28e4f08d608145e9a689e786c",
+        "4b97d460e924cdf206979699ab572c1517dfbe681e2418aa2b70e33d22ad683b"
+    ],
+    "unicast_out": [
+        "c6801f700a356c58b33a2cf31ba21ee3da8ef1060af63dea7ab3e489faade2e0",
+        "0030c8996312465037392009f3d74ab871ac5ea1db1e6ba07c702b3b0e26e22c"
+    ],
+    "uptime": [
+        "5f2fa1a71dbb838690b86a61a3e9a67873c4cfda843e8b0bcb03e131c1d84339"
+    ],
+    "voltage": [
+        "188577a275d81c9a4626de4337826a7e52f4a3f72f0e3c4b3de304f2f3e20af3"
+    ]
+}

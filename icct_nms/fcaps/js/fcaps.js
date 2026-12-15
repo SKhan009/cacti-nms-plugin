@@ -263,7 +263,7 @@
             title.textContent = name;
             detail.textContent = [
                 row.dataset.alarmSaved ? 'Saved' : 'Draft',
-                typeGraphPresetKeys.has(row.dataset.presetKey) ? 'Graph preset' : row.dataset.presetKey ? 'MIB preset' : '',
+                row.dataset.limitMissing ? 'Device limit unavailable' : row.dataset.limitGraph ? 'Device limit' : typeGraphPresetKeys.has(row.dataset.presetKey) ? 'Graph preset' : row.dataset.presetKey ? 'MIB preset' : '',
                 field('enabled').checked ? 'Enabled' : 'Disabled',
             ]
                 .filter(Boolean)
@@ -272,6 +272,7 @@
             const button = alarmEditButton(`Edit ${name}`);
             button.addEventListener('click', () => {
                 edit(row);
+                if (!passive) row.dispatchEvent(new Event('refresh-graph-reading'));
                 const nameField = field('name');
                 nameField.focus({ preventScroll: true });
                 nameField.scrollIntoView({ block: 'center' });
@@ -284,6 +285,7 @@
             if (sourcePicker) {
                 const enabled = field('enabled');
                 const toggle = alarmSwitch(`Enable ${name}`, enabled.checked);
+                if (row.dataset.limitMissing) toggle.disabled = true;
                 toggle.addEventListener('change', () => {
                     enabled.checked = toggle.checked;
                     const index = [...container.children].indexOf(entry);
@@ -559,7 +561,9 @@
                         return;
                     }
                     measurementRows.forEach(row => {
+                        if (row.dataset.limitMissing) return;
                         row.querySelector('[data-enabled]').checked = enable;
+                        row.dispatchEvent(new Event('threshold-required'));
                     });
                     if (enable) available.forEach(preset => addRule({...preset, enabled: true}));
                     sync();
@@ -1243,6 +1247,7 @@
     function serializeRule(row) {
         return {
             preset_key: row.dataset.presetKey || '',
+            ...(row.dataset.limitGraph ? {limit_graph_id: Number(row.dataset.limitGraph)} : {}),
             description: row.querySelector('[data-description]').value,
             source: row.querySelector('[data-source]').value,
             parameter: row.querySelector('[data-parameter]').value,
@@ -1272,6 +1277,9 @@
                     const source = row.querySelector('[data-source]').value;
                     const template = Number(row.querySelector('[data-template]').value);
                     const metric = Number(row.querySelector('[data-metric]').value);
+                    if (row.dataset.limitMissing) return false;
+                    if (source === 'rrd' && row.dataset.presetKey && !row.querySelector('[data-enabled]').checked &&
+                        !row.querySelector('[data-minimum]').value && !row.querySelector('[data-maximum]').value) return false;
                     if (templateLinks) return row.dataset.alarmSaved ||
                         !typeGraphPresetKeys.has(row.dataset.presetKey) || allowed.has(template);
                     // A previously saved graph alarm can become obsolete after a graph
@@ -1359,6 +1367,8 @@
         const row = document.createElement('div');
         row.className = 'fault-rule';
         row.dataset.presetKey = rule.preset_key || '';
+        if (rule.limit_graph_id) row.dataset.limitGraph = rule.limit_graph_id;
+        if (rule.limit_missing) row.dataset.limitMissing = '1';
         if (index >= 0) row.dataset.alarmSaved = '1';
         row.dataset.presetDescription = rule.description || '';
         const name = field(row, 'Alarm Name', 'text', 'name');
@@ -1397,7 +1407,7 @@
                       : Number(item.metric_id) === Number(rule.metric_id) &&
                         Number(item.template_id) === Number(rule.template_id),
               );
-        if (initialParameter) units.value = initialParameter.units;
+        if (initialParameter && (source.value !== 'rrd' || !units.value)) units.value = initialParameter.units;
         const scale = field(row, 'Scale Multiplier', 'hidden', 'scale');
         scale.value = rule.scale ?? 1;
         wrapper(scale).hidden = true;
@@ -1544,6 +1554,7 @@
             data.set('source', source.value);
             data.set('template_id', template.value);
             data.set('metric_id', metric.value);
+            if (row.dataset.limitGraph) data.set('limit_graph_id', row.dataset.limitGraph);
             data.set('oid', oid.value);
             const token = form.querySelector('input[name="__csrf_magic"]');
             if (!token?.value) {
@@ -1572,11 +1583,12 @@
                 if (native) {
                     if (!Array.isArray(result.readings)) throw new Error('Reading unavailable');
                     reading.value = result.readings
-                        .map((item) =>
-                            item.value === null
-                                ? item.reason
-                                : String(item.value) + (units.value ? ' ' + units.value : ''),
-                        )
+                        .map((item) => {
+                            const prefix = item.index && result.readings.length > 1 ? '#' + item.index + ' ' : '';
+                            if (item.state_label) return prefix + item.value + ' (' + item.state_label + ')';
+                            return prefix + (item.value === null ? item.reason
+                                : String(item.value) + (units.value ? ' ' + units.value : ''));
+                        })
                         .join(' / ');
                     return;
                 }
@@ -1591,6 +1603,9 @@
                 if (generation === readGeneration) reading.value = error.message;
             }
         }
+        row.addEventListener('refresh-graph-reading', () => {
+            if (source.value === 'rrd') readParameter();
+        });
         function fillParameter(item) {
             if (!item) return;
             oid.value = item.oid;
@@ -1671,8 +1686,9 @@
                 upper = !['below', 'at_or_below'].includes(condition.value);
             wrapper(minimum).hidden = !lower;
             wrapper(maximum).hidden = !upper;
-            minimum.required = lower;
-            maximum.required = upper;
+            const required = !row.dataset.presetKey || enabled.checked || minimum.value !== '' || maximum.value !== '';
+            minimum.required = lower && required;
+            maximum.required = upper && required;
             wrapper(minimum).querySelector('.field-title').textContent =
                 condition.value === 'outside' ? 'Minimum Value' : 'Threshold Value';
             wrapper(maximum).querySelector('.field-title').textContent =
@@ -1813,6 +1829,14 @@
             renderMeasurements(row);
         });
         list.append(row);
+        if (rule.limit_graph_id) {
+            minimum.readOnly = maximum.readOnly = true;
+            condition.disabled = template.disabled = metric.disabled = true;
+        } else if (rule.preset_key && rule.minimum == null && rule.maximum == null) {
+            minimum.placeholder = maximum.placeholder = 'Enter approved limit' + (units.value ? ' (' + units.value + ')' : '');
+        }
+        row.addEventListener('change', () => conditionFields());
+        row.addEventListener('threshold-required', () => conditionFields());
         conditionFields();
         if (index < 0 && (source.value === 'rrd' || (source.value === 'snmp' && oid.value))) readParameter();
     }
@@ -1882,6 +1906,7 @@
                 }
             // Each added alarm is a new rule, never an edit of the selected preset.
             delete rule.preset_key;
+            delete rule.limit_graph_id;
             addRule(rule);
             sync();
             renderMeasurements(list.children[list.children.length - 1], false, true);

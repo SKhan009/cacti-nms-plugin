@@ -44,7 +44,7 @@ foreach (icct_cisco_sensors() as [$table,$fields]) {
     }
 }
 $rules = icct_cisco_alarm_rules($bindings);
-if (count($rules)!==24 || count(array_unique(array_column($rules,'preset_key')))!==24) {
+if (count($rules)!==22 || count(array_unique(array_column($rules,'preset_key')))!==22) {
     throw new RuntimeException('Expected distinct environmental alarms');
 }
 foreach ($rules as $rule) {

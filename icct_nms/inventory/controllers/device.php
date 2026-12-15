@@ -72,6 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'fault
                 $host,
                 icct_nms_id($_POST['template_id'] ?? 0),
                 icct_nms_id($_POST['metric_id'] ?? 0),
+                (int) ($_POST['limit_graph_id'] ?? 0),
             )]);
             exit();
         }

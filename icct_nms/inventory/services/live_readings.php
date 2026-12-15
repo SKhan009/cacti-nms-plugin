@@ -22,13 +22,14 @@ function icct_nms_device_live_readings($host)
             static fn($item) => isset($item['rule']) && (string) $item['rule'] === (string) $index,
         ));
         if (($rule['source'] ?? 'rrd') === 'rrd') {
-            $key = ($rule['template_id'] ?? 0) . ':' . ($rule['metric_id'] ?? 0);
+            $key = ($rule['template_id'] ?? 0) . ':' . ($rule['metric_id'] ?? 0) . ':' . ($rule['limit_graph_id'] ?? 0);
             if (!isset($rrdReadings[$key])) {
                 try {
                     $rrdReadings[$key] = icct_nms_fault_rrd_read(
                         $host,
                         (int) $rule['template_id'],
                         (int) $rule['metric_id'],
+                        (int) ($rule['limit_graph_id'] ?? 0),
                     );
                 } catch (Throwable $error) {
                     $rrdReadings[$key] = [['value' => null, 'reason' => 'Unavailable (no fresh sample)']];

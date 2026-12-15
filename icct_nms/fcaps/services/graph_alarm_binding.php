@@ -4,14 +4,14 @@
 function icct_nms_fault_graph_sources(int $id, array $rule): array
 {
     return db_fetch_assoc_prepared(
-        'SELECT DISTINCT gl.id AS graph_id,gtg.title_cache,dtr.local_data_id,dtr.data_source_name
-         FROM graph_local gl JOIN graph_templates_graph gtg ON gtg.local_graph_id=gl.id
+        'SELECT DISTINCT gl.id AS graph_id,gt.hash AS template_hash,gtg.title_cache,dtr.local_data_id,dtr.data_source_name
+         FROM graph_local gl JOIN graph_templates gt ON gt.id=gl.graph_template_id JOIN graph_templates_graph gtg ON gtg.local_graph_id=gl.id
          JOIN graph_templates_item gti ON gti.local_graph_id=gl.id
          JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id
          JOIN data_template_rrd origin ON origin.id=? AND origin.data_template_id=dtr.data_template_id
          AND origin.data_source_name=dtr.data_source_name
-         WHERE gl.host_id=? AND gl.graph_template_id=? AND dtr.local_data_id>0',
-        [$rule['metric_id'], $id, $rule['template_id']]
+         WHERE gl.host_id=? AND gl.graph_template_id=? AND dtr.local_data_id>0 AND EXISTS (SELECT 1 FROM data_local dl WHERE dl.id=dtr.local_data_id AND dl.host_id=gl.host_id) AND (?=0 OR gl.id=?)',
+        [$rule['metric_id'], $id, $rule['template_id'], $rule['limit_graph_id'] ?? 0, $rule['limit_graph_id'] ?? 0]
     );
 }
 
@@ -22,7 +22,7 @@ function icct_nms_fault_graph_readiness(int $id, array $rules, array $observatio
     $cache = [];
     foreach ($rules as $number => $rule) {
         if (empty($rule['enabled']) || ($rule['source'] ?? 'rrd') !== 'rrd') continue;
-        $key = (int) $rule['template_id'] . ':' . (int) $rule['metric_id'];
+        $key = (int) $rule['template_id'] . ':' . (int) $rule['metric_id'] . ':' . ($rule['limit_graph_id'] ?? 0);
         if (!isset($cache[$key])) $cache[$key] = icct_nms_fault_graph_sources($id, $rule);
         if (!$cache[$key]) {
             $result['missing'][] = (string) $rule['name'];
