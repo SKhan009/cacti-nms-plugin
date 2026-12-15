@@ -1265,11 +1265,22 @@
         };
     }
     function sync() {
-        const allowed = templateLinks ? associated() : null;
+        const allowed = associated();
         hidden.value = JSON.stringify(
             [...list.children]
-                .filter(row => !allowed || row.dataset.alarmSaved || !typeGraphPresetKeys.has(row.dataset.presetKey) ||
-                    allowed.has(Number(row.querySelector('[data-template]').value)))
+                .filter(row => {
+                    const source = row.querySelector('[data-source]').value;
+                    const template = Number(row.querySelector('[data-template]').value);
+                    const metric = Number(row.querySelector('[data-metric]').value);
+                    if (templateLinks) return row.dataset.alarmSaved ||
+                        !typeGraphPresetKeys.has(row.dataset.presetKey) || allowed.has(template);
+                    // A previously saved graph alarm can become obsolete after a graph
+                    // is removed or its template/metric is reimported. Don't submit an
+                    // invisible obsolete row with the alarms still in use.
+                    if (source !== 'rrd' || !row.dataset.alarmSaved) return true;
+                    return allowed.has(template) && catalogue.some(item =>
+                        Number(item.template_id) === template && Number(item.metric_id) === metric);
+                })
                 .map(serializeRule)
                 .concat(hiddenLegacyRules)
                 .sort((a, b) => a.source.localeCompare(b.source)),

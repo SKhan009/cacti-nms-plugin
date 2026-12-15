@@ -404,6 +404,45 @@ function icct_nms_fault_presets($id, bool $allTemplates = false, bool $queryOpti
     }
     return icct_nms_fault_basic_filter(array_values($unique), $allTemplates ? null : icct_nms_fault_basic_profile($id));
 }
+/** Use exactly the same device graph scope when reading and validating alarm rules. */
+function icct_nms_fault_associated_graph_ids($id): array
+{
+    $associated = array_map(
+        'intval',
+        array_column(
+            db_fetch_assoc_prepared(
+                'SELECT graph_template_id FROM host_graph WHERE host_id=? UNION SELECT graph_template_id FROM graph_local WHERE host_id=?',
+                [$id, $id],
+            ),
+            'graph_template_id',
+        ),
+    );
+    $associated = array_values(array_unique(array_merge($associated, icct_nms_fault_query_graph_ids($id))));
+    $basicProfile = icct_nms_fault_basic_profile($id);
+    if ($basicProfile !== null) $associated = array_values(array_intersect($associated, $basicProfile['graph_ids']));
+    return $associated;
+}
+
+/** Removed templates and replaced metric IDs cannot be evaluated against the native RRD.
+ * Do not let obsolete saved rules block edits to currently associated graphs.
+ */
+function icct_nms_fault_current_graph_rules(array $rules, array $catalogue, array $associated): array
+{
+    $allowed = array_fill_keys($associated, true);
+    $metrics = [];
+    foreach ($catalogue as $item) {
+        $template = (int) $item['template_id'];
+        if (isset($allowed[$template])) {
+            $metrics[$template . ':' . (int) $item['metric_id']] = true;
+        }
+    }
+    return array_values(array_filter($rules, static function ($rule) use ($metrics) {
+        if (!is_array($rule)) return false;
+        if (($rule['source'] ?? 'rrd') !== 'rrd') return true;
+        return isset($metrics[(int) ($rule['template_id'] ?? 0) . ':' . (int) ($rule['metric_id'] ?? 0)]);
+    }));
+}
+
 function icct_nms_fault_rules($id)
 {
     $stored = db_fetch_cell_prepared(
@@ -418,7 +457,9 @@ function icct_nms_fault_rules($id)
             $overrides[$preset['preset_key']] = true;
         }
     }
-    return array_map('icct_nms_fault_readable_preset', icct_nms_fault_basic_filter($rules, icct_nms_fault_basic_profile($id)));
+    $rules = icct_nms_fault_basic_filter($rules, icct_nms_fault_basic_profile($id));
+    $rules = icct_nms_fault_current_graph_rules($rules, icct_nms_fault_catalogue(), icct_nms_fault_associated_graph_ids($id));
+    return array_map('icct_nms_fault_readable_preset', $rules);
 }
 function icct_nms_fault_validate($rules, $catalogue, $associated)
 {
@@ -450,7 +491,8 @@ function icct_nms_fault_validate($rules, $catalogue, $associated)
             }
             if (!$valid || !in_array($template, $associated, true)) {
                 throw new InvalidArgumentException(
-                    'Choose a data source from a graph template associated with this device.',
+                    'Choose a data source from a graph template associated with this device (alarm: ' .
+                    mb_strcut((string) ($rule['name'] ?? 'Unnamed alarm'), 0, 120, 'UTF-8') . ').',
                 );
             }
         }
@@ -672,19 +714,7 @@ function icct_nms_save_faults($id, $input)
             }
         }
     }
-    $associated = array_map(
-        'intval',
-        array_column(
-            db_fetch_assoc_prepared(
-                'SELECT graph_template_id FROM host_graph WHERE host_id=? UNION SELECT graph_template_id FROM graph_local WHERE host_id=?',
-                [$id, $id],
-            ),
-            'graph_template_id',
-        ),
-    );
-    $associated = array_values(array_unique(array_merge($associated, icct_nms_fault_query_graph_ids($id))));
-    $basicProfile = icct_nms_fault_basic_profile($id);
-    if ($basicProfile !== null) $associated = array_values(array_intersect($associated, $basicProfile['graph_ids']));
+    $associated = icct_nms_fault_associated_graph_ids($id);
     $rules = icct_nms_fault_validate($rules, icct_nms_fault_catalogue(), $associated);
     $ntpRules = array_filter($rules, fn($rule) => $rule['source'] === 'ntp');
     $supportedNtp = [];

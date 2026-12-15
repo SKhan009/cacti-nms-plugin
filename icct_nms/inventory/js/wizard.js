@@ -721,7 +721,14 @@
                 baseline.set(form, snapshot(form));
                 saved++;
             }
-            for (const [k, data] of onlyForm ? [] : staged) {
+            // Graph alarm Save must persist pending graph/query associations first.
+            // Other protocol-specific saves must not commit unrelated wizard changes.
+            const graphAlarmSave = scopedFaultSave && faultSource === 'rrd';
+            const pendingAssociations = !onlyForm || graphAlarmSave ? [...staged] : [];
+            // Native indexed graph creation requires its query association to exist first.
+            pendingAssociations.sort(([a], [b]) =>
+                Number(a.startsWith('graph:')) - Number(b.startsWith('graph:')));
+            for (const [k, data] of pendingAssociations) {
                 errorContext = document.querySelector(
                     k.startsWith('graph:') ? '#device-graphs' : '#device-data-queries',
                 );
