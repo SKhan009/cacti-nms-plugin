@@ -238,6 +238,71 @@
     const graphEmpty = document.querySelector('#graph-list-empty');
     const graphResultCount = document.querySelector('#graph-result-count');
     const graphPageCount = document.querySelector('#graph-page-count');
+    // A graph staged for addition uses the same accordion row as a persisted graph.
+    const draftRowTemplate = document.querySelector('#graph-draft-row');
+    function graphRow(itemId) {
+        return [...graphList.querySelectorAll('[data-graph-template-id]')]
+            .find(row => row.dataset.graphTemplateId === String(itemId));
+    }
+    function showGraphDraft(itemId, label) {
+        const row = graphRow(itemId);
+        if (row?.hasAttribute('data-graph-removed')) {
+            // Re-adding a graph removed only in this draft cancels that removal.
+            row.removeAttribute('data-graph-removed');
+            staged.delete('graph:' + itemId);
+            return;
+        }
+        if (row?.hasAttribute('data-graph-draft') || row?.hasAttribute('data-graph-draft-update')) return;
+        const draft = draftRowTemplate.content.firstElementChild.cloneNode(true);
+        draft.dataset.graphTemplateId = String(itemId);
+        draft.querySelector('[data-graph-name]').textContent = label;
+        draft.querySelector('[data-cancel-graph-draft]').setAttribute('aria-label', 'Remove unsaved ' + label);
+        if (row) {
+            // A partially generated native indexed template can already have a row.
+            // Show one row, preserve its real settings, and add a reversible pending badge.
+            row.setAttribute('data-graph-draft-update', '');
+            row.querySelector('.graph-badges').append(draft.querySelector('[data-graph-draft-badge]'));
+            const remove = row.querySelector('summary > form[data-remove-graph-template]');
+            if (remove) remove.hidden = true;
+            row.querySelector('summary').append(draft.querySelector('[data-graph-draft-action]'));
+        } else {
+            graphList.append(draft);
+        }
+    }
+    function clearGraphDraft(itemId, saved = false) {
+        const row = graphRow(itemId);
+        if (!row) return;
+        if (row.hasAttribute('data-graph-draft-update')) {
+            row.removeAttribute('data-graph-draft-update');
+            row.querySelector('[data-graph-draft-badge]')?.remove();
+            row.querySelector('[data-graph-draft-action]')?.remove();
+            const remove = row.querySelector('summary > form[data-remove-graph-template]');
+            if (remove) remove.hidden = false;
+        } else if (row.hasAttribute('data-graph-draft')) {
+            if (!saved) {
+                row.remove();
+                return;
+            }
+            // A later save error can leave the wizard open after this graph was created.
+            // Never present an already-saved graph as a cancellable draft.
+            row.removeAttribute('data-graph-draft');
+            row.querySelector('[data-graph-draft-badge]').textContent = 'Saved';
+            row.querySelector('[data-graph-draft-action]')?.remove();
+            row.querySelector('[data-graph-draft-message]').textContent = 'Graph saved. Reopen the device to view its current data source configuration.';
+        }
+    }
+    graphList.addEventListener('click', event => {
+        const button = event.target.closest('[data-cancel-graph-draft]');
+        if (!button || !graphList.contains(button)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const row = button.closest('[data-graph-template-id]');
+        const key = 'graph:' + row.dataset.graphTemplateId;
+        if (staged.get(key)?.get('action') !== 'add_graph_template') return;
+        staged.delete(key);
+        clearGraphDraft(row.dataset.graphTemplateId);
+        renderGraphs();
+    });
     let graphPage = 1;
     function renderGraphs() {
         const rows = [...graphList.querySelectorAll('[data-graph-template-id]')];
@@ -248,6 +313,10 @@
             if (row.hasAttribute('data-graph-removed') || action === 'remove_graph_template') return false;
             return [...row.querySelectorAll('[data-graph-name], .graph-association-content > h3')]
                 .some((name) => name.textContent.toLocaleLowerCase().includes(query));
+        });
+        matches.forEach((row, index) => {
+            const number = row.querySelector('.graph-association-number');
+            if (number) number.textContent = (index + 1) + ')';
         });
         const limit = Number(graphPageSize.value);
         const pages = Math.max(1, Math.ceil(matches.length / limit));
@@ -430,11 +499,17 @@
             const parsed = new DOMParser();
             const graphDoc = parsed.parseFromString(payload.graphs, 'text/html');
             const queryDoc = parsed.parseFromString(payload.queries, 'text/html');
-            const pendingGraphs = [...graphList.querySelectorAll('.wizard-pending')];
-            graphList.replaceChildren(
-                ...graphDoc.querySelector('.graph-accordion-list').childNodes,
-                ...pendingGraphs,
-            );
+            const pendingGraphs = [...graphList.querySelectorAll('[data-graph-draft], [data-graph-draft-update]')]
+                .map(row => ({id: row.dataset.graphTemplateId, name: row.querySelector('[data-graph-name]').textContent}));
+            graphList.replaceChildren(...graphDoc.querySelector('.graph-accordion-list').childNodes);
+            for (const pending of pendingGraphs) {
+                if (graphRow(pending.id)) {
+                    // The new device template already includes this graph.
+                    staged.delete('graph:' + pending.id);
+                } else {
+                    showGraphDraft(pending.id, pending.name);
+                }
+            }
             resetGraphPage();
             document
                 .querySelector('#device-data-queries tbody')
@@ -651,7 +726,10 @@
                     k.startsWith('graph:') ? '#device-graphs' : '#device-data-queries',
                 );
                 const response = await post(data);
-                if (data.get('action') === 'add_graph_template' && response.message) icctToast({title: 'Graph saved', text: response.message});
+                if (data.get('action') === 'add_graph_template') {
+                    clearGraphDraft(data.get('graph_template_id'), true);
+                    if (response.message) icctToast({title: 'Graph saved', text: response.message});
+                }
                 staged.delete(k);
                 saved++;
             }
@@ -921,19 +999,8 @@
                 }
             } else if (action?.startsWith('add_')) {
                 const select = form.querySelector('select');
-                const entry = document.createElement('p');
-                entry.className = 'wizard-pending';
-                entry.textContent = select.selectedOptions[0].textContent + ' — Added to draft';
                 if (action === 'add_graph_template') {
-                    entry.dataset.graphTemplateId = itemId;
-                    const name = document.createElement('span');
-                    name.setAttribute('data-graph-name', '');
-                    name.textContent = select.selectedOptions[0].textContent;
-                    entry.replaceChildren(name, ' — Added to draft');
-                    graphList
-                        .querySelector(`.wizard-pending[data-graph-template-id="${CSS.escape(itemId)}"]`)
-                        ?.remove();
-                    graphList.append(entry);
+                    showGraphDraft(itemId, select.selectedOptions[0].textContent);
                     graphSearch.value = '';
                     graphPage = Infinity;
                     renderGraphs();
@@ -942,6 +1009,9 @@
                         .querySelector('.add-graph-button')
                         .setAttribute('aria-expanded', 'false');
                 } else {
+                    const entry = document.createElement('p');
+                    entry.className = 'wizard-pending';
+                    entry.textContent = select.selectedOptions[0].textContent + ' — Added to draft';
                     document.querySelector('#device-data-queries .table-scroll').after(entry);
                     document.querySelector('#data-query-add-panel').hidden = true;
                     document

@@ -1,0 +1,58 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const source = fs.readFileSync(path.join(__dirname,'../../inventory/js/wizard.js'),'utf8');
+const markup = fs.readFileSync(path.join(__dirname,'../../graphs/templates/graphs.php'),'utf8');
+const start = source.indexOf('    const draftRowTemplate =');
+const end = source.indexOf('    function resetGraphPage()',start);
+const template = markup.match(/<template id="graph-draft-row">([\s\S]*?)<\/template>/)[1];
+for (const token of ['<details class="graph-association"', '<summary>', 'graph-association-number', 'graph-badge', 'data-cancel-graph-draft', 'graph-association-content']) assert.ok(template.includes(token), token);
+function makeRow(id, name, draft=false) {
+    const attrs = new Set(draft ? ['data-graph-draft'] : []);
+    const row = {
+        dataset:{graphTemplateId:id}, hidden:false,
+        attrs, parts:{},
+        hasAttribute:a=>attrs.has(a),
+        setAttribute:a=>attrs.add(a),
+        removeAttribute:a=>attrs.delete(a),
+        querySelector(s){return this.parts[s] || null;},
+        querySelectorAll(){return [this.parts['[data-graph-name]']];},
+        remove(){rows.splice(rows.indexOf(this),1);},
+    };
+    const node = (key, text='') => ({
+        textContent:text, hidden:false,
+        setAttribute(){},
+        remove(){delete row.parts[key];},
+    });
+    row.parts['[data-graph-name]']=node('[data-graph-name]',name);
+    row.parts['.graph-association-number']=node('.graph-association-number');
+    if (draft) {
+        for(const key of ['[data-graph-draft-badge]','[data-graph-draft-action]','[data-cancel-graph-draft]','[data-graph-draft-message]'])row.parts[key]=node(key);
+    } else row.parts['summary > form[data-remove-graph-template]']=node('summary > form[data-remove-graph-template]');
+    row.parts['.graph-badges']={append(el){row.parts['[data-graph-draft-badge]']={...el,remove(){delete row.parts['[data-graph-draft-badge]'];}};}};
+    row.parts.summary={append(el){row.parts['[data-graph-draft-action]']={...el,remove(){delete row.parts['[data-graph-draft-action]'];}};}};
+    return row;
+}
+const rows=[makeRow('1','Polling Time'),makeRow('2','Uptime')],staged=new Map();
+const graphList={querySelectorAll:()=>rows, append:r=>rows.push(r),addEventListener(type,cb){this.click=cb;},contains:()=>true};
+const draftRowTemplate={content:{firstElementChild:{cloneNode:()=>makeRow('','',true)}}};
+const graphSearch={value:''}, graphPageSize={value:'10'}, graphPageNumber={options:[],replaceChildren(...args){this.options=args;}};
+const context={staged,graphList,graphSearch,graphPageSize,graphPageNumber,graphPrevious:{},graphNext:{},graphResultCount:{},graphPageCount:{},graphEmpty:{},Option:function(value){this.value=value;},document:{querySelector:()=>draftRowTemplate}};
+vm.createContext(context);
+vm.runInContext(source.slice(start,end)+';this.add=showGraphDraft;this.clear=clearGraphDraft;this.render=renderGraphs;this.page=n=>graphPage=n;',context);
+const add=(id,name)=>{staged.set('graph:'+id,new Map([['action','add_graph_template']]));context.add(id,name);context.render();};
+add('3','Voltage Status');add('4','Fan Status');add('4','Fan Status');
+assert.equal(rows.length,4);
+assert.deepEqual(rows.map(r=>r.parts['.graph-association-number'].textContent),['1)','2)','3)','4)']);
+assert.equal(context.graphResultCount.textContent,'1–4 of 4 items');
+const clickCancel=(row)=>graphList.click({target:{closest:()=>({closest:()=>row})},preventDefault(){},stopPropagation(){}});
+clickCancel(rows[3]);assert.equal(rows.length,3);assert.equal(staged.has('graph:4'),false);
+add('1','Polling Time');assert.equal(rows.length,3);assert.equal(rows[0].hasAttribute('data-graph-draft-update'),true);
+assert.equal(rows[0].parts['summary > form[data-remove-graph-template]'].hidden,true);
+clickCancel(rows[0]);assert.equal(rows[0].parts['summary > form[data-remove-graph-template]'].hidden,false);
+rows[0].setAttribute('data-graph-removed','');add('1','Polling Time');assert.equal(staged.has('graph:1'),false);assert.equal(rows[0].hasAttribute('data-graph-removed'),false);
+graphSearch.value='Voltage';context.render();assert.equal(context.graphResultCount.textContent,'1–1 of 1 items');
+graphSearch.value='';graphPageSize.value='2';context.page(2);context.render();assert.equal(context.graphResultCount.textContent,'3–3 of 3 items');
+context.clear('3',true);assert.equal(rows[2].hasAttribute('data-graph-draft'),false);assert.equal(rows[2].parts['[data-graph-draft-badge]'].textContent,'Saved');
+console.log('PASS: draft markup shares saved row layout; staged graph state, cancellation, numbering, duplicates, search and pagination verified.');

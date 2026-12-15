@@ -111,6 +111,30 @@
             </details>
         <?php endforeach; ?>
     </div>
+    <template id="graph-draft-row">
+        <details class="graph-association" data-graph-template-id="" data-graph-draft>
+            <summary>
+                <span class="graph-association-name">
+                    <span class="graph-association-number"></span>
+                    <span data-graph-name></span>
+                </span>
+                <span class="graph-badges">
+                    <span class="graph-badge" data-graph-draft-badge>Pending save</span>
+                </span>
+                <form data-graph-draft-action>
+                    <button type="button" class="icon-button" data-cancel-graph-draft
+                        aria-label="Remove unsaved graph" data-tooltip="Remove this graph from the draft">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 6h14M9 6V3h6v3M7 6l1 15h8l1-15M10 10v7M14 10v7" />
+                        </svg>
+                    </button>
+                </form>
+            </summary>
+            <div class="graph-association-content">
+                <p data-graph-draft-message>Save the device to create the graph and view its data source configuration.</p>
+            </div>
+        </details>
+    </template>
     <p id="graph-list-empty" class="empty-state" <?= $graphAssociations ? 'hidden' : '' ?>>
         No associated graph templates.
     </p>
