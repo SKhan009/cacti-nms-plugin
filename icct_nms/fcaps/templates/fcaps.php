@@ -11,8 +11,7 @@
             <div class="type-alarm-navigation">
                 <label class="field"><span class="field-label">Protocol / alarm source</span>
                     <select id="type-alarm-source">
-                        <option value="rrd">All graph alarms (0)</option>
-                        <option value="trap">SNMP — Traps / Informs (0)</option>
+                        <option value="">No selected alarm sources</option>
                     </select>
                 </label>
                 <input id="type-alarm-search" type="search" aria-label="Search alarm sources" placeholder="Search alarm sources">

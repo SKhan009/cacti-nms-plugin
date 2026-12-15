@@ -65,7 +65,10 @@ console.log('PASS: NTP graph alarm default preserves existing rules and respects
 const routeStart=source.indexOf('    function alarmRoute(');
 const routeEnd=source.indexOf('    function refreshGraphChoices()',routeStart);
 const sourcePicker=new Select('rrd:ntp');
-Object.assign(context,{sourcePicker,document:{querySelector:()=>null}});
+let allowedIds=new Set([1,2]);
+const trapSetting={value:'1'};
+const trapPanel={hidden:false,dataset:{enabled:'true'},querySelector:()=>trapSetting};
+Object.assign(context,{sourcePicker,associated:()=>allowedIds,document:{querySelector:selector=>selector==='#protocol-snmp_notifications'?trapPanel:null}});
 vm.runInContext(source.slice(routeStart,routeEnd)+';this.route=alarmRoute;this.choices=refreshAlarmChoices;this.syncPicker=syncAlarmPicker;',context);
 context.choices();
 assert.deepEqual(sourcePicker.options.map(o=>o.value),['rrd','rrd:snmp','trap','rrd:ssh','rrd:ntp']);
@@ -74,8 +77,9 @@ for(const [value,expectedSource,expectedProtocol] of [['rrd:ntp','rrd','ntp'],['
  const r=context.route(value);assert.equal(r.source,expectedSource);assert.equal(r.protocol,expectedProtocol);
 }
 protocolPicker.value='ntp';context.syncPicker('rrd');assert.equal(sourcePicker.value,'rrd:ntp','Rendering must not reset the protocol');
-catalogue.push({template_id:3,metric_id:31,protocol:'syslog'});
-context.choices();assert.equal(sourcePicker.options.some(o=>o.value.includes('syslog')),false);
+catalogue.push({template_id:3,metric_id:31,protocol:'syslog'},{template_id:5,metric_id:51,protocol:'other'});
+allowedIds.add(3);allowedIds.add(5);
+context.choices();assert.equal(sourcePicker.options.some(o=>o.value.includes('syslog') || o.value.includes('other')),false);
 protocolPicker.value='';assert.equal(context.match(row('rrd',3,31)),false,'All graphs must exclude Syslog');
 const templateMarkup=fs.readFileSync(path.join(__dirname,'../../fcaps/templates/fcaps.php'),'utf8');
 assert.equal(templateMarkup.includes('id="fault-protocol"'),false,'Duplicate protocol dropdown must be absent');
@@ -90,22 +94,36 @@ const legacyEnd=source.indexOf('    let discardTrapDraft', legacyStart);
 const legacyRule={source:'snmp',oid:'1.2.3.0',enabled:true,name:'Existing OID rule'};
 const udpRule={source:'iperf3_udp',enabled:true};
 const graphRule={source:'rrd',template_id:1,metric_id:11};
-const legacyContext={sourcePicker,saved:[legacyRule,udpRule,graphRule]};
+const legacyNtp={source:'ntp',parameter:'absolute_offset_ms',enabled:true};
+const legacyContext={sourcePicker,saved:[legacyRule,udpRule,legacyNtp,graphRule]};
 vm.runInNewContext(source.slice(legacyStart,legacyEnd)+';this.hidden=hiddenLegacyRules;this.selected=selectedSource;',legacyContext);
 assert.equal(legacyContext.selected,'rrd','Existing OID rules never open retired editor');
-assert.equal(legacyContext.hidden.length,2);
+assert.equal(legacyContext.hidden.length,3);
 assert.equal(legacyContext.hidden[0],legacyRule,'Retired OID rule is retained unchanged');
 assert.equal(legacyContext.hidden[1],udpRule);
+assert.equal(legacyContext.hidden[2],legacyNtp);
 assert.ok(source.includes('.concat(hiddenLegacyRules)'),'Saved hidden rules must be included in the submitted payload');
-console.log('PASS: retired OID and UDP rules remain preserved when saving graph alarms.');
+console.log('PASS: retired OID, direct NTP and UDP rules remain preserved when saving graph alarms.');
 
 catalogue.push({template_id:4,metric_id:41,protocol:'netflow'});
+assert.equal(sourcePicker.options.some(o=>o.value.includes('netflow')),false,'Unselected NetFlow is absent');
+allowedIds.add(4);
 vm.runInContext("alarmSourceCounts.set('rrd:netflow', 50); alarmSourceCounts.set('trap', 2);",context);
 context.choices();
 assert.equal(sourcePicker.options.some(o=>o.value==='netflow'),false);
 assert.equal(sourcePicker.options.find(o=>o.value==='rrd:netflow').textContent,'NetFlow / IPFIX (50)');
 assert.equal(sourcePicker.options.find(o=>o.value==='trap').textContent,'SNMP — Traps / Informs (2)');
 assert.equal(sourcePicker.options.find(o=>o.value==='rrd:ntp').textContent,'NTP (0)');
+sourcePicker.value='rrd:ntp';protocolPicker.value='ntp';
+allowedIds=new Set([1]);trapPanel.hidden=true;context.choices();
+assert.deepEqual(sourcePicker.options.map(o=>o.value),['rrd','rrd:snmp','rrd:ssh']);
+assert.equal(sourcePicker.value,'rrd');assert.equal(protocolPicker.value,'','Removed active protocol resets the graph filter');
+allowedIds=new Set();trapPanel.hidden=false;trapSetting.value='0';context.choices();
+assert.deepEqual(sourcePicker.options.map(o=>o.value),['']);assert.equal(sourcePicker.disabled,true);
+trapSetting.value='1';context.choices();assert.deepEqual(sourcePicker.options.map(o=>o.value),['trap']);assert.equal(sourcePicker.disabled,false);
+trapPanel.dataset.enabled='false';context.choices();assert.equal(sourcePicker.disabled,true);
+trapPanel.dataset.enabled='true';allowedIds=new Set([2]);context.choices();assert.deepEqual(sourcePicker.options.map(o=>o.value),['rrd','trap','rrd:ntp']);
+console.log('PASS: only selected graph protocols appear; removed sources reset the filter; traps require explicit enablement; empty selections are disabled.');
 
 const associationStart = source.indexOf('    function associated()');
 const associationEnd = source.indexOf('    const parameters =', associationStart);
@@ -130,6 +148,14 @@ assert.deepEqual([...typeContext.associated()],[1,2,4],'Removing jitter drops it
 delete selectedGraphs.ntp;
 assert.deepEqual([...typeContext.associated()],[1,4],'Removing NTP excludes its graph alarms even if its graph appeared in the Device Rule');
 console.log('PASS: Device Type alarms follow the selected NTP and NetFlow graph templates.');
+const deviceContext={templateLinks:null, document:{querySelectorAll(selector){
+    assert.ok(!selector.includes(':not([hidden])'),'Pagination and search visibility must not filter associated graphs');
+    assert.ok(selector.includes(':not([data-graph-removed])'),'Explicit removals must be excluded');
+    return [{dataset:{graphTemplateId:'11'},hidden:true},{dataset:{graphTemplateId:'12'},hidden:false}];
+}}};
+vm.runInNewContext(source.slice(associationStart,associationEnd)+';this.ids=associated;',deviceContext);
+assert.deepEqual([...deviceContext.ids()],[11,12]);
+console.log('PASS: hidden pages retain graph associations while explicit removals are excluded.');
 
 const countStart = source.indexOf('    function graphAlarmKey(');
 const countEnd = source.indexOf('    function renderAlarmList(', countStart);

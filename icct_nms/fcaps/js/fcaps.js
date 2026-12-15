@@ -17,7 +17,7 @@
     const sourcePicker = document.querySelector('#type-alarm-source');
     // One visible selector carries graph protocols and the SNMP trap route.
     const protocolPicker = {value: ''};
-    const protocolLabels = {snmp:'SNMP', ssh:'SSH', serial:'Serial Communication', ntp:'NTP', netflow:'NetFlow / IPFIX', cdp:'CDP', lldp:'LLDP', other:'Other data inputs'};
+    const protocolLabels = {snmp:'SNMP', ssh:'SSH', serial:'Serial Communication', ntp:'NTP', netflow:'NetFlow / IPFIX', cdp:'CDP', lldp:'LLDP'};
     const sourceProtocols = {snmp:'snmp', trap:'snmp', ntp:'ntp', netflow:'netflow'};
     const matchesProtocol = item => item.protocol !== 'syslog' &&
         (!protocolPicker.value || (item.protocol || 'other') === protocolPicker.value);
@@ -39,23 +39,31 @@
         if ([...sourcePicker.options].some(option => option.value === value)) sourcePicker.value = value;
     }
     const alarmSourceCounts = new Map();
+    // Notifications are passive and do not have an RRD graph template.
+    function trapProtocolSelected() {
+        const section = document.querySelector('#protocol-snmp_notifications');
+        return Boolean(section && !section.hidden && !['0','false'].includes(section.dataset.enabled) && section.querySelector('[name="trap_enabled"]')?.value === '1');
+    }
     function refreshAlarmChoices() {
         const value = sourcePicker.value;
-        const available = new Set(catalogue.map(item => item.protocol || 'other'));
-        sourcePicker.replaceChildren(new Option('All graph alarms','rrd'));
+        const allowed = associated();
+        const selected = catalogue.filter(item => allowed.has(Number(item.template_id)) && item.protocol !== 'syslog');
+        const available = new Set(selected.map(item => item.protocol));
+        const traps = trapProtocolSelected();
+        const choices = [];
+        if (selected.length) choices.push(new Option('All graph alarms','rrd'));
         for (const [key,label] of Object.entries(protocolLabels)) {
-            if (available.has(key)) {
-                sourcePicker.add(new Option(label, 'rrd:' + key));
-            }
-            if (key === 'snmp') {
-                sourcePicker.add(new Option('SNMP — Traps / Informs','trap'));
-            }
+            if (available.has(key)) choices.push(new Option(label, 'rrd:' + key));
+            if (key === 'snmp' && traps) choices.push(new Option('SNMP — Traps / Informs','trap'));
         }
-        for (const option of sourcePicker.options) {
+        sourcePicker.disabled = !choices.length;
+        sourcePicker.replaceChildren(...(choices.length ? choices : [new Option('No selected alarm sources','')]));
+        for (const option of choices) {
             option.dataset.label = option.text;
             option.textContent = `${option.dataset.label} (${alarmSourceCounts.get(option.value) ?? 0})`;
         }
-        sourcePicker.value = [...sourcePicker.options].some(option => option.value === value) ? value : 'rrd';
+        sourcePicker.value = choices.some(option => option.value === value) ? value : (choices[0]?.value || '');
+        if (sourcePicker.value !== value) protocolPicker.value = alarmRoute(sourcePicker.value).protocol;
     }
     function refreshGraphChoices() {
         refreshAlarmChoices();
@@ -142,8 +150,8 @@
     // Both editors expose every saved alarm for the selected graph data source.
     const typeGraphPresets = mibPresets.filter(preset => preset.source === 'rrd');
     const typeGraphPresetKeys = new Set(typeGraphPresets.map(preset => preset.preset_key));
-    // Retired direct OID/MIB and UDP rules remain stored unchanged when editing graph alarms.
-    const isHiddenFaultRule = rule => rule.source === 'iperf3_udp' || (sourcePicker && rule.source === 'snmp');
+    // Retired direct-reading and UDP rules remain stored unchanged when editing graph alarms.
+    const isHiddenFaultRule = rule => rule.source === 'iperf3_udp' || (sourcePicker && ['snmp','ntp'].includes(rule.source));
     const hiddenLegacyRules = saved.filter(isHiddenFaultRule);
 
     let selectedSource = saved.find(rule => !isHiddenFaultRule(rule) && ['rrd','snmp'].includes(rule.source))?.source || 'rrd',
@@ -420,7 +428,7 @@
         const rows = [...list.children],
             matching = rows.filter(
                 (row) => row.querySelector('[data-source]').value === selectedSource && rowMatchesProtocol(row) &&
-                    (!templateLinks || row === editedMibPreset || selectedSource !== 'rrd' || !row.querySelector('[data-template]').value ||
+                    (row === editedMibPreset || selectedSource !== 'rrd' || !row.querySelector('[data-template]').value ||
                      allowed.has(Number(row.querySelector('[data-template]').value))),
             );
         const metricCounts = new Map();
@@ -435,14 +443,12 @@
                 if (source === 'rrd') {
                     const template = row.querySelector('[data-template]').value;
                     const metric = row.querySelector('[data-metric]').value;
-                    if (!templateLinks || allowed.has(Number(template)) || row === editedMibPreset) {
+                    if (allowed.has(Number(template))) {
                         const entry = catalogue.find(item =>
                             String(item.template_id) === template && String(item.metric_id) === metric);
                         const group = 'rrd:' + (entry?.protocol || 'other');
-                        if (Object.prototype.hasOwnProperty.call(totals, group)) {
-                            totals[group]++;
-                            totals.rrd++;
-                        }
+                        if (entry && entry.protocol !== 'syslog') totals.rrd++;
+                        if (Object.prototype.hasOwnProperty.call(totals, group)) totals[group]++;
                         const graphKey = graphAlarmKey(template, metric);
                         if (graphKey) {
                             countGraphAlarm(graphCounts, graphKey, row.querySelector('[data-enabled]').checked);
@@ -459,7 +465,8 @@
                 const template = Number(preset.template_id);
                 if (!allowed.has(template) || configuredPresets.has(preset.preset_key)) continue;
                 totals.rrd++;
-                totals['rrd:' + protocolGraphIds.get(template)]++;
+                const group = 'rrd:' + protocolGraphIds.get(template);
+                if (Object.prototype.hasOwnProperty.call(totals, group)) totals[group]++;
             }
             for (const [source, count] of Object.entries(totals)) sourceCount(source, count);
         }
@@ -470,6 +477,7 @@
         const typeGraphView = selectedSource === 'rrd';
         const graphItems = selectedSource === 'rrd'
             ? catalogue.filter(item => allowed.has(Number(item.template_id)) && matchesProtocol(item)) : [];
+        if (!form.hidden && selectedSource === 'rrd') addFaultButton.disabled = !graphItems.length;
         if (!matching.includes(selectedRow)) selectedRow = matching[0] || null;
         if (typeGraphView && !pendingMeasurement && !selectedRow && graphItems.length) {
             const item = graphItems[0];
@@ -800,7 +808,7 @@
     }
     function showFaultSource(source) {
         // Direct OID rules are not an alarm editor route any more.
-        if (sourcePicker && source === 'snmp') { source = 'rrd'; protocolPicker.value = ''; }
+        if (sourcePicker && ['snmp','ntp'].includes(source)) { source = 'rrd'; protocolPicker.value = ''; }
         pendingMeasurement = null;
         editingRow = null;
         const tab = source === 'trap' ? 'snmp' : source;
@@ -1070,7 +1078,7 @@
         return new Set(
             [
                 ...document.querySelectorAll(
-                    '.graph-association:not([hidden]):not([data-graph-removed])[data-graph-template-id],.wizard-pending:not([data-graph-removed])[data-graph-template-id]',
+                    '.graph-association:not([data-graph-removed])[data-graph-template-id],.wizard-pending:not([data-graph-removed])[data-graph-template-id]',
                 ),
             ].map((node) => Number(node.dataset.graphTemplateId)),
         );
@@ -1761,7 +1769,7 @@
     // New NTP alarm editing follows the same native graph/data-source path as SNMP.
     // Existing direct-reading rules remain stored and are never rewritten by navigation.
     function preferNtpGraphView() {
-        return saved.find(rule => !isHiddenFaultRule(rule))?.source === 'ntp' &&
+        return saved.find(rule => !['iperf3_udp','snmp'].includes(rule.source))?.source === 'ntp' &&
             catalogue.some(item => item.protocol === 'ntp' && associated().has(Number(item.template_id)));
     }
     refreshGraphChoices();
@@ -1769,7 +1777,7 @@
         protocolPicker.value = 'ntp';
         showFaultSource('rrd');
     } else {
-        showFaultSource(selectedSource);
+        showFaultSource(sourcePicker ? alarmRoute(sourcePicker.value).source : selectedSource);
     }
     addFaultButton.addEventListener('click', () => {
         if (activeFaultSource === 'trap') {
@@ -1780,6 +1788,7 @@
             addNetflowRule?.();
             return;
         }
+        if (addFaultButton.disabled) return;
         if (list.children.length + hiddenLegacyRules.length < 250) {
             const rule = pendingMeasurement ? {...pendingMeasurement} : { source: selectedSource };
             if (selectedRow && !pendingMeasurement)
@@ -1804,14 +1813,22 @@
             renderMeasurements(list.children[list.children.length - 1], false, true);
         }
     });
+    // Rebuild protocol choices after a real association or notification change.
+    function refreshTemplate() {
+        editedMibPreset = null;
+        pendingMeasurement = null;
+        refreshGraphChoices();
+        sync();
+        const route = alarmRoute(sourcePicker.value);
+        if (activeFaultSource !== route.source) showFaultSource(route.source);
+        else renderMeasurements();
+    }
+    const trapSection = document.querySelector('#protocol-snmp_notifications');
+    trapSection?.addEventListener('change', event => {
+        if (event.target.matches('[name="trap_enabled"], .type-protocol-switch')) refreshTemplate();
+    });
+    if (trapSection) new MutationObserver(refreshTemplate).observe(trapSection, {attributes:true, attributeFilter:['hidden','data-enabled']});
     if (panel.hasAttribute('data-type-alarms')) {
-        function refreshTemplate() {
-            editedMibPreset = null;
-            pendingMeasurement = null;
-            refreshGraphChoices();
-            sync();
-            renderMeasurements();
-        }
         document.querySelector('#type-panel-2')?.addEventListener('change', event => {
             if (event.target.matches('#type-rule-choice, [data-rule-field="host_template"]')) refreshTemplate();
         });
@@ -1836,26 +1853,11 @@
         });
         return;
     }
-    new MutationObserver(() => {
-        for (const row of list.children) {
-            const select = row.querySelector('[data-template]'),
-                value = select.value,
-                allowed = associated();
-            for (const item of catalogue)
-                if (
-                    allowed.has(Number(item.template_id)) && matchesProtocol(item) &&
-                    ![...select.options].some((o) => o.value === String(item.template_id))
-                )
-                    option(select, item.template_id, item.template_name);
-            for (const o of [...select.options])
-                if (o.value && !allowed.has(Number(o.value)) && o.value !== value) o.remove();
-        }
-        sync();
-        renderMeasurements();
-    }).observe(document.querySelector('.graph-accordion-list'), {
+    const graphList = document.querySelector('.graph-accordion-list');
+    if (graphList) new MutationObserver(refreshTemplate).observe(graphList, {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['hidden'],
+        attributeFilter: ['data-graph-removed'],
     });
 })();
