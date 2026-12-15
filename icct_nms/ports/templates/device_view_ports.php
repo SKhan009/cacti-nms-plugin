@@ -128,11 +128,8 @@ $portBanks = $portHistoryActive ? [] : array_merge(
     array_chunk($usbPanel, 16),
 );
 $portTabs = ['interfaces' => 'Interface/Port', 'history' => 'Port alarm history'];
-$portDisplayState = static function ($port) {
-    return array_replace($port, $port['last_reported'] ?? []);
-};
-$portAvailability = static function ($port) {
-    if (!empty($port['placeholder'])) {
+$portAvailability = static function ($port) use ($portView) {
+    if (!empty($port['placeholder']) || empty($port['fresh'] ?? $portView['fresh'])) {
         return 'Unknown';
     }
     if (!empty($port['hardware'])) {
@@ -149,19 +146,9 @@ $portAvailability = static function ($port) {
         default => 'Unknown',
     };
 };
-$portTone = static function ($port) use ($portView) {
-    if (!empty($port['placeholder'])) return 'unknown';
-    if (!empty($port['hardware'])) {
-        return match ($port['oper'] ?? null) { 1 => 'up', 2 => 'down', default => 'unknown' };
-    }
-    if (empty($portView['fresh'])) return 'unknown';
-    $admin = $port['admin'] ?? null;
-    $oper = $port['oper'] ?? null;
-    if ($admin === 2) return 'down';
-    if ($admin === 1 && $oper === 1) return 'up';
-    if ($admin === 1 && in_array($oper, [2, 7], true)) return 'amber';
-    return 'unknown';
-};
+$portTone = static fn ($port) => icct_nms_port_link_tone(
+    $port, (bool) ($port['fresh'] ?? $portView['fresh']),
+);
 $ifMibFields = [
     'ifIndex'=>'port_number', 'ifDescr'=>'description', 'ifSpeed (Gb/s)'=>'speed_bps', 'ifType'=>'type',
     'ifOperStatus'=>'oper', 'ifAdminStatus'=>'admin', 'Interface OID'=>'interface_oid'
@@ -192,6 +179,7 @@ $ifMibFields = [
     </nav>
     <?php if (!$portHistoryActive && $portView['collected']): ?>
         <p>Interfaces last collected <?= icct_nms_time_cell(date('Y-m-d H:i:s', $portView['collected'])) ?></p>
+        <?php if (!$portView['fresh']): ?><p role="status"><?= icct_nms_h($portView['message']) ?></p><?php endif; ?>
     <?php elseif (!$portHistoryActive): ?>
         <p role="status"><?= icct_nms_h($portView['message']) ?></p>
     <?php endif; ?>
@@ -215,8 +203,8 @@ $ifMibFields = [
                                 $shortLabel = !empty($port['hardware']) || !empty($port['usb_slot'])
                                     ? $port['panel_port'] : (string) $port['index'];
                                 $stateLabel = !empty($port['placeholder']) ? 'Not discovered'
-                                    : (!empty($port['hardware']) ? $port['status'] : ($states[$port['oper'] ?? 0] ?? 'UNKNOWN'));
-                                $description = $label . ' · ' . $portAvailability($port) . ' · ' . $stateLabel; ?>
+                                    : (!empty($port['hardware']) ? $port['status'] : (empty($portView['fresh']) ? 'UNKNOWN' : 'Admin ' . ($states[$port['admin'] ?? 0] ?? 'UNKNOWN') . ' / Oper ' . ($states[$port['oper'] ?? 0] ?? 'UNKNOWN')));
+                                $description = $label . ' · ' . $portAvailability($port) . ' · ' . $stateLabel . (icct_nms_port_status_conflict($port) && !empty($portView['fresh']) ? ' · Conflicting readings; awaiting next poll' : ''); ?>
                                 <button
                                     type="button"
                                     class="device-port-jack <?= $portTone($port) ?>"
@@ -245,7 +233,7 @@ $ifMibFields = [
             <span><i class="port-key up"></i> Admin up / Oper up</span>
             <span><i class="port-key amber"></i> Admin up / Oper down</span>
             <span><i class="port-key down"></i> Admin down</span>
-            <span><i class="port-key unknown"></i> Unknown</span>
+            <span><i class="port-key unknown"></i> Unknown / conflicting</span>
         </div>
     <?php endif; ?>
     <?php if ($portHistoryActive): ?>
@@ -296,6 +284,7 @@ $ifMibFields = [
                         $snmp = str_starts_with($portView['source'] ?? '', 'SNMP')
                             && empty($port['hardware']) && empty($port['placeholder']);
                         $fresh = $snmp && !empty($portView['fresh']);
+                        $stateFresh = (bool) ($port['fresh'] ?? $portView['fresh']);
                         $descr = $snmp ? trim((string) ($port['description'] ?? '')) : '';
                         $index = (int) ($port['index'] ?? 0);
                         $speed = $fresh ? ($port['speed_bps'] ?? null) : null;
@@ -306,17 +295,16 @@ $ifMibFields = [
                             'description' => $descr !== '' ? $descr : null,
                             'speed_bps' => is_numeric($speed) ? (string) ((float) $speed / 1e9) : null,
                             'type' => $type !== null && (int) $type > 0 ? ($typeNames[(int) $type] ?? (string) $type) : null,
-                            'oper' => $fresh ? ($states[$port['oper'] ?? 0] ?? 'UNKNOWN') : 'UNKNOWN',
-                            'admin' => $fresh ? ($states[$port['admin'] ?? 0] ?? 'UNKNOWN') : 'UNKNOWN',
+                            'oper' => $stateFresh ? ($states[$port['oper'] ?? 0] ?? 'UNKNOWN') : 'UNKNOWN',
+                            'admin' => $stateFresh ? ($states[$port['admin'] ?? 0] ?? 'UNKNOWN') : 'UNKNOWN',
                             'interface_oid' => $descr !== '' && $index > 0 ? '1.3.6.1.2.1.2.2.1.2.' . $index : null,
                         ];
-                        $tone = $portTone($port);
                         ?>
                         <tr data-port-row="<?= $index ?>" data-interface-type="<?= icct_nms_h(icct_nms_port_type_label($port)) ?>">
                             <?php foreach ($ifMibFields as $heading => $field):
                                 $value = $values[$field];
                                 ?>
-                                <td<?= in_array($field, ['admin','oper'], true) ? ' class="port-state ' . icct_nms_h($value === 'UNKNOWN' ? 'unknown' : $tone) . '"' : '' ?>><?= icct_nms_h($value ?? 'Not reported') ?></td>
+                                <td<?= in_array($field, ['admin','oper'], true) ? ' class="port-state ' . icct_nms_h(icct_nms_port_field_tone($stateFresh ? ($port[$field] ?? null) : null)) . '"' : '' ?>><?= icct_nms_h($value ?? 'Not reported') ?></td>
                             <?php endforeach; ?>
                         </tr>
                     <?php

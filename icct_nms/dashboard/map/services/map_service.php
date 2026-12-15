@@ -279,6 +279,7 @@ function icct_nms_map_data()
                         'admin',
                         'oper',
                         'status',
+                        'link_tone',
                         'speed_bps',
                         'high_speed_mbps',
                         'oper_note',

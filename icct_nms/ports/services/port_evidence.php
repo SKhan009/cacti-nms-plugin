@@ -42,6 +42,33 @@ function icct_nms_port_state_label($value)
     ][$value ?? 0] ?? 'Not recorded';
 }
 
+/** Admin down and operational up is a contradictory/transitional observation. */
+function icct_nms_port_status_conflict(array $port): bool
+{
+    return empty($port['hardware']) && ($port['admin'] ?? null) === 2 && ($port['oper'] ?? null) === 1;
+}
+
+/** Shared device chassis and dashboard indicator semantics; never use alarm severity. */
+function icct_nms_port_link_tone(array $port, bool $fresh): string
+{
+    if (!empty($port['placeholder']) || !$fresh || icct_nms_port_status_conflict($port)) return 'unknown';
+    if (!empty($port['hardware'])) {
+        return match ($port['oper'] ?? null) {1 => 'up', 2 => 'down', default => 'unknown'};
+    }
+    $admin = $port['admin'] ?? null;
+    $oper = $port['oper'] ?? null;
+    if ($admin === 2) return 'down';
+    if ($admin === 1 && $oper === 1) return 'up';
+    if ($admin === 1 && in_array($oper, [2, 7], true)) return 'amber';
+    return 'unknown';
+}
+
+/** A table cell represents its own IF-MIB field, never the combined state. */
+function icct_nms_port_field_tone($value): string
+{
+    return match ($value) {1 => 'up', 2, 7 => 'down', 3, 5, 6 => 'amber', default => 'unknown'};
+}
+
 /** Capture evidence at collection time; never manufacture an earlier outage or a repair actor. */
 function icct_nms_port_evidence(
     array $previous,

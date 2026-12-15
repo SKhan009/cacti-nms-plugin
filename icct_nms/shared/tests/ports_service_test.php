@@ -359,3 +359,47 @@ foreach ([10, 30, 60, 300, 600] as $pollerSeconds) {
     expectPorts(!icct_backend_ports_view($host)['fresh'], 'Expired sample accepted for changed poll interval');
 }
 echo "PASS: port freshness follows 10/30/60/300/600-second schedules\n";
+
+foreach ([
+    [1, 1, 'up'], [1, 2, 'amber'], [1, 7, 'amber'], [2, 2, 'down'],
+    [2, 1, 'unknown'], [null, 1, 'unknown'], [1, null, 'unknown'],
+] as [$admin, $oper, $tone]) {
+    $port = ['admin'=>$admin, 'oper'=>$oper];
+    expectPorts(icct_nms_port_link_tone($port, true) === $tone, 'Unexpected combined link tone');
+    expectPorts(icct_nms_port_link_tone($port, false) === 'unknown', 'Stale port must be grey');
+}
+expectPorts(icct_nms_port_field_tone(1) === 'up' && icct_nms_port_field_tone(2) === 'down',
+    'Table cells must independently colour UP and DOWN');
+expectPorts(icct_backend_ports_status(['admin'=>2, 'oper'=>1], true) === 'Unknown', 'Contradictory status must not be reported as disabled');
+expectPorts(icct_backend_ports_status_integer('INTEGER: up(1)', 'admin') === 1 &&
+    icct_backend_ports_status_integer('DOWN', 'oper') === 2 &&
+    icct_backend_ports_status_integer('up(2)', 'admin') === null &&
+    icct_backend_ports_status_integer('4', 'admin') === null &&
+    icct_backend_ports_status_integer('Timeout (2)', 'oper') === null,
+    'IF-MIB status parsing must reject non-status, out-of-range and contradictory values');
+$reads = [];
+$columns = icct_backend_ports_read_status_columns(static function ($root) use (&$reads) {
+    $reads[] = $root;
+    if (str_ends_with($root, '.7')) return [
+        '.' . $root . '.1' => 'INTEGER: up(1)',
+        $root . '.2' => '2',
+        $root . '.3' => 'No Such Instance',
+        $root . '.4.1' => '1',
+        '1.3.6.1.2.1.2.2.1.8.5' => '2',
+    ];
+    throw new RuntimeException('Simulated status walk timeout');
+});
+expectPorts($reads === ['1.3.6.1.2.1.2.2.1.7', '1.3.6.1.2.1.2.2.1.8'] &&
+    $columns === ['admin'=>[1=>'INTEGER: up(1)', 2=>'2'], 'oper'=>[]],
+    'Current status columns must use exact ifIndex and must not invent values on timeout');
+echo "PASS: independent status columns, exact live OIDs, invalid readings, stale and conflicting colours.\n";
+
+$nativeHost = $host;
+$enabled = true;
+$snapshot = ['time'=>time()-3*$pollerSeconds, 'status_time'=>time(),
+    'signature'=>icct_backend_ports_signature($host), 'ports'=>$ports, 'error'=>''];
+expectPorts(icct_backend_ports_view($host)['fresh'], 'Fresh live status must not inherit stale metadata time');
+$snapshot['status_time'] = time()-3*$pollerSeconds;
+$snapshot['time'] = time();
+expectPorts(!icct_backend_ports_view($host)['fresh'], 'Stale status must not inherit current metadata time');
+echo "PASS: status timestamp is independent of inventory cache timestamps.\n";

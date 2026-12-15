@@ -12,7 +12,7 @@ function checkPortAlarm($ok, $message) {
 $rule = ['name'=>'eth0', 'alarm'=>true, 'cnms'=>false, 'oper_severity'=>'Major', 'admin_severity'=>'Information'];
 foreach ([
     [1, 1, 'Normal'], [1, 2, 'Major'], [1, 7, 'Major'],
-    [2, 2, 'Information'], [2, 1, 'Information'], [2, null, 'Information'],
+    [2, 2, 'Information'], [2, 1, 'Unknown'], [2, null, 'Information'],
     [null, 2, 'Unknown'], [null, 7, 'Unknown'], [3, 2, 'Unknown'],
     [1, null, 'Unknown'], [1, 3, 'Unknown'], [1, 4, 'Unknown'],
     [1, 5, 'Unknown'], [1, 6, 'Unknown'], [null, 1, 'Unknown'],
@@ -68,6 +68,8 @@ checkPortAlarm($down['active'] === 'Major' && str_contains($down['details']['iss
 $incident = $down['details']['incident_key'];
 $disabled = observePort(2, 2);
 checkPortAlarm($disabled['active'] === 'Information' && str_contains($disabled['details']['issue'], 'administratively DOWN'), 'Admin-down transition must update both severity and explanation');
+$conflict = observePort(2, 1);
+checkPortAlarm($conflict['state'] === 'Unknown' && $conflict['active'] === 'Information', 'Conflicting status must neither raise a new alarm nor clear the retained one');
 $unknown = observePort(null, 2);
 checkPortAlarm($unknown['state'] === 'Unknown' && $unknown['active'] === 'Information', 'Partial poll must retain the active severity without reclassifying it');
 checkPortAlarm($unknown['details']['issue'] === $disabled['details']['issue'], 'Partial poll rewrote the incident cause');

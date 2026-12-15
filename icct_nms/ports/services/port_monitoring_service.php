@@ -176,7 +176,7 @@ function icct_nms_save_port_monitoring($id, $input)
 }
 function icct_nms_port_fault_state($port, $rule, $fresh)
 {
-    if (!$fresh) {
+    if (!$fresh || icct_nms_port_status_conflict($port)) {
         return 'Unknown';
     }
     if (!empty($port['hardware'])) {

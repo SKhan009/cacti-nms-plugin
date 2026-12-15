@@ -44,6 +44,43 @@ function icct_backend_ports_integer($value)
         'bridge' => 209,
     ][strtolower($value)] ?? null;
 }
+/** IF-MIB status is an enumeration, not a counter or a general numeric string. */
+function icct_backend_ports_status_integer($value, string $field): ?int
+{
+    if (!is_int($value) && !is_string($value)) return null;
+    $value = trim((string) $value);
+    $value = preg_replace('/^INTEGER:\s*/i', '', $value);
+    if (!preg_match('/^(?:[1-7]|(?:up|down|testing|unknown|dormant|notpresent|lowerlayerdown)(?:\([1-7]\))?)$/iD', $value)) return null;
+    $status = icct_backend_ports_integer($value);
+    // Reject contradictory name/number pairs as well as invalid admin enums.
+    if (preg_match('/^([a-z]+)\(([1-7])\)$/iD', $value, $parts) &&
+        icct_backend_ports_integer($parts[1]) !== (int) $parts[2]) return null;
+    return $status >= 1 && $status <= ($field === 'admin' ? 3 : 7) ? $status : null;
+}
+
+/** Live status columns must not mix native data-query caches or graph samples.
+ * Use the existing configured SNMP transport; two bounded column walks only.
+ * Failed or missing instances remain unknown, never substituted with old values.
+ */
+function icct_backend_ports_read_status_columns(callable $read): array
+{
+    $columns = ['admin' => [], 'oper' => []];
+    foreach (['admin' => '1.3.6.1.2.1.2.2.1.7', 'oper' => '1.3.6.1.2.1.2.2.1.8'] as $field => $root) {
+        try {
+            $rows = $read($root);
+        } catch (RuntimeException $error) {
+            continue;
+        }
+        foreach (is_array($rows) ? $rows : [] as $oid => $raw) {
+            $oid = ltrim((string) $oid, '.');
+            if (!preg_match('/^' . preg_quote($root, '/') . '\.([1-9][0-9]{0,9})$/D', $oid, $match)) continue;
+            if ((int) $match[1] > 2147483647 || icct_backend_ports_status_integer($raw, $field) === null) continue;
+            $columns[$field][$match[1]] = $raw;
+        }
+    }
+    return $columns;
+}
+
 function icct_backend_ports_ticks($value)
 {
     $value = trim((string) $value);
@@ -100,8 +137,11 @@ function icct_backend_ports_parse($columns)
         foreach (['name', 'description', 'alias'] as $field) {
             $port[$field] = trim((string) ($columns[$field][$index] ?? ''), " \t\r\n\"");
         }
-        foreach (['admin', 'oper', 'connector', 'type', 'speed_bps', 'high_speed_mbps'] as $field) {
+        foreach (['connector', 'type', 'speed_bps', 'high_speed_mbps'] as $field) {
             $port[$field] = icct_backend_ports_integer($columns[$field][$index] ?? '');
+        }
+        foreach (['admin', 'oper'] as $field) {
+            $port[$field] = icct_backend_ports_status_integer($columns[$field][$index] ?? null, $field);
         }
         $port['last_change_ticks'] = icct_backend_ports_ticks(
             $columns['last_change'][$index] ?? '',
@@ -372,8 +412,6 @@ function icct_backend_collect_ports()
                         'out_qlen' => '1.3.6.1.2.1.2.2.1.21',
                         'specific' => '1.3.6.1.2.1.2.2.1.22',
                         'name' => '1.3.6.1.2.1.31.1.1.1.1',
-                        'admin' => '1.3.6.1.2.1.2.2.1.7',
-                        'oper' => '1.3.6.1.2.1.2.2.1.8',
                         'type' => '1.3.6.1.2.1.2.2.1.3',
                         'speed_bps' => '1.3.6.1.2.1.2.2.1.5',
                         'high_speed_mbps' => '1.3.6.1.2.1.31.1.1.1.15',
@@ -410,6 +448,16 @@ function icct_backend_collect_ports()
                             $columns[$field][substr($returned, strlen($prefix))] = $value;
                         }
                     }
+                }
+                // Read volatile status together at the end of inventory collection.
+                // Metadata/counter cache timestamps must not age a live status sample.
+                $snapshot['status_time'] = time();
+                $status = icct_backend_ports_read_status_columns(
+                    static fn($root) => icct_nms_snmp_walk_plain($host, $root),
+                );
+                $columns = array_replace($columns, $status);
+                if (!$status['admin'] && !$status['oper']) {
+                    $snapshot['error'] = 'No current IF-MIB port status was reported. Check the SNMP connection.';
                 }
                 $snapshot['uptime_ticks'] = icct_backend_ports_ticks($columns['uptime']['0'] ?? '');
                 $snapshot['ports'] = icct_backend_ports_parse($columns);
@@ -479,13 +527,13 @@ function icct_backend_ports_keep_last_states(array $snapshot, array $previous): 
 
 function icct_backend_ports_status($port, $fresh)
 {
-    if (!$fresh) {
+    if (!$fresh || icct_nms_port_status_conflict($port)) {
         return 'Unknown';
     }
     if (($port['admin'] ?? null) === 2) {
         return 'Disabled';
     }
-    if (($port['oper'] ?? null) === 1) {
+    if (($port['admin'] ?? null) === 1 && ($port['oper'] ?? null) === 1) {
         return 'In use';
     }
     if (($port['admin'] ?? null) === 1 && ($port['oper'] ?? null) === 2) {
@@ -643,7 +691,8 @@ function icct_backend_ports_view($host)
     if ($source === 'SSH Linux interfaces') {
         $permitted = icct_nms_ssh_ports_permitted($host, $snapshot);
     }
-    $age = time() - (int) ($snapshot['time'] ?? 0);
+    $statusTime = (int) ($snapshot['status_time'] ?? $snapshot['time'] ?? 0);
+    $age = time() - $statusTime;
     $fresh =
         is_array($snapshot) &&
         ($snapshot['signature'] ?? '') === icct_backend_ports_signature($host) &&
@@ -659,12 +708,13 @@ function icct_backend_ports_view($host)
     foreach ($ports as &$port) {
         $port['interface_type'] = icct_nms_port_type_label($port);
         $port['status'] = icct_backend_ports_status($port, $fresh);
+        $port['link_tone'] = icct_nms_port_link_tone($port, $fresh);
     }
     unset($port);
     return [
         'ports' => $ports,
         'fresh' => $fresh,
-        'collected' => $same ? (int) ($snapshot['time'] ?? 0) : 0,
+        'collected' => $same ? $statusTime : 0,
         'uptime_ticks' => $same ? $snapshot['uptime_ticks'] ?? null : null,
         'source' => $source,
         'message' => $fresh

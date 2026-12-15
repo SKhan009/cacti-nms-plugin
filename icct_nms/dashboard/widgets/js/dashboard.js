@@ -1342,11 +1342,17 @@
             .querySelectorAll('.port-dot[aria-describedby]')
             .forEach((e) => e.removeAttribute('aria-describedby'));
     }
+    const portLinkColors = {up:'#24a148', amber:'#ffb000', down:'#da1e28', unknown:'#8d8d8d'};
+    function portLinkColor(port, fresh) {
+        return fresh && Object.prototype.hasOwnProperty.call(portLinkColors, port.link_tone)
+            ? portLinkColors[port.link_tone] : portLinkColors.unknown;
+    }
     function portAvailability(port, fresh) {
-        if (!fresh) return '—';
-        if (Number(port.admin) === 2 || Number(port.oper) === 1) return 'Utilized/Occupied';
-        if (Number(port.admin) === 1 && Number(port.oper) === 2) return 'Unoccupied';
-        return '—';
+        if (!fresh || port.link_tone === 'unknown') return 'Unknown';
+        if (port.link_tone === 'up') return 'In use';
+        if (port.link_tone === 'down') return 'Disabled';
+        if (port.link_tone === 'amber') return 'Unoccupied (link down)';
+        return 'Unknown';
     }
     function portsOverview() {
         hidePortTip();
@@ -1373,18 +1379,7 @@
                     dot = element('button');
                 dot.type = 'button';
                 dot.className = 'port-dot';
-                dot.style.background = !fresh
-                    ? '#aaa'
-                    : colors[port.alarm_state] ||
-                      (Number(port.admin) === 2
-                          ? '#ff4148'
-                          : Number(port.oper) === 1
-                            ? '#43ae69'
-                            : Number(port.oper) === 2
-                              ? '#155cff'
-                              : [3, 5, 6, 7].includes(Number(port.oper))
-                                ? '#ff9b17'
-                                : '#aaa');
+                dot.style.background = portLinkColor(port, fresh);
                 dot.setAttribute(
                     'aria-label',
                     device.name +
@@ -1392,7 +1387,7 @@
                         port.name +
                         ' · ' +
                         port.status +
-                        ' · ' +
+                        ' · Alarm: ' +
                         (port.alarm_state || 'Unmonitored'),
                 );
                 function show() {
@@ -1417,7 +1412,7 @@
                         ? { 1: 'Up', 2: 'Down', 3: 'Testing' }[port.admin] || '—'
                         : '—';
                     const operational =
-                        fresh && Number(port.admin) !== 2
+                        fresh
                             ? port.oper_note ||
                               (Number(port.oper) === 4 ? '—' : states[port.oper]) ||
                               '—'
@@ -1429,17 +1424,21 @@
                         ['Admin Status', admin],
                         ['Operational Status', operational],
                         ['Availability', availability],
+                        ['Alarm state', port.alarm_state || 'Unmonitored'],
+                        ['Status collected', fresh && device.ports.collected ? new Date(device.ports.collected * 1000).toLocaleString() : 'No current reading'],
                     ]) {
                         const dt = element('dt', label),
                             dd = element('dd', value);
-                        if (label.includes('Status'))
+                        if (label === 'Admin Status' || label === 'Operational Status')
                             dd.style.color = value.startsWith('Up')
-                                ? '#2dc658'
-                                : value === 'Down'
-                                  ? '#ff4148'
-                                  : '#252525';
-                        if (label === 'Availability' && availability === 'Unoccupied')
-                            dd.style.color = '#155cff';
+                                ? portLinkColors.up
+                                : ['Down', 'Lower layer down'].includes(value)
+                                  ? portLinkColors.down
+                                  : ['Testing', 'Dormant', 'Not present'].includes(value)
+                                    ? '#946200'
+                                    : '#6f6f6f';
+                        if (label === 'Availability' && availability === 'Unoccupied (link down)')
+                            dd.style.color = '#946200';
                         list.append(dt, dd);
                     }
                     portTip.append(list);
@@ -1470,6 +1469,20 @@
             root.append(
                 element('p', 'No interfaces reported for the current device configurations.'),
             );
+        else {
+            const legend = element('div');
+            legend.className = 'ports-status-legend';
+            legend.setAttribute('aria-label', 'Port status legend');
+            for (const [tone, label] of [['up','Admin up / Oper up'], ['amber','Admin up / Oper down'],
+                ['down','Admin down'], ['unknown','Unknown / conflicting']]) {
+                const item = element('span'), key = element('i');
+                key.setAttribute('aria-hidden','true');
+                key.style.background = portLinkColors[tone];
+                item.append(key, document.createTextNode(label));
+                legend.append(item);
+            }
+            root.append(legend);
+        }
     }
     portTip.addEventListener('pointerenter', () => clearTimeout(tipTimer));
     portTip.addEventListener('pointerleave', hidePortTip);
