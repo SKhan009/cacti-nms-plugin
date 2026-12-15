@@ -41,6 +41,7 @@
                 </label>
                 <button
                     class="button primary"
+                    type="submit"
                     <?= $availableGraphTemplates ? '' : 'disabled' ?>>Add</button>
             </form>
         </div>

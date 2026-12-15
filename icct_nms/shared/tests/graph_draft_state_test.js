@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname,'../../inventory/js/wizard.js'),'utf8');
 const markup = fs.readFileSync(path.join(__dirname,'../../graphs/templates/graphs.php'),'utf8');
-const start = source.indexOf('    const draftRowTemplate =');
+const start = source.indexOf('    function createGraphDraftRow()');
 const end = source.indexOf('    function resetGraphPage()',start);
 const template = markup.match(/<template id="graph-draft-row">([\s\S]*?)<\/template>/)[1];
 for (const token of ['<details class="graph-association"', '<summary>', 'graph-association-number', 'graph-badge', 'data-cancel-graph-draft', 'graph-association-content']) assert.ok(template.includes(token), token);
@@ -36,9 +36,18 @@ function makeRow(id, name, draft=false) {
 }
 const rows=[makeRow('1','Polling Time'),makeRow('2','Uptime')],staged=new Map();
 const graphList={querySelectorAll:()=>rows, append:r=>rows.push(r),addEventListener(type,cb){this.click=cb;},contains:()=>true};
-const draftRowTemplate={content:{firstElementChild:{cloneNode:()=>makeRow('','',true)}}};
+const draftRowTemplate={content:{firstElementChild:{querySelector:()=>true,cloneNode:()=>makeRow('','',true)}}};
+let useTemplate=true;
+let addPanel={hidden:false}, addButton={setAttribute(){}};
+const form={elements:{action:{value:'add_graph_template'},namedItem:()=>selection},hasAttribute:()=>false};
+const selection={value:'',disabled:false,selectedOptions:[{textContent:'Cisco Router - LNMS - Temperature Status'}],dispatchEvent(){}};
+const dom={querySelector(selector){if(selector==='#graph-draft-row')return useTemplate?draftRowTemplate:null;
+    if(selector==='#graph-add-panel')return addPanel;if(selector==='.add-graph-button')return addButton;return null;},
+    createElement(tag){assert.equal(tag,'template');return {set innerHTML(value){assert.ok(value.includes('data-cancel-graph-draft'));this.content={firstElementChild:makeRow('','',true)};}};},
+    addEventListener(type,listener){if(type==='submit')this.submit=listener;}
+};
 const graphSearch={value:''}, graphPageSize={value:'10'}, graphPageNumber={options:[],replaceChildren(...args){this.options=args;}};
-const context={staged,graphList,graphSearch,graphPageSize,graphPageNumber,graphPrevious:{},graphNext:{},graphResultCount:{},graphPageCount:{},graphEmpty:{},Option:function(value){this.value=value;},document:{querySelector:()=>draftRowTemplate}};
+const context={staged,graphList,graphSearch,graphPageSize,graphPageNumber,graphPrevious:{},graphNext:{},graphResultCount:{},graphPageCount:{},graphEmpty:{},Option:function(value){this.value=value;},document:dom,wizard:{contains:()=>true},basic:null,FormData:function(f){assert.equal(f,form);return new Map([['action','add_graph_template'],['graph_template_id',selection.value],['__csrf_magic','token']]);},Event:function(){},icctShowMessage:e=>{throw Error(e.text)}};
 vm.createContext(context);
 vm.runInContext(source.slice(start,end)+';this.add=showGraphDraft;this.clear=clearGraphDraft;this.render=renderGraphs;this.page=n=>graphPage=n;',context);
 const add=(id,name)=>{staged.set('graph:'+id,new Map([['action','add_graph_template']]));context.add(id,name);context.render();};
@@ -56,3 +65,21 @@ graphSearch.value='Voltage';context.render();assert.equal(context.graphResultCou
 graphSearch.value='';graphPageSize.value='2';context.page(2);context.render();assert.equal(context.graphResultCount.textContent,'3–3 of 3 items');
 context.clear('3',true);assert.equal(rows[2].hasAttribute('data-graph-draft'),false);assert.equal(rows[2].parts['[data-graph-draft-badge]'].textContent,'Saved');
 console.log('PASS: draft markup shares saved row layout; staged graph state, cancellation, numbering, duplicates, search and pagination verified.');
+
+const listener = source.slice(source.indexOf("    document.addEventListener(\n        'submit',"),source.indexOf("    window.addEventListener('beforeunload'"));
+vm.runInContext(listener,context);
+for (const [id,present] of [['5',true],['6',false]]) {
+    useTemplate=present;
+    graphPageSize.value='10';
+    addPanel.hidden=false;
+    selection.value=id;
+    dom.submit({target:form,preventDefault(){},stopImmediatePropagation(){}});
+    assert.equal(staged.get('graph:'+id).get('graph_template_id'),id);
+    assert.equal(rows.find(r=>r.dataset.graphTemplateId===id).parts['[data-graph-name]'].textContent,'Cisco Router - LNMS - Temperature Status');
+    assert.equal(selection.value,'');
+    assert.equal(addPanel.hidden,true);
+    assert.equal(rows.filter(r=>r.dataset.graphTemplateId===id).length,1);
+    clickCancel(rows.find(r=>r.dataset.graphTemplateId===id));
+    assert.equal(staged.has('graph:'+id),false);
+}
+console.log('PASS: submit handler stages Add with both current and missing draft template; no invisible draft.');
