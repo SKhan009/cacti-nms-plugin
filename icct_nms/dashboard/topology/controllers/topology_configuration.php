@@ -11,7 +11,7 @@ require_once dirname(__DIR__, 3) . '/configuration/services/network_configuratio
 require_once dirname(__DIR__, 3) . '/inventory/discovery/services/discovery_workflow.php';
 $error = '';
 $tab = $_GET['tab'] ?? 'connections';
-if (!in_array($tab, ['connections', 'map', 'networks', 'discovered'], true)) {
+if (!in_array($tab, ['connections', 'map', 'networks', 'discovered', 'manual-discovery'], true)) {
     $tab = 'connections';
 }
 try {
@@ -21,6 +21,10 @@ try {
     }
     $management = is_realm_allowed(3);
     $automation = is_realm_allowed(23);
+    if ($tab === 'manual-discovery') {
+        require dirname(__DIR__, 3) . '/inventory/discovery/services/manual_discovery_page.php';
+        exit();
+    }
     if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['type_protocol_states'])) {
         icct_backend_require_management(23);
         $states = [];

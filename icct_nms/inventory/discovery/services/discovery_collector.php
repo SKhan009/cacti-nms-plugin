@@ -93,6 +93,24 @@ function icct_nms_scan_tcp($address, $v, $id, $deadline)
         proc_close($p);
     }
 }
+/** Single-IP TCP checks use Cacti's native availability implementation. */
+function icct_nms_scan_native_tcp($address, $v, $id, $deadline)
+{
+    global $config;
+    require_once $config['base_path'] . '/lib/ping.php';
+    if (!function_exists('socket_create')) throw new RuntimeException('Cacti TCP ping requires PHP sockets.');
+    $open = $unconfirmed = [];
+    foreach ($v['ports'] as $port) {
+        icct_nms_scan_stop($id, $deadline);
+        $ping = new Net_Ping();
+        $ping->host['hostname'] = $address;
+        $ping->port = (int) $port;
+        if ($ping->ping(AVAIL_PING, PING_TCP, $v['timeout_ms'], 1)) $open[] = (int) $port;
+        else $unconfirmed[] = (int) $port;
+    }
+    return ['open'=>$open, 'unconfirmed'=>$unconfirmed];
+}
+
 function icct_nms_scan_snmp($address, $v, $deadline = null)
 {
     // Use native credential discovery rather than duplicating SNMP authentication or storing secrets in result JSON.
@@ -214,6 +232,7 @@ function icct_nms_scan_probe($row, $v, $deadline)
     ];
     $credential = 0;
     $suggested = 0;
+    $neighborMethods = array_intersect($v['methods'], ['cdp', 'lldp', 'arp', 'fdb', 'routes']);
     $reuse = icct_nms_scan_reuse($address, $v, $deadline);
     if (in_array('icmp', $v['methods'], true)) {
         require_once $config['base_path'] . '/lib/ping.php';
@@ -226,16 +245,21 @@ function icct_nms_scan_probe($row, $v, $deadline)
     }
     icct_nms_scan_stop($job, $deadline);
     if (in_array('ports', $v['methods'], true)) {
-        $e['ports'] = icct_nms_scan_tcp($address, $v, $job, $deadline);
-        if ($e['ports']['open']) {
-            $e['reachable'] = true;
+        try {
+            $e['ports'] = !empty($v['manual_single'])
+                ? icct_nms_scan_native_tcp($address, $v, $job, $deadline)
+                : icct_nms_scan_tcp($address, $v, $job, $deadline);
+            if ($e['ports']['open']) $e['reachable'] = true;
+        } catch (Throwable $error) {
+            if (empty($v['manual_single'])) throw $error;
+            $e['method_errors']['ports'] = 'Cacti TCP reachability check could not complete.';
         }
     }
     if (empty($v['snmp_id'])) {
-        foreach (array_intersect($v['methods'], ['cdp', 'lldp']) as $method) {
+        foreach ($neighborMethods as $method) {
             $e['method_errors'][$method] = 'Awaiting collection method';
         }
-    } elseif (array_intersect($v['methods'], ['snmp', 'cdp', 'lldp'])) {
+    } elseif (in_array('snmp', $v['methods'], true) || $neighborMethods) {
         try {
             $s = $reuse['snmp'] ?? icct_nms_scan_snmp($address, $v, $deadline);
         } catch (Throwable $error) {
@@ -270,11 +294,16 @@ function icct_nms_scan_probe($row, $v, $deadline)
                 'poller_id' => (int) $config['poller_id'],
                 'icct_backend_snmp_retries' => (int) $s['credential']['snmp_retries'],
             ]);
-            foreach (array_intersect($v['methods'], ['cdp', 'lldp']) as $method) {
+            foreach ($neighborMethods as $method) {
                 icct_nms_scan_stop($job, $deadline);
                 try {
-                    $data = icct_nms_scan_neighbours($host, $method, $deadline);
+                    $manual = !empty($v['manual_single']);
+                    $methodDeadline = $manual ? min($deadline, microtime(true) + 25) : $deadline;
+                    $data = icct_nms_scan_neighbours($host, $method, $methodDeadline, $manual);
                     $e['neighbors'][$method] = $data['neighbors'] ?? [];
+                    if (!empty($v['manual_single'])) {
+                        $e['observation_counts'][$method] = count($data['neighbors'] ?? []) + count($data['endpoints'] ?? []);
+                    }
                     // Empty neighbor lists must retain the collector's explanation of missing tables.
                     if (!empty($data['warning'])) {
                         $e['method_errors'][$method] =
@@ -283,6 +312,10 @@ function icct_nms_scan_probe($row, $v, $deadline)
                 } catch (Throwable $error) {
                     $e['method_errors'][$method] = 'Neighbour tables unavailable or timed out.';
                 }
+            }
+        } elseif (!empty($v['manual_single'])) {
+            foreach ($neighborMethods as $method) {
+                $e['method_errors'][$method] = 'SNMP did not return identity evidence; table not checked.';
             }
         }
     }
@@ -339,6 +372,14 @@ function icct_nms_scan_work($poller)
         }
         $v = json_decode($job['config_json'], true, 32, JSON_THROW_ON_ERROR);
         try {
+            if (!empty($v['manual_single'])) {
+                require_once __DIR__ . '/../../../shared/services/permissions.php';
+                if (!is_realm_allowed(3) || !icct_nms_can('discovered', 'edit')) {
+                    throw new RuntimeException('Requesting account no longer has manual discovery permission.');
+                }
+                $target = db_fetch_cell_prepared('SELECT address FROM plugin_icct_nms_scan_results WHERE job_id=?', [$id]);
+                foreach (icct_nms_scan_existing($target) as $hostId) icct_backend_require_device_access($hostId);
+            }
             $native = icct_nms_scan_native_context($job, $v);
             if ($native === null) return 0;
             if ($native) {

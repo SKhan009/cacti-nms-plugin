@@ -73,7 +73,7 @@ function icct_nms_scan_reuse(string $address, array $v, float $deadline): array
     if ($host && icct_nms_snmp_sample_fresh(['time'=>$hostTime]) && (int) $host['ping_method'] === PING_ICMP &&
         in_array((int) $host['availability_method'],[AVAIL_PING,AVAIL_SNMP_AND_PING],true) &&
         (int) $host['status'] === HOST_UP) $out['icmp'] = true;
-    if (empty($v['snmp_id']) || !array_intersect($v['methods'],['snmp','cdp','lldp'])) return $out;
+    if (empty($v['snmp_id']) || !array_intersect($v['methods'],['snmp','cdp','lldp','arp','fdb','routes'])) return $out;
     if ($native && empty($native['snmp']) && !empty($native['up'])) { $out['snmp'] = ['ok'=>false]; return $out; }
     $credentials = db_fetch_assoc_prepared('SELECT * FROM automation_snmp_items WHERE snmp_id=? ORDER BY sequence', [(int) $v['snmp_id']]);
     $credential = null;
@@ -115,7 +115,7 @@ function icct_nms_scan_reuse(string $address, array $v, float $deadline): array
 }
 
 /** Assigned neighbour collection owns its snapshots; discovery does not race it or repeat failed samples. */
-function icct_nms_scan_neighbours(array $host, string $method, float $deadline): array
+function icct_nms_scan_neighbours(array $host, string $method, float $deadline, bool $requireFresh = false): array
 {
     if (!empty($host['id'])) {
         foreach (icct_backend_nd_hosts() as $assigned) {
@@ -123,7 +123,8 @@ function icct_nms_scan_neighbours(array $host, string $method, float $deadline):
                 empty($assigned['collection_enabled']) || !in_array($method,icct_backend_nd_host_methods($assigned),true)) continue;
             $snapshot = db_fetch_row_prepared('SELECT * FROM plugin_icct_nms_discovery_snapshots WHERE host_id=? AND protocol=?',[$host['id'],$method]);
             if ($snapshot && $snapshot['status'] === 'success' && hash_equals(icct_backend_nd_hash($assigned),$snapshot['config_hash']) &&
-                strtotime($snapshot['succeeded_at'] ?? '') > 0) {
+                strtotime($snapshot['succeeded_at'] ?? '') > 0 &&
+                (!$requireFresh || icct_nms_snmp_sample_fresh(['time'=>strtotime($snapshot['succeeded_at'])]))) {
                 return json_decode($snapshot['data_json'],true,512,JSON_THROW_ON_ERROR);
             }
             return ['neighbors'=>[],'warning'=>'Waiting for the assigned collector to publish '.strtoupper($method).' evidence.'];

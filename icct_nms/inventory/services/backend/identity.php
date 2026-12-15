@@ -101,6 +101,82 @@ function icct_backend_identity_local_mac()
     });
 }
 
+/** Resolve a device IP only through an unambiguous, directly connected IPv4 route. */
+function icct_backend_identity_neighbor_interface($routes, $ip)
+{
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        return '';
+    }
+    $target = unpack('V', inet_pton($ip))[1];
+    $best = null;
+    $interfaces = [];
+    foreach (preg_split('/\r?\n/', trim((string) $routes)) as $line) {
+        $fields = preg_split('/\s+/', trim($line));
+        if (count($fields) < 8 ||
+            !preg_match('/^[a-f0-9]{8}$/iD', $fields[1]) ||
+            !preg_match('/^[a-f0-9]{8}$/iD', $fields[2]) ||
+            !preg_match('/^[a-f0-9]{8}$/iD', $fields[7]) ||
+            !ctype_xdigit($fields[3]) ||
+            !ctype_digit($fields[6]) ||
+            !(hexdec($fields[3]) & 1)) {
+            continue;
+        }
+        $mask = hexdec($fields[7]);
+        if (($target & $mask) !== (int) hexdec($fields[1])) {
+            continue;
+        }
+        $prefix = substr_count(decbin($mask), '1');
+        $rank = [$prefix, -(int) $fields[6]];
+        $direct = $fields[2] === '00000000' && !(hexdec($fields[3]) & (2 | 512));
+        if ($best === null || $rank > $best) {
+            $best = $rank;
+            $interfaces = [];
+        }
+        if ($rank === $best) {
+            $interfaces[$direct ? $fields[0] : ''] = true;
+        }
+    }
+    return count($interfaces) === 1 ? (string) array_key_first($interfaces) : '';
+}
+
+/** A complete Ethernet ARP entry must belong to the exact target and direct route. */
+function icct_backend_identity_neighbor_mac($routes, $arp, $ip)
+{
+    $interface = icct_backend_identity_neighbor_interface($routes, $ip);
+    if ($interface === '') {
+        return '';
+    }
+    $macs = [];
+    foreach (preg_split('/\r?\n/', trim((string) $arp)) as $line) {
+        $fields = preg_split('/\s+/', trim($line));
+        if (count($fields) < 6 || $fields[0] !== $ip || $fields[5] !== $interface ||
+            !preg_match('/^0x[0-9a-f]+$/iD', $fields[1]) || hexdec(substr($fields[1], 2)) !== 1 ||
+            !preg_match('/^0x[0-9a-f]+$/iD', $fields[2]) || !(hexdec(substr($fields[2], 2)) & 2)) {
+            continue;
+        }
+        $mac = icct_backend_identity_mac($fields[3]);
+        if ($mac !== '') {
+            $macs[$mac] = true;
+        }
+    }
+    return count($macs) === 1 ? array_key_first($macs) : '';
+}
+
+/** Read only the assigned collector's local neighbor cache; do not probe from the UI. */
+function icct_backend_identity_observed_neighbor($hostname)
+{
+    $hostname = trim((string) $hostname);
+    if (!filter_var($hostname, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ||
+        !is_readable('/proc/net/route') || !is_readable('/proc/net/arp')) {
+        return '';
+    }
+    return icct_backend_identity_neighbor_mac(
+        file_get_contents('/proc/net/route'),
+        file_get_contents('/proc/net/arp'),
+        $hostname,
+    );
+}
+
 /** Only current observations from the same configured endpoint may fill empty fields. */
 function icct_backend_identity_observed($host)
 {
@@ -192,10 +268,9 @@ function icct_backend_collect_identity($only_host_id = 0)
                     }
                 }
                 // Test the configured endpoint first; an IP alone is not protocol configuration.
-                if (
-                    (int) $host['snmp_version'] > 0 &&
-                    !icct_backend_inventory_snmp_failed($get('.1.3.6.1.2.1.1.3.0'))
-                ) {
+                $snmpReachable = (int) $host['snmp_version'] > 0 &&
+                    !icct_backend_inventory_snmp_failed($get('.1.3.6.1.2.1.1.3.0'));
+                if ($snmpReachable) {
                     $mapped = db_fetch_assoc_prepared(
                         'SELECT inventory_key,observed_value FROM plugin_icct_nms_device_inventory WHERE ' .
                             'host_id=? AND inventory_key IN (\'mac_address\',\'serial_number\',\'chassis_id\') AND status ' .
@@ -280,6 +355,17 @@ function icct_backend_collect_identity($only_host_id = 0)
                                 }
                             }
                         }
+                    }
+                }
+                // SNMP identity takes precedence. For a reachable, directly connected IPv4 device,
+                // use the collector's exact ARP neighbor when the agent omits valid identity data.
+                if (empty($values['mac_address']) &&
+                    !icct_backend_identity_local_endpoint($host['hostname'], $host['snmp_port']) &&
+                    ($snmpReachable || (int) $host['status'] === HOST_UP)) {
+                    $mac = icct_backend_identity_observed_neighbor($host['hostname']);
+                    if ($mac !== '') {
+                        $values['mac_address'] = $mac;
+                        $values['mac_address_source'] = 'collector_arp';
                     }
                 }
                 icct_backend_category_execute(

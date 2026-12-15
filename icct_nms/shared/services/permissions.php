@@ -160,7 +160,7 @@ function icct_nms_request_section(string $file, array $query = []): ?string
         'topology.php' => isset($query['configure']) ? 'widgets' : 'dashboard',
         'topology_configuration.php' => match ($query['tab'] ?? '') {
             'networks' => 'networks',
-            'discovered' => 'discovered',
+            'discovered', 'manual-discovery' => 'discovered',
             default => 'topology',
         },
         'inventory.php',
@@ -223,7 +223,7 @@ function icct_nms_operation_section(
     $section = icct_nms_request_section($file, $query);
     if ($file === 'topology_configuration.php' && $method === 'POST') {
         $section = match ($post['action'] ?? '') {
-            'refresh_neighbours', 'cancel_scan', 'retry_scan' => 'discovered',
+            'refresh_neighbours', 'cancel_scan', 'retry_scan', 'manual_scan' => 'discovered',
             'enable_network',
             'disable_network',
             'cancel_network',

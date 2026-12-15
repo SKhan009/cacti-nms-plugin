@@ -99,6 +99,7 @@ if (isset($headerContext['user'])) {
                         <div class="settings-submenu" id="automation-submenu" hidden>
                             <?php if (is_realm_allowed(23)): ?>
                                 <a <?php if (!icct_nms_can('networks')): ?>hidden<?php endif; ?> href="dashboard/topology/controllers/topology_configuration.php?tab=networks">Networks</a>
+                                <a <?php if (!icct_nms_can('discovered')): ?>hidden<?php endif; ?> href="dashboard/topology/controllers/topology_configuration.php?tab=manual-discovery">Manual Device Discovery</a>
                             <?php endif; ?>
                             <a <?php if (!icct_nms_can('discovered')): ?>hidden<?php endif; ?> href="dashboard/topology/controllers/topology_configuration.php?tab=discovered">Discovered Devices</a>
                         </div>

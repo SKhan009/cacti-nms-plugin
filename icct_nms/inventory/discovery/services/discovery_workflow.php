@@ -5,15 +5,20 @@ require_once __DIR__ . '/automation_onboarding.php';
 require_once __DIR__ . '/../../../shared/services/discovery_presentation.php';
 
 /** Unified discovery orchestration. Native Cacti owns ranges, credentials and monitored devices. */
-function icct_nms_scan_methods()
+function icct_nms_scan_methods($manual = false)
 {
-    return [
+    $methods = [
         'icmp' => 'ICMP reachability',
         'snmp' => 'SNMP identity',
         'ports' => 'TCP port scan',
         'cdp' => 'CDP neighbours',
         'lldp' => 'LLDP neighbours',
     ];
+    return $manual ? $methods + [
+        'arp' => 'ARP / IP neighbours',
+        'fdb' => 'Bridge MAC / FDB',
+        'routes' => 'Layer 3 next hops',
+    ] : $methods;
 }
 function icct_nms_scan_ports($text)
 {
@@ -86,6 +91,10 @@ function icct_nms_scan_addresses($text)
 }
 function icct_nms_scan_validate($input)
 {
+    $manual = !empty($input['manual_single']);
+    if ($manual && (!is_string($input['ranges'] ?? null) || !filter_var($input['ranges'], FILTER_VALIDATE_IP) || !empty($input['network_id']))) {
+        throw new InvalidArgumentException('Enter exactly one IPv4 or IPv6 address.');
+    }
     $addresses = icct_nms_scan_addresses($input['ranges'] ?? '');
     $settings = icct_nms_scan_settings($input);
     if (count($addresses) * max(1, count($settings['ports'])) > 262144) {
@@ -93,7 +102,7 @@ function icct_nms_scan_validate($input)
             'Use at most 262144 address/port combinations per supplemental scan.',
         );
     }
-    return $settings + ['addresses' => $addresses];
+    return $settings + ['addresses' => $addresses] + ($manual ? ['manual_single' => true] : []);
 }
 
 /** Validate settings independently of a concrete supplemental scan's target list. */
@@ -105,12 +114,13 @@ function icct_nms_scan_settings($input)
         128,
     );
     $methods = $input['methods'] ?? [];
+    $manual = !empty($input['manual_single']);
     if (
         !is_array($methods) ||
         !$methods ||
         array_filter(
             $methods,
-            fn($m) => !is_string($m) || !array_key_exists($m, icct_nms_scan_methods()),
+            fn($m) => !is_string($m) || !array_key_exists($m, icct_nms_scan_methods($manual)),
         )
     ) {
         throw new InvalidArgumentException('Choose discovery methods.');
@@ -122,6 +132,9 @@ function icct_nms_scan_settings($input)
     }
     $methods = array_values(array_unique($methods));
     $ports = in_array('ports', $methods, true) ? icct_nms_scan_ports($input['ports'] ?? '') : [];
+    if ($manual && count($ports) > 16) {
+        throw new InvalidArgumentException('A manual discovery can check at most 16 TCP ports.');
+    }
     if (in_array('ports', $methods, true) && !$ports) {
         throw new InvalidArgumentException('Enter TCP ports to scan.');
     }
@@ -140,7 +153,7 @@ function icct_nms_scan_settings($input)
         'SNMP credential set',
     );
     if (
-        (in_array('snmp', $methods, true) || ($snmp && array_intersect($methods, ['cdp', 'lldp']))) &&
+        (in_array('snmp', $methods, true) || ($snmp && array_intersect($methods, ['cdp', 'lldp', 'arp', 'fdb', 'routes']))) &&
         !db_fetch_cell_prepared('SELECT id FROM automation_snmp WHERE id=?', [$snmp])
     ) {
         throw new InvalidArgumentException('Choose a Cacti SNMP credential set for SNMP polling.');
@@ -334,7 +347,7 @@ function icct_nms_scan_rows($allowedHosts)
         $linked = (int) ($r['linked_host'] ?? 0);
         $matched = $linked ? [$linked] : icct_nms_scan_existing($r['address'], $e);
         $host = count($matched) === 1 ? $matched[0] : 0;
-        if ($host && !isset($allowedHosts[$host])) {
+        if (!empty(array_filter($matched, static fn($id) => !isset($allowedHosts[$id])))) {
             continue;
         }
         $methods = [];
@@ -355,7 +368,7 @@ function icct_nms_scan_rows($allowedHosts)
             (trim((string) ($e['hostname'] ?? '')) ?:
             $r['address']));
         $selected = json_decode($r['scan_config'] ?? '{}', true)['methods'] ?? [];
-        $protocolNames = ['icmp'=>'ICMP', 'snmp'=>'SNMP', 'ports'=>'TCP', 'lldp'=>'LLDP', 'cdp'=>'CDP'];
+        $protocolNames = ['icmp'=>'ICMP', 'snmp'=>'SNMP', 'ports'=>'TCP', 'lldp'=>'LLDP', 'cdp'=>'CDP', 'arp'=>'ARP', 'fdb'=>'FDB', 'routes'=>'Routes'];
         $r['configured_protocols'] = array_values(array_intersect_key($protocolNames, array_flip($selected)));
         $r['confirmed_protocols'] = $methods;
         $r['method'] = $methods ? implode(' / ', $methods) : 'IP scan';
