@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/../../shared/services/presentation.php';
 $alarmGraphs = [];
-foreach (db_fetch_assoc('SELECT host_template_id, graph_template_id FROM host_template_graph') as $link) {
+foreach (db_fetch_assoc('SELECT host_template_id, graph_template_id FROM host_template_graph UNION SELECT htsq.host_template_id, sqg.graph_template_id FROM host_template_snmp_query htsq JOIN snmp_query_graph sqg ON sqg.snmp_query_id=htsq.snmp_query_id') as $link) {
     $alarmGraphs[$link['host_template_id']][] = (int) $link['graph_template_id'];
 }
 $savedTemplate = empty($editingType['automation_rule_id']) ? 0 : (int) db_fetch_cell_prepared(

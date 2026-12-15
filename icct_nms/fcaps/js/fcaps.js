@@ -7,6 +7,7 @@
         hidden = form.elements.fault_rules;
     const catalogue = JSON.parse(document.querySelector('#fault-catalogue').textContent),
         saved = JSON.parse(document.querySelector('#saved-fault-rules').textContent);
+    const queryGraphIds = JSON.parse(document.querySelector('#fault-query-graphs')?.textContent || '[]').map(Number);
     const templateLinks = JSON.parse(document.querySelector('#alarm-template-links')?.textContent || 'null');
     const typeProtocolPanel = templateLinks && document.querySelector('#type-panel-1');
     const navigation = document.querySelector('#fault-alarm-navigation'),
@@ -81,7 +82,7 @@
             const metrics = catalogue.filter(item => String(item.template_id) === value &&
                 (matchesProtocol(item) || String(item.metric_id) === selected));
             metric.replaceChildren(new Option('Select parameter', ''));
-            for (const item of metrics) metric.add(new Option(item.data_source_name, item.metric_id));
+            for (const item of metrics) metric.add(new Option(measurementLabel(item), item.metric_id));
             if (selected && !metrics.some(item => String(item.metric_id) === selected))
                 metric.add(new Option('Previously selected parameter', selected));
             metric.value = selected;
@@ -481,7 +482,7 @@
         if (!matching.includes(selectedRow)) selectedRow = matching[0] || null;
         if (typeGraphView && !pendingMeasurement && !selectedRow && graphItems.length) {
             const item = graphItems[0];
-            pendingMeasurement = {...item, source: 'rrd', name: item.data_source_name};
+            pendingMeasurement = {...item, source: 'rrd', name: measurementLabel(item)};
         }
         const selectedGraphKey = typeGraphView && (pendingMeasurement
             ? graphAlarmKey(pendingMeasurement.template_id, pendingMeasurement.metric_id) : rowGraphAlarmKey(selectedRow));
@@ -602,7 +603,7 @@
                             });
                     });
                     const title = document.createElement('summary');
-                    title.textContent = item.template_name;
+                    title.textContent = item.template_name + (queryGraphIds.includes(Number(item.template_id)) ? ' (Data query)' : '');
                     section.append(title);
                     group = document.createElement('div');
                     group.className = 'fault-data-sources';
@@ -614,7 +615,8 @@
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'fault-data-source-link';
-                button.textContent = item.data_source_name;
+                button.textContent = measurementLabel(item);
+                button.dataset.sourceName = item.data_source_name;
                 button.title = [item.data_input_name, item.data_template_name, item.template_name].filter(Boolean).join(' → ');
                 if (sourcePicker) {
                     const badge = document.createElement('span');
@@ -786,7 +788,7 @@
         }
         const draft = {
             source: item.source,
-            name: item.label || item.parameter || item.data_source_name || '',
+            name: item.label || item.parameter || measurementLabel(item),
             parameter: item.parameter || '',
             oid: item.oid || '',
             units: item.units || '',
@@ -1059,6 +1061,25 @@
         },
         true,
     );
+    // Query associations must be saved in Step 5 before they are available here.
+    function measurementLabel(item) {
+        const labels = {
+            traffic_in: 'Inbound traffic', traffic_out: 'Outbound traffic',
+            errors_in: 'Inbound errors', errors_out: 'Outbound errors',
+            discards_in: 'Inbound discards', discards_out: 'Outbound discards',
+            unicast_in: 'Inbound unicast packets', unicast_out: 'Outbound unicast packets',
+            nonunicast_in: 'Inbound non-unicast packets', nonunicast_out: 'Outbound non-unicast packets',
+            int_status: 'Interface operational status', admin_state: 'Interface administrative status',
+            temperature: 'Temperature', temp_state: 'Temperature status',
+            volt_state: 'Voltage status', fan_state: 'Fan status', power_state: 'Power supply status',
+            '5min_cpu': 'CPU usage (5 minutes)', if_speed: 'Interface speed', if_mtu: 'Interface MTU',
+            out_queue: 'Output queue length', last_change: 'Interface last change',
+        };
+        const raw = item.data_source_name || '';
+        if (labels[raw]) return labels[raw];
+        if (raw === 'value') return (item.template_name || 'Value').replace(/^Cisco Router - LNMS - /, '');
+        return raw.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+    }
     function associated() {
         if (templateLinks) {
             const choice = document.querySelector('#type-rule-choice');
@@ -1080,7 +1101,7 @@
                 ...document.querySelectorAll(
                     '.graph-association:not([data-graph-removed])[data-graph-template-id],.wizard-pending:not([data-graph-removed])[data-graph-template-id]',
                 ),
-            ].map((node) => Number(node.dataset.graphTemplateId)),
+            ].map((node) => Number(node.dataset.graphTemplateId)).concat(queryGraphIds),
         );
     }
     const parameters = JSON.parse(document.querySelector('#fault-parameters')?.textContent || '[]');
@@ -1384,7 +1405,7 @@
             option(metric, '', 'Select parameter');
             catalogue
                 .filter((item) => String(item.template_id) === template.value && (matchesProtocol(item) || String(item.metric_id) === String(rule.metric_id || '')))
-                .forEach((item) => option(metric, item.metric_id, item.data_source_name));
+                .forEach((item) => option(metric, item.metric_id, measurementLabel(item)));
             if (!reset) metric.value = String(rule.metric_id || '');
         }
         function ntpReading() {

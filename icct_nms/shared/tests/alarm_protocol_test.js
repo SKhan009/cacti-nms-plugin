@@ -37,6 +37,11 @@ class Select {
 const template = new Select('1'), metric = new Select('11');
 template.closest=()=>({querySelector:()=>metric});
 Object.assign(context,{Option,refreshAlarmChoices:()=>{},list:{querySelectorAll:()=>[template]},associated:()=>new Set([1,2])});
+const labelStart=source.indexOf('    function measurementLabel(');
+const labelEnd=source.indexOf('    function associated()',labelStart);
+vm.runInContext(source.slice(labelStart,labelEnd),context);
+assert.equal(context.measurementLabel({data_source_name:'traffic_in'}),'Inbound traffic');
+assert.equal(context.measurementLabel({data_source_name:'fan_state'}),'Fan status');
 const refreshStart=source.indexOf('    function refreshGraphChoices()');
 const refreshEnd=source.indexOf('    const search',refreshStart);
 vm.runInContext(source.slice(refreshStart,refreshEnd)+';globalThis.refresh=refreshGraphChoices;',context);
@@ -148,13 +153,15 @@ assert.deepEqual([...typeContext.associated()],[1,2,4],'Removing jitter drops it
 delete selectedGraphs.ntp;
 assert.deepEqual([...typeContext.associated()],[1,4],'Removing NTP excludes its graph alarms even if its graph appeared in the Device Rule');
 console.log('PASS: Device Type alarms follow the selected NTP and NetFlow graph templates.');
-const deviceContext={templateLinks:null, document:{querySelectorAll(selector){
+const deviceContext={templateLinks:null, queryGraphIds:[12,20,21], document:{querySelectorAll(selector){
     assert.ok(!selector.includes(':not([hidden])'),'Pagination and search visibility must not filter associated graphs');
     assert.ok(selector.includes(':not([data-graph-removed])'),'Explicit removals must be excluded');
     return [{dataset:{graphTemplateId:'11'},hidden:true},{dataset:{graphTemplateId:'12'},hidden:false}];
 }}};
 vm.runInNewContext(source.slice(associationStart,associationEnd)+';this.ids=associated;',deviceContext);
-assert.deepEqual([...deviceContext.ids()],[11,12]);
+assert.deepEqual([...deviceContext.ids()],[11,12,20,21]);
+deviceContext.queryGraphIds=[];
+assert.deepEqual([...deviceContext.ids()],[11,12],'Unassociated data query graphs are not shown');
 console.log('PASS: hidden pages retain graph associations while explicit removals are excluded.');
 
 const countStart = source.indexOf('    function graphAlarmKey(');

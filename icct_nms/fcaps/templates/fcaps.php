@@ -46,7 +46,7 @@
                     class="fault-alarm-sidebar"
                     aria-label="Measurements">
                     <section id="fault-graph-section">
-                        <h3>Graph Templates</h3>
+                        <h3>Graph Templates / Data Queries</h3>
                         <div id="fault-alarm-navigation"></div>
                     </section>
                     <section
@@ -98,7 +98,7 @@
                             aria-label="Select MIB fault presets"></div>
                     </section>
                     <?php if (!isset($typeAlarms)): ?>
-                        <p id="fault-alarm-empty" hidden>Select a graph data source to configure thresholds.</p>
+                        <p id="fault-alarm-empty" hidden>Select a graph data source to configure thresholds. For indexed queries, create graphs for the required ports or sensors to collect readings.</p>
                     <?php endif; ?>
                     <div id="fault-rule-list"></div>
                 </div>
@@ -115,6 +115,9 @@
                 JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE,
             ) ?></script>
     </section>
+    <script type="application/json" id="fault-query-graphs"><?= json_encode(
+        $id ? icct_nms_fault_query_graph_ids($id) : [], JSON_THROW_ON_ERROR,
+    ) ?></script>
     <script
         type="application/json"
         id="fault-catalogue"><?= json_encode(
@@ -151,7 +154,7 @@
     <script
         type="application/json"
         id="fault-mib-preset-values"><?= json_encode(
-            icct_nms_fault_presets($id, isset($typeAlarms) || !$id),
+            icct_nms_fault_presets($id, isset($typeAlarms) || !$id, true),
             JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR,
         ) ?></script>
     <script

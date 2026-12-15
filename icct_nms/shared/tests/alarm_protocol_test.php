@@ -22,3 +22,18 @@ protocolCheck($rows[0]['protocol'], 'ssh');
 protocolCheck(isset($rows[0]['input_string']), false);
 protocolCheck(isset($rows[0]['input_type']), false);
 echo "PASS: protocol classification uses data inputs and keeps commands out of catalogue JSON.\n";
+
+function db_fetch_assoc_prepared($sql, $params) {
+    if (strpos($sql, 'host_snmp_query') === false || $params !== [35]) throw new RuntimeException('Unexpected query scope');
+    return [['graph_template_id'=>'23'],['graph_template_id'=>'24']];
+}
+protocolCheck(icct_nms_fault_query_graph_ids(35), [23,24]);
+$rule=['source'=>'rrd','preset_key'=>'preset','parameter'=>'Fan Status','severity'=>'Major',
+    'condition'=>'equals','maximum'=>6,'name'=>'Fan Status - Major 5'];
+protocolCheck(icct_nms_fault_readable_preset($rule)['name'], 'Fan: Not functioning');
+$rule['name']='Custom fan policy';
+protocolCheck(icct_nms_fault_readable_preset($rule), $rule);
+$rule=['source'=>'rrd','preset_key'=>'preset','parameter'=>'Inbound octets','severity'=>'Warning',
+    'condition'=>'above','maximum'=>100000,'units'=>'bytes/s','name'=>'Inbound octets - Warning 1'];
+protocolCheck(icct_nms_fault_readable_preset($rule)['name'], 'Inbound traffic: above 100000 bytes/s');
+echo "PASS: device query scope and readable generated names preserve custom names.\n";

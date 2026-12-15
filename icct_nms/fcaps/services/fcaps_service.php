@@ -322,21 +322,66 @@ function icct_nms_fault_parameters($id)
     }
     return $out;
 }
+/** Native query options are graph templates too; a rule remains awaiting data until a graph instance exists. */
+function icct_nms_fault_query_graph_ids($id): array
+{
+    return array_map('intval', array_column(db_fetch_assoc_prepared(
+        'SELECT DISTINCT sqg.graph_template_id FROM host_snmp_query hsq
+         JOIN snmp_query_graph sqg ON sqg.snmp_query_id=hsq.snmp_query_id
+         WHERE hsq.host_id=?', [$id]), 'graph_template_id'));
+}
+
+/** Improve legacy generated preset names without changing custom names, keys or thresholds. */
+function icct_nms_fault_readable_preset(array $rule): array
+{
+    $parameter = (string) ($rule['parameter'] ?? '');
+    $severity = (string) ($rule['severity'] ?? '');
+    if (empty($rule['preset_key']) || ($rule['source'] ?? '') !== 'rrd' || $parameter === '' ||
+        !preg_match('/^' . preg_quote($parameter . ' - ' . $severity . ' ', '/') . '[0-9]+$/D', $rule['name'] ?? '')) {
+        return $rule;
+    }
+    $label = strtr($parameter, ['Inbound octets'=>'Inbound traffic', 'Outbound octets'=>'Outbound traffic',
+        'Admin status'=>'Interface administrative status', 'Operational status'=>'Interface operational status']);
+    $condition = $rule['condition'] ?? '';
+    $maximum = $rule['maximum'] ?? '';
+    $minimum = $rule['minimum'] ?? '';
+    $units = trim((string) ($rule['units'] ?? ''));
+    $suffix = $units !== '' && $units !== 'status' ? ' ' . $units : '';
+    $states = [2=>'Warning', 3=>'Critical', 4=>'Shutdown', 5=>'Not present', 6=>'Not functioning'];
+    if ($condition === 'equals' && in_array($parameter, ['Temperature Status','Voltage Status','Fan Status','Power Supply Status'], true)
+        && isset($states[$maximum])) {
+        $name = preg_replace('/ Status$/', '', $label) . ': ' . $states[$maximum];
+    } elseif ($condition === 'equals' && $parameter === 'Operational status' && isset([2=>'Link down',6=>'Not present',7=>'Lower layer down'][$maximum])) {
+        $name = 'Interface: ' . [2=>'Link down',6=>'Not present',7=>'Lower layer down'][$maximum];
+    } elseif ($condition === 'equals' && $parameter === 'Admin status' && isset([2=>'Administratively disabled',3=>'Testing'][$maximum])) {
+        $name = 'Interface: ' . [2=>'Administratively disabled',3=>'Testing'][$maximum];
+    } else {
+        $limits = ['above'=>'above ' . $maximum, 'at_or_above'=>'at or above ' . $maximum,
+            'below'=>'below ' . $minimum, 'at_or_below'=>'at or below ' . $minimum,
+            'equals'=>'equals ' . $maximum, 'not_equals'=>'not equal to ' . $maximum,
+            'outside'=>'outside ' . $minimum . '–' . $maximum];
+        if (!isset($limits[$condition])) return $rule;
+        $name = $label . ': ' . $limits[$condition] . $suffix;
+    }
+    $rule['name'] = mb_strcut($name, 0, 120, 'UTF-8');
+    return $rule;
+}
 /** Graph alarm presets are scoped to the device unless the Device Type editor supplies its own selection. */
-function icct_nms_fault_presets($id, bool $allTemplates = false)
+function icct_nms_fault_presets($id, bool $allTemplates = false, bool $queryOptions = false)
 {
     $query = "SELECT DISTINCT m.meta_value FROM graph_templates gt JOIN plugin_icct_nms_meta m
         ON m.meta_key=CONCAT('graph_fault_presets_',gt.id)";
     $rows = $allTemplates ? db_fetch_assoc($query) : db_fetch_assoc_prepared($query .
         ' WHERE EXISTS(SELECT 1 FROM host_graph hg WHERE hg.graph_template_id=gt.id AND hg.host_id=?)
-          OR EXISTS(SELECT 1 FROM graph_local gl WHERE gl.graph_template_id=gt.id AND gl.host_id=?)',
-        [$id, $id]);
+          OR EXISTS(SELECT 1 FROM graph_local gl WHERE gl.graph_template_id=gt.id AND gl.host_id=?)' .
+        ($queryOptions ? ' OR EXISTS(SELECT 1 FROM host_snmp_query hsq JOIN snmp_query_graph sqg ON sqg.snmp_query_id=hsq.snmp_query_id WHERE hsq.host_id=? AND sqg.graph_template_id=gt.id)' : ''),
+        $queryOptions ? [$id, $id, $id] : [$id, $id]);
     $unique = [];
     foreach ($rows as $row) {
         foreach (json_decode($row['meta_value'], true, 64, JSON_THROW_ON_ERROR) as $rule) {
             $key = $rule['preset_key'] ?? hash('sha256', json_encode($rule, JSON_THROW_ON_ERROR));
             $rule['preset_key'] = $key;
-            $unique[$key] = $rule;
+            $unique[$key] = icct_nms_fault_readable_preset($rule);
         }
     }
     return array_values($unique);
@@ -355,7 +400,7 @@ function icct_nms_fault_rules($id)
             $overrides[$preset['preset_key']] = true;
         }
     }
-    return $rules;
+    return array_map('icct_nms_fault_readable_preset', $rules);
 }
 function icct_nms_fault_validate($rules, $catalogue, $associated)
 {
@@ -619,6 +664,7 @@ function icct_nms_save_faults($id, $input)
             'graph_template_id',
         ),
     );
+    $associated = array_values(array_unique(array_merge($associated, icct_nms_fault_query_graph_ids($id))));
     $rules = icct_nms_fault_validate($rules, icct_nms_fault_catalogue(), $associated);
     $ntpRules = array_filter($rules, fn($rule) => $rule['source'] === 'ntp');
     $supportedNtp = [];
