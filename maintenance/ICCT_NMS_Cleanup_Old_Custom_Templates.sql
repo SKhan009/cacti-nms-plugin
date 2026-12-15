@@ -229,7 +229,7 @@ AND NOT EXISTS (SELECT 1 FROM graph_templates_graph x WHERE x.graph_template_id=
 AND NOT EXISTS (SELECT 1 FROM graph_templates_item x WHERE x.graph_template_id=g.id AND x.local_graph_id<>0)
 AND NOT EXISTS (SELECT 1 FROM aggregate_graph_templates x WHERE x.graph_template_id=g.id)
 AND NOT EXISTS (SELECT 1 FROM aggregate_graphs x WHERE x.graph_template_id=g.id)
-AND NOT EXISTS (SELECT 1 FROM reports x WHERE x.graph_template_id=g.id)
+AND NOT EXISTS (SELECT 1 FROM reports_items x WHERE x.graph_template_id=g.id)
 AND NOT EXISTS (SELECT 1 FROM snmp_query x WHERE x.graph_template_id=g.id)
 AND NOT EXISTS (SELECT 1 FROM automation_graph_rules a JOIN snmp_query_graph q ON q.id=a.graph_type_id AND q.snmp_query_id=a.snmp_query_id WHERE q.graph_template_id=g.id);
 CREATE TEMPORARY TABLE remove_query_options AS
@@ -248,7 +248,7 @@ SELECT d.* FROM old_ds d
 WHERE NOT EXISTS (SELECT 1 FROM data_local l WHERE l.data_template_id=d.id)
 AND NOT EXISTS (SELECT 1 FROM data_template_data x WHERE x.data_template_id=d.id AND x.local_data_id<>0)
 AND NOT EXISTS (SELECT 1 FROM data_template_rrd x WHERE x.data_template_id=d.id AND x.local_data_id<>0)
-AND NOT EXISTS (SELECT 1 FROM data_source_purge_action x WHERE x.data_template_id=d.id)
+AND NOT EXISTS (SELECT 1 FROM data_source_purge_action x JOIN data_local l ON l.id=x.local_data_id WHERE l.data_template_id=d.id)
 AND NOT EXISTS (SELECT 1 FROM poller_data_template_field_mappings x WHERE x.data_template_id=d.id)
 AND NOT EXISTS (
   SELECT 1 FROM graph_templates_item i JOIN data_template_rrd r ON r.id=i.task_item_id
