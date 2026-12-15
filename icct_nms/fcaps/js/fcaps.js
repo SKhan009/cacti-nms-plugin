@@ -8,6 +8,7 @@
     const catalogue = JSON.parse(document.querySelector('#fault-catalogue').textContent),
         saved = JSON.parse(document.querySelector('#saved-fault-rules').textContent);
     const queryGraphIds = JSON.parse(document.querySelector('#fault-query-graphs')?.textContent || '[]').map(Number);
+    const basicGraphIds = JSON.parse(document.querySelector('#fault-basic-graphs')?.textContent || 'null');
     const templateLinks = JSON.parse(document.querySelector('#alarm-template-links')?.textContent || 'null');
     const typeProtocolPanel = templateLinks && document.querySelector('#type-panel-1');
     const navigation = document.querySelector('#fault-alarm-navigation'),
@@ -20,8 +21,13 @@
     const protocolPicker = {value: ''};
     const protocolLabels = {snmp:'SNMP', ssh:'SSH', serial:'Serial Communication', ntp:'NTP', netflow:'NetFlow / IPFIX', cdp:'CDP', lldp:'LLDP'};
     const sourceProtocols = {snmp:'snmp', trap:'snmp', ntp:'ntp', netflow:'netflow'};
+    function isQueryGraph(item) {
+        const ids = templateLinks ? (templateLinks.queryGraphs?.[selectedAlarmTemplate()] || []) : queryGraphIds;
+        return ids.map(Number).includes(Number(item.template_id));
+    }
     const matchesProtocol = item => item.protocol !== 'syslog' &&
-        (!protocolPicker.value || (item.protocol || 'other') === protocolPicker.value);
+        (!protocolPicker.value || (protocolPicker.value === 'query' ? isQueryGraph(item) :
+          (item.protocol || 'other') === protocolPicker.value && (protocolPicker.value !== 'snmp' || !isQueryGraph(item))));
     const rowMatchesProtocol = row => {
         const source = row.querySelector('[data-source]').value;
         if (source !== 'rrd' && !protocolPicker.value) return true;
@@ -49,10 +55,11 @@
         const value = sourcePicker.value;
         const allowed = associated();
         const selected = catalogue.filter(item => allowed.has(Number(item.template_id)) && item.protocol !== 'syslog');
-        const available = new Set(selected.map(item => item.protocol));
+        const available = new Set(selected.filter(item => item.protocol !== 'snmp' || !isQueryGraph(item)).map(item => item.protocol));
         const traps = trapProtocolSelected();
         const choices = [];
         if (selected.length) choices.push(new Option('All graph alarms','rrd'));
+        if (selected.some(isQueryGraph)) choices.push(new Option('Data Query alarms','rrd:query'));
         for (const [key,label] of Object.entries(protocolLabels)) {
             if (available.has(key)) choices.push(new Option(label, 'rrd:' + key));
             if (key === 'snmp' && traps) choices.push(new Option('SNMP — Traps / Informs','trap'));
@@ -435,7 +442,7 @@
         const metricCounts = new Map();
         const graphCounts = new Map();
         if (sourcePicker) {
-            const totals = {rrd:0, snmp:0};
+            const totals = {rrd:0, snmp:0, 'rrd:query':0};
             for (const key of Object.keys(protocolLabels)) totals['rrd:' + key] = 0;
             savedPollingCounts = new Map();
             for (const row of rows) {
@@ -449,7 +456,8 @@
                             String(item.template_id) === template && String(item.metric_id) === metric);
                         const group = 'rrd:' + (entry?.protocol || 'other');
                         if (entry && entry.protocol !== 'syslog') totals.rrd++;
-                        if (Object.prototype.hasOwnProperty.call(totals, group)) totals[group]++;
+                        if (entry && isQueryGraph(entry)) totals['rrd:query']++;
+                        if (Object.prototype.hasOwnProperty.call(totals, group) && !(entry && entry.protocol === 'snmp' && isQueryGraph(entry))) totals[group]++;
                         const graphKey = graphAlarmKey(template, metric);
                         if (graphKey) {
                             countGraphAlarm(graphCounts, graphKey, row.querySelector('[data-enabled]').checked);
@@ -466,8 +474,11 @@
                 const template = Number(preset.template_id);
                 if (!allowed.has(template) || configuredPresets.has(preset.preset_key)) continue;
                 totals.rrd++;
-                const group = 'rrd:' + protocolGraphIds.get(template);
-                if (Object.prototype.hasOwnProperty.call(totals, group)) totals[group]++;
+                const entry = catalogue.find(item => Number(item.template_id) === template && Number(item.metric_id) === Number(preset.metric_id));
+                if (!entry || entry.protocol === 'syslog') continue;
+                const group = 'rrd:' + entry.protocol;
+                if (isQueryGraph(entry)) totals['rrd:query']++;
+                if (Object.prototype.hasOwnProperty.call(totals, group) && !(entry.protocol === 'snmp' && isQueryGraph(entry))) totals[group]++;
             }
             for (const [source, count] of Object.entries(totals)) sourceCount(source, count);
         }
@@ -603,7 +614,7 @@
                             });
                     });
                     const title = document.createElement('summary');
-                    title.textContent = item.template_name + (queryGraphIds.includes(Number(item.template_id)) ? ' (Data query)' : '');
+                    title.textContent = item.template_name.replace(/^Cisco Router - LNMS - /, '') + (isQueryGraph(item) ? ' (Data query)' : '');
                     section.append(title);
                     group = document.createElement('div');
                     group.className = 'fault-data-sources';
@@ -1080,10 +1091,13 @@
         if (raw === 'value') return (item.template_name || 'Value').replace(/^Cisco Router - LNMS - /, '');
         return raw.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
     }
+    function selectedAlarmTemplate() {
+        const choice = document.querySelector('#type-rule-choice');
+        return choice ? (choice.value && document.querySelector('#type-rule-fields [data-rule-field="host_template"]').value) : templateLinks?.saved;
+    }
     function associated() {
         if (templateLinks) {
-            const choice = document.querySelector('#type-rule-choice');
-            const id = choice ? (choice.value && document.querySelector('#type-rule-fields [data-rule-field="host_template"]').value) : templateLinks.saved;
+            const id = selectedAlarmTemplate();
             const allowed = new Set((templateLinks.graphs[id] || []).filter(template => !protocolGraphIds.has(template)));
             for (const protocol of ['ntp', 'netflow']) {
                 const editor = typeProtocolPanel?.querySelector('#protocol-' + protocol + ':not([hidden]) [data-netflow-template-editor]');
@@ -1101,7 +1115,8 @@
                 ...document.querySelectorAll(
                     '.graph-association:not([data-graph-removed])[data-graph-template-id],.wizard-pending:not([data-graph-removed])[data-graph-template-id]',
                 ),
-            ].map((node) => Number(node.dataset.graphTemplateId)).concat(queryGraphIds),
+            ].map((node) => Number(node.dataset.graphTemplateId)).concat(queryGraphIds)
+                .filter(id => !Array.isArray(basicGraphIds) || basicGraphIds.map(Number).includes(id)),
         );
     }
     const parameters = JSON.parse(document.querySelector('#fault-parameters')?.textContent || '[]');

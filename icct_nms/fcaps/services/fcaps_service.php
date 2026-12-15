@@ -323,6 +323,23 @@ function icct_nms_fault_parameters($id)
     return $out;
 }
 /** Native query options are graph templates too; a rule remains awaiting data until a graph instance exists. */
+function icct_nms_fault_basic_profile($id): ?array
+{
+    if (!$id) return null;
+    $value = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['fault_basic_profile_' . $id]);
+    $profile = json_decode((string) $value, true);
+    return is_array($profile) && isset($profile['graph_ids'], $profile['preset_keys']) ? $profile : null;
+}
+function icct_nms_fault_basic_filter(array $rules, ?array $profile): array
+{
+    if ($profile === null) return $rules;
+    return array_values(array_filter($rules, static function ($rule) use ($profile) {
+        if (($rule['source'] ?? 'rrd') !== 'rrd') return true;
+        return in_array((int) ($rule['template_id'] ?? 0), $profile['graph_ids'], true) &&
+            (empty($rule['preset_key']) || in_array($rule['preset_key'], $profile['preset_keys'], true));
+    }));
+}
+
 function icct_nms_fault_query_graph_ids($id): array
 {
     return array_map('intval', array_column(db_fetch_assoc_prepared(
@@ -384,7 +401,7 @@ function icct_nms_fault_presets($id, bool $allTemplates = false, bool $queryOpti
             $unique[$key] = icct_nms_fault_readable_preset($rule);
         }
     }
-    return array_values($unique);
+    return icct_nms_fault_basic_filter(array_values($unique), $allTemplates ? null : icct_nms_fault_basic_profile($id));
 }
 function icct_nms_fault_rules($id)
 {
@@ -400,7 +417,7 @@ function icct_nms_fault_rules($id)
             $overrides[$preset['preset_key']] = true;
         }
     }
-    return array_map('icct_nms_fault_readable_preset', $rules);
+    return array_map('icct_nms_fault_readable_preset', icct_nms_fault_basic_filter($rules, icct_nms_fault_basic_profile($id)));
 }
 function icct_nms_fault_validate($rules, $catalogue, $associated)
 {
@@ -665,6 +682,8 @@ function icct_nms_save_faults($id, $input)
         ),
     );
     $associated = array_values(array_unique(array_merge($associated, icct_nms_fault_query_graph_ids($id))));
+    $basicProfile = icct_nms_fault_basic_profile($id);
+    if ($basicProfile !== null) $associated = array_values(array_intersect($associated, $basicProfile['graph_ids']));
     $rules = icct_nms_fault_validate($rules, icct_nms_fault_catalogue(), $associated);
     $ntpRules = array_filter($rules, fn($rule) => $rule['source'] === 'ntp');
     $supportedNtp = [];

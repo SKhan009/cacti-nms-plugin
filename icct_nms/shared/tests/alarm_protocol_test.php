@@ -37,3 +37,12 @@ $rule=['source'=>'rrd','preset_key'=>'preset','parameter'=>'Inbound octets','sev
     'condition'=>'above','maximum'=>100000,'units'=>'bytes/s','name'=>'Inbound octets - Warning 1'];
 protocolCheck(icct_nms_fault_readable_preset($rule)['name'], 'Inbound traffic: above 100000 bytes/s');
 echo "PASS: device query scope and readable generated names preserve custom names.\n";
+
+$basic = ['graph_ids'=>[11], 'preset_keys'=>['keep']];
+$sample = [['source'=>'rrd','template_id'=>11,'preset_key'=>'keep'],
+           ['source'=>'rrd','template_id'=>11,'preset_key'=>'drop'],
+           ['source'=>'rrd','template_id'=>12,'preset_key'=>''],
+           ['source'=>'rrd','template_id'=>11,'preset_key'=>''],
+           ['source'=>'ntp']];
+protocolCheck(icct_nms_fault_basic_filter($sample,$basic), [$sample[0],$sample[3],$sample[4]]);
+echo "PASS: basic router profile limits generated presets and preserves direct protocol rules.\n";

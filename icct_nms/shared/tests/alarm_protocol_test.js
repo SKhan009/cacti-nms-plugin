@@ -11,7 +11,7 @@ const catalogue = [
     {template_id:2,metric_id:21,protocol:'ntp'},
 ];
 const protocolPicker = {value:''};
-const context = {catalogue,protocolPicker};
+const context = {catalogue,protocolPicker,templateLinks:null,queryGraphIds:[]};
 vm.createContext(context);
 vm.runInContext(source.slice(start,end)+';globalThis.match=rowMatchesProtocol;',context);
 const row = (source,template,metric) => ({querySelector(selector) {
@@ -130,7 +130,7 @@ trapPanel.dataset.enabled='false';context.choices();assert.equal(sourcePicker.di
 trapPanel.dataset.enabled='true';allowedIds=new Set([2]);context.choices();assert.deepEqual(sourcePicker.options.map(o=>o.value),['rrd','trap','rrd:ntp']);
 console.log('PASS: only selected graph protocols appear; removed sources reset the filter; traps require explicit enablement; empty selections are disabled.');
 
-const associationStart = source.indexOf('    function associated()');
+const associationStart = source.indexOf('    function selectedAlarmTemplate()');
 const associationEnd = source.indexOf('    const parameters =', associationStart);
 const selectedGraphs = {ntp:['offset','jitter'],netflow:['bandwidth']};
 const typeContext = {
@@ -153,7 +153,7 @@ assert.deepEqual([...typeContext.associated()],[1,2,4],'Removing jitter drops it
 delete selectedGraphs.ntp;
 assert.deepEqual([...typeContext.associated()],[1,4],'Removing NTP excludes its graph alarms even if its graph appeared in the Device Rule');
 console.log('PASS: Device Type alarms follow the selected NTP and NetFlow graph templates.');
-const deviceContext={templateLinks:null, queryGraphIds:[12,20,21], document:{querySelectorAll(selector){
+const deviceContext={templateLinks:null, basicGraphIds:null, queryGraphIds:[12,20,21], document:{querySelectorAll(selector){
     assert.ok(!selector.includes(':not([hidden])'),'Pagination and search visibility must not filter associated graphs');
     assert.ok(selector.includes(':not([data-graph-removed])'),'Explicit removals must be excluded');
     return [{dataset:{graphTemplateId:'11'},hidden:true},{dataset:{graphTemplateId:'12'},hidden:false}];
@@ -215,3 +215,17 @@ assert.deepEqual([...submittedAlarms], [
     ['type_alarms[passive_rules]', '[]'],
 ]);
 console.log('PASS: Device Type submits the latest switch state without requiring the removed custom NetFlow editor.');
+
+context.queryGraphIds=[1];
+allowedIds=new Set([1,2]);
+trapPanel.hidden=true;
+sourcePicker.value='rrd:query';context.choices();
+assert.ok(sourcePicker.options.some(o=>o.value==='rrd:query'));
+protocolPicker.value='query';
+assert.equal(context.match(row('rrd',1,11)),true);
+assert.equal(context.match(row('rrd',2,21)),false);
+protocolPicker.value='snmp';
+assert.equal(context.match(row('rrd',1,11)),false);
+deviceContext.queryGraphIds=[12,20,21];deviceContext.basicGraphIds=[11,21];
+assert.deepEqual([...deviceContext.ids()],[11,21]);
+console.log('PASS: query alarms have a separate route and basic profile scopes the device graph list.');

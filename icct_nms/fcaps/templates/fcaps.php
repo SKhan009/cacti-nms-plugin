@@ -115,6 +115,9 @@
                 JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE,
             ) ?></script>
     </section>
+    <script type="application/json" id="fault-basic-graphs"><?= json_encode(
+        $id ? (icct_nms_fault_basic_profile($id)['graph_ids'] ?? null) : null, JSON_THROW_ON_ERROR,
+    ) ?></script>
     <script type="application/json" id="fault-query-graphs"><?= json_encode(
         $id ? icct_nms_fault_query_graph_ids($id) : [], JSON_THROW_ON_ERROR,
     ) ?></script>
