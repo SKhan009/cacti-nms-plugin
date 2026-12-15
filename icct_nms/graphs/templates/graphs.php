@@ -70,6 +70,7 @@
                         <?php endif; ?>
                         <span class="graph-badge"><?= icct_nms_h($origin['label']) ?><?php if ($origin['edited']): ?> (Edited)<?php endif; ?></span>
                     </span>
+                    <?php if (!empty($template['removable'])): ?>
                     <form
                         method="post"
                         data-remove-graph-template
@@ -95,6 +96,7 @@
                             </svg>
                         </button>
                     </form>
+                    <?php endif; ?>
                 </summary>
                 <div class="graph-association-content">
                     <?php foreach ($template['details'] ?: [$template['parameters']] as $detail): ?>

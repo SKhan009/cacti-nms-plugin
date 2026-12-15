@@ -146,7 +146,7 @@ function icct_nms_query_graph_options(int $id, int $queryId): array
 }
 
 /** Create the explicitly selected indexed graphs through the same native API as Cacti automation. */
-function icct_nms_generate_query_graphs(int $id, array $host, array $input): string
+function icct_nms_generate_query_graphs(int $id, array $host, array $input, ?array &$summary = null): string
 {
     global $config;
     icct_backend_require_management(3);
@@ -259,9 +259,59 @@ function icct_nms_generate_query_graphs(int $id, array $host, array $input): str
     } finally {
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
     }
+    $summary = compact('created', 'existing', 'failed', 'presetCount');
     $message = "$created graphs created, $existing already existed, $failed not completed.";
     if ($failed) {
         $message .= ' Check Cacti graph/data source configuration and log; retry missing graphs.';
     }
     return $message . ' ' . $presetCount . ' new draft alarm presets; existing presets preserved. Alarms use fresh Cacti readings after collection.';
+}
+
+/** Step 4 Add Graph: use the existing query associations only as an internal index source. */
+function icct_nms_add_indexed_graph_template(int $id, array $host, array $options): string
+{
+    global $config;
+    icct_backend_require_management(3);
+    icct_backend_require_device_access($id);
+    if (!$id || (int)($host['id'] ?? 0) !== $id || ($host['disabled'] ?? '') !== '') {
+        throw new InvalidArgumentException('Save and enable this device before creating graphs.');
+    }
+    require_once $config['base_path'] . '/lib/data_query.php';
+    $seen = [];
+    $jobs = [];
+    foreach ($options as $option) {
+        $query = (int)$option['snmp_query_id'];
+        if (isset($seen[$query])) continue; // One native option per query/template; prefer existing option.
+        $seen[$query] = true;
+        $inputType = (int) db_fetch_cell_prepared(
+            'SELECT di.type_id FROM snmp_query sq JOIN data_input di ON di.id=sq.data_input_id WHERE sq.id=?', [$query]
+        );
+        if (in_array($inputType, [2,3], true) &&
+            ((int)($host['snmp_version'] ?? 0) < 1 || !icct_backend_protocol_enabled($id, 'snmp'))) {
+            throw new InvalidArgumentException('Enable and save SNMP before adding this graph.');
+        }
+        $available = icct_nms_query_graph_options($id, $query);
+        if (!$available['indexes']) {
+            run_data_query($id, $query);
+            $available = icct_nms_query_graph_options($id, $query);
+        }
+        $indexes = array_map('strval', array_column($available['indexes'], 'snmp_index'));
+        if ($indexes) $jobs[] = [$query, (int)$option['id'], $indexes];
+    }
+    if (!$jobs) throw new RuntimeException('No readings or discovered instances are available for this graph. Verify the device and reload its query in Step 5.');
+    $created = $existing = $failed = $presetCount = 0;
+    foreach ($jobs as [$query, $typeId, $indexes]) {
+        foreach (array_chunk($indexes, 100) as $batch) {
+            $result = null;
+            icct_nms_generate_query_graphs($id, $host, [
+                'snmp_query_id'=>$query, 'query_graph_type_ids'=>[(string)$typeId], 'query_indexes'=>$batch,
+            ], $result);
+            $created += $result['created'];
+            $existing += $result['existing'];
+            $failed += $result['failed'];
+            $presetCount += $result['presetCount'];
+        }
+    }
+    if (!$created && !$existing) throw new RuntimeException('No graph could be created. Check the native Cacti data source and poller configuration.');
+    return "$created graphs created, $existing already existed, $failed not completed. $presetCount new draft alarm presets.";
 }

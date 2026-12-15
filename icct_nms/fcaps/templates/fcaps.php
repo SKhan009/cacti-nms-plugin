@@ -29,23 +29,6 @@
                 id="save-fault-rule">Save</button><?php endif; ?>
         </div>
         </div>
-        <?php if (!isset($typeAlarms) && !empty($id)):
-            $savedGraphRules = icct_nms_fault_rules($id);
-            $savedGraphObservations = icct_nms_fault_observations($old);
-            $graphReadiness = icct_nms_fault_graph_readiness((int) $id, $savedGraphRules, $savedGraphObservations);
-        ?>
-            <div class="inline-feedback" id="fault-graph-readiness" role="status">
-                <p>Saved graph alarms:
-                    <?= (int) $graphReadiness['active'] ?> monitoring,
-                    <?= (int) $graphReadiness['awaiting'] ?> awaiting readings,
-                    <?= count($graphReadiness['missing']) ?> graph required.</p>
-                <?php if ($graphReadiness['missing']): ?>
-                    <p>Graph required: <?= icct_nms_h(implode(', ', $graphReadiness['missing'])) ?>.
-                    Create the missing instances in <a href="inventory/controllers/device.php?id=<?= (int) $id ?>#data-query">Step 5 — Data Query</a>
-                    (or Step 4 for system graphs).</p>
-                <?php endif; ?>
-            </div>
-        <?php endif; ?>
         <form
             id="fault-form"
             method="post">
@@ -115,7 +98,7 @@
                             aria-label="Select MIB fault presets"></div>
                     </section>
                     <?php if (!isset($typeAlarms)): ?>
-                        <p id="fault-alarm-empty" hidden>Select a graph data source to configure thresholds. For indexed queries, create graphs for the required ports or sensors to collect readings.</p>
+                        <p id="fault-alarm-empty" hidden>Select a graph data source to configure thresholds. Add the required graph in Step 4 to collect readings.</p>
                     <?php endif; ?>
                     <div id="fault-rule-list"></div>
                 </div>
@@ -123,8 +106,8 @@
         </form>
         <?php require __DIR__ . '/passive_faults.php'; ?>
         <?php $faultCatalogue = icct_nms_fault_catalogue();
-        $faultRules = $typeAlarms['fault_rules'] ?? $savedGraphRules ?? icct_nms_fault_rules($id);
-        $faultObservations = $id ? ($savedGraphObservations ?? icct_nms_fault_observations($old)) : []; ?>
+        $faultRules = $typeAlarms['fault_rules'] ?? icct_nms_fault_rules($id);
+        $faultObservations = $id ? icct_nms_fault_observations($old) : []; ?>
         <script
             type="application/json"
             id="fault-current-readings"><?= json_encode(

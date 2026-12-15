@@ -15,7 +15,7 @@ function icct_nms_device_graphs($id)
 function icct_nms_available_graph_templates($id)
 {
     require_once __DIR__ . '/../../protocols/netflow/services/netflow_templates.php';
-    return db_fetch_assoc_prepared(
+    $standalone = db_fetch_assoc_prepared(
         "SELECT DISTINCT gt.id,gt.name FROM graph_templates gt\n        LEFT JOIN snmp_query_graph " .
             "sqg ON sqg.graph_template_id=gt.id\n        LEFT JOIN snmp_query sq ON sq.id=sqg.snmp_query_id\n        JOIN graph_templates_item gti ON " .
             "gti.graph_template_id=gt.id\n        JOIN data_template_rrd dtr ON " .
@@ -25,18 +25,41 @@ function icct_nms_available_graph_templates($id)
             'graph_template_id FROM host_graph WHERE host_id=?) ORDER BY gt.name',
         [icct_nms_netflow_template_hash('query'), $id],
     );
+    if (!$id) return $standalone;
+    // Only native query options already associated with this device are eligible.
+    // An option with no graph or an uncovered discovered index can be added/retried.
+    $indexed = db_fetch_assoc_prepared(
+        "SELECT DISTINCT gt.id,gt.name FROM host_snmp_query hsq
+         JOIN snmp_query_graph sqg ON sqg.snmp_query_id=hsq.snmp_query_id
+         JOIN graph_templates gt ON gt.id=sqg.graph_template_id
+         JOIN snmp_query sq ON sq.id=hsq.snmp_query_id
+         WHERE hsq.host_id=? AND sq.hash<>? AND (
+           NOT EXISTS(SELECT 1 FROM graph_local gl WHERE gl.host_id=hsq.host_id
+             AND gl.snmp_query_id=hsq.snmp_query_id AND gl.graph_template_id=gt.id)
+           OR EXISTS(SELECT 1 FROM host_snmp_cache hsc
+             WHERE hsc.host_id=hsq.host_id AND hsc.snmp_query_id=hsq.snmp_query_id AND hsc.snmp_index<>''
+               AND NOT EXISTS(SELECT 1 FROM graph_local gl WHERE gl.host_id=hsq.host_id
+                 AND gl.snmp_query_id=hsq.snmp_query_id AND gl.graph_template_id=gt.id
+                 AND gl.snmp_index=hsc.snmp_index))
+         ) ORDER BY gt.name", [$id, icct_nms_netflow_template_hash('query')]
+    );
+    $templates = array_column(array_merge($standalone, $indexed), null, 'id');
+    uasort($templates, static fn($a, $b) => strcasecmp($a['name'], $b['name']));
+    return array_values($templates);
 }
 
 function icct_nms_graph_associations($id)
 {
     $allowed = icct_nms_device_graphs($id);
     $templates = db_fetch_assoc_prepared(
-        'SELECT gt.id,gt.name,COALESCE(ht.name,\'\') AS device_template_name FROM host_graph hg ' .
-            'JOIN graph_templates gt ON gt.id=hg.graph_template_id JOIN host h ON h.id=hg.host_id ' .
-            'LEFT JOIN host_template_graph htg ON htg.host_template_id=h.host_template_id AND ' .
-            'htg.graph_template_id=gt.id LEFT JOIN host_template ht ON ht.id=htg.host_template_id ' .
-            'WHERE hg.host_id=? ORDER BY gt.name',
-        [$id],
+        "SELECT gt.id,gt.name,COALESCE(ht.name,'') AS device_template_name,
+         EXISTS(SELECT 1 FROM host_graph hg WHERE hg.host_id=h.id AND hg.graph_template_id=gt.id) AS removable
+         FROM host h JOIN graph_templates gt ON (
+           EXISTS(SELECT 1 FROM host_graph hg WHERE hg.host_id=h.id AND hg.graph_template_id=gt.id)
+           OR EXISTS(SELECT 1 FROM graph_local gl WHERE gl.host_id=h.id AND gl.graph_template_id=gt.id AND gl.snmp_query_id>0))
+         LEFT JOIN host_template_graph htg ON htg.host_template_id=h.host_template_id AND htg.graph_template_id=gt.id
+         LEFT JOIN host_template ht ON ht.id=htg.host_template_id
+         WHERE h.id=? ORDER BY gt.name", [$id]
     );
     $graphTemplateIds = array_column(
         db_fetch_assoc_prepared('SELECT id,graph_template_id FROM graph_local WHERE host_id=?', [
@@ -54,6 +77,7 @@ function icct_nms_graph_associations($id)
         );
     }
     unset($template);
+    $templates = array_values(array_filter($templates, static fn($template) => $template['removable'] || $template['graphs']));
     foreach ($templates as &$template) {
         $template['parameters'] = icct_nms_graph_parameters((int) $template['id'], 0);
         $template['details'] = [];
@@ -106,7 +130,7 @@ function icct_nms_save_graph_association($id, $input)
             throw new InvalidArgumentException('Graph template association no longer exists.');
         }
         api_device_gt_remove($id, $templateId);
-        return;
+        return 'Graph template association removed.';
     }
     if (
         !in_array(
@@ -116,6 +140,20 @@ function icct_nms_save_graph_association($id, $input)
         )
     ) {
         throw new InvalidArgumentException('Choose an available graph template.');
+    }
+    $indexedOptions = db_fetch_assoc_prepared(
+        'SELECT sqg.id,sqg.snmp_query_id FROM host_snmp_query hsq
+         JOIN snmp_query_graph sqg ON sqg.snmp_query_id=hsq.snmp_query_id
+         JOIN snmp_query sq ON sq.id=hsq.snmp_query_id
+         WHERE hsq.host_id=? AND sqg.graph_template_id=? AND sq.hash<>?
+         ORDER BY (EXISTS(SELECT 1 FROM graph_local gl WHERE gl.host_id=hsq.host_id
+          AND gl.snmp_query_id=hsq.snmp_query_id AND gl.snmp_query_graph_id=sqg.id)) DESC,sqg.id',
+        [$id, $templateId, icct_nms_netflow_template_hash('query')]
+    );
+    if ($indexedOptions) {
+        require_once __DIR__ . '/data_query_service.php';
+        $host = db_fetch_row_prepared('SELECT * FROM host WHERE id=?', [$id]);
+        return icct_nms_add_indexed_graph_template((int)$id, $host, $indexedOptions);
     }
     require_once $config['base_path'] . '/lib/api_automation.php';
     db_execute_prepared('REPLACE INTO host_graph(host_id,graph_template_id) VALUES(?,?)', [
@@ -134,4 +172,11 @@ function icct_nms_save_graph_association($id, $input)
         'host_id' => $id,
         'graph_template_id' => $templateId,
     ]);
+    require_once __DIR__ . '/../../fcaps/services/query_graph_presets.php';
+    try {
+        icct_nms_seed_query_graph_presets($templateId);
+    } catch (Throwable $error) {
+        cacti_log('ICCT NMS graph preset installation failed: ' . $error->getMessage(), false, 'ICCT NMS');
+    }
+    return 'Graph template associated.';
 }

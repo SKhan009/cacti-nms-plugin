@@ -90,6 +90,15 @@ try {
     check($state['missing']===['Temperature critical'] && $state['awaiting']===1 && $state['active']===0,'Missing graph separated from waiting for RRD');
     $state=icct_nms_fault_graph_readiness(35,$r,[['rule'=>0,'graph_id'=>101,'value'=>0,'sample_time'=>123]]);
     check($state['active']===1 && $state['awaiting']===0,'Zero is a valid RRD reading');
+    $graphs = $created = $pushed = [];
+    $dataValid = true;
+    $msg = icct_nms_add_indexed_graph_template(35, $host, [
+        ['id'=>10,'snmp_query_id'=>7], ['id'=>11,'snmp_query_id'=>7]
+    ]);
+    check(count($created)===2 && count($pushed)===2 && str_contains($msg,'2 graphs created'),
+        'Step 4 Add Graph uses all discovered indexes, one native option per query');
+    $msg = icct_nms_add_indexed_graph_template(35, $host, [['id'=>10,'snmp_query_id'=>7]]);
+    check(count($created)===2 && str_contains($msg,'2 already existed'), 'Step 4 repeated add is safe');
     $manifest = json_decode(file_get_contents(__DIR__.'/../../fcaps/services/query_graph_presets.json'), true, 64, JSON_THROW_ON_ERROR);
     $metric = current(array_filter($manifest, static fn($m) => $m['data_source_name'] === 'errors_in'));
     $presetRows = [['graph_hash'=>$metric['graph_hash'],'metric_hash'=>$metric['metric_hash'],'metric_id'=>123,'data_source_name'=>'errors_in']];

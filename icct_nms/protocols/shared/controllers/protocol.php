@@ -52,10 +52,6 @@ try {
                 icct_nms_configuration_record($id, 'Initial baseline');
             }
             switch ($_POST['action'] ?? '') {
-                case 'generate_query_graphs':
-                    $_SESSION['icct_nms_notice'] = icct_nms_generate_query_graphs($id, $host, $_POST);
-                    icct_nms_redirect('inventory/controllers/device.php?id=' . $id . '#data-query');
-                    break;
                 case 'add_data_query':
                 case 'change_data_query':
                 case 'remove_data_query':
@@ -68,11 +64,7 @@ try {
                     break;
                 case 'add_graph_template':
                 case 'remove_graph_template':
-                    icct_nms_save_graph_association($id, $_POST);
-                    $_SESSION['icct_nms_notice'] =
-                        $_POST['action'] === 'add_graph_template'
-                            ? 'Graph template associated.'
-                            : 'Graph template association removed.';
+                    $_SESSION['icct_nms_notice'] = icct_nms_save_graph_association($id, $_POST);
                     icct_nms_redirect(
                         'protocols/shared/controllers/protocol.php?id=' . $id . '#graphs',
                     );

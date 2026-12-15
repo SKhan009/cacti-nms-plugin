@@ -22,7 +22,7 @@
     const protocolLabels = {snmp:'SNMP', ssh:'SSH', serial:'Serial Communication', ntp:'NTP', netflow:'NetFlow / IPFIX', cdp:'CDP', lldp:'LLDP'};
     const sourceProtocols = {snmp:'snmp', trap:'snmp', ntp:'ntp', netflow:'netflow'};
     function isQueryGraph(item) {
-        const ids = templateLinks ? (templateLinks.queryGraphs?.[selectedAlarmTemplate()] || []) : queryGraphIds;
+        const ids = templateLinks ? (templateLinks.queryGraphs?.[selectedAlarmTemplate()] || []) : [];
         return ids.map(Number).includes(Number(item.template_id));
     }
     const matchesProtocol = item => item.protocol !== 'syslog' &&
@@ -631,7 +631,7 @@
                     const title = document.createElement('summary');
                     const titleLabel = document.createElement('span');
                     titleLabel.className = 'fault-template-label';
-                    titleLabel.textContent = item.template_name.replace(/^Cisco Router - LNMS - /, '');
+                    titleLabel.textContent = item.template_name.replace(/^Cisco Router - LNMS - /, '').replace(/\s*\(Data query\)$/i, '');
                     title.append(titleLabel);
                     if (sourcePicker && typeGraphView) {
                         const badge = document.createElement('span');

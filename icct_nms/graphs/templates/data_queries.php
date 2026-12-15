@@ -1,11 +1,4 @@
-<?php /** Step 5: native query associations and cache status. */
-$queryAlarmTemplateIds = !empty($id) && function_exists('icct_nms_fault_rules')
-    ? array_map('intval', array_column(array_filter(icct_nms_fault_rules($id),
-        static fn($rule) => !empty($rule['enabled']) && ($rule['source'] ?? 'rrd') === 'rrd'), 'template_id'))
-    : [];
-$queryPreviewGraphIds = !empty($id) && function_exists('icct_nms_device_graphs')
-    ? array_map('intval', array_column(icct_nms_device_graphs($id), 'local_graph_id')) : [];
-?>
+<?php /** Step 5: native query associations and cache status. */ ?>
 <section
     id="device-data-queries"
     class="graphs-page data-queries-page"
@@ -168,72 +161,6 @@ $queryPreviewGraphIds = !empty($id) && function_exists('icct_nms_device_graphs')
                             </div>
                         </td>
                     </tr>
-                    <?php if (!empty($id)):
-                        $graphOptions = icct_nms_query_graph_options((int) $id, (int) $query['id']);
-                        $instances = $graphOptions['indexes'];
-                        $graphTypes = $graphOptions['types'];
-                        $existingByType = array_count_values(array_column($graphOptions['existing'], 'snmp_query_graph_id'));
-                        $previewGraphs = array_values(array_filter($graphOptions['existing'], static fn($graph) =>
-                            in_array((int) $graph['graph_id'], $queryPreviewGraphIds, true)));
-                    ?>
-                    <tr><td colspan="4">
-                        <details <?= (is_scalar($_GET['graph_query_id'] ?? null) ? (string) $_GET['graph_query_id'] : '') === (string) $query['id'] ? 'open' : '' ?>>
-                            <summary>Generate graphs (<?= count($graphOptions['existing']) ?> existing)</summary>
-                            <?php if (!$instances || !$graphTypes): ?>
-                                <p><?= !$instances ? 'Reload the data query to discover instances.' : 'No graph types associated with this query in Cacti.' ?></p>
-                            <?php else: ?>
-                                <form method="post" class="query-graph-create">
-                                    <?php icct_nms_token(); ?>
-                                    <input type="hidden" name="action" value="generate_query_graphs">
-                                    <input type="hidden" name="snmp_query_id" value="<?= (int) $query['id'] ?>">
-                                    <fieldset class="field">
-                                        <legend>Graph types to create</legend>
-                                        <?php foreach ($graphTypes as $graphType): ?>
-                                            <label>
-                                                <input type="checkbox" name="query_graph_type_ids[]" value="<?= (int) $graphType['id'] ?>"
-                                                    <?= in_array((int) $graphType['graph_template_id'], $queryAlarmTemplateIds, true) ? 'checked' : '' ?>>
-                                                <?= icct_nms_h($graphType['name']) ?>
-                                                (<?= (int) ($existingByType[$graphType['id']] ?? 0) ?> created)
-                                            </label>
-                                        <?php endforeach; ?>
-                                    </fieldset>
-                                    <fieldset class="field">
-                                        <legend>Discovered instances</legend>
-                                        <label><input type="checkbox" data-query-select-all <?= count($instances) <= 50 ? 'checked' : '' ?>> Select all instances</label>
-                                        <div style="max-height:16rem;overflow:auto">
-                                        <?php foreach ($instances as $instance): ?>
-                                            <label style="display:block">
-                                                <input type="checkbox" name="query_indexes[]" value="<?= icct_nms_h($instance['snmp_index']) ?>" <?= count($instances) <= 50 ? 'checked' : '' ?>>
-                                                <?= icct_nms_h($instance['snmp_index']) ?><?= $instance['label'] !== '' ? ' — ' . icct_nms_h($instance['label']) : '' ?>
-                                            </label>
-                                        <?php endforeach; ?>
-                                        </div>
-                                    </fieldset>
-                                    <p>Graph types with enabled saved alarms are preselected. Choose any additional types you need. Existing graph instances are skipped. Known Cisco metrics receive editable alarm presets if missing. Up to 100 graphs per request.</p>
-                                    <button class="button primary">Generate selected graphs</button>
-                                </form>
-                            <?php endif; ?>
-                            <?php if ($previewGraphs): ?>
-                                <div class="query-graph-preview">
-                                    <label class="field">
-                                        <span class="field-label">View generated graph</span>
-                                        <select data-query-graph-preview>
-                                            <option value="">Select a graph to display</option>
-                                            <?php foreach ($previewGraphs as $previewGraph): ?>
-                                                <option value="<?= icct_nms_h($config['url_path']) ?>graph_image.php?local_graph_id=<?= (int) $previewGraph['graph_id'] ?>&amp;rra_id=0">
-                                                    <?= icct_nms_h($previewGraph['title_cache'] ?: ('Graph ' . $previewGraph['graph_id'])) ?>
-                                                </option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </label>
-                                    <button type="button" class="button" data-query-graph-refresh>Refresh graph</button>
-                                    <img data-query-graph-image hidden alt="Cacti graph preview" style="max-width:100%;height:auto" loading="lazy">
-                                    <p data-query-graph-image-error hidden>Graph not available yet. Check the Cacti data source and poller.</p>
-                                </div>
-                            <?php endif; ?>
-                        </details>
-                    </td></tr>
-                    <?php endif; ?>
                 <?php endforeach;
 if (
     !$dataQueryAssociations
