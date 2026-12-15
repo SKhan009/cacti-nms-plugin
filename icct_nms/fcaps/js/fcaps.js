@@ -15,7 +15,7 @@
         oidNavigation = document.querySelector('#fault-oid-navigation'),
         mibNavigation = document.querySelector('#fault-mib-navigation');
     const sourcePicker = document.querySelector('#type-alarm-source');
-    // One visible selector carries both the graph protocol and SNMP source route.
+    // One visible selector carries graph protocols and the SNMP trap route.
     const protocolPicker = {value: ''};
     const protocolLabels = {snmp:'SNMP', ssh:'SSH', serial:'Serial Communication', ntp:'NTP', netflow:'NetFlow / IPFIX', cdp:'CDP', lldp:'LLDP', other:'Other data inputs'};
     const sourceProtocols = {snmp:'snmp', trap:'snmp', ntp:'ntp', netflow:'netflow'};
@@ -31,7 +31,7 @@
     };
     function alarmRoute(value) {
         if (value === 'netflow') return {source:'netflow', protocol:'netflow'};
-        if (value === 'snmp' || value === 'trap') return {source:value, protocol:'snmp'};
+        if (value === 'trap') return {source:value, protocol:'snmp'};
         return {source:'rrd', protocol:value.startsWith('rrd:') ? value.slice(4) : ''};
     }
     function syncAlarmPicker(source) {
@@ -48,7 +48,6 @@
                 sourcePicker.add(new Option(label, 'rrd:' + key));
             }
             if (key === 'snmp') {
-                sourcePicker.add(new Option('SNMP — OIDs / MIB','snmp'));
                 sourcePicker.add(new Option('SNMP — Traps / Informs','trap'));
             }
         }
@@ -143,10 +142,11 @@
     // Both editors expose every saved alarm for the selected graph data source.
     const typeGraphPresets = mibPresets.filter(preset => preset.source === 'rrd');
     const typeGraphPresetKeys = new Set(typeGraphPresets.map(preset => preset.preset_key));
-    // Preserve existing UDP rules when saving other fault sources.
-    const hiddenUdpRules = saved.filter((rule) => rule.source === 'iperf3_udp');
+    // Retired direct OID/MIB and UDP rules remain stored unchanged when editing graph alarms.
+    const isHiddenFaultRule = rule => rule.source === 'iperf3_udp' || (sourcePicker && rule.source === 'snmp');
+    const hiddenLegacyRules = saved.filter(isHiddenFaultRule);
 
-    let selectedSource = saved.find((rule) => ['rrd','snmp'].includes(rule.source))?.source || 'rrd',
+    let selectedSource = saved.find(rule => !isHiddenFaultRule(rule) && ['rrd','snmp'].includes(rule.source))?.source || 'rrd',
         selectedRow = null;
     let discardTrapDraft = () => {};
     const graphSection = document.querySelector('#fault-graph-section');
@@ -517,7 +517,7 @@
                 bulk.append(label, count);
                 toggle.addEventListener('change', () => {
                     const enable = toggle.checked;
-                    if (enable && list.children.length + hiddenUdpRules.length + available.length > 250) {
+                    if (enable && list.children.length + hiddenLegacyRules.length + available.length > 250) {
                         toggle.checked = enabled === total;
                         toggle.indeterminate = enabled > 0 && enabled < total;
                         count.textContent = 'Maximum 250 rules. Remove unused rules first.';
@@ -716,7 +716,7 @@
                     (item) => item.dataset.presetKey === preset.preset_key,
                 );
                 if (current) current.querySelector('[data-enabled]').checked = checkbox.checked;
-                else if (list.children.length + hiddenUdpRules.length < 250)
+                else if (list.children.length + hiddenLegacyRules.length < 250)
                     addRule({ ...preset, enabled: checkbox.checked });
                 else {
                     checkbox.checked = false;
@@ -735,7 +735,7 @@
                     (item) => item.dataset.presetKey === preset.preset_key,
                 );
                 const original = target && serializeRule(target);
-                if (!target && list.children.length + hiddenUdpRules.length < 250) {
+                if (!target && list.children.length + hiddenLegacyRules.length < 250) {
                     addRule(preset);
                     target = list.children[list.children.length - 1];
                 }
@@ -792,13 +792,15 @@
             renderMeasurements(null, true);
             return;
         }
-        if (list.children.length + hiddenUdpRules.length >= 100) return;
+        if (list.children.length + hiddenLegacyRules.length >= 100) return;
         addRule(draft);
         const added = list.children[list.children.length - 1];
         renderMeasurements(added);
         sync();
     }
     function showFaultSource(source) {
+        // Direct OID rules are not an alarm editor route any more.
+        if (sourcePicker && source === 'snmp') { source = 'rrd'; protocolPicker.value = ''; }
         pendingMeasurement = null;
         editingRow = null;
         const tab = source === 'trap' ? 'snmp' : source;
@@ -1198,7 +1200,7 @@
                 .filter(row => !allowed || row.dataset.alarmSaved || !typeGraphPresetKeys.has(row.dataset.presetKey) ||
                     allowed.has(Number(row.querySelector('[data-template]').value)))
                 .map(serializeRule)
-                .concat(hiddenUdpRules)
+                .concat(hiddenLegacyRules)
                 .sort((a, b) => a.source.localeCompare(b.source)),
         );
     }
@@ -1733,7 +1735,7 @@
         if (index < 0 && (source.value === 'rrd' || (source.value === 'snmp' && oid.value))) readParameter();
     }
     saved.forEach((rule, index) => {
-        if (rule.source !== 'iperf3_udp' && (rule.source !== 'ntp' || ntpParameters[rule.parameter])) {
+        if (!isHiddenFaultRule(rule) && (rule.source !== 'ntp' || ntpParameters[rule.parameter])) {
             addRule(rule, index);
         }
     });
@@ -1759,7 +1761,7 @@
     // New NTP alarm editing follows the same native graph/data-source path as SNMP.
     // Existing direct-reading rules remain stored and are never rewritten by navigation.
     function preferNtpGraphView() {
-        return saved.find(rule => rule.source !== 'iperf3_udp')?.source === 'ntp' &&
+        return saved.find(rule => !isHiddenFaultRule(rule))?.source === 'ntp' &&
             catalogue.some(item => item.protocol === 'ntp' && associated().has(Number(item.template_id)));
     }
     refreshGraphChoices();
@@ -1778,7 +1780,7 @@
             addNetflowRule?.();
             return;
         }
-        if (list.children.length + hiddenUdpRules.length < 250) {
+        if (list.children.length + hiddenLegacyRules.length < 250) {
             const rule = pendingMeasurement ? {...pendingMeasurement} : { source: selectedSource };
             if (selectedRow && !pendingMeasurement)
                 for (const key of [

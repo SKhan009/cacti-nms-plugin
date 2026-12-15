@@ -12,7 +12,6 @@
                 <label class="field"><span class="field-label">Protocol / alarm source</span>
                     <select id="type-alarm-source">
                         <option value="rrd">All graph alarms (0)</option>
-                        <option value="snmp">SNMP — OIDs / MIB (0)</option>
                         <option value="trap">SNMP — Traps / Informs (0)</option>
                     </select>
                 </label>
@@ -100,7 +99,7 @@
                             aria-label="Select MIB fault presets"></div>
                     </section>
                     <?php if (!isset($typeAlarms)): ?>
-                        <p id="fault-alarm-empty" hidden>Select a graph data source or SNMP OID to configure thresholds.</p>
+                        <p id="fault-alarm-empty" hidden>Select a graph data source to configure thresholds.</p>
                     <?php endif; ?>
                     <div id="fault-rule-list"></div>
                 </div>

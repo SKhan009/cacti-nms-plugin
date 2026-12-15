@@ -52,25 +52,25 @@ console.log('PASS: changing protocol preserves saved graph/metric selections, in
 
 const preferStart=source.indexOf('    function preferNtpGraphView()');
 const preferEnd=source.indexOf('    refreshGraphChoices();',preferStart);
-const defaults={saved:[{source:'ntp',parameter:'absolute_offset_ms'}],catalogue,associated:()=>new Set([2])};
+const defaults={saved:[{source:'ntp',parameter:'absolute_offset_ms'}],catalogue,associated:()=>new Set([2]),isHiddenFaultRule:rule=>['snmp','iperf3_udp'].includes(rule.source)};
 vm.createContext(defaults);vm.runInContext(source.slice(preferStart,preferEnd)+';this.prefer=preferNtpGraphView;',defaults);
 assert.equal(defaults.prefer(),true,'Existing NTP devices should open the graph/data-source route');
 assert.equal(defaults.saved[0].source,'ntp','Opening the editor must not migrate existing alarm identities');
-defaults.saved=[{source:'snmp'}];assert.equal(defaults.prefer(),false,'SNMP opening behavior must remain unchanged');
+defaults.saved=[{source:'snmp'}];assert.equal(defaults.prefer(),false,'Retired direct SNMP rules must not open a hidden editor');
 defaults.saved=[{source:'rrd'}];assert.equal(defaults.prefer(),false,'Saved graph alarm opening behavior must remain unchanged');
 defaults.saved=[{source:'ntp'}];defaults.associated=()=>new Set([1]);assert.equal(defaults.prefer(),false,'Do not route to graph templates absent from this device');
 console.log('PASS: NTP graph alarm default preserves existing rules and respects graph associations.');
 
-// A single selector routes graph protocols, OIDs/MIB and traps without Syslog.
+// A single selector routes graph protocols and traps without direct OIDs/MIB or Syslog.
 const routeStart=source.indexOf('    function alarmRoute(');
 const routeEnd=source.indexOf('    function refreshGraphChoices()',routeStart);
 const sourcePicker=new Select('rrd:ntp');
 Object.assign(context,{sourcePicker,document:{querySelector:()=>null}});
 vm.runInContext(source.slice(routeStart,routeEnd)+';this.route=alarmRoute;this.choices=refreshAlarmChoices;this.syncPicker=syncAlarmPicker;',context);
 context.choices();
-assert.deepEqual(sourcePicker.options.map(o=>o.value),['rrd','rrd:snmp','snmp','trap','rrd:ssh','rrd:ntp']);
+assert.deepEqual(sourcePicker.options.map(o=>o.value),['rrd','rrd:snmp','trap','rrd:ssh','rrd:ntp']);
 assert.equal(sourcePicker.value,'rrd:ntp');
-for(const [value,expectedSource,expectedProtocol] of [['rrd:ntp','rrd','ntp'],['rrd:ssh','rrd','ssh'],['snmp','snmp','snmp'],['trap','trap','snmp'],['rrd','rrd','']]) {
+for(const [value,expectedSource,expectedProtocol] of [['rrd:ntp','rrd','ntp'],['rrd:ssh','rrd','ssh'],['snmp','rrd',''],['trap','trap','snmp'],['rrd','rrd','']]) {
  const r=context.route(value);assert.equal(r.source,expectedSource);assert.equal(r.protocol,expectedProtocol);
 }
 protocolPicker.value='ntp';context.syncPicker('rrd');assert.equal(sourcePicker.value,'rrd:ntp','Rendering must not reset the protocol');
@@ -80,7 +80,24 @@ protocolPicker.value='';assert.equal(context.match(row('rrd',3,31)),false,'All g
 const templateMarkup=fs.readFileSync(path.join(__dirname,'../../fcaps/templates/fcaps.php'),'utf8');
 assert.equal(templateMarkup.includes('id="fault-protocol"'),false,'Duplicate protocol dropdown must be absent');
 assert.equal((templateMarkup.match(/<select /g)||[]).length,1,'Toolbar must contain one dropdown');
-console.log('PASS: one alarm selector routes graph sources, OIDs/MIB and traps; excludes Syslog; preserves selections.');
+assert.equal(templateMarkup.includes('<option value="snmp">'),false,'Direct OID/MIB fallback option must be absent');
+assert.equal(templateMarkup.includes('graph data source or SNMP OID'),false,'Empty state must not advertise the removed route');
+sourcePicker.value='snmp';context.choices();assert.equal(sourcePicker.value,'rrd','A stale direct OID selection falls back to all graphs');
+console.log('PASS: one alarm selector routes graph sources and traps; excludes direct OIDs/MIB and Syslog; preserves selections.');
+
+const legacyStart=source.indexOf('    const isHiddenFaultRule');
+const legacyEnd=source.indexOf('    let discardTrapDraft', legacyStart);
+const legacyRule={source:'snmp',oid:'1.2.3.0',enabled:true,name:'Existing OID rule'};
+const udpRule={source:'iperf3_udp',enabled:true};
+const graphRule={source:'rrd',template_id:1,metric_id:11};
+const legacyContext={sourcePicker,saved:[legacyRule,udpRule,graphRule]};
+vm.runInNewContext(source.slice(legacyStart,legacyEnd)+';this.hidden=hiddenLegacyRules;this.selected=selectedSource;',legacyContext);
+assert.equal(legacyContext.selected,'rrd','Existing OID rules never open retired editor');
+assert.equal(legacyContext.hidden.length,2);
+assert.equal(legacyContext.hidden[0],legacyRule,'Retired OID rule is retained unchanged');
+assert.equal(legacyContext.hidden[1],udpRule);
+assert.ok(source.includes('.concat(hiddenLegacyRules)'),'Saved hidden rules must be included in the submitted payload');
+console.log('PASS: retired OID and UDP rules remain preserved when saving graph alarms.');
 
 catalogue.push({template_id:4,metric_id:41,protocol:'netflow'});
 vm.runInContext("alarmSourceCounts.set('rrd:netflow', 50); alarmSourceCounts.set('trap', 2);",context);
