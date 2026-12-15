@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../protocols/snmp/services/native_samples.php';
 
 require_once __DIR__ . '/../../ports/services/port_monitoring_service.php';
 require_once __DIR__ . '/ntp_fault_service.php';
+require_once __DIR__ . '/graph_alarm_binding.php';
 /** Device thresholds include template presets and explicit device overrides. */
 /** Classify the data input, never infer protocol from a graph title. */
 function icct_nms_fault_input_protocol(array $input): string
@@ -902,17 +903,7 @@ function icct_backend_collect_faults()
                 continue;
             }
             // Bind the chosen template source to actual graphs on this host; never poll another host's data.
-            $sources = db_fetch_assoc_prepared(
-                'SELECT DISTINCT gl.id AS ' .
-                    'graph_id,gtg.title_cache,dtr.local_data_id,dtr.data_source_name FROM graph_local gl ' .
-                    'JOIN graph_templates_graph gtg ON gtg.local_graph_id=gl.id JOIN graph_templates_item ' .
-                    'gti ON gti.local_graph_id=gl.id JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id ' .
-                    'JOIN data_template_rrd origin ON origin.id=? AND ' .
-                    'origin.data_template_id=dtr.data_template_id AND ' .
-                    'origin.data_source_name=dtr.data_source_name WHERE gl.host_id=? AND ' .
-                    'gl.graph_template_id=?',
-                [$rule['metric_id'], $id, $rule['template_id']],
-            );
+            $sources = icct_nms_fault_graph_sources($id, $rule);
             if (!$sources) {
                 $results[] = [
                     'rule' => $number,

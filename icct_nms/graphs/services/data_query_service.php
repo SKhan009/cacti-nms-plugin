@@ -111,3 +111,157 @@ function icct_nms_save_data_query($id, $host, $input)
                 : 'Data query did not complete. Check the device status and query configuration.';
     }
 }
+
+/** Present native query graph types and discovered instances, without polling on page load. */
+function icct_nms_query_graph_options(int $id, int $queryId): array
+{
+    icct_backend_require_device_access($id);
+    if (!db_fetch_cell_prepared(
+        'SELECT COUNT(*) FROM host_snmp_query WHERE host_id=? AND snmp_query_id=?',
+        [$id, $queryId]
+    )) {
+        throw new InvalidArgumentException('Save the data query association first.');
+    }
+    $types = db_fetch_assoc_prepared(
+        'SELECT sqg.id,sqg.graph_template_id,sqg.name,gt.name AS template_name FROM snmp_query_graph sqg
+         JOIN graph_templates gt ON gt.id=sqg.graph_template_id WHERE sqg.snmp_query_id=? ORDER BY sqg.name',
+        [$queryId]
+    );
+    $indexes = db_fetch_assoc_prepared(
+        "SELECT snmp_index,COALESCE(MAX(CASE WHEN field_name='ifDescr' THEN field_value END),
+         MAX(CASE WHEN field_name='ifName' THEN field_value END),
+         MAX(CASE WHEN field_name='sensorName' THEN field_value END),
+         MAX(CASE WHEN field_name='sensorDescr' THEN field_value END),'') AS label
+         FROM host_snmp_cache WHERE host_id=? AND snmp_query_id=? AND snmp_index<>''
+         GROUP BY snmp_index ORDER BY snmp_index",
+        [$id, $queryId]
+    );
+    $existing = db_fetch_assoc_prepared(
+        'SELECT gl.id AS graph_id,gl.snmp_query_graph_id,gl.snmp_index,gtg.title_cache
+         FROM graph_local gl LEFT JOIN graph_templates_graph gtg ON gtg.local_graph_id=gl.id
+         WHERE gl.host_id=? AND gl.snmp_query_id=? ORDER BY gtg.title_cache,gl.id',
+        [$id, $queryId]
+    );
+    return ['types' => $types, 'indexes' => $indexes, 'existing' => $existing];
+}
+
+/** Create the explicitly selected indexed graphs through the same native API as Cacti automation. */
+function icct_nms_generate_query_graphs(int $id, array $host, array $input): string
+{
+    global $config;
+    icct_backend_require_management(3);
+    icct_backend_require_device_access($id);
+    if (!$id || (int) ($host['id'] ?? 0) !== $id || ($host['disabled'] ?? '') !== '') {
+        throw new InvalidArgumentException('Save and enable this device before creating graphs.');
+    }
+    $queryId = icct_nms_id($input['snmp_query_id'] ?? 0);
+    $options = icct_nms_query_graph_options($id, $queryId);
+    $typeIds = $input['query_graph_type_ids'] ?? [];
+    $indexes = $input['query_indexes'] ?? [];
+    if (!is_array($typeIds) || !is_array($indexes) || !$typeIds || !$indexes ||
+        count($typeIds) * count($indexes) > 100) {
+        throw new InvalidArgumentException('Select graph types and instances (up to 100 graphs per request).');
+    }
+    $types = array_column($options['types'], 'graph_template_id', 'id');
+    $validIndexes = array_map('strval', array_column($options['indexes'], 'snmp_index'));
+    $selectedTypes = [];
+    foreach ($typeIds as $typeId) {
+        if (!is_scalar($typeId) || !ctype_digit((string) $typeId) || !isset($types[(int) $typeId])) {
+            throw new InvalidArgumentException('A selected graph type does not belong to this data query.');
+        }
+        $selectedTypes[(int) $typeId] = (int) $types[(int) $typeId];
+    }
+    $selectedIndexes = [];
+    foreach ($indexes as $index) {
+        if (!is_string($index) || !in_array($index, $validIndexes, true)) {
+            throw new InvalidArgumentException('A selected index is not in the device query cache. Reload the query.');
+        }
+        if (!in_array($index, $selectedIndexes, true)) $selectedIndexes[] = $index;
+    }
+    // Honor disabled SNMP even if cached indexes still exist. Script-based queries are not SNMP.
+    $inputType = (int) db_fetch_cell_prepared(
+        'SELECT di.type_id FROM snmp_query sq JOIN data_input di ON di.id=sq.data_input_id WHERE sq.id=?',
+        [$queryId]
+    );
+    if (in_array($inputType, [2, 3], true) &&
+        ((int) ($host['snmp_version'] ?? 0) < 1 || !icct_backend_protocol_enabled($id, 'snmp'))) {
+        throw new InvalidArgumentException('Enable and save SNMP before creating SNMP query graphs.');
+    }
+
+    require_once $config['base_path'] . '/lib/api_automation.php';
+    require_once $config['base_path'] . '/lib/api_data_source.php';
+    require_once $config['base_path'] . '/lib/api_graph.php';
+    require_once $config['base_path'] . '/lib/template.php';
+    require_once $config['base_path'] . '/lib/poller.php';
+    require_once $config['base_path'] . '/lib/utility.php';
+    require_once $config['base_path'] . '/lib/data_query.php';
+    $lock = 'icct_query_graphs_' . $id;
+    if ((int) db_fetch_cell_prepared('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) {
+        throw new RuntimeException('Another graph creation request is running for this device. Try again.');
+    }
+    require_once __DIR__ . '/../../fcaps/services/query_graph_presets.php';
+    $created = $existing = $failed = $presetCount = 0;
+    $completedTypes = [];
+    try {
+        $indexField = get_best_data_query_index_type($id, $queryId);
+        if (!$indexField) throw new RuntimeException('Cacti could not resolve the query index field. Reload the query.');
+        foreach ($selectedTypes as $typeId => $templateId) {
+            foreach ($selectedIndexes as $index) {
+                // Native indexed identity, not just template ID or display name.
+                $present = db_fetch_cell_prepared(
+                    'SELECT id FROM graph_local WHERE host_id=? AND snmp_query_id=? AND snmp_query_graph_id=? AND snmp_index=? LIMIT 1',
+                    [$id, $queryId, $typeId, $index]
+                );
+                if ($present) {
+                    // Never duplicate or delete an existing graph, including an incomplete one.
+                    $bound = db_fetch_cell_prepared(
+                        'SELECT COUNT(*) FROM graph_templates_item gti JOIN data_template_rrd dtr
+                         ON dtr.id=gti.task_item_id WHERE gti.local_graph_id=? AND dtr.local_data_id>0',
+                        [(int) $present]
+                    );
+                    if ($bound) { $existing++; $completedTypes[$templateId] = true; }
+                    else $failed++;
+                    continue;
+                }
+                $query = ['snmp_query_id' => $queryId, 'snmp_query_graph_id' => $typeId,
+                    'snmp_index_on' => $indexField, 'snmp_index' => $index];
+                try {
+                    if (!test_data_sources($templateId, $id, $queryId, $index)) {
+                        $failed++;
+                        continue;
+                    }
+                    $suggested = [];
+                    $result = create_complete_graph_from_template($templateId, $id, $query, $suggested);
+                    if (!is_array($result) || empty($result['local_graph_id']) || !is_array($result['local_data_id'] ?? null) || !array_filter($result['local_data_id'])) {
+                        $failed++;
+                        continue;
+                    }
+                    // Register each data source with the native poller, as create_dq_graphs does.
+                    foreach (array_unique($result['local_data_id']) as $dataId) {
+                        if ((int) $dataId > 0) push_out_host($id, (int) $dataId);
+                    }
+                    $created++;
+                    $completedTypes[$templateId] = true;
+                } catch (Throwable $error) {
+                    $failed++;
+                    cacti_log('ICCT NMS indexed graph creation failed for host ' . $id .
+                        ', query ' . $queryId . ', type ' . $typeId . ': ' . $error->getMessage(), false, 'ICCT NMS');
+                }
+            }
+        }
+        foreach (array_keys($completedTypes) as $templateId) {
+            try {
+                $presetCount += icct_nms_seed_query_graph_presets((int) $templateId);
+            } catch (Throwable $error) {
+                cacti_log('ICCT NMS graph preset installation failed: ' . $error->getMessage(), false, 'ICCT NMS');
+            }
+        }
+    } finally {
+        db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
+    }
+    $message = "$created graphs created, $existing already existed, $failed not completed.";
+    if ($failed) {
+        $message .= ' Check Cacti graph/data source configuration and log; retry missing graphs.';
+    }
+    return $message . ' ' . $presetCount . ' new draft alarm presets; existing presets preserved. Alarms use fresh Cacti readings after collection.';
+}

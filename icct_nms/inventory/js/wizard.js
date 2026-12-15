@@ -666,6 +666,14 @@
                     );
                 }
                 const result = await post(data);
+                if (result.graph_readiness) {
+                    const status = document.querySelector('#fault-graph-readiness');
+                    if (status) {
+                        const { active, awaiting, missing } = result.graph_readiness;
+                        status.textContent = `Saved graph alarms: ${active} monitoring, ${awaiting} awaiting readings, ${missing.length} graph required.` +
+                            (missing.length ? ' Graph required: ' + missing.join(', ') + '. Create missing instances in Step 5 (or Step 4 for system graphs).' : '');
+                    }
+                }
                 if (result.netflow_revision && form.elements.netflow_revision) {
                     form.elements.netflow_revision.value = result.netflow_revision;
                 }
@@ -818,7 +826,39 @@
         },
         true,
     );
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-query-graph-refresh]');
+        if (!button) return;
+        const select = button.closest('.query-graph-preview').querySelector('[data-query-graph-preview]');
+        if (select.value) select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
     document.addEventListener('change', (event) => {
+        if (event.target.matches('[data-query-graph-preview]')) {
+            const container = event.target.closest('.query-graph-preview');
+            const image = container.querySelector('[data-query-graph-image]');
+            const error = container.querySelector('[data-query-graph-image-error]');
+            error.hidden = true;
+            image.hidden = !event.target.value;
+            if (event.target.value) {
+                image.onerror = () => { image.hidden = true; error.hidden = false; };
+                image.onload = () => { error.hidden = true; image.hidden = false; };
+                const imageUrl = new URL(event.target.value, location.href);
+                imageUrl.searchParams.set('_', String(Date.now()));
+                image.src = imageUrl.href;
+            } else {
+                image.removeAttribute('src');
+            }
+        }
+        if (event.target.matches('[data-query-select-all]')) {
+            event.target.form.querySelectorAll('[name="query_indexes[]"]').forEach(input => {
+                input.checked = event.target.checked;
+            });
+        } else if (event.target.matches('[name="query_indexes[]"]')) {
+            const inputs = [...event.target.form.querySelectorAll('[name="query_indexes[]"]')];
+            const all = event.target.form.querySelector('[data-query-select-all]');
+            all.checked = inputs.every(input => input.checked);
+            all.indeterminate = !all.checked && inputs.some(input => input.checked);
+        }
         if (event.target.matches('[data-query-method]')) {
             const form = event.target.form,
                 data = new FormData(form),
@@ -865,6 +905,33 @@
             const data = new FormData(form);
             const association = action?.includes('graph_template') ? 'graph' : 'query';
             const itemId = data.get('graph_template_id') || data.get('snmp_query_id');
+            if (action === 'generate_query_graphs') {
+                if (!id || dirty() || busy) {
+                    icctShowMessage({ title: 'Save changes first', text: 'Save device and query changes before generating graphs.',
+                        inline: true, context: form });
+                    return;
+                }
+                const types = data.getAll('query_graph_type_ids[]');
+                const indexes = data.getAll('query_indexes[]');
+                if (!types.length || !indexes.length || types.length * indexes.length > 100) {
+                    icctShowMessage({ title: 'Select graph types and instances', text: 'Choose at least one of each, up to 100 graphs per request.',
+                        inline: true, context: form });
+                    return;
+                }
+                busy = true;
+                wizard.inert = true;
+                post(data).then(payload => {
+                    icctQueueToast({ title: 'Graph creation result', text: payload.message });
+                    leaving = true;
+                    const url = new URL(location.href);
+                    url.searchParams.set('graph_query_id', String(data.get('snmp_query_id')));
+                    url.hash = 'data-query';
+                    location.href = url.href;
+                }).catch(error => icctShowMessage({
+                    title: 'Unable to generate graphs', text: error.message, danger: true, context: form,
+                })).finally(() => { busy = false; wizard.inert = false; });
+                return;
+            }
             if (['reload_data_query', 'verbose_data_query'].includes(action)) {
                 if (!id || dirty()) {
                     icctShowMessage({

@@ -52,6 +52,9 @@ try {
                 break;
             case 'faults':
                 icct_nms_save_faults($id, $_POST);
+                $graphReadiness = icct_nms_fault_graph_readiness(
+                    (int) $id, icct_nms_fault_rules($id), icct_nms_fault_observations($host)
+                );
                 break;
             case 'passive_faults':
                 icct_nms_save_passive_faults($id, $_POST);
@@ -116,6 +119,9 @@ try {
             case 'remove_graph_template':
                 icct_nms_save_graph_association($id, $_POST);
                 break;
+            case 'generate_query_graphs':
+                $message = icct_nms_generate_query_graphs($id, $host, $_POST);
+                break;
             case 'add_data_query':
             case 'change_data_query':
             case 'remove_data_query':
@@ -145,6 +151,7 @@ try {
             'netflow_role_revision' => ($_POST['action'] ?? '') === 'netflow' ? icct_nms_netflow_role_revision(icct_nms_netflow_saved_roles((int) $id)) : null,
             'netflow_revision' => $netflowRevision ?? null,
             'netflow_threat_revision' => isset($netflowRevision) ? hash('sha256', implode("\n", icct_nms_netflow_threat_ips($id))) : null,
+            'graph_readiness' => $graphReadiness ?? null,
             'backups' =>
                 $action === 'configuration_backup' ? icct_nms_configuration_history($id) : null,
         ],
