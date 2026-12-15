@@ -362,7 +362,7 @@ echo "PASS: port freshness follows 10/30/60/300/600-second schedules\n";
 
 foreach ([
     [1, 1, 'up'], [1, 2, 'amber'], [1, 7, 'amber'], [2, 2, 'down'],
-    [2, 1, 'unknown'], [null, 1, 'unknown'], [1, null, 'unknown'],
+    [2, 1, 'up'], [null, 1, 'up'], [1, null, 'unknown'],
 ] as [$admin, $oper, $tone]) {
     $port = ['admin'=>$admin, 'oper'=>$oper];
     expectPorts(icct_nms_port_link_tone($port, true) === $tone, 'Unexpected combined link tone');
@@ -403,3 +403,38 @@ $snapshot['status_time'] = time()-3*$pollerSeconds;
 $snapshot['time'] = time();
 expectPorts(!icct_backend_ports_view($host)['fresh'], 'Stale status must not inherit current metadata time');
 echo "PASS: status timestamp is independent of inventory cache timestamps.\n";
+
+// Exact IF-MIB results from the reported router and switch, joined by ifIndex.
+foreach ([
+    [[1,2,3,4,5,6,9,10,11,12], [1,2,3,4,5], [1,2,3,4,5,6,9,10,11,12], 10, 0, 5],
+    [range(1,28), [1], [1,2], 2, 26, 1],
+] as [$indexes,$adminUp,$operUp,$green,$red,$conflicts]) {
+    $tones = [];
+    $mismatches = 0;
+    foreach ($indexes as $index) {
+        $port = ['admin'=>in_array($index,$adminUp,true) ? 1 : 2, 'oper'=>in_array($index,$operUp,true) ? 1 : 2];
+        $display = icct_nms_port_display_state($port, true, 100);
+        $tones[] = $display['tone'];
+        $mismatches += (int) $display['conflict'];
+        expectPorts(!$display['retained'], 'A valid current sample was marked as retained');
+    }
+    $counts = array_count_values($tones);
+    expectPorts(($counts['up'] ?? 0) === $green && ($counts['down'] ?? 0) === $red && $mismatches === $conflicts,
+        'Device-reported port status matrix does not match operational link colours');
+}
+$before = ['admin'=>1, 'oper'=>1, 'last_reported'=>['admin'=>1,'oper'=>1], 'last_reported_at'=>['admin'=>100,'oper'=>100]];
+$failed = icct_nms_port_display_state($before, false, 100);
+expectPorts($failed['tone'] === 'up' && $failed['retained'] === ['admin','oper'] && $failed['reported_at']['oper'] === 100,
+    'A failed poll must retain the last reported colour with stale provenance');
+$partial = $before;
+$partial['oper'] = null;
+$display = icct_nms_port_display_state($partial, true, 160);
+expectPorts($display['tone'] === 'up' && $display['retained'] === ['oper'] && $display['reported_at']['oper'] === 100 && $partial['oper'] === null,
+    'A partial poll must not replace raw missing status with retained evidence for alarm evaluation');
+$partial['oper'] = 2;
+$display = icct_nms_port_display_state($partial, true, 220);
+expectPorts($display['tone'] === 'amber' && !$display['retained'], 'A genuine new link down must update immediately');
+$partial['oper'] = 4;
+expectPorts(icct_nms_port_display_state($partial, true, 220)['tone'] === 'unknown', 'Explicit device UNKNOWN must not be hidden by prior UP');
+expectPorts(icct_nms_port_display_state(['index'=>1,'placeholder'=>true],true,220)['tone'] === 'unknown', 'Undiscovered ports cannot inherit status');
+echo "PASS: user SNMP fixtures, dynamic link changes, last-reported provenance and unknown slots.\n";

@@ -1343,15 +1343,17 @@
             .forEach((e) => e.removeAttribute('aria-describedby'));
     }
     const portLinkColors = {up:'#24a148', amber:'#ffb000', down:'#da1e28', unknown:'#8d8d8d'};
+    function portDisplayTone(port, fresh) {
+        const tone = port.display_state?.tone ?? (fresh ? port.link_tone : 'unknown');
+        return Object.prototype.hasOwnProperty.call(portLinkColors, tone) ? tone : 'unknown';
+    }
     function portLinkColor(port, fresh) {
-        return fresh && Object.prototype.hasOwnProperty.call(portLinkColors, port.link_tone)
-            ? portLinkColors[port.link_tone] : portLinkColors.unknown;
+        return portLinkColors[portDisplayTone(port, fresh)];
     }
     function portAvailability(port, fresh) {
-        if (!fresh || port.link_tone === 'unknown') return 'Unknown';
-        if (port.link_tone === 'up') return 'In use';
-        if (port.link_tone === 'down') return 'Disabled';
-        if (port.link_tone === 'amber') return 'Unoccupied (link down)';
+        const tone = portDisplayTone(port, fresh);
+        if (tone === 'up') return 'In use';
+        if (tone === 'down' || tone === 'amber') return 'Unoccupied (link down)';
         return 'Unknown';
     }
     function portsOverview() {
@@ -1379,14 +1381,19 @@
                     dot = element('button');
                 dot.type = 'button';
                 dot.className = 'port-dot';
+                const display = port.display_state || {admin:fresh ? port.admin : null, oper:fresh ? port.oper : null, retained:[], reported_at:{}};
+                const retained = display.retained || [];
                 dot.style.background = portLinkColor(port, fresh);
+                if (retained.length) { dot.style.outline = '2px dashed #8d8d8d'; dot.style.outlineOffset = '2px'; }
                 dot.setAttribute(
                     'aria-label',
                     device.name +
                         ' · ' +
                         port.name +
                         ' · ' +
-                        port.status +
+                        (display.status || port.status) +
+                        (retained.length ? ' · Last reported' : '') +
+                        (display.conflict ? ' · Admin DOWN / Oper UP' : '') +
                         ' · Alarm: ' +
                         (port.alarm_state || 'Unmonitored'),
                 );
@@ -1408,31 +1415,31 @@
                             : fresh && capacity
                               ? ' (' + capacity + ')'
                               : '';
-                    const admin = fresh
-                        ? { 1: 'Up', 2: 'Down', 3: 'Testing' }[port.admin] || '—'
-                        : '—';
-                    const operational =
-                        fresh
-                            ? port.oper_note ||
-                              (Number(port.oper) === 4 ? '—' : states[port.oper]) ||
-                              '—'
-                            : '—';
+                    const admin = {1:'Up', 2:'Down', 3:'Testing'}[display.admin] || 'Unknown';
+                    const operational = (fresh && !retained.includes('oper') ? port.oper_note : '') ||
+                        states[display.oper] || 'Unknown';
+                    function reportedText(value, field) {
+                        if (!retained.includes(field)) return value;
+                        const timestamp = display.reported_at?.[field];
+                        return value + ' (last reported' + (timestamp > 0 ? ' ' + new Date(timestamp * 1000).toLocaleString() : '') + ')';
+                    }
                     const availability = portAvailability(port, fresh),
                         list = element('dl');
                     for (const [label, value] of [
                         ['Interface Name', device.name + ' · ' + port.name + suffix],
-                        ['Admin Status', admin],
-                        ['Operational Status', operational],
+                        ['Admin Status', reportedText(admin, 'admin')],
+                        ['Operational Status', reportedText(operational, 'oper')],
+                        ...(display.conflict ? [['Device reading', 'Admin DOWN / Oper UP']] : []),
                         ['Availability', availability],
                         ['Alarm state', port.alarm_state || 'Unmonitored'],
-                        ['Status collected', fresh && device.ports.collected ? new Date(device.ports.collected * 1000).toLocaleString() : 'No current reading'],
+                        ['Status collected', retained.length ? 'Last reported; awaiting current reading' : fresh && device.ports.collected ? new Date(device.ports.collected * 1000).toLocaleString() : 'No current reading'],
                     ]) {
                         const dt = element('dt', label),
                             dd = element('dd', value);
                         if (label === 'Admin Status' || label === 'Operational Status')
                             dd.style.color = value.startsWith('Up')
                                 ? portLinkColors.up
-                                : ['Down', 'Lower layer down'].includes(value)
+                                : (value.startsWith('Down') || value.startsWith('Lower layer down'))
                                   ? portLinkColors.down
                                   : ['Testing', 'Dormant', 'Not present'].includes(value)
                                     ? '#946200'
@@ -1473,14 +1480,15 @@
             const legend = element('div');
             legend.className = 'ports-status-legend';
             legend.setAttribute('aria-label', 'Port status legend');
-            for (const [tone, label] of [['up','Admin up / Oper up'], ['amber','Admin up / Oper down'],
-                ['down','Admin down'], ['unknown','Unknown / conflicting']]) {
+            for (const [tone, label] of [['up','Oper up'], ['amber','Admin up / Oper down'],
+                ['down','Oper down / Admin down or unknown'], ['unknown','Oper status unknown']]) {
                 const item = element('span'), key = element('i');
                 key.setAttribute('aria-hidden','true');
                 key.style.background = portLinkColors[tone];
                 item.append(key, document.createTextNode(label));
                 legend.append(item);
             }
+            legend.append(element('span', 'Dashed outline: last reported'));
             root.append(legend);
         }
     }

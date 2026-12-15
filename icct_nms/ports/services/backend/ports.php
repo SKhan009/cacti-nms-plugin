@@ -513,10 +513,13 @@ function icct_backend_ports_keep_last_states(array $snapshot, array $previous): 
             $value = $port[$field] ?? null;
             if (is_int($value) && $value >= 1 && $value <= $max) {
                 $port['last_reported'][$field] = $value;
+                $port['last_reported_at'][$field] = (int) ($snapshot['status_time'] ?? $snapshot['time'] ?? 0);
             } elseif ($samePort) {
                 $last = $old['last_reported'][$field] ?? $old[$field] ?? null;
                 if (is_int($last) && $last >= 1 && $last <= $max) {
                     $port['last_reported'][$field] = $last;
+                    $port['last_reported_at'][$field] = (int) ($old['last_reported_at'][$field] ??
+                        (($old[$field] ?? null) === $last ? ($previous['status_time'] ?? $previous['time'] ?? 0) : 0));
                 }
             }
         }
@@ -708,7 +711,8 @@ function icct_backend_ports_view($host)
     foreach ($ports as &$port) {
         $port['interface_type'] = icct_nms_port_type_label($port);
         $port['status'] = icct_backend_ports_status($port, $fresh);
-        $port['link_tone'] = icct_nms_port_link_tone($port, $fresh);
+        $port['display_state'] = icct_nms_port_display_state($port, $fresh, $statusTime);
+        $port['link_tone'] = $port['display_state']['tone'];
     }
     unset($port);
     return [

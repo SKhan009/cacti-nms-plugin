@@ -48,19 +48,54 @@ function icct_nms_port_status_conflict(array $port): bool
     return empty($port['hardware']) && ($port['admin'] ?? null) === 2 && ($port['oper'] ?? null) === 1;
 }
 
-/** Shared device chassis and dashboard indicator semantics; never use alarm severity. */
+/** Port indicators represent the reported operational link, not alarm severity.
+ * Keep admin status independent, including devices reporting Oper UP / Admin DOWN.
+ */
 function icct_nms_port_link_tone(array $port, bool $fresh): string
 {
-    if (!empty($port['placeholder']) || !$fresh || icct_nms_port_status_conflict($port)) return 'unknown';
-    if (!empty($port['hardware'])) {
-        return match ($port['oper'] ?? null) {1 => 'up', 2 => 'down', default => 'unknown'};
-    }
+    if (!empty($port['placeholder']) || !$fresh) return 'unknown';
     $admin = $port['admin'] ?? null;
     $oper = $port['oper'] ?? null;
-    if ($admin === 2) return 'down';
-    if ($admin === 1 && $oper === 1) return 'up';
-    if ($admin === 1 && in_array($oper, [2, 7], true)) return 'amber';
+    if ($oper === 1) return 'up';
+    if (in_array($oper, [2, 7], true)) {
+        return empty($port['hardware']) && $admin === 1 ? 'amber' : 'down';
+    }
     return 'unknown';
+}
+
+/** Display last reported values during a failed/partial poll, explicitly marked.
+ * Raw admin/oper and freshness remain unchanged for alarm and rate evaluation.
+ */
+function icct_nms_port_display_state(array $port, bool $fresh, int $collected = 0): array
+{
+    $display = ['admin'=>null, 'oper'=>null, 'retained'=>[], 'reported_at'=>[]];
+    if (empty($port['placeholder'])) {
+        foreach (['admin'=>3, 'oper'=>7] as $field=>$max) {
+            $raw = $port[$field] ?? null;
+            $valid = is_int($raw) && $raw >= 1 && $raw <= $max;
+            if ($fresh && $valid) {
+                $display[$field] = $raw;
+                $display['reported_at'][$field] = $collected;
+            } else {
+                $last = $port['last_reported'][$field] ?? $raw;
+                if (is_int($last) && $last >= 1 && $last <= $max) {
+                    $display[$field] = $last;
+                    $display['retained'][] = $field;
+                    // A legacy retained value may not have an individual timestamp.
+                    $display['reported_at'][$field] = (int) ($port['last_reported_at'][$field] ?? ($valid && $last === $raw ? $collected : 0));
+                }
+            }
+        }
+    }
+    $effective = array_replace($port, ['admin'=>$display['admin'], 'oper'=>$display['oper']]);
+    $display['tone'] = icct_nms_port_link_tone($effective, true);
+    $display['conflict'] = icct_nms_port_status_conflict($effective);
+    $display['status'] = match ($display['tone']) {
+        'up' => 'Operational Up',
+        'amber', 'down' => 'Operational Down',
+        default => 'Unknown',
+    };
+    return $display;
 }
 
 /** A table cell represents its own IF-MIB field, never the combined state. */

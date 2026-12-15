@@ -128,27 +128,13 @@ $portBanks = $portHistoryActive ? [] : array_merge(
     array_chunk($usbPanel, 16),
 );
 $portTabs = ['interfaces' => 'Interface/Port', 'history' => 'Port alarm history'];
-$portAvailability = static function ($port) use ($portView) {
-    if (!empty($port['placeholder']) || empty($port['fresh'] ?? $portView['fresh'])) {
-        return 'Unknown';
-    }
-    if (!empty($port['hardware'])) {
-        return match ($port['status'] ?? '') {
-            'connected' => 'In use',
-            'disconnected', 'Not present' => 'Not in use',
-            'Enumerated' => 'Present',
-            default => 'Unknown',
-        };
-    }
-    return match (icct_backend_ports_status($port, true)) {
-        'In use', 'connected' => 'In use',
-        'Available (link down)', 'Disabled', 'disconnected', 'Not present', 'Dormant', 'Lower layer down' => 'Not in use',
-        default => 'Unknown',
-    };
-};
-$portTone = static fn ($port) => icct_nms_port_link_tone(
-    $port, (bool) ($port['fresh'] ?? $portView['fresh']),
+$portDisplay = static fn ($port) => $port['display_state'] ?? icct_nms_port_display_state(
+    $port, (bool) ($port['fresh'] ?? $portView['fresh']), (int) ($port['collected'] ?? $portView['collected']),
 );
+$portStatusText = static function ($display, $field) use ($states) {
+    return ($states[$display[$field] ?? 0] ?? 'UNKNOWN') .
+        (in_array($field, $display['retained'], true) ? ' (last reported)' : '');
+};
 $ifMibFields = [
     'ifIndex'=>'port_number', 'ifDescr'=>'description', 'ifSpeed (Gb/s)'=>'speed_bps', 'ifType'=>'type',
     'ifOperStatus'=>'oper', 'ifAdminStatus'=>'admin', 'Interface OID'=>'interface_oid'
@@ -202,12 +188,15 @@ $ifMibFields = [
                                         : (($port['description'] ?? '') !== '' ? $port['description'] : $port['name']);
                                 $shortLabel = !empty($port['hardware']) || !empty($port['usb_slot'])
                                     ? $port['panel_port'] : (string) $port['index'];
+                                $display = $portDisplay($port);
                                 $stateLabel = !empty($port['placeholder']) ? 'Not discovered'
-                                    : (!empty($port['hardware']) ? $port['status'] : (empty($portView['fresh']) ? 'UNKNOWN' : 'Admin ' . ($states[$port['admin'] ?? 0] ?? 'UNKNOWN') . ' / Oper ' . ($states[$port['oper'] ?? 0] ?? 'UNKNOWN')));
-                                $description = $label . ' · ' . $portAvailability($port) . ' · ' . $stateLabel . (icct_nms_port_status_conflict($port) && !empty($portView['fresh']) ? ' · Conflicting readings; awaiting next poll' : ''); ?>
+                                    : (!empty($port['hardware']) ? $port['status'] :
+                                        'Admin ' . $portStatusText($display, 'admin') . ' / Oper ' . $portStatusText($display, 'oper'));
+                                $description = $label . ' · ' . $display['status'] . ' · ' . $stateLabel .
+                                    ($display['conflict'] ? ' · Device reports Admin DOWN / Oper UP' : ''); ?>
                                 <button
                                     type="button"
-                                    class="device-port-jack <?= $portTone($port) ?>"
+                                    class="device-port-jack <?= icct_nms_h($display['tone']) ?>"<?= $display['retained'] ? ' style="outline: 2px dashed #8d8d8d; outline-offset: -2px"' : '' ?>
                                     data-port-index="<?= (int) $port['index'] ?>"
                                     <?= !empty($port['placeholder']) ? 'disabled' : '' ?>
 
@@ -230,10 +219,11 @@ $ifMibFields = [
     <?php endif; ?>
     <?php if ($portBanks): ?>
         <div class="device-port-legend">
-            <span><i class="port-key up"></i> Admin up / Oper up</span>
+            <span><i class="port-key up"></i> Oper up</span>
             <span><i class="port-key amber"></i> Admin up / Oper down</span>
-            <span><i class="port-key down"></i> Admin down</span>
-            <span><i class="port-key unknown"></i> Unknown / conflicting</span>
+            <span><i class="port-key down"></i> Oper down / Admin down or unknown</span>
+            <span><i class="port-key unknown"></i> Oper status unknown</span>
+            <span>Dashed outline: last reported</span>
         </div>
     <?php endif; ?>
     <?php if ($portHistoryActive): ?>
@@ -279,12 +269,12 @@ $ifMibFields = [
                 </thead>
                 <tbody id="device-port-rows">
                     <?php foreach ($portView['ports'] as $port):
-                        // The normalized snapshot already contains these directly collected IF-MIB fields.
-                        // Do not depend on the new optional raw-field map or substitute last_reported values.
+                        // Metadata comes from the normalized IF-MIB snapshot. Only status display
+                        // may retain a prior explicitly marked reading during a missed poll.
                         $snmp = str_starts_with($portView['source'] ?? '', 'SNMP')
                             && empty($port['hardware']) && empty($port['placeholder']);
                         $fresh = $snmp && !empty($portView['fresh']);
-                        $stateFresh = (bool) ($port['fresh'] ?? $portView['fresh']);
+                        $display = $portDisplay($port);
                         $descr = $snmp ? trim((string) ($port['description'] ?? '')) : '';
                         $index = (int) ($port['index'] ?? 0);
                         $speed = $fresh ? ($port['speed_bps'] ?? null) : null;
@@ -295,8 +285,8 @@ $ifMibFields = [
                             'description' => $descr !== '' ? $descr : null,
                             'speed_bps' => is_numeric($speed) ? (string) ((float) $speed / 1e9) : null,
                             'type' => $type !== null && (int) $type > 0 ? ($typeNames[(int) $type] ?? (string) $type) : null,
-                            'oper' => $stateFresh ? ($states[$port['oper'] ?? 0] ?? 'UNKNOWN') : 'UNKNOWN',
-                            'admin' => $stateFresh ? ($states[$port['admin'] ?? 0] ?? 'UNKNOWN') : 'UNKNOWN',
+                            'oper' => $portStatusText($display, 'oper'),
+                            'admin' => $portStatusText($display, 'admin'),
                             'interface_oid' => $descr !== '' && $index > 0 ? '1.3.6.1.2.1.2.2.1.2.' . $index : null,
                         ];
                         ?>
@@ -304,7 +294,8 @@ $ifMibFields = [
                             <?php foreach ($ifMibFields as $heading => $field):
                                 $value = $values[$field];
                                 ?>
-                                <td<?= in_array($field, ['admin','oper'], true) ? ' class="port-state ' . icct_nms_h(icct_nms_port_field_tone($stateFresh ? ($port[$field] ?? null) : null)) . '"' : '' ?>><?= icct_nms_h($value ?? 'Not reported') ?></td>
+                                <td<?= in_array($field, ['admin','oper'], true) ? ' class="port-state ' . icct_nms_h(icct_nms_port_field_tone($display[$field] ?? null)) . '"' : '' ?>
+                                    <?= in_array($field, $display['retained'], true) && !empty($display['reported_at'][$field]) ? 'title="' . icct_nms_h('Last reported ' . date('Y-m-d H:i:s', $display['reported_at'][$field])) . '"' : '' ?>><?= icct_nms_h($value ?? 'Not reported') ?></td>
                             <?php endforeach; ?>
                         </tr>
                     <?php

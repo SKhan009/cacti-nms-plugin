@@ -280,6 +280,7 @@ function icct_nms_map_data()
                         'oper',
                         'status',
                         'link_tone',
+                        'display_state',
                         'speed_bps',
                         'high_speed_mbps',
                         'oper_note',
