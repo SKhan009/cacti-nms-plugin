@@ -46,7 +46,7 @@
                     class="fault-alarm-sidebar"
                     aria-label="Measurements">
                     <section id="fault-graph-section">
-                        <h3>Graph Templates / Data Queries</h3>
+                        <h3>Graph Templates</h3>
                         <div id="fault-alarm-navigation"></div>
                     </section>
                     <section

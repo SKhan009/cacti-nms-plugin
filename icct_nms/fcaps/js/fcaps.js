@@ -26,15 +26,27 @@
         return ids.map(Number).includes(Number(item.template_id));
     }
     const matchesProtocol = item => item.protocol !== 'syslog' &&
-        (!protocolPicker.value || (protocolPicker.value === 'query' ? isQueryGraph(item) :
-          (item.protocol || 'other') === protocolPicker.value && (protocolPicker.value !== 'snmp' || !isQueryGraph(item))));
+        (protocolPicker.value === 'query' ? isQueryGraph(item) :
+            !isQueryGraph(item) && (!protocolPicker.value || (item.protocol || 'other') === protocolPicker.value));
+    // Every associated alarm belongs to exactly one graph/query category.
+    // Protocol-specific choices are subsets of standalone graphs only.
+    function countAlarmSource(totals, item) {
+        if (!item || item.protocol === 'syslog') return;
+        if (isQueryGraph(item)) {
+            totals['rrd:query']++;
+        } else {
+            totals.rrd++;
+            const group = 'rrd:' + (item.protocol || 'other');
+            if (Object.prototype.hasOwnProperty.call(totals, group)) totals[group]++;
+        }
+    }
     const rowMatchesProtocol = row => {
         const source = row.querySelector('[data-source]').value;
         if (source !== 'rrd' && !protocolPicker.value) return true;
         if (source !== 'rrd') return sourceProtocols[source] === protocolPicker.value;
         const item = catalogue.find(item => String(item.template_id) === row.querySelector('[data-template]').value &&
             String(item.metric_id) === row.querySelector('[data-metric]').value);
-        return item ? matchesProtocol(item) : !protocolPicker.value || protocolPicker.value === 'other';
+        return item ? matchesProtocol(item) : matchesProtocol({template_id:row.querySelector('[data-template]').value});
     };
     function alarmRoute(value) {
         if (value === 'netflow') return {source:'netflow', protocol:'netflow'};
@@ -55,10 +67,10 @@
         const value = sourcePicker.value;
         const allowed = associated();
         const selected = catalogue.filter(item => allowed.has(Number(item.template_id)) && item.protocol !== 'syslog');
-        const available = new Set(selected.filter(item => item.protocol !== 'snmp' || !isQueryGraph(item)).map(item => item.protocol));
+        const available = new Set(selected.filter(item => !isQueryGraph(item)).map(item => item.protocol));
         const traps = trapProtocolSelected();
         const choices = [];
-        if (selected.length) choices.push(new Option('All graph alarms','rrd'));
+        if (selected.some(item => !isQueryGraph(item))) choices.push(new Option('Graph alarms','rrd'));
         if (selected.some(isQueryGraph)) choices.push(new Option('Data Query alarms','rrd:query'));
         for (const [key,label] of Object.entries(protocolLabels)) {
             if (available.has(key)) choices.push(new Option(label, 'rrd:' + key));
@@ -458,10 +470,7 @@
                     if (allowed.has(Number(template))) {
                         const entry = catalogue.find(item =>
                             String(item.template_id) === template && String(item.metric_id) === metric);
-                        const group = 'rrd:' + (entry?.protocol || 'other');
-                        if (entry && entry.protocol !== 'syslog') totals.rrd++;
-                        if (entry && isQueryGraph(entry)) totals['rrd:query']++;
-                        if (Object.prototype.hasOwnProperty.call(totals, group) && !(entry && entry.protocol === 'snmp' && isQueryGraph(entry))) totals[group]++;
+                        countAlarmSource(totals, entry);
                         const graphKey = graphAlarmKey(template, metric);
                         if (graphKey) {
                             countGraphAlarm(graphCounts, graphKey, row.querySelector('[data-enabled]').checked);
@@ -478,15 +487,12 @@
             for (const preset of typeGraphPresets) {
                 const template = Number(preset.template_id);
                 if (!allowed.has(template) || configuredPresets.has(preset.preset_key)) continue;
-                totals.rrd++;
                 const entry = catalogue.find(item => Number(item.template_id) === template && Number(item.metric_id) === Number(preset.metric_id));
                 if (!entry || entry.protocol === 'syslog') continue;
                 // Count available configured presets as inactive until selected; never double count an installed row.
                 countGraphAlarm(graphCounts, graphAlarmKey(preset.template_id, preset.metric_id), false);
                 countGraphAlarm(templateCounts, String(template), false);
-                const group = 'rrd:' + entry.protocol;
-                if (isQueryGraph(entry)) totals['rrd:query']++;
-                if (Object.prototype.hasOwnProperty.call(totals, group) && !(entry.protocol === 'snmp' && isQueryGraph(entry))) totals[group]++;
+                countAlarmSource(totals, entry);
             }
             for (const [source, count] of Object.entries(totals)) sourceCount(source, count);
         }
@@ -564,6 +570,7 @@
             }
         }
         graphSection.hidden = selectedSource !== 'rrd';
+        graphSection.querySelector('h3').textContent = protocolPicker.value === 'query' ? 'Data Queries' : 'Graph Templates';
         navigation.replaceChildren();
         if (selectedSource === 'rrd') {
             const items = graphItems,
@@ -624,7 +631,7 @@
                     const title = document.createElement('summary');
                     const titleLabel = document.createElement('span');
                     titleLabel.className = 'fault-template-label';
-                    titleLabel.textContent = item.template_name.replace(/^Cisco Router - LNMS - /, '') + (isQueryGraph(item) ? ' (Data query)' : '');
+                    titleLabel.textContent = item.template_name.replace(/^Cisco Router - LNMS - /, '');
                     title.append(titleLabel);
                     if (sourcePicker && typeGraphView) {
                         const badge = document.createElement('span');
@@ -1829,7 +1836,7 @@
             catalogue.some(item => item.protocol === 'ntp' && associated().has(Number(item.template_id)));
     }
     refreshGraphChoices();
-    if (preferNtpGraphView()) {
+    if (preferNtpGraphView() && [...sourcePicker.options].some(option => option.value === 'rrd:ntp')) {
         protocolPicker.value = 'ntp';
         showFaultSource('rrd');
     } else {
