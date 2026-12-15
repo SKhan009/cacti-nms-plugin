@@ -216,12 +216,15 @@
         return graphAlarmKey(row?.querySelector('[data-template]').value, row?.querySelector('[data-metric]').value);
     }
     function countGraphAlarm(counts, key, enabled) {
-        if (enabled) counts.set(key, (counts.get(key) || 0) + 1);
+        const count = counts.get(key) || {total:0, enabled:0};
+        count.total++;
+        if (enabled) count.enabled++;
+        counts.set(key, count);
     }
-    function showGraphAlarmCount(badge, enabled = 0) {
-        badge.classList.toggle('has-rules', enabled > 0);
-        badge.textContent = String(enabled);
-        badge.title = `${enabled} enabled ${enabled === 1 ? 'alarm' : 'alarms'}`;
+    function showGraphAlarmCount(badge, count = {total:0, enabled:0}) {
+        badge.classList.toggle('has-rules', count.enabled > 0);
+        badge.textContent = String(count.total);
+        badge.title = `${count.total} configured ${count.total === 1 ? 'alarm' : 'alarms'}; ${count.enabled} enabled`;
         badge.setAttribute('aria-label', badge.title);
     }
     function alarmSwitch(name, checked) {
@@ -441,6 +444,7 @@
             );
         const metricCounts = new Map();
         const graphCounts = new Map();
+        const templateCounts = new Map();
         if (sourcePicker) {
             const totals = {rrd:0, snmp:0, 'rrd:query':0};
             for (const key of Object.keys(protocolLabels)) totals['rrd:' + key] = 0;
@@ -461,6 +465,7 @@
                         const graphKey = graphAlarmKey(template, metric);
                         if (graphKey) {
                             countGraphAlarm(graphCounts, graphKey, row.querySelector('[data-enabled]').checked);
+                            countGraphAlarm(templateCounts, String(template), row.querySelector('[data-enabled]').checked);
                         }
                     }
                 }
@@ -476,6 +481,9 @@
                 totals.rrd++;
                 const entry = catalogue.find(item => Number(item.template_id) === template && Number(item.metric_id) === Number(preset.metric_id));
                 if (!entry || entry.protocol === 'syslog') continue;
+                // Count available configured presets as inactive until selected; never double count an installed row.
+                countGraphAlarm(graphCounts, graphAlarmKey(preset.template_id, preset.metric_id), false);
+                countGraphAlarm(templateCounts, String(template), false);
                 const group = 'rrd:' + entry.protocol;
                 if (isQueryGraph(entry)) totals['rrd:query']++;
                 if (Object.prototype.hasOwnProperty.call(totals, group) && !(entry.protocol === 'snmp' && isQueryGraph(entry))) totals[group]++;
@@ -614,7 +622,16 @@
                             });
                     });
                     const title = document.createElement('summary');
-                    title.textContent = item.template_name.replace(/^Cisco Router - LNMS - /, '') + (isQueryGraph(item) ? ' (Data query)' : '');
+                    const titleLabel = document.createElement('span');
+                    titleLabel.className = 'fault-template-label';
+                    titleLabel.textContent = item.template_name.replace(/^Cisco Router - LNMS - /, '') + (isQueryGraph(item) ? ' (Data query)' : '');
+                    title.append(titleLabel);
+                    if (sourcePicker && typeGraphView) {
+                        const badge = document.createElement('span');
+                        badge.className = 'fault-oid-rule-count fault-graph-alarm-count';
+                        showGraphAlarmCount(badge, templateCounts.get(String(item.template_id)));
+                        title.append(badge);
+                    }
                     section.append(title);
                     group = document.createElement('div');
                     group.className = 'fault-data-sources';
@@ -632,7 +649,10 @@
                 if (sourcePicker) {
                     const badge = document.createElement('span');
                     badge.className = 'fault-oid-rule-count';
-                    if (typeGraphView) showGraphAlarmCount(badge, graphCounts.get(key));
+                    if (typeGraphView) {
+                        badge.classList.add('fault-graph-alarm-count');
+                        showGraphAlarmCount(badge, graphCounts.get(key));
+                    }
                     else showOidRuleCount(badge, metricCounts, key);
                     button.append(badge);
                 }

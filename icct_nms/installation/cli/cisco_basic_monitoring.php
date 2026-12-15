@@ -3,11 +3,11 @@
 if (PHP_SAPI !== 'cli') exit(1);
 $options = getopt('', ['host:', 'manifest:', 'apply']);
 $address = $options['host'] ?? '';
-$manifestFile = $options['manifest'] ?? '';
+$manifestFile = $options['manifest'] ?? (__DIR__ . '/cisco_basic_manifest.json');
 $apply = array_key_exists('apply', $options);
 try {
     if (!filter_var($address, FILTER_VALIDATE_IP) || !is_readable($manifestFile)) {
-        throw new RuntimeException('Usage: --host=IP --manifest=/path/Alarm_Presets.json [--apply]');
+        throw new RuntimeException('Usage: --host=IP [--manifest=/path/Alarm_Presets.json] [--apply]. Manifest must be readable.');
     }
     $root = dirname(__DIR__, 4);
     require $root . '/include/cli_check.php';
@@ -56,9 +56,10 @@ try {
             }
             if ($label === '') continue;
             $key = $candidate['preset_key'];
-            $rule = $existing[$key] ?? $presetLists[$graphId][$key] ?? null;
             $metricId = (int)db_fetch_cell_prepared('SELECT id FROM data_template_rrd WHERE hash=? AND local_data_id=0', [$metric['metric_hash']]);
-            if (!$rule || !$metricId || (int)$rule['template_id'] !== $graphId || (int)$rule['metric_id'] !== $metricId) throw new RuntimeException('Missing installed preset: '.$label);
+            if (!$metricId) throw new RuntimeException('Missing data source: '.$label);
+            $rule = $existing[$key] ?? $presetLists[$graphId][$key] ?? array_merge($candidate, ['template_id'=>$graphId, 'metric_id'=>$metricId]);
+            if ((int)$rule['template_id'] !== $graphId || (int)$rule['metric_id'] !== $metricId) throw new RuntimeException('Wrong preset binding: '.$label);
             $rule['name'] = $label;
             $rules[$key] = $rule;
         }
@@ -89,7 +90,7 @@ try {
     foreach ($queryLinks as $link) echo 'Detach query: '.$link['name'].PHP_EOL;
     foreach ($addQueries as $qid=>$name) echo 'Associate query: '.$name.PHP_EOL;
     echo 'Saved rules before: '.count($original).'; after: '.count($saved).PHP_EOL;
-    if (!$apply) { echo "Preview only. Back up the Cacti database and RRD directory, then rerun with --apply.\n"; exit(0); }
+    if (!$apply) { echo "Preview only. Rerun with --apply to permanently remove the listed graphs and unshared data sources.\n"; exit(0); }
     // Never delete shared template definitions. Cacti removes graphs and unshared data sources through its native API.
     foreach ($links as $link) api_device_gt_remove($id, (int)$link['graph_template_id']);
     foreach ($queryLinks as $link) api_device_dq_remove($id, (int)$link['id']);

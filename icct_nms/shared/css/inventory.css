@@ -10178,3 +10178,8 @@ body:has(#site-editor:not([hidden])) .presets-heading,
 #view-ports .device-port-table :is(th,td):nth-child(1) { min-width: 230px; }
 #view-ports .device-port-table :is(th,td):nth-child(2) { min-width: 120px; }
 #view-ports .device-port-table :is(th,td):nth-child(6) { min-width: 240px; font-variant-numeric: tabular-nums; }
+
+/* Count stays constant when an alarm is enabled; the active indicator changes colour. */
+[data-alarm-editor] .fault-template-group summary .fault-template-label { flex: 1; min-width: 0; }
+[data-alarm-editor] .fault-template-group summary .fault-graph-alarm-count { margin-inline-start: auto; flex: none; }
+[data-alarm-editor] .fault-alarm-sidebar .fault-graph-alarm-count.has-rules { background: #198038; color: #fff; }
