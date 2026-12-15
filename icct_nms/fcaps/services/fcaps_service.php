@@ -325,11 +325,11 @@ function icct_nms_fault_parameters($id)
 }
 // The device editor shows Core query alarms once Cacti has instantiated the graph.
 // Device Type presets continue to offer every graph option in the template.
-function icct_nms_cisco_graphs_only(int $id): bool
+function icct_nms_core_graphs_only(int $id): bool
 {
     require_once __DIR__.'/../../protocols/snmp/services/cisco_core.php';
     $hash = db_fetch_cell_prepared('SELECT t.hash FROM host h JOIN host_template t ON t.id=h.host_template_id WHERE h.id=?',[$id]);
-    return isset(icct_cisco_core_templates()[$hash]);
+    return $hash === icct_ups_hash('host') || isset(icct_cisco_core_templates()[$hash]);
 }
 
 /** Native query options are graph templates too; a rule remains awaiting data until a graph instance exists. */
@@ -1218,38 +1218,6 @@ function icct_nms_fault_snmp_read($host, $oid)
             SNMP_STRING_OUTPUT_ASCII,
         )),
     );
-}
-
-/** Describe a saved threshold without inventing a diagnosis or remediation. */
-function icct_nms_fault_description($rule)
-{
-    $parameter =
-        trim((string) ($rule['parameter'] ?? '')) ?:
-        trim((string) ($rule['name'] ?? '')) ?:
-        'the selected data source';
-    $condition = $rule['condition'] ?? 'outside';
-    $units = trim((string) ($rule['units'] ?? ''));
-    $suffix = $units !== '' ? ' ' . $units : '';
-    $conditionText = [
-        'above' => 'above',
-        'below' => 'below',
-        'at_or_above' => 'at or above',
-        'at_or_below' => 'at or below',
-        'equals' => 'equal to',
-        'not_equals' => 'not equal to',
-    ];
-    if ($condition === 'outside') {
-        $limit =
-            'outside ' . ($rule['minimum'] ?? '—') . ' to ' . ($rule['maximum'] ?? '—') . $suffix;
-    } else {
-        $limit =
-            ($conditionText[$condition] ?? $condition) .
-            ' ' .
-            ($rule[in_array($condition, ['below', 'at_or_below'], true) ? 'minimum' : 'maximum'] ??
-                '—') .
-            $suffix;
-    }
-    return substr('Alarm when ' . $parameter . ' is ' . $limit . '.', 0, 1000);
 }
 
 function icct_nms_udp_fault_parameters()

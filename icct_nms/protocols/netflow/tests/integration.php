@@ -30,7 +30,6 @@ try {
         'netflow_devices',
         'netflow_state',
         'netflow_buckets',
-        'netflow_metrics',
         'netflow_events',
         'netflow_flows',
         'netflow_files',

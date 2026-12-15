@@ -377,10 +377,58 @@
     padding: 3px 7px;
     font-size: 12px;
 }
-.dashboard-card .frequent-content {
-    max-height: 360px;
-    overflow: auto;
-    padding: 8px 12px 12px;
+/* This widget scrolls within the card, unlike full-page inventory tables. */
+.icct-inventory .dashboard-card[data-widget='frequent'] .frequent-content {
+    max-height: 320px !important;
+    overflow: auto !important;
+    padding: 0;
+    box-sizing: border-box;
+}
+.icct-inventory .dashboard-card[data-widget='frequent'].widget-expanded {
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    width: min(760px, 100vw - 24px);
+    overflow: hidden;
+}
+.icct-inventory .dashboard-card[data-widget='frequent'].widget-expanded .frequent-content {
+    flex: 0 1 auto;
+    max-height: calc(100dvh - 160px) !important;
+}
+.dashboard-card[data-widget='frequent'] h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+}
+.icct-inventory .dashboard-card .frequent-table {
+    table-layout: auto !important;
+    border-spacing: 0;
+}
+.icct-inventory .dashboard-card .frequent-table :is(th, td) {
+    padding: 7px 10px;
+    border: 0;
+    border-bottom: 1px solid #e5e5e5;
+    text-align: left;
+}
+.icct-inventory .dashboard-card .frequent-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #e0e0e0;
+    color: #161616;
+    font-size: 13px;
+    font-weight: 600;
+}
+.icct-inventory .dashboard-card .frequent-table :is(th, td):nth-child(n+2) {
+    width: 1% !important;
+    white-space: nowrap !important;
+    text-align: center;
+}
+.icct-inventory .dashboard-card .frequent-table .frequent-severity {
+    white-space: nowrap;
+    overflow-wrap: normal;
+}
+.icct-inventory .dashboard-card.widget-expanded .frequent-table :is(th, td):nth-child(n+2) {
+    width: 20% !important;
 }
 .problematic-content {
     padding: 0 12px 12px;

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/ups_core.php';
 /** Direct native references from the two Cisco SNMP Core exports. */
 function icct_cisco_core_templates(): array
 {
@@ -40,7 +41,7 @@ function icct_cisco_sensor_xml(string $name, int $table, array $fields): string
 }
 
 /** Run after native template association or successful Cacti re-indexing, including automation. */
-function icct_cisco_associated(array $data): void
+function icct_snmp_core_associated(array $data): void
 {
     global $config;
     static $active = [];
@@ -52,7 +53,10 @@ function icct_cisco_associated(array $data): void
     try {
         $host = db_fetch_row_prepared("SELECT t.hash,h.snmp_version FROM host h JOIN host_template t ON t.id=h.host_template_id
             WHERE h.id=? AND h.deleted='' AND h.disabled=''",[$id]);
-        $template = icct_cisco_core_templates()[$host['hash'] ?? ''] ?? null;
+        $ups = ($host['hash'] ?? '') === icct_ups_hash('host');
+        $template = $ups ? ['graph_templates'=>array_map(static fn($field)=>icct_ups_hash('graph:'.$field), array_keys(icct_ups_scalars()))]
+            : icct_cisco_core_templates()[$host['hash'] ?? ''] ?? null;
+        $hashFor = $ups ? 'icct_ups_hash' : 'icct_cisco_hash';
         if (!$template) return;
         require_once __DIR__.'/../../shared/services/backend/protocol_state.php';
         $snmp = (int)$host['snmp_version'] > 0 && icct_backend_protocol_enabled($id,'snmp');
@@ -60,8 +64,8 @@ function icct_cisco_associated(array $data): void
         if ($qid) {
             if (!$snmp) return;
             $hash = db_fetch_cell_prepared('SELECT hash FROM snmp_query WHERE id=?',[$qid]);
-            foreach (icct_cisco_sensors() as $name=>[$table,$fields]) {
-                if ($hash !== icct_cisco_hash('query:'.$name)) continue;
+            foreach (($ups ? icct_ups_lines() : icct_cisco_sensors()) as $name=>[$table,$fields]) {
+                if ($hash !== $hashFor('query:'.$name)) continue;
                 $rows = db_fetch_assoc_prepared("SELECT DISTINCT c.snmp_index,c.field_name,g.id,g.graph_template_id,t.hash
                     FROM host_snmp_cache c JOIN host_snmp_query h ON h.host_id=c.host_id AND h.snmp_query_id=c.snmp_query_id
                     JOIN snmp_query_graph g ON g.snmp_query_id=c.snmp_query_id
@@ -70,7 +74,7 @@ function icct_cisco_associated(array $data): void
                     WHERE c.host_id=? AND c.snmp_query_id=? AND c.present=1 AND c.field_value<>''",[$id,$qid]);
                 foreach ($rows as $row) {
                     $field = $row['field_name'];
-                    if (!isset($fields[$field]) || $row['hash'] !== icct_cisco_hash('graph:'.$field) ||
+                    if (!isset($fields[$field]) || $row['hash'] !== $hashFor('graph:'.$field) ||
                         !ctype_digit((string)$row['snmp_index'])) continue;
                     $jobs[] = [(int)$row['graph_template_id'],['snmp_query_id'=>$qid,'snmp_query_graph_id'=>(int)$row['id'],
                         'snmp_index_on'=>'oidIndex','snmp_index'=>(string)$row['snmp_index']]];
@@ -78,7 +82,7 @@ function icct_cisco_associated(array $data): void
             }
         } else {
             $hash = db_fetch_cell_prepared('SELECT hash FROM graph_templates WHERE id=?',[$gid]);
-            if (in_array($hash,$template['graph_templates'],true) && ($snmp || $hash === $template['graph_templates'][0])) {
+            if (in_array($hash,$template['graph_templates'],true) && ($snmp || (!$ups && $hash === $template['graph_templates'][0]))) {
                 $jobs[] = [$gid,null];
             }
         }
@@ -98,7 +102,7 @@ function icct_cisco_associated(array $data): void
             }
         }
     } catch (Throwable $e) {
-        cacti_log('ICCT Cisco template on device '.$id.': '.$e->getMessage(),false,'ICCT NMS');
+        cacti_log('ICCT SNMP Core template on device '.$id.': '.$e->getMessage(),false,'ICCT NMS');
     } finally {
         if (isset($active[$id])) {
             unset($active[$id]);

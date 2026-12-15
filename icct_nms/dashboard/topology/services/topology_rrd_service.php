@@ -96,13 +96,22 @@ function icct_nms_graph_bandwidth(array $link, string $end, array $reading): arr
          JOIN graph_templates_item g ON g.local_graph_id=gl.id
          JOIN data_template_rrd r ON r.id=g.task_item_id
          JOIN data_local d ON d.id=r.local_data_id AND d.host_id=gl.host_id
-         LEFT JOIN host_snmp_cache c ON c.host_id=d.host_id AND c.snmp_query_id=d.snmp_query_id
+         JOIN host_snmp_query h ON h.host_id=d.host_id AND h.snmp_query_id=d.snmp_query_id
+         JOIN data_template_data t ON t.local_data_id=d.id AND t.active='on'
+         JOIN host_snmp_cache c ON c.host_id=d.host_id AND c.present=1 AND c.snmp_query_id=d.snmp_query_id
               AND c.snmp_index=d.snmp_index AND c.field_name IN ('ifName','ifDescr','ifSpeed','ifHighSpeed')
-         WHERE gl.host_id=? AND gl.id IN ($ids) AND d.snmp_query_id>0
+         WHERE gl.host_id=? AND gl.id IN ($ids) AND d.snmp_query_id=gl.snmp_query_id AND d.snmp_index=gl.snmp_index AND d.snmp_query_id>0
               AND r.data_source_name IN ('traffic_in','traffic_out') AND r.data_source_type_id IN (2,3)
          GROUP BY d.id,d.snmp_index HAVING COUNT(DISTINCT r.data_source_name)=2
          ORDER BY d.id DESC", [$host]);
     $sources = icct_nms_traffic_candidates($rows, $index, $port);
+    if ($sources) {
+        // A missing graph sample must not silently switch the tooltip to discovery counters.
+        $reading['in_bps'] = $reading['out_bps'] = null;
+        $reading['measurement_state'] = 'waiting_for_graph';
+        $reading['bandwidth_source'] = 'Cacti graph RRD';
+        unset($reading['sample_started'], $reading['sample_ended'], $reading['sample_seconds']);
+    }
     $now = time();
     $best = null;
     foreach ($sources as $row) {
@@ -113,7 +122,6 @@ function icct_nms_graph_bandwidth(array $link, string $end, array $reading): arr
             $fetch = icct_nms_rrd_fetch($id, $now - 4 * $interval, $now, $interval);
             $sample = icct_nms_traffic_sample($fetch, $now, $interval);
             if (!$sample || $now - $sample['sample_ended'] >= $interval) {
-                if (($reading['measurement_state'] ?? '') === 'valid') continue;
                 $sample = icct_nms_previous_traffic_sample($fetch, $now, $interval);
             }
         } catch (Throwable $failure) {

@@ -304,7 +304,7 @@ function icct_nms_topology_data($mapData)
     }
     $cache = [];
     foreach ($links as &$edge) {
-        $edge['status'] = icct_nms_link_health(icct_nms_link_endpoints($edge, $cache, $discoveryHosts));
+        $edge['status'] = icct_nms_link_health(icct_nms_link_endpoints($edge, $cache, $discoveryHosts, $allowed));
     }
     unset($edge);
     $layout = icct_nms_topology_layout();

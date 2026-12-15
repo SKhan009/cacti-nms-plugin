@@ -264,11 +264,7 @@ Run these commands on the RHEL collector where Cacti is already working at `/usr
      icct-nms-guacd.service
    ```
 
-   Configured services should be `active`. Fresh installations may still require Trap sender authorization/listener settings and SSH origin/native-runtime setup. See the Trap configuration instructions below. If the MIB simulator is configured, check it separately:
-
-   ```sh
-   sudo systemctl status icct-nms-mib-simulator.service --no-pager
-   ```
+   Configured services should be `active`. Fresh installations may still require Trap sender authorization/listener settings and SSH origin/native-runtime setup. See the Trap configuration instructions below.
 
 8. Inspect recent runner logs and confirm results in the UI:
 

@@ -78,8 +78,9 @@ class BundleSafety(unittest.TestCase):
               patch.object(setup, 'preflight', return_value='/usr/bin/php'),
               patch.object(setup, 'run', side_effect=command)):
             setup.main()
-        self.assertEqual(commands[-4][-1], '--install')
-        self.assertEqual(commands[-3][-1], '--enable')
+        self.assertEqual(commands[-5][-1], '--install')
+        self.assertEqual(commands[-4][-1], '--enable')
+        self.assertTrue(commands[-3][1].endswith('/installation/cli/ups_core.php'))
         self.assertTrue(commands[-2][1].endswith('/installation/cli/cisco_core.php'))
         self.assertTrue(commands[-1][-1].endswith('/installation/cli/check_protocol_templates.php'))
 

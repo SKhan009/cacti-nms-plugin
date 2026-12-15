@@ -237,13 +237,6 @@ The fixed policy permits only tracking, source-statistics and peer-data reads as
 
 Jitter is chrony's selected-source residual offset standard deviation (`sourcestats`, in milliseconds), with its sample count and span stored alongside it. Peer delay is the measured round-trip delay to that same selected NTP peer (`ntpdata`), distinct from root delay to the ultimate reference. Tracking brackets both reads; a source/reference update invalidates the collection. All measurements and errors are stored per inventory device. Older history retains missing jitter/delay as unknown and is never backfilled with zero or RMS offset.
 
-## MIB Simulator on offline RHEL
-
-The MIB Simulator is an optional service for generating test SNMP readings.
-If **MIB Repository → Simulator** reports that setup is missing, run the
-[simulator installer](../protocols/snmp/mibs/simulator/README.md) on that
-Cacti collector with the actual PHP service account.
-
 ## Feature installation through Cacti
 
 The Offline Packages catalog groups dependencies into Cacti framework requirements,
@@ -449,3 +442,13 @@ also remains eligible. Removal previews check active use and RPM dependencies;
 Cacti runtime dependencies remain protected. After removal, use Install on the
 same selection to restore it from the local media. Completion and failure appear
 in the operation dialog and page notification.
+
+## UPS - SNMP Core
+
+The main poller installs this device template during plugin installation and upgrade. The offline installer also runs the same setup on existing installations. Cacti needs its standard SNMP Generic OID graph and data templates, indexed SNMP input, a default data source profile and write access to `resource/snmp_queries/icct_nms` during setup. The installer resolves local IDs on each server and preserves previously edited alarm presets.
+
+Choose **UPS - SNMP Core** and configure SNMP on the device. The template uses [RFC 1628 UPS-MIB](https://www.rfc-editor.org/rfc/rfc1628.html). Thirteen scalar graphs cover battery readings, input faults, output source and frequency, bypass frequency, active alarm count and self-test status. The input, output and bypass queries discover line numbers from voltage OIDs and provide eleven additional graph types. Missing line voltage support prevents discovery of that table. Available readings depend on the agent. An unsupported scalar can produce an empty graph.
+
+In **Alarms**, review the 33 disabled example presets as the associated graphs appear. Adjust limits to the UPS rating before enabling them. Graphs and thresholds use native RRD units, including tenths of a volt for battery voltage, tenths of an amp for current and tenths of a hertz for frequency. The input fault counter is a rate. The active alarm count does not identify individual traps.
+
+From the plugin directory run `php installation/cli/ups_core.php` to restore missing defaults and `php installation/cli/check_protocol_templates.php` to check the installation. No UPS device is created by the installer.

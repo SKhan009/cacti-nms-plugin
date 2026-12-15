@@ -40,16 +40,22 @@ function icct_cisco_alarm_options(string $field): array
 
 function icct_cisco_alarm_rules(array $metrics): array
 {
+    return icct_core_alarm_rules($metrics, 'cisco');
+}
+
+function icct_core_alarm_rules(array $metrics, string $family): array
+{
     $rules = [];
     foreach ($metrics as $metric) {
         $field = $metric['data_source_name'];
         $units = $metric['units'];
         $label = $metric['name'];
-        foreach (icct_cisco_alarm_options($field) as [$event,$condition,$min,$max,$severity]) {
+        $options = $metric['options'] ?? icct_cisco_alarm_options($field);
+        foreach ($options as [$event,$condition,$min,$max,$severity]) {
             $state = in_array($condition,['equals','not_equals'],true);
             $limit = $state ? '' : ' ('.($min ?? $max).($condition==='outside'?'–'.$max:'').' '.$units.')';
             $rules[] = [
-                'preset_key'=>hash('sha256','icct_nms:cisco:alarm:v1:'.$metric['hash'].':'.$field.':'.$condition.':'.($max ?? $min)),
+                'preset_key'=>hash('sha256','icct_nms:'.$family.':alarm:v1:'.$metric['hash'].':'.$field.':'.$condition.':'.($max ?? $min)),
                 'source'=>'rrd','template_id'=>(int)$metric['graph_id'],'metric_id'=>(int)$metric['metric_id'],
                 'parameter'=>$field,'name'=>$label.' — '.$event.$limit,'units'=>$units,'oid'=>'','scale'=>1,
                 'condition'=>$condition,'minimum'=>$min,'maximum'=>$max,'severity'=>$severity,

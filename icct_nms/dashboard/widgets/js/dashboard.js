@@ -592,7 +592,7 @@
             preferences.dashboards[preferences.selected].widgets = widgets().filter(
                 (w) => w !== button.dataset.removeWidget,
             );
-            if (button.dataset.removeWidget === 'recent') collapseRecent();
+            if (alarmWidgets.has(button.dataset.removeWidget)) setAlarmExpanded(button.dataset.removeWidget, false);
             if (button.dataset.removeWidget === 'ports') collapsePorts();
             if (button.dataset.removeWidget === 'problematic') collapseProblematic();
             layout();
@@ -1315,23 +1315,24 @@
         if (!rows.length)
             root.append(element('p', 'No recent flows from enabled exporters in this view.'));
     }
-    const recentCard = document.querySelector('[data-widget=recent]'),
-        expandRecent = document.querySelector('#recentExpand');
-    function collapseRecent() {
-        recentCard.classList.remove('widget-expanded');
-        expandRecent.setAttribute('aria-pressed', 'false');
-        expandRecent.setAttribute('aria-label', 'Expand Recent Alarms');
+    const alarmWidgets = new Map([['recent', 'Recent Alarms'], ['frequent', 'Frequent Alarms']]);
+    function setAlarmExpanded(key, expanded) {
+        const button = document.getElementById(key + 'Expand');
+        const action = expanded ? 'Collapse' : 'Expand';
+        button.closest('.dashboard-card').classList.toggle('widget-expanded', expanded);
+        button.setAttribute('aria-pressed', String(expanded));
+        button.setAttribute('aria-label', action + ' ' + alarmWidgets.get(key));
+        button.title = action;
     }
-    expandRecent.addEventListener('click', () => {
-        const expanded = recentCard.classList.toggle('widget-expanded');
-        expandRecent.setAttribute('aria-pressed', String(expanded));
-        expandRecent.setAttribute(
-            'aria-label',
-            expanded ? 'Collapse Recent Alarms' : 'Expand Recent Alarms',
-        );
-    });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') collapseRecent();
+    for (const key of alarmWidgets.keys()) {
+        const button = document.getElementById(key + 'Expand');
+        button.addEventListener('click', () => {
+            setAlarmExpanded(key, button.getAttribute('aria-pressed') !== 'true');
+        });
+    }
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        for (const key of alarmWidgets.keys()) setAlarmExpanded(key, false);
     });
     const portTip = document.querySelector('#dashboardPortTooltip');
     let tipTimer = null;
@@ -1377,7 +1378,8 @@
             name.href = 'inventory/controllers/device.php?id=' + device.id + '&view=1#view-ports';
             dots.className = 'port-dots';
             for (const port of device.ports.items) {
-                const fresh = device.ports.fresh,
+                const fresh = port.fresh ?? device.ports.fresh,
+                    collected = port.collected ?? device.ports.collected,
                     dot = element('button');
                 dot.type = 'button';
                 dot.className = 'port-dot';
@@ -1425,25 +1427,18 @@
                     }
                     const availability = portAvailability(port, fresh),
                         list = element('dl');
-                    for (const [label, value] of [
+                    for (const [label, value, field] of [
                         ['Interface Name', device.name + ' · ' + port.name + suffix],
-                        ['Admin Status', reportedText(admin, 'admin')],
-                        ['Operational Status', reportedText(operational, 'oper')],
+                        ['Admin Status', reportedText(admin, 'admin'), 'admin'],
+                        ['Operational Status', reportedText(operational, 'oper'), 'oper'],
                         ...(display.conflict ? [['Device reading', 'Admin DOWN / Oper UP']] : []),
                         ['Availability', availability],
                         ['Alarm state', port.alarm_state || 'Unmonitored'],
-                        ['Status collected', retained.length ? 'Last reported; awaiting current reading' : fresh && device.ports.collected ? new Date(device.ports.collected * 1000).toLocaleString() : 'No current reading'],
+                        ['Status collected', retained.length ? 'Last reported; awaiting current reading' : fresh && collected ? new Date(collected * 1000).toLocaleString() : 'No current reading'],
                     ]) {
                         const dt = element('dt', label),
                             dd = element('dd', value);
-                        if (label === 'Admin Status' || label === 'Operational Status')
-                            dd.style.color = value.startsWith('Up')
-                                ? portLinkColors.up
-                                : (value.startsWith('Down') || value.startsWith('Lower layer down'))
-                                  ? portLinkColors.down
-                                  : ['Testing', 'Dormant', 'Not present'].includes(value)
-                                    ? '#946200'
-                                    : '#6f6f6f';
+                        if (field) dd.className = 'port-state ' + (display.field_tones?.[field] || 'unknown');
                         if (label === 'Availability' && availability === 'Unoccupied (link down)')
                             dd.style.color = '#946200';
                         list.append(dt, dd);

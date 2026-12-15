@@ -125,12 +125,6 @@ function icct_nms_ntp_graph_readings(int $id, string $range): array
     return $readings;
 }
 
-function icct_nms_ntp_graph_page_url(int $graphId): string
-{
-    global $config;
-    return $config['url_path'] . 'graph.php?' . http_build_query(['action' => 'view', 'local_graph_id' => $graphId]);
-}
-
 function icct_nms_ntp_graph_points(array $points, int $start, int $end): array
 {
     $points = array_filter($points, static fn ($time) => $time >= $start && $time <= $end, ARRAY_FILTER_USE_KEY);

@@ -103,9 +103,9 @@ try {
         }
         $cache = [];
         require_once __DIR__ . '/../topology/services/topology_protocols.php';
-        $readings = icct_nms_link_endpoints($selected, $cache, array_column(icct_backend_nd_hosts(), null, 'id'));
-        // A next hop only identifies the local egress port. Never infer a remote port.
         $devices = array_column($fresh['devices'], null, 'id');
+        $readings = icct_nms_link_endpoints($selected, $cache, array_column(icct_backend_nd_hosts(), null, 'id'), $devices);
+        // A next hop only identifies the local egress port. Never infer a remote port.
         foreach (['source','target'] as $i => $end) {
             $reading = $selected['protocol'] === 'routes' && $end === 'target'
                 ? ['device_only' => true, 'port' => 'Not specified']

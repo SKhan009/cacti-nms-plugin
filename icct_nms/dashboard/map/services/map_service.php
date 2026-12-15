@@ -266,7 +266,7 @@ function icct_nms_map_data()
             'alarm' => null,
             'response_ms' => null,
         ];
-        $portView = icct_backend_ports_view($native ?: $row);
+        $portView = icct_nms_query_ports_view($native ?: $row);
         $device['ports'] = [
             'fresh' => $portView['fresh'],
             'collected' => $portView['collected'],
@@ -280,7 +280,7 @@ function icct_nms_map_data()
                         'oper',
                         'status',
                         'link_tone',
-                        'display_state',
+                        'display_state', 'fresh', 'collected', 'source',
                         'speed_bps',
                         'high_speed_mbps',
                         'oper_note',

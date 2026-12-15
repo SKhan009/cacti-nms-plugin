@@ -42,11 +42,6 @@ function icct_users_validate_fields(array $fields, array $input): array
 {
     return icct_groups_validate_fields($fields, $input);
 }
-function icct_users_name_limit(): int
-{
-    return 255;
-}
-
 function icct_users_protected(int $id, string $action): bool
 {
     if (

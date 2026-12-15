@@ -120,11 +120,11 @@
                     <span data-graph-name></span>
                 </span>
                 <span class="graph-badges">
-                    <span class="graph-badge" data-graph-draft-badge>Pending save</span>
+                    <span class="graph-badge" data-graph-draft-badge>Selected</span>
                 </span>
                 <form data-graph-draft-action>
                     <button type="button" class="icon-button" data-cancel-graph-draft
-                        aria-label="Remove unsaved graph" data-tooltip="Remove this graph from the draft">
+                        aria-label="Remove unsaved graph" data-tooltip="Remove this selection">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M5 6h14M9 6V3h6v3M7 6l1 15h8l1-15M10 10v7M14 10v7" />
                         </svg>
@@ -132,7 +132,7 @@
                 </form>
             </summary>
             <div class="graph-association-content">
-                <p data-graph-draft-message>Save the device to create the graph and view its data source configuration.</p>
+                <p data-graph-draft-message>This graph will be added when you create the device.</p>
             </div>
         </details>
     </template>

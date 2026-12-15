@@ -84,15 +84,6 @@ function icct_backend_diag_interface_choices($collector)
     return array_intersect_key(icct_backend_diag_arp_types(), array_flip(array_values(icct_backend_diag_arp_inventory($collector))));
 }
 
-function icct_backend_diag_arp_selected($value, $inventory)
-{
-    if (str_starts_with($value, '@arp:')) {
-        $mask = (int) substr($value, 5);
-        return array_keys(array_filter(icct_backend_diag_arp_types(), static fn($label, $bit) => ($mask & $bit) !== 0, ARRAY_FILTER_USE_BOTH));
-    }
-    return isset($inventory[$value]) ? [$inventory[$value]] : [];
-}
-
 function icct_backend_diag_arp_resolve($value, array $inventory)
 {
     if ($value === '' || $value === '@arp:0') return array_keys($inventory);

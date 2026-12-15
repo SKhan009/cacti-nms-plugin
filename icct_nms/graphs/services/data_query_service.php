@@ -288,7 +288,7 @@ function icct_nms_generate_query_graphs(int $id, array $host, array $input, ?arr
     if ($failed) {
         $message .= ' Check Cacti graph/data source configuration and log; retry missing graphs.';
     }
-    return $message . ' ' . $presetCount . ' new draft alarm presets; existing presets preserved. Alarms use fresh Cacti readings after collection.';
+    return $message . ' ' . $presetCount . ' new disabled alarm presets; existing presets preserved. Alarms use fresh Cacti readings after collection.';
 }
 
 /** Step 4 Add Graph: use the existing query associations only as an internal index source. */
@@ -337,5 +337,5 @@ function icct_nms_add_indexed_graph_template(int $id, array $host, array $option
         }
     }
     if (!$created && !$existing) throw new RuntimeException('No graph could be created. Check the native Cacti data source and poller configuration.');
-    return "$created graphs created, $existing already existed, $failed not completed. $presetCount new draft alarm presets.";
+    return "$created graphs created, $existing already existed, $failed not completed. $presetCount new disabled alarm presets.";
 }

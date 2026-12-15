@@ -135,7 +135,7 @@ function icct_nms_link_health(array $readings): string
     return $states === ['Up', 'Up'] ? 'Up' : 'Unknown';
 }
 
-function icct_nms_link_endpoints(array $link, array &$cache, array $hosts): array
+function icct_nms_link_endpoints(array $link, array &$cache, array $hosts, array $devices = []): array
 {
     $readings = [];
     foreach (['source', 'target'] as $end) {
@@ -146,8 +146,24 @@ function icct_nms_link_endpoints(array $link, array &$cache, array $hosts): arra
         if (!$manual && ($port !== '' || $index)) {
             $cache[$id] ??= icct_nms_link_snapshot($id, $hosts);
         }
-        $readings[] = icct_nms_link_reading($id, $port, $index,
+        $reading = icct_nms_link_reading($id, $port, $index,
             $link[$end . '_identity'] ?? '', $manual, $cache[$id] ?? null);
+        if (!$manual && (empty($link[$end . '_identity']) || $reading['available'])) {
+            $items = array_column($devices[$id]['ports']['items'] ?? [], null, 'index');
+            $match = icct_nms_link_port($items, $reading['port'], $reading['ifindex'] ?? $index);
+            if (str_starts_with($match['source'] ?? '', 'Cacti graph RRD') &&
+                ($reading['available'] ? $reading['port'] === $match['name']
+                    : in_array($port, ['', 'ifIndex ' . $index, $match['name']], true))) {
+                $reading['status'] = match (true) {
+                    empty($match['fresh']), !empty($match['display_state']['conflict']) => 'Unknown',
+                    $match['admin'] === 2 => 'Disabled',
+                    $match['oper'] === 1 => 'Up',
+                    in_array($match['oper'], [2,7], true) => 'Down',
+                    default => 'Unknown',
+                };
+            }
+        }
+        $readings[] = $reading;
     }
     return $readings;
 }

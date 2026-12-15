@@ -273,13 +273,13 @@
                             </button>
                         <?php endif;
                 if (
-                    $key === 'recent'
+                    $key === 'recent' || $key === 'frequent'
                 ): ?>
                             <button
                                 type="button"
                                 class="widget-icon"
-                                id="recentExpand"
-                                aria-label="Expand Recent Alarms"
+                                id="<?= $key ?>Expand"
+                                aria-label="Expand <?= $key === 'recent' ? 'Recent' : 'Frequent' ?> Alarms"
                                 aria-pressed="false"
                                 title="Expand">
                                 <svg
@@ -387,11 +387,11 @@
                             <table
                                 class="frequent-table"
                                 aria-label="Top ten alarms by active count">
-                                <thead class="sr-only">
+                                <thead>
                                     <tr>
-                                        <th>Alarm</th>
-                                        <th>Severity</th>
-                                        <th>Count</th>
+                                        <th scope="col">Alarm</th>
+                                        <th scope="col">Severity</th>
+                                        <th scope="col">Count</th>
                                     </tr>
                                 </thead>
                                 <tbody id="frequentAlarms"></tbody>

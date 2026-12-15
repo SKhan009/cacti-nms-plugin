@@ -450,18 +450,6 @@ Topology Configuration is available from both plugin and Cacti menus. Device Con
 
 ### MIB Repository
 
-#### MIB Simulator setup on offline RHEL
-
-From the installed `icct_nms` plugin directory on the Cacti collector, run:
-
-```sh
-sudo bash protocols/snmp/mibs/simulator/install_rhel.sh apache
-```
-
-Replace `apache` with the account serving Cacti's PHP requests if it differs. The installer uses the bundled files and requires Python 3 and systemd. When SELinux is enabled, install `policycoreutils-python-utils` from matching offline RHEL media if needed.
-
-Reload **MIB Repository → Simulator**, load a `.mib` file, select the OIDs, and click **Start**. The simulator serves synthetic SNMP v2c readings at `127.0.0.1:1161`. See the [simulator guide](protocols/snmp/mibs/simulator/README.md) for setup and troubleshooting.
-
 #### MIB files and Cacti templates
 
 New uploads are compared with active repository content using SHA-256, declared module identity and parsed OID definitions. Identical file content is blocked even under another filename. Existing module names or filenames also block the upload, including changed content; acknowledgment cannot create a second active entry. Overlapping OIDs across otherwise distinct modules show a warning and require acknowledgment before Save/Proceed. Undo cannot restore an entry if its module, content or filename is already active. The comparison is repeated under the save lock; newly introduced duplicates are rejected and changed comparisons require fresh acknowledgment. Saved bytes are parsed with the current parser for comparison, without modifying existing uploads or templates. Unresolved OID comparisons are labelled unavailable.

@@ -106,7 +106,7 @@
         </form>
         <?php require __DIR__ . '/passive_faults.php'; ?>
         <?php $faultCatalogue = icct_nms_fault_catalogue();
-        $createdQueriesOnly = $id && !isset($typeAlarms) && icct_nms_cisco_graphs_only((int)$id);
+        $createdQueriesOnly = $id && !isset($typeAlarms) && icct_nms_core_graphs_only((int)$id);
         $faultRules = $typeAlarms['fault_rules'] ?? icct_nms_fault_rules($id);
         $faultObservations = $id ? icct_nms_fault_observations($old) : []; ?>
         <script

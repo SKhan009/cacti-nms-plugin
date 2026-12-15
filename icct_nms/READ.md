@@ -173,13 +173,6 @@ sudo systemctl enable --now icct-nms-discovery.service icct-nms-location.service
 sudo systemctl status icct-nms-discovery.service icct-nms-location.service icct-nms-diagnostics.service --no-pager
 ```
 
-**MIB simulator on a test collector.**
-
-```bash
-sudo bash "$PLUGIN/protocols/snmp/mibs/simulator/install_rhel.sh" "$WEB_USER"
-sudo journalctl -u icct-nms-mib-simulator.service -n 30 --no-pager
-```
-
 ## Package preparation and connected installations
 
 Build the base RPM bundle on a connected build host matching the offline target’s release and architecture. On a connected collector, the explicit online setup command uses configured repositories. The native install command takes a previously verified native bundle.

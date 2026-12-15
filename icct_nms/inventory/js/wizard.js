@@ -252,13 +252,13 @@
         fallback.innerHTML = `<details class="graph-association" data-graph-template-id="" data-graph-draft>
             <summary>
                 <span class="graph-association-name"><span class="graph-association-number"></span><span data-graph-name></span></span>
-                <span class="graph-badges"><span class="graph-badge" data-graph-draft-badge>Pending save</span></span>
+                <span class="graph-badges"><span class="graph-badge" data-graph-draft-badge>Selected</span></span>
                 <form data-graph-draft-action><button type="button" class="icon-button" data-cancel-graph-draft
-                    aria-label="Remove unsaved graph" data-tooltip="Remove this graph from the draft">
+                    aria-label="Remove unsaved graph" data-tooltip="Remove this selection">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M9 6V3h6v3M7 6l1 15h8l1-15M10 10v7M14 10v7" /></svg>
                 </button></form>
             </summary>
-            <div class="graph-association-content"><p data-graph-draft-message>Save the device to create the graph and view its data source configuration.</p></div>
+            <div class="graph-association-content"><p data-graph-draft-message>This graph will be added when you create the device.</p></div>
         </details>`;
         return fallback.content.firstElementChild;
     }
@@ -364,7 +364,8 @@
             ? 'No graphs match your search.'
             : 'No associated graph templates.';
     }
-    function stageGraphAddition(form) {
+    async function addGraph(form) {
+        if (busy) return;
         const select = form.elements.namedItem('graph_template_id');
         const selected = select?.selectedOptions[0];
         if (!selected || !select.value || select.disabled) return;
@@ -372,9 +373,43 @@
         const itemId = select.value;
         const key = 'graph:' + itemId;
         const wasRemoved = graphRow(itemId)?.hasAttribute('data-graph-removed');
-        // Render before storing the action; failed rendering cannot leave an invisible draft.
-        showGraphDraft(itemId, selected.textContent);
-        if (!wasRemoved) staged.set(key, data);
+        if (!id || basic.dataset.staticPreview || wasRemoved) {
+            showGraphDraft(itemId, selected.textContent);
+            if (!wasRemoved) staged.set(key, data);
+        } else {
+            busy = true;
+            wizard.inert = true;
+            try {
+                const result = await post(data);
+                const notice = {title: 'Graph template', text: result.message};
+                if (!dirty()) {
+                    icctQueueToast(notice);
+                    leaving = true;
+                    location.reload();
+                    return;
+                }
+                // Refresh only this association so other wizard edits survive.
+                try {
+                    const response = await fetch('inventory/controllers/device.php?id=' + id, {cache: 'no-store'});
+                    if (!response.ok) throw new Error();
+                    const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+                    const row = doc.querySelector('#graph-accordion-list [data-graph-template-id="' + itemId + '"]');
+                    const choices = doc.querySelector('#graph-add-panel select[name="graph_template_id"]');
+                    if (!row || !choices) throw new Error();
+                    graphRow(itemId)?.remove();
+                    graphList.append(row);
+                    select.replaceChildren(...choices.options);
+                    select.disabled = choices.disabled;
+                    form.querySelector('[type="submit"]').disabled = choices.disabled;
+                } catch {
+                    notice.text += ' Reopen the device to refresh the graph list.';
+                }
+                icctToast(notice);
+            } finally {
+                busy = false;
+                wizard.inert = false;
+            }
+        }
         graphSearch.value = '';
         graphPage = Infinity;
         renderGraphs();
@@ -1105,7 +1140,7 @@
     });
     document.addEventListener(
         'submit',
-        (event) => {
+        async (event) => {
             if (!wizard.contains(event.target) || event.target.hasAttribute('data-ntp-preset-copy')) return;
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -1143,7 +1178,7 @@
             }
             if (action === 'add_graph_template') {
                 try {
-                    stageGraphAddition(form);
+                    await addGraph(form);
                 } catch (error) {
                     icctShowMessage({
                         title: 'Unable to add graph',

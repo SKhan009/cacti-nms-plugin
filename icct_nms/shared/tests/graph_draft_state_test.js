@@ -47,7 +47,7 @@ const dom={querySelector(selector){if(selector==='#graph-draft-row')return useTe
     addEventListener(type,listener){if(type==='submit')this.submit=listener;}
 };
 const graphSearch={value:''}, graphPageSize={value:'10'}, graphPageNumber={options:[],replaceChildren(...args){this.options=args;}};
-const context={staged,graphList,graphSearch,graphPageSize,graphPageNumber,graphPrevious:{},graphNext:{},graphResultCount:{},graphPageCount:{},graphEmpty:{},Option:function(value){this.value=value;},document:dom,wizard:{contains:()=>true},basic:null,FormData:function(f){assert.equal(f,form);return new Map([['action','add_graph_template'],['graph_template_id',selection.value],['__csrf_magic','token']]);},Event:function(){},icctShowMessage:e=>{throw Error(e.text)}};
+const context={staged,graphList,graphSearch,graphPageSize,graphPageNumber,graphPrevious:{},graphNext:{},graphResultCount:{},graphPageCount:{},graphEmpty:{},Option:function(value){this.value=value;},document:dom,wizard:{contains:()=>true},basic:null,id:0,busy:false,FormData:function(f){assert.equal(f,form);return new Map([['action','add_graph_template'],['graph_template_id',selection.value],['__csrf_magic','token']]);},Event:function(){},icctShowMessage:e=>{throw Error(e.text)}};
 vm.createContext(context);
 vm.runInContext(source.slice(start,end)+';this.add=showGraphDraft;this.clear=clearGraphDraft;this.render=renderGraphs;this.page=n=>graphPage=n;',context);
 const add=(id,name)=>{staged.set('graph:'+id,new Map([['action','add_graph_template']]));context.add(id,name);context.render();};

@@ -31,7 +31,7 @@ function fixture(includeTemplate) {
             page.on('pageerror',e=>errors.push(e.message));
             await page.setContent(fixture(includeTemplate));
             await page.evaluate(stage+submit+`
-                const wizard=document.querySelector('#device-wizard'), basic=null;
+                const wizard=document.querySelector('#device-wizard'), basic=null, id=0, busy=false;
                 function icctShowMessage(e){window.stageError=e.text;}
                 window.pendingData=id=>Object.fromEntries(staged.get('graph:'+id)||[]);
                 window.openAdd=()=>{document.querySelector('#graph-add-panel').hidden=false;};
@@ -43,7 +43,7 @@ function fixture(includeTemplate) {
             const row=page.locator('[data-graph-template-id="477"]');
             assert.equal(await row.count(),1);
             assert.equal(await row.locator('[data-graph-name]').textContent(),'Cisco Router - LNMS - Temperature Status');
-            assert.equal(await row.locator('[data-graph-draft-badge]').textContent(),'Pending save');
+            assert.equal(await row.locator('[data-graph-draft-badge]').textContent(),'Selected');
             assert.deepEqual(await page.evaluate(()=>window.pendingData('477')),{action:'add_graph_template',__csrf_magic:'test-token',graph_template_id:'477'});
             assert.equal(await page.locator('#graph-add-panel').isVisible(),false);
             await page.evaluate(()=>window.openAdd());
@@ -60,6 +60,42 @@ function fixture(includeTemplate) {
             assert.deepEqual(errors,[]);
             await page.close();
         }
-        console.log('PASS: Add button submits actual form, stages CSRF and graph ID, shows row, prevents duplicates and cancels with current AND older markup.');
+        const page = await browser.newPage();
+        await page.setContent(fixture(true) + '<input id="other" value="unsaved">');
+        await page.evaluate(stage + submit + `
+            const wizard=document.querySelector('#device-wizard'), basic={dataset:{}}, id=101;
+            let busy=false;
+            window.posts=[];
+            function dirty(){return true;}
+            function icctShowMessage(e){window.errorText=e.text;}
+            function icctToast(e){window.toast=e.text;}
+            async function post(data){
+                window.posts.push(Object.fromEntries(data));
+                if(window.posts.length===1) throw Error('Association failed');
+                return {message:'Graph template associated.'};
+            }
+            async function fetch(url){
+                if(url!=='inventory/controllers/device.php?id=101') throw Error(url);
+                return new Response('<div id="graph-add-panel"><select name="graph_template_id"><option value="">Select</option></select></div>' +
+                    '<div id="graph-accordion-list"><details data-graph-template-id="477"><summary><span class="graph-association-number"></span><span data-graph-name>Temperature</span></summary></details></div>');
+            }
+            window.stagedCount=()=>staged.size;
+        `);
+        const select = page.locator('select[name=graph_template_id]');
+        await select.selectOption('477');
+        await page.locator('button[type=submit]').click();
+        assert.equal(await page.evaluate(()=>window.errorText),'Association failed');
+        assert.equal(await select.inputValue(),'477');
+        await page.locator('form').evaluate(f=>{ f.requestSubmit(); f.requestSubmit(); });
+        await page.waitForFunction(()=>window.toast);
+        assert.equal(await page.evaluate(()=>window.posts.length),2);
+        assert.deepEqual(await page.evaluate(()=>window.posts[1]),{action:'add_graph_template',__csrf_magic:'test-token',graph_template_id:'477'});
+        assert.equal(await page.evaluate(()=>window.stagedCount()),0);
+        assert.equal(await page.locator('[data-graph-template-id="477"] [data-graph-name]').textContent(),'Temperature');
+        assert.equal(await page.locator('[data-graph-draft]').count(),0);
+        assert.equal(await page.locator('#other').inputValue(),'unsaved');
+        assert.equal(await page.evaluate(()=>window.toast),'Graph template associated.');
+        await page.close();
+        console.log('PASS: saved device adds immediately, preserves edits and retries safely. New devices retain selections.');
     } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

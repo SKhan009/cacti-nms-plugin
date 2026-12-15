@@ -67,10 +67,12 @@ try {
     checkTraffic($value['status']==='Down' && $value['in_bps']===96.0,'RRD must preserve port state');
     $testOut='U';
     $GLOBALS['icct_nms_rrd_fetches']=[];
-    checkTraffic(icct_nms_graph_bandwidth($link,'source',$fallback)===$fallback,'Missing sample keeps SNMP fallback');
+    $gap=icct_nms_graph_bandwidth($link,'source',$fallback);
+    checkTraffic($gap['measurement_state']==='waiting_for_graph' && $gap['in_bps']===null &&
+        $gap['out_bps']===null && $gap['status']==='Down','Missing RRD sample must not show discovery traffic');
     $visibleGraphs=[];
     checkTraffic(!icct_nms_graph_bandwidth($link,'source',$empty)['available'],'Hidden graphs must not leak readings');
 } finally {
     unlink($dir.'/lib/rrd.php');rmdir($dir.'/lib');rmdir($dir);
 }
-echo "PASS: graph authorization, snapshot independence, health preservation and fallback.\n";
+echo "PASS: graph authorization, snapshot independence, health preservation and missing samples.\n";

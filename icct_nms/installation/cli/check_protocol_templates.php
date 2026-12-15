@@ -34,6 +34,30 @@ try {
         }
         echo strtoupper($protocol) . ': native input, shared data template, ' . count($metrics()) . " graphs and poller mappings verified.\n";
     }
+    if ((int)($config['poller_id'] ?? 1) === 1) {
+        require_once dirname(__DIR__,2).'/protocols/snmp/services/ups_core.php';
+        require_once $config['base_path'].'/lib/data_query.php';
+        $ups = (int)db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?',[icct_ups_hash('host')]);
+        $fields = icct_ups_scalars();
+        foreach (icct_ups_lines() as $name=>[$table,$lineFields]) {
+            $query = db_fetch_cell_prepared('SELECT q.id FROM host_template_snmp_query h JOIN snmp_query q ON q.id=h.snmp_query_id
+                WHERE h.host_template_id=? AND q.hash=?',[$ups,icct_ups_hash('query:'.$name)]);
+            if (!$query || array_diff_key($lineFields,get_data_query_array($query)['fields'] ?? [])) {
+                throw new RuntimeException("UPS $name line query is missing or unreadable.");
+            }
+            $fields += $lineFields;
+        }
+        $scalar = icct_ups_scalars();
+        foreach ($fields as $field=>$spec) {
+            $graph = db_fetch_cell_prepared("SELECT g.id FROM graph_templates g JOIN plugin_icct_nms_meta m
+                ON m.meta_key=CONCAT('graph_fault_presets_',g.id) WHERE g.hash=?",[icct_ups_hash('graph:'.$field)]);
+            if (!$graph || (isset($scalar[$field]) && !db_fetch_cell_prepared(
+                'SELECT graph_template_id FROM host_template_graph WHERE host_template_id=? AND graph_template_id=?',[$ups,$graph]))) {
+                throw new RuntimeException("Missing UPS association or preset for $field.");
+            }
+        }
+        echo 'UPS: '.count($fields)." graph templates with alarm presets and three line queries verified.\n";
+    }
     $legacyNetflow = db_fetch_assoc_prepared(
         "SELECT dl.host_id,dl.id FROM data_local dl
          JOIN data_template dt ON dt.id=dl.data_template_id

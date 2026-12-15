@@ -45,7 +45,7 @@ function saved(id, name) {
         const fan=page.locator('[data-graph-template-id="4"]');
         await fan.locator('summary').click();
         assert.equal(await fan.evaluate(row=>row.open),true);
-        assert.ok((await fan.textContent()).includes('Save the device'));
+        assert.ok((await fan.textContent()).includes('when you create the device'));
         await fan.locator('[data-cancel-graph-draft]').click();
         assert.equal(await fan.count(),0);
         assert.equal(await page.evaluate(()=>window.hasDraft('4')),false);
