@@ -5177,15 +5177,14 @@ h6 {
 .device-port-table .port-row-selected {
     background: #edf3ff;
 }
-.port-state.up {
-    color: #26974d;
+/* Individual IF-MIB fields use the same text palette in all three views. */
+:is(#device-data-queries, #view-ports, #dashboardPortTooltip) .port-state {
+    font-weight: 600;
+    color: #616161;
 }
-.port-state.down {
-    color: #e6353e;
-}
-.port-state.unknown {
-    color: #777;
-}
+:is(#device-data-queries, #view-ports, #dashboardPortTooltip) .port-state.up { color: #137333; }
+:is(#device-data-queries, #view-ports, #dashboardPortTooltip) .port-state.down { color: #b81923; }
+:is(#device-data-queries, #view-ports, #dashboardPortTooltip) .port-state.amber { color: #805500; }
 #device-port-count {
     font-size: 12px;
     color: #777;
@@ -6507,13 +6506,13 @@ h6 {
     flex: none;
 }
 #view-ports .device-port-jack.up {
-    color: #18df20;
+    color: #24a148;
 }
 #view-ports .device-port-jack.down {
-    color: #ff383e;
+    color: #da1e28;
 }
 #view-ports .device-port-jack.unknown {
-    color: #b7b7b7;
+    color: #8d8d8d;
 }
 #view-ports .device-port-pair .device-port-jack:nth-child(2) {
     flex-direction: row;
@@ -10163,8 +10162,6 @@ body:has(#site-editor:not([hidden])) .presets-heading,
 #view-ports .device-port-jack span,
 #view-ports .device-port-pair.single .device-port-jack span { width: 30px; max-width: 30px; overflow: hidden; text-overflow: ellipsis; text-align: center; white-space: nowrap; }
 #view-ports .device-port-jack.amber { color: #ffb000; }
-#view-ports .port-state.amber { color: #946200; }
-#view-ports .port-state.unknown { color: #6f6f6f; }
 #view-ports .device-port-legend { justify-content: center; flex-wrap: wrap; margin: 0 0 16px; }
 #view-ports .device-port-legend span { display: inline-flex; gap: 6px; align-items: center; }
 #view-ports .port-key { width: 12px; height: 12px; display: inline-block; border-radius: 2px; background: #8d8d8d; }
@@ -10183,3 +10180,67 @@ body:has(#site-editor:not([hidden])) .presets-heading,
 [data-alarm-editor] .fault-template-group summary .fault-template-label { flex: 1; min-width: 0; }
 [data-alarm-editor] .fault-template-group summary .fault-graph-alarm-count { margin-inline-start: auto; flex: none; }
 [data-alarm-editor] .fault-alarm-sidebar .fault-graph-alarm-count.has-rules { background: #198038; color: #fff; }
+
+/* Keep the native query controls in the summary row. */
+#device-data-queries .query-toggle {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    background: transparent;
+    border: 0;
+    padding: 6px 0;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+#device-data-queries .query-toggle::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    flex: none;
+    margin: 0 14px 0 4px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+}
+#device-data-queries .query-toggle[aria-expanded=true]::before { transform: rotate(45deg); }
+#device-data-queries .query-toggle:hover { color: #0f62fe; }
+#device-data-queries .data-query-table .query-panel { padding: 0; height: auto; }
+#device-data-queries .query-panel > p, #device-data-queries .query-builder p { padding: 16px; }
+#device-data-queries .query-grid { overflow: auto !important; max-height: 48vh !important; }
+#device-data-queries .query-grid table { table-layout: auto !important; border-spacing: 0; }
+#device-data-queries .query-grid :is(th,td) {
+    padding: 10px 12px !important;
+    white-space: nowrap !important;
+    height: auto;
+    vertical-align: middle;
+    text-align: left;
+}
+#device-data-queries .query-grid thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #e0e0e0 !important;
+}
+#device-data-queries .query-grid input { width: 16px; height: 16px; accent-color: #0f62fe; }
+#device-data-queries .query-grid tr:has(input:checked) td { background: #edf5ff !important; }
+#device-data-queries .query-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 16px;
+}
+#device-data-queries .query-toolbar [role=status] { margin-right: auto; align-self: center; color: #525252; }
+#device-data-queries .query-toolbar .field {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    width: min(100%, 410px);
+    margin: 0;
+}
+#device-data-queries .query-grid input:enabled { cursor: pointer; }
+#device-data-queries .query-toolbar button:disabled { background: #e0e0e0; color: #616161; cursor: not-allowed; }

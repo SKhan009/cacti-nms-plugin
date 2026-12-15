@@ -1,6 +1,6 @@
 <?php
 
-/** Read-only template associations for an unsaved device wizard. */
+/** Read-only wizard template associations and saved query details. */
 require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once $config['base_path'] . '/include/global_form.php';
 require_once dirname(__DIR__, 2) . '/shared/services/bootstrap.php';
@@ -13,6 +13,47 @@ header('Cache-Control: no-store');
 try {
     icct_nms_backend();
     icct_backend_require_management(3);
+    if (isset($_GET['query_id'])) {
+        $id = icct_nms_id($_GET['host_id'] ?? 0);
+        $queryId = icct_nms_id($_GET['query_id']);
+        $host = icct_nms_device($id);
+        $options = icct_nms_query_graph_options($id, $queryId);
+        require_once $config['base_path'] . '/lib/data_query.php';
+        $xml = get_data_query_array($queryId);
+        $values = $fields = $columns = $existing = $graphStates = [];
+        foreach (db_fetch_assoc_prepared(
+            'SELECT snmp_index,field_name,field_value FROM host_snmp_cache WHERE host_id=? AND snmp_query_id=?',
+            [$id, $queryId]
+        ) as $cell) {
+            $values[$cell['snmp_index']][$cell['field_name']] = $cell['field_value'];
+            $fields[$cell['field_name']] = true;
+        }
+        foreach ($xml['fields'] ?? [] as $key => $field) {
+            if (isset($fields[$key]) && in_array($field['direction'] ?? '', ['input', 'input-output'], true)) {
+                $columns[$key] = $field['name'] ?? $key;
+            }
+        }
+        // Match step 6 for graphed state fields. Leave Cacti's other XML columns intact.
+        if (isset($fields['ifIndex']) && (isset($fields['ifOperStatus']) || isset($fields['ifAdminStatus']))) {
+            foreach (icct_nms_query_ports_view($host)['ports'] as $port) {
+                $index = $port['index'];
+                foreach (['ifOperStatus', 'ifAdminStatus'] as $field) {
+                    $sample = $port['graph_metrics'][$field] ?? null;
+                    if (($sample['query_id'] ?? null) !== $queryId || !isset($values[$index][$field])) continue;
+                    $graphStates[$index][$field] = $sample['graph_id'];
+                    $values[$index][$field] = $sample['value'] === null ? 'Unknown'
+                        : ucfirst(strtolower(icct_nms_port_state_label($sample['value'])));
+                }
+            }
+        }
+        foreach ($options['existing'] as $graph) {
+            $existing[$graph['snmp_index']][] = (int) $graph['snmp_query_graph_id'];
+        }
+        ob_start();
+        require dirname(__DIR__, 2) . '/graphs/templates/query_instances.php';
+        echo json_encode(['ok' => true, 'html' => ob_get_clean()], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        exit;
+    }
     $templateId = icct_nms_id($_GET['template_id'] ?? 0);
     if (
         $templateId &&

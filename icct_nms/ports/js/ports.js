@@ -115,6 +115,21 @@
         return slots.concat(observed.filter(port =>
             port.hardware || !port.panel_port || port.panel_port > count || settings.ports[port.key]));
     }
+    const states = ['', 'Up', 'Down', 'Testing', 'Unknown', 'Dormant', 'Not present', 'Lower layer down'];
+    function portTitle(port) {
+        const lines = [port.displayName ?? port.name];
+        const labels = {ifOperStatus:'Operational', ifAdminStatus:'Administrative',
+            ifInErrors:'Inbound errors', ifOutErrors:'Outbound errors',
+            ifInDiscards:'Inbound discards', ifOutDiscards:'Outbound discards'};
+        for (const [field, sample] of Object.entries(port.graph_metrics || {})) {
+            const label = labels[field] || field.replace(/^if(HC)?InOctets$/, 'Inbound').replace(/^if(HC)?OutOctets$/, 'Outbound');
+            const value = sample.value == null ? 'Unknown' : sample.unit === 'state'
+                ? states[sample.value] : sample.value.toLocaleString(undefined, {maximumSignificantDigits: 6}) + ' ' + sample.unit;
+            const stamp = sample.time ? ' · ' + new Date(sample.time * 1000).toLocaleString() : '';
+            lines.push(label + ': ' + value + stamp + ' · Cacti graph #' + sample.graph_id);
+        }
+        return lines.join('\n');
+    }
     function render() {
         const changed =
             basic && (basic.elements.hostname.value !== originalHostname ||
@@ -184,7 +199,7 @@
                 field(
                     'Port Name',
                     'Interface name reported by the device.',
-                    readonly(p.displayName ?? p.name, p.displayName ?? p.name),
+                    readonly(p.displayName ?? p.name, portTitle(p)),
                 ),
                 field(
                     'Enable Alarm',
@@ -250,7 +265,8 @@
     async function refresh() {
         if (
             loading ||
-            location.hash !== '#ports' ||
+            (location.hash !== '#ports' && !(location.hash === '#data-query' &&
+                document.querySelector('tr:not([hidden]) > .query-panel [data-port-graph]'))) ||
             document.hidden ||
             basic.dataset.staticPreview ||
             !Number(wizard.dataset.deviceId)
@@ -268,6 +284,15 @@
             if (!response.ok || !payload.ok)
                 throw new Error(payload.error || 'Interfaces could not load.');
             observation = payload.data;
+            // Refresh values in place so open query selections and device drafts survive polling.
+            const byIndex = new Map(observation.ports.map(port => [String(port.index), port]));
+            document.querySelectorAll('[data-port-graph]').forEach(cell => {
+                const sample = byIndex.get(cell.dataset.portIndex)?.graph_metrics?.[cell.dataset.portField];
+                const current = sample?.graph_id === Number(cell.dataset.portGraph) ? sample : null;
+                cell.textContent = states[current?.value] || 'Unknown';
+                cell.className = 'port-state ' + (current?.tone || 'unknown');
+            });
+            if (location.hash !== '#ports') return;
             if (payload.settings && typeof payload.settings.enabled === 'boolean' && payload.settings.ports) {
                 const inherited = payload.settings.ports;
                 for (const key of editedPorts) {

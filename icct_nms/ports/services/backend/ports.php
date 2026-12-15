@@ -719,6 +719,7 @@ function icct_backend_ports_view($host)
         'ports' => $ports,
         'fresh' => $fresh,
         'collected' => $same ? $statusTime : 0,
+        'profile_changed' => is_array($snapshot) && !$same,
         'uptime_ticks' => $same ? $snapshot['uptime_ticks'] ?? null : null,
         'source' => $source,
         'message' => $fresh

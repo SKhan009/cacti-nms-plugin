@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../query_readings.php';
+
 require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
 /** Fixed read-only Linux inventory. Hardware identifiers never become IF-MIB indexes. */
 function icct_nms_hardware_command()
@@ -180,9 +182,9 @@ function icct_nms_usb_panel_ports($hosts, $observed)
     return array_merge($panel, array_values($byName));
 }
 
-function icct_nms_config_ports_view($host)
+function icct_nms_config_ports_view($host, bool $rates = false)
 {
-    $view = icct_backend_ports_view($host);
+    $view = icct_nms_query_ports_view($host, $rates);
     $view['interface_count'] = count($view['ports']);
     $hardware = icct_nms_hardware_view($host);
     $view['usb_hosts'] = array_values(array_filter($hardware['ports'],

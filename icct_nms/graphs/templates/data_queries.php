@@ -76,7 +76,12 @@
                 foreach ($dataQueryAssociations as $index => $query): ?>
                     <tr>
                         <td>
-                            <span class="query-number"><?= $index + 1 ?>)</span> <?= icct_nms_h($query['name']) ?>
+                            <button type="button" class="query-toggle" aria-expanded="false"
+                                aria-controls="query-panel-<?= (int) $query['id'] ?>"
+                                data-query-toggle="<?= (int) $query['id'] ?>">
+                                <span class="query-number"><?= $index + 1 ?>)</span>
+                                <?= icct_nms_h($query['name']) ?>
+                            </button>
                         </td>
                         <td>
                             <form
@@ -160,6 +165,9 @@
                                 <?php endforeach; ?>
                             </div>
                         </td>
+                    </tr>
+                    <tr id="query-panel-<?= (int) $query['id'] ?>" hidden>
+                        <td colspan="4" class="query-panel"></td>
                     </tr>
                 <?php endforeach;
 if (

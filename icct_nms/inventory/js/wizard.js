@@ -588,6 +588,103 @@
         }
         return payload;
     }
+    // Query rows are independent of the device drafts and load only when opened.
+    function updateQuerySelection(form, source) {
+        const dropdown = form.querySelector('select');
+        const type = dropdown.value;
+        const all = form.querySelector('[data-query-all]');
+        const boxes = [...form.querySelectorAll('input[name="query_indexes[]"]')];
+        let selected = 0;
+        const pending = [];
+        for (const box of boxes) {
+            const row = box.closest('tr');
+            const exists = type && row.dataset.existing.split(',').includes(type);
+            if (source === all) box.checked = all.checked;
+            if (source === dropdown)
+                row.querySelector('[data-query-state]').textContent =
+                    !type ? '—' : exists ? 'Created' : 'Available';
+            if (box.checked) {
+                selected++;
+                if (type && !exists) pending.push(box.value);
+            }
+        }
+        all.disabled = !boxes.length;
+        all.checked = selected > 0 && selected === boxes.length;
+        all.indeterminate = selected > 0 && selected < boxes.length;
+        form.querySelector('button[type="submit"]').disabled = !pending.length || pending.length > 100;
+        let message = selected + ' selected';
+        if (!type) message += ' · Choose a graph type';
+        else if (pending.length > 100) message += ' · Select up to 100 new graphs per request';
+        else if (selected && !pending.length) message += ' · Already created. Choose another graph type.';
+        else if (selected) message += ' · ' + pending.length + ' to create · ' + (selected - pending.length) + ' existing';
+        form.querySelector('[role="status"]').textContent = message;
+        return pending;
+    }
+    wizard.addEventListener('click', async event => {
+        const toggle = event.target.closest('[data-query-toggle]');
+        if (!toggle) return;
+        const row = document.getElementById(toggle.getAttribute('aria-controls'));
+        row.hidden = !row.hidden;
+        toggle.setAttribute('aria-expanded', String(!row.hidden));
+        const panel = row.cells[0];
+        if (row.hidden || panel.children.length || panel.hasAttribute('aria-busy')) return;
+        if (!id || basic.dataset.staticPreview) {
+            panel.textContent = 'Save the device and query before creating graphs.';
+            return;
+        }
+        panel.setAttribute('aria-busy', 'true');
+        panel.textContent = 'Loading query rows…';
+        try {
+            const params = new URLSearchParams({host_id: id, query_id: toggle.dataset.queryToggle});
+            const response = await fetch('inventory/controllers/wizard_templates.php?' + params,
+                { credentials: 'same-origin', cache: 'no-store' });
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw Error(result.error || 'Could not load query rows.');
+            const doc = new DOMParser().parseFromString(result.html, 'text/html');
+            panel.replaceChildren(...doc.body.children);
+            const form = panel.querySelector('form');
+            if (form?.querySelector('select')) {
+                form.querySelectorAll('input[type="checkbox"]').forEach(box => { box.disabled = false; });
+                updateQuerySelection(form, form.querySelector('select'));
+                form.addEventListener('change', e => updateQuerySelection(form, e.target));
+            }
+        } catch (error) {
+            panel.textContent = error.message + ' Close and reopen to retry.';
+        } finally {
+            panel.removeAttribute('aria-busy');
+        }
+    });
+    async function createQueryGraphs(form) {
+        if (busy) return;
+        if (!id || dirty()) {
+            icctShowMessage({title: 'Save changes first', text: 'Save device changes before creating graphs.',
+                inline: true, context: form});
+            return;
+        }
+        const pending = updateQuerySelection(form);
+        const count = pending.length;
+        if (!count || count > 100) return;
+        const data = new FormData(form);
+        data.delete('query_indexes[]');
+        pending.forEach(index => data.append('query_indexes[]', index));
+        const type = form.querySelector('select').selectedOptions[0].textContent;
+        if (!await icctShowMessage({title: 'Create graphs', confirm: true, accept: 'Create',
+            text: 'Create ' + type + ' for ' + count + ' selected ' + (count === 1 ? 'row?' : 'rows?')})) return;
+        busy = true;
+        wizard.inert = true;
+        try {
+            const result = await post(data);
+            icctQueueToast({title: result.graph_summary?.failed ? 'Check graph creation' : 'Graph creation complete',
+                text: result.message});
+            leaving = true;
+            location.reload();
+        } catch (error) {
+            icctShowMessage({title: 'Unable to create graphs', text: error.message, danger: true, context: form});
+        } finally {
+            busy = false;
+            wizard.inert = false;
+        }
+    }
     async function post(data) {
         if (basic.dataset.staticPreview)
             return {
@@ -945,15 +1042,66 @@
         },
         true,
     );
-    document.addEventListener('change', (event) => {
-        if (event.target.matches('[data-query-method]')) {
-            const form = event.target.form,
-                data = new FormData(form),
-                key = 'query:' + data.get('snmp_query_id');
-            if (data.get('reindex_method') === form.querySelector('input[checked]')?.value)
-                staged.delete(key);
-            else staged.set(key, data);
+    function refreshQueryTable(section, html, changedId) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const body = doc.querySelector('.data-query-table > tbody');
+        const choices = doc.querySelector('.data-query-add select[name="snmp_query_id"]');
+        if (!body || !choices) throw Error('Reload the device to see the saved queries.');
+        // Preserve graph selections in other accordions and edits in other steps.
+        for (const toggle of body.querySelectorAll('[data-query-toggle]')) {
+            const panelId = toggle.getAttribute('aria-controls');
+            const previous = document.getElementById(panelId);
+            if (!previous || toggle.dataset.queryToggle === changedId) continue;
+            toggle.setAttribute('aria-expanded', String(!previous.hidden));
+            doc.getElementById(panelId).replaceWith(previous);
         }
+        section.querySelector('.data-query-table > tbody').replaceChildren(...body.children);
+        const select = section.querySelector('.data-query-add select[name="snmp_query_id"]');
+        select.replaceChildren(...choices.children);
+        select.disabled = section.querySelector('.data-query-add button.primary').disabled = choices.disabled;
+        select.dispatchEvent(new Event('change', {bubbles:true}));
+        section.querySelector('#data-query-add-panel').hidden = true;
+        section.querySelector('.add-data-query-button').setAttribute('aria-expanded', 'false');
+    }
+    async function saveQuery(form) {
+        const section = form.closest('#device-data-queries');
+        const data = new FormData(form);
+        const action = data.get('action');
+        const method = action === 'change_data_query';
+        if (busy || !id || basic.dataset.staticPreview) {
+            if (method) form.reset();
+            if (!busy) icctShowMessage({title:'Save device first', text:'Open a saved device to manage its data queries.', context:section});
+            return;
+        }
+        if (action === 'remove_data_query' && !await icctShowMessage({
+            title:'Remove Data Query', confirm:true, danger:true, accept:'Remove',
+            text:'Remove ' + form.dataset.queryName + ' from this device? Existing graphs and data sources remain saved.',
+        })) return;
+        if (busy || !form.isConnected) return;
+        busy = true;
+        wizard.inert = true;
+        try {
+            const payload = await post(data);
+            if (action === 'verbose_data_query') {
+                icctInlineMessage({title:'Data query details', text:payload.message, context:section});
+                return;
+            }
+            if (method) {
+                for (const radio of form.querySelectorAll('[data-query-method]')) radio.defaultChecked = radio.checked;
+            } else {
+                refreshQueryTable(section, payload.queries, data.get('snmp_query_id'));
+            }
+            icctToast({title:payload.message, text:''});
+        } catch (error) {
+            if (method) form.reset();
+            icctShowMessage({title:'Data query error', text:error.message, danger:true, context:section});
+        } finally {
+            busy = false;
+            wizard.inert = false;
+        }
+    }
+    wizard.addEventListener('change', event => {
+        if (event.target.matches('[data-query-method]')) saveQuery(event.target.form);
     });
     document.addEventListener(
         'submit',
@@ -989,6 +1137,10 @@
                 );
                 return;
             }
+            if (action === 'create_query_graphs') {
+                createQueryGraphs(form);
+                return;
+            }
             if (action === 'add_graph_template') {
                 try {
                     stageGraphAddition(form);
@@ -1002,72 +1154,19 @@
                 }
                 return;
             }
-            const data = new FormData(form);
-            const association = action?.includes('graph_template') ? 'graph' : 'query';
-            const itemId = data.get('graph_template_id') || data.get('snmp_query_id');
-            if (['reload_data_query', 'verbose_data_query'].includes(action)) {
-                if (!id || dirty()) {
-                    icctShowMessage({
-                        title: 'Save changes first',
-                        text: 'Save the device changes before running a data query.',
-                        inline: true,
-                        context: document.querySelector('#device-data-queries'),
-                    });
-                    return;
-                }
-                busy = true;
-                wizard.inert = true;
-                post(data)
-                    .then((payload) => {
-                        if (action === 'verbose_data_query')
-                            icctInlineMessage({
-                                title: 'Data query details',
-                                text: payload.message,
-                                context: document.querySelector('#device-data-queries'),
-                            });
-                        else {
-                            icctQueueToast({ title: 'Data query reloaded', text: payload.message });
-                            leaving = true;
-                            location.reload();
-                        }
-                    })
-                    .catch((error) =>
-                        icctShowMessage({
-                            title: 'Unable to run data query',
-                            text: error.message,
-                            danger: true,
-                            context: document.querySelector('#device-data-queries'),
-                        }),
-                    )
-                    .finally(() => {
-                        busy = false;
-                        wizard.inert = false;
-                    });
+            if (action?.endsWith('_data_query')) {
+                saveQuery(form);
                 return;
             }
-            if (
-                action === 'change_data_query' &&
-                data.get('reindex_method') === form.querySelector('input[checked]')?.value
-            )
-                staged.delete(association + ':' + itemId);
-            else staged.set(association + ':' + itemId, data);
-            if (action?.startsWith('remove_')) {
-                const row = form.closest('.graph-association, tr');
-                if (row) row.hidden = true;
-                if (action === 'remove_graph_template') {
-                    row?.setAttribute('data-graph-removed', '');
-                    renderGraphs();
+            if (action === 'remove_graph_template') {
+                const data = new FormData(form);
+                staged.set('graph:' + data.get('graph_template_id'), data);
+                const row = form.closest('.graph-association');
+                if (row) {
+                    row.hidden = true;
+                    row.setAttribute('data-graph-removed', '');
                 }
-            } else if (action?.startsWith('add_')) {
-                const select = form.querySelector('select');
-                const entry = document.createElement('p');
-                entry.className = 'wizard-pending';
-                entry.textContent = select.selectedOptions[0].textContent + ' — Added to draft';
-                document.querySelector('#device-data-queries .table-scroll').after(entry);
-                document.querySelector('#data-query-add-panel').hidden = true;
-                document.querySelector('.add-data-query-button').setAttribute('aria-expanded', 'false');
-                select.value = '';
-                select.dispatchEvent(new Event('change', { bubbles: true }));
+                renderGraphs();
             }
         },
         true,

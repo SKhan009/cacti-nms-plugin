@@ -32,6 +32,30 @@ function icct_nms_data_query_associations($id)
         [$id],
     );
 }
+// Render from Cacti's persisted associations without reloading the device wizard.
+function icct_nms_saved_query_table(int $id, array $host, array $input): string
+{
+    global $reindex_types_tips;
+    $dataQueryAssociations = icct_nms_data_query_associations($id);
+    $saved = array_column($dataQueryAssociations, null, 'id')[(int) $input['snmp_query_id']] ?? null;
+    $removing = $input['action'] === 'remove_data_query';
+    if ($removing !== ($saved === null) ||
+        (in_array($input['action'], ['add_data_query', 'change_data_query'], true) &&
+            (int) $saved['reindex_method'] !== (int) $input['reindex_method'])) {
+        throw new RuntimeException('Cacti could not confirm the data query change. Reload the device to check it.');
+    }
+    $availableDataQueries = icct_nms_available_data_queries($id, $host);
+    $dataQueryMethods = icct_nms_data_query_methods($host);
+    $defaultDataQueryMethod = (int) read_config_option('reindex_method');
+    ob_start();
+    try {
+        require __DIR__ . '/../templates/data_queries.php';
+        return ob_get_contents();
+    } finally {
+        ob_end_clean();
+    }
+}
+
 function icct_nms_save_data_query($id, $host, $input)
 {
     global $config;

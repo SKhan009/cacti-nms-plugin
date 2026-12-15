@@ -88,6 +88,10 @@ function icct_nms_port_display_state(array $port, bool $fresh, int $collected = 
         }
     }
     $effective = array_replace($port, ['admin'=>$display['admin'], 'oper'=>$display['oper']]);
+    $display['field_tones'] = [
+        'admin' => icct_nms_port_field_tone($display['admin']),
+        'oper' => icct_nms_port_field_tone($display['oper']),
+    ];
     $display['tone'] = icct_nms_port_link_tone($effective, true);
     $display['conflict'] = icct_nms_port_status_conflict($effective);
     $display['status'] = match ($display['tone']) {
@@ -163,6 +167,8 @@ function icct_nms_port_evidence(
         $start !== null && $last !== null && ($end ?? $last) >= $start
             ? ($end ?? $last) - $start
             : null;
+    $interface = $fresh && empty($port['hardware']) &&
+        (str_starts_with($view['source'] ?? '', 'SNMP') || str_starts_with($view['source'] ?? '', 'Cacti graph RRD'));
     return [
         'version' => 1,
         'previous_admin_status' => $previous['admin'] ?? null,
@@ -175,11 +181,11 @@ function icct_nms_port_evidence(
         'uptime_ticks' => $fresh ? $view['uptime_ticks'] ?? null : $old['uptime_ticks'] ?? null,
         'if_type' => $fresh ? $port['type'] ?? null : $old['if_type'] ?? null,
         // Event-specific IF-MIB evidence: never backfill from a previous sample.
-        'if_descr' => $fresh && str_starts_with($view['source'] ?? '', 'SNMP') && empty($port['hardware'])
+        'if_descr' => $interface
             ? ($port['description'] ?? null) : null,
-        'if_speed_bps' => $fresh && str_starts_with($view['source'] ?? '', 'SNMP') && empty($port['hardware'])
+        'if_speed_bps' => $interface
             ? ($port['speed_bps'] ?? null) : null,
-        'if_descr_oid' => $fresh && str_starts_with($view['source'] ?? '', 'SNMP') && empty($port['hardware'])
+        'if_descr_oid' => $interface
             && trim((string) ($port['description'] ?? '')) !== '' && (int) ($port['index'] ?? 0) > 0
             ? '1.3.6.1.2.1.2.2.1.2.' . (int) $port['index'] : null,
         'connector_present' => $fresh

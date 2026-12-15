@@ -7,7 +7,11 @@
         id="port-error"
         role="status"
         hidden></p>
-    <?php $portSettings = $id ? icct_nms_port_monitoring($id) : ['enabled' => true, 'ports' => []]; ?>
+    <?php
+    $portObservations = $id ? icct_nms_config_ports_view($old, true)
+        : ['ports' => [], 'fresh' => false, 'collected' => 0, 'source' => '', 'message' => ''];
+    $portSettings = $id ? icct_nms_port_monitoring($id, $portObservations) : ['enabled' => true, 'ports' => []];
+    ?>
     <form
         method="post"
         id="port-monitor-form">
@@ -25,9 +29,7 @@
     <script
         type="application/json"
         id="port-observations"><?= json_encode(
-            $id
-                ? icct_nms_config_ports_view($old)
-                : ['ports' => [], 'fresh' => false, 'collected' => 0, 'source' => '', 'message' => ''],
+            $portObservations,
             JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE,
         ) ?></script>
 </section>

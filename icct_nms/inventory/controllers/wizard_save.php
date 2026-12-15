@@ -116,12 +116,18 @@ try {
             case 'remove_graph_template':
                 $message = icct_nms_save_graph_association($id, $_POST);
                 break;
+            case 'create_query_graphs':
+                $message = icct_nms_generate_query_graphs($id, $host, $_POST, $graphSummary);
+                break;
             case 'add_data_query':
             case 'change_data_query':
             case 'remove_data_query':
             case 'reload_data_query':
             case 'verbose_data_query':
                 $message = icct_nms_save_data_query($id, $host, $_POST);
+                if ($action !== 'verbose_data_query') {
+                    $queryHtml = icct_nms_saved_query_table($id, $host, $_POST);
+                }
                 break;
             default:
                 throw new InvalidArgumentException('Unknown wizard save action.');
@@ -142,6 +148,8 @@ try {
             'ok' => true,
             'id' => $id,
             'message' => $message ?? 'Changes saved.',
+            'queries' => $queryHtml ?? null,
+            'graph_summary' => $graphSummary ?? null,
             'netflow_role_revision' => ($_POST['action'] ?? '') === 'netflow' ? icct_nms_netflow_role_revision(icct_nms_netflow_saved_roles((int) $id)) : null,
             'netflow_revision' => $netflowRevision ?? null,
             'netflow_threat_revision' => isset($netflowRevision) ? hash('sha256', implode("\n", icct_nms_netflow_threat_ips($id))) : null,

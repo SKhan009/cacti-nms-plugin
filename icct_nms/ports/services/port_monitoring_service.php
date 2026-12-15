@@ -226,7 +226,7 @@ function icct_nms_port_faults($host)
             'rule' => 'port:' . $index,
             'graph_id' => 0,
             'graph' => $rule['name'] . ' link status',
-            'value' => $fresh ? $port['oper'] : null,
+            'value' => $fresh ? ($port['oper'] ?? null) : null,
             'sample_time' => $fresh ? ($port['collected'] ?? $view['collected']) : 0,
             'state' => $state,
             'port_context' => $previous['details'] ?? [],
@@ -327,7 +327,7 @@ function icct_nms_record_port_alarms($host, $view, $settings)
             }
             $name = $rule['name'] ?? $previous['name'];
             $port = $ports[$index] ?? [];
-            $observation = !empty($port['hardware']) ? array_replace($view, array_intersect_key($port, array_flip(['fresh', 'source', 'collected']))) : $view;
+            $observation = array_replace($view, array_intersect_key($port, array_flip(['fresh', 'source', 'collected'])));
             $fresh = $observation['fresh'] && ($port['name'] ?? '') === $name;
             $state = $enabled ? icct_nms_port_fault_state($port, $rule, $fresh) : 'Disabled';
             $changedContext =
