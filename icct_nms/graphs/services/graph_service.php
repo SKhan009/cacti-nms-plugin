@@ -63,7 +63,14 @@ function icct_nms_graph_associations($id)
          LEFT JOIN host_template ht ON ht.id=htg.host_template_id
          WHERE h.id=? ORDER BY gt.name", [$id]
     );
-    $graphRows = db_fetch_assoc_prepared('SELECT id,graph_template_id,snmp_query_id FROM graph_local WHERE host_id=?', [$id]);
+    $graphRows = db_fetch_assoc_prepared("SELECT gl.id,gl.graph_template_id,gl.snmp_query_id,gl.snmp_index,
+        (SELECT COALESCE(MAX(CASE WHEN c.field_name='sensorName' THEN NULLIF(c.field_value,'') END),
+            MAX(CASE WHEN c.field_name='ifDescr' THEN NULLIF(c.field_value,'') END),
+            MAX(CASE WHEN c.field_name='ifName' THEN NULLIF(c.field_value,'') END),
+            MAX(CASE WHEN c.field_name='sensorDescr' THEN NULLIF(c.field_value,'') END))
+         FROM host_snmp_cache c WHERE c.host_id=gl.host_id AND c.snmp_query_id=gl.snmp_query_id AND c.snmp_index=gl.snmp_index
+           AND c.field_name IN ('sensorName','ifDescr','ifName','sensorDescr')) AS instance_name
+        FROM graph_local gl WHERE gl.host_id=?", [$id]);
     $graphTemplateIds = array_column($graphRows, 'graph_template_id', 'id');
     $indexedIds = array_column($graphRows, 'snmp_query_id', 'id');
     foreach ($templates as &$template) {
@@ -89,7 +96,39 @@ function icct_nms_graph_associations($id)
         }
     }
     unset($template);
-    return $templates;
+    return icct_nms_graph_list_rows($templates, array_column($graphRows,null,'id'), is_realm_allowed(5));
+}
+
+/** Preserve standalone/template suggestions, but list each visible indexed instance independently. */
+function icct_nms_graph_list_rows(array $templates, array $graphRows, bool $canDelete): array
+{
+    $rows = [];
+    foreach ($templates as $template) {
+        $indexed = $standalone = [];
+        foreach ($template['details'] as $detail) {
+            $graph = $graphRows[$detail['graph_id']] ?? [];
+            if (empty($graph['snmp_query_id'])) { $standalone[] = $detail; continue; }
+            $row = $template;
+            $row['template_name'] = $template['name'];
+            $row['instance_id'] = (int)$detail['graph_id'];
+            $row['instance_removable'] = $canDelete;
+            $label = trim((string)($graph['instance_name'] ?? ''));
+            $index = (string)$graph['snmp_index'];
+            if ($label === '') $label = trim((string)($detail['settings']['title_cache'] ?? ''));
+            $row['name'] = $template['name'] . ($label !== '' && $label !== $template['name'] ? ' — '.$label : '') . ' (Index '.$index.')';
+            $row['details'] = [$detail];
+            $row['indexed_removable'] = false;
+            $indexed[] = $row;
+        }
+        if (!$indexed) { $rows[] = $template; continue; }
+        if ($standalone) {
+            $template['details'] = $standalone;
+            $template['indexed_removable'] = false;
+            $rows[] = $template;
+        }
+        array_push($rows,...$indexed);
+    }
+    return $rows;
 }
 
 /** Called only for an associated template or an ACL-filtered graph on this device. */
@@ -123,6 +162,13 @@ function icct_nms_save_graph_association($id, $input)
     $templateId = icct_nms_id($input['graph_template_id'] ?? 0);
     require_once $config['base_path'] . '/lib/api_device.php';
     if (($input['action'] ?? '') === 'remove_graph_template') {
+        if (isset($input['graph_instance_id'])) {
+            icct_backend_require_management(5);
+            $graphId = icct_nms_id($input['graph_instance_id']);
+            if (!$graphId) throw new InvalidArgumentException('Select a saved graph instance.');
+            $allowedIds = array_map('intval', array_column(icct_nms_device_graphs($id), 'local_graph_id'));
+            return icct_nms_remove_graph_instance((int)$id, $templateId, $graphId, $allowedIds);
+        }
         if (($input['delete_inherited'] ?? '') === '1') {
             // The new-device preview is materialized by Cacti during Basic Save.
             // Only explicitly excluded inherited graph types on this host may be cleaned up.

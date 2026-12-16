@@ -253,7 +253,11 @@ function icct_nms_generate_query_graphs(int $id, array $host, array $input, ?arr
                          ON dtr.id=gti.task_item_id WHERE gti.local_graph_id=? AND dtr.local_data_id>0',
                         [(int) $present]
                     );
-                    if ($bound) { $existing++; $completedTypes[$templateId] = true; }
+                    if ($bound) {
+                        if (icct_nms_instance_is_suppressed($id,$templateId,$queryId,$typeId,$index))
+                            icct_nms_clear_instance_suppression($id,$templateId,$queryId,$typeId,$index);
+                        $existing++; $completedTypes[$templateId] = true;
+                    }
                     else { $failed++; $incomplete++; }
                     continue;
                 }
@@ -279,6 +283,8 @@ function icct_nms_generate_query_graphs(int $id, array $host, array $input, ?arr
                     foreach (array_unique($result['local_data_id']) as $dataId) {
                         if ((int) $dataId > 0) push_out_host($id, (int) $dataId);
                     }
+                    if (icct_nms_instance_is_suppressed($id,$templateId,$queryId,$typeId,$index))
+                        icct_nms_clear_instance_suppression($id,$templateId,$queryId,$typeId,$index);
                     $created++;
                     $completedTypes[$templateId] = true;
                 } catch (Throwable $error) {

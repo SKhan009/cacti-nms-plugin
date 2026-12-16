@@ -262,9 +262,17 @@
         </details>`;
         return fallback.content.firstElementChild;
     }
-    function graphRow(itemId) {
+    function graphRows(itemId) {
         return [...graphList.querySelectorAll('[data-graph-template-id]')]
-            .find(row => row.dataset.graphTemplateId === String(itemId));
+            .filter(row => row.dataset.graphTemplateId === String(itemId));
+    }
+    function graphRow(itemId) {
+        const rows = graphRows(itemId);
+        return rows.find(row => !row.dataset.graphInstanceId) || rows[0];
+    }
+    function graphStageKey(row) {
+        return row.dataset.graphInstanceId ? 'graph:instance:' + row.dataset.graphInstanceId
+            : 'graph:' + row.dataset.graphTemplateId;
     }
     function showGraphDraft(itemId, label) {
         const row = graphRow(itemId);
@@ -331,7 +339,7 @@
         const query = graphSearch.value.trim().toLocaleLowerCase();
         const matches = rows.filter((row) => {
             row.hidden = true;
-            const action = staged.get('graph:' + row.dataset.graphTemplateId)?.get('action');
+            const action = staged.get(graphStageKey(row))?.get('action');
             if (row.hasAttribute('data-graph-removed') || action === 'remove_graph_template') return false;
             return [...row.querySelectorAll('[data-graph-name], .graph-association-content > h3')]
                 .some((name) => name.textContent.toLocaleLowerCase().includes(query));
@@ -372,7 +380,16 @@
         const data = new FormData(form);
         const itemId = select.value;
         const key = 'graph:' + itemId;
-        const wasRemoved = graphRow(itemId)?.hasAttribute('data-graph-removed');
+        // Add Graph restores any unsaved per-instance removals of this type.
+        for (const row of graphRows(itemId)) {
+            if (row.dataset.graphInstanceId && row.hasAttribute('data-graph-removed') &&
+                staged.has(graphStageKey(row))) {
+                staged.delete(graphStageKey(row));
+                row.removeAttribute('data-graph-removed');
+            }
+        }
+        const wasRemoved = graphRow(itemId)?.hasAttribute('data-graph-removed') &&
+            !graphRow(itemId)?.dataset.graphInstanceId;
         if (!id || basic.dataset.staticPreview || wasRemoved) {
             showGraphDraft(itemId, selected.textContent);
             if (!wasRemoved) staged.set(key, data);
@@ -393,11 +410,15 @@
                     const response = await fetch('inventory/controllers/device.php?id=' + id, {cache: 'no-store'});
                     if (!response.ok) throw new Error();
                     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-                    const row = doc.querySelector('#graph-accordion-list [data-graph-template-id="' + itemId + '"]');
+                    const rows = [...doc.querySelectorAll('#graph-accordion-list [data-graph-template-id="' + itemId + '"]')];
                     const choices = doc.querySelector('#graph-add-panel select[name="graph_template_id"]');
-                    if (!row || !choices) throw new Error();
-                    graphRow(itemId)?.remove();
-                    graphList.append(row);
+                    if (!rows.length || !choices) throw new Error();
+                    graphRows(itemId).forEach(row => row.remove());
+                    for (const row of rows) {
+                        if (staged.get(graphStageKey(row))?.get('action') === 'remove_graph_template')
+                            row.setAttribute('data-graph-removed', '');
+                        graphList.append(row);
+                    }
                     select.replaceChildren(...choices.options);
                     select.disabled = choices.disabled;
                     form.querySelector('[type="submit"]').disabled = choices.disabled;
@@ -1221,13 +1242,14 @@
             if (action === 'remove_graph_template') {
                 const data = new FormData(form);
                 if (busy) return;
-                if (data.get('delete_indexed') === '1' && !await icctShowMessage({
-                    title: 'Remove graphs', confirm: true, danger: true, accept: 'Remove',
-                    text: 'Remove all indexed graphs of ' + form.dataset.templateName +
+                const instance = data.get('graph_instance_id');
+                if ((instance || data.get('delete_indexed') === '1') && !await icctShowMessage({
+                    title: instance ? 'Remove graph' : 'Remove graphs', confirm: true, danger: true, accept: 'Remove',
+                    text: (instance ? 'Remove only ' + form.dataset.templateName : 'Remove all indexed graphs of ' + form.dataset.templateName) +
                         ' from this device when you save? Data sources, history and shared templates will remain saved.',
                 })) return;
                 if (busy || form.isConnected === false) return;
-                staged.set('graph:' + data.get('graph_template_id'), data);
+                staged.set(instance ? 'graph:instance:' + instance : 'graph:' + data.get('graph_template_id'), data);
                 const row = form.closest('.graph-association');
                 if (row) {
                     row.hidden = true;

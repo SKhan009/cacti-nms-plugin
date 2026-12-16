@@ -139,6 +139,8 @@ function icct_backend_device_activate_imported_templates(
                 ) {
                     continue;
                 }
+                if (icct_nms_instance_is_suppressed($device_id,(int)$row['graph_template_id'],$queryId,
+                    (int)$row['snmp_query_graph_id'],(string)$instance['snmp_index'])) continue;
                 $query = [
                     'snmp_query_id' => $queryId,
                     'snmp_query_graph_id' => (int) $row['snmp_query_graph_id'],
