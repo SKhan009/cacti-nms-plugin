@@ -171,8 +171,10 @@ function icct_nms_query_ports_view(array $host, bool $rates = false): array
         $index = (int)$item['snmp_index'];
         $name = $item['if_name'] ?: $item['if_descr'];
         if (!$name || $index < 1 || (string)$index !== (string)$item['snmp_index']) continue;
-        $ports[$index] ??= ['index'=>$index, 'name'=>$name, 'description'=>$item['if_descr'] ?? '',
-            'admin'=>null, 'oper'=>null, 'status'=>'Unknown', 'fresh'=>false, 'collected'=>0];
+        $ports[$index] ??= icct_backend_ports_normalize_name([
+            'index'=>$index, 'name'=>$name, 'description'=>$item['if_descr'] ?? '',
+            'admin'=>null, 'oper'=>null, 'status'=>'Unknown', 'fresh'=>false, 'collected'=>0,
+        ]);
     }
     $view['ports'] = array_values($ports);
     if (!$groups) return $view;

@@ -32,9 +32,30 @@ function icct_nms_port_type_defaults($type, $ports)
     return $settings;
 }
 
+/** Keep overrides for a corrected short ifName only when it matches the reported
+ * name at the same index. Do not transfer overrides to unrelated interfaces. */
+function icct_nms_port_correct_rule_names(array $settings, array $ports): array
+{
+    foreach ($ports as $port) {
+        $index = $port['index'];
+        if (!empty($port['reported_name']) && isset($settings['ports'][$index]) &&
+            $settings['ports'][$index]['name'] === $port['reported_name']) {
+            $settings['ports'][$index]['name'] = $port['name'];
+        }
+    }
+    return $settings;
+}
+
 function icct_nms_port_monitoring($id, $view = null)
 {
     $saved = icct_nms_saved_port_monitoring($id);
+    if ($saved !== null) {
+        if ($view === null) {
+            $host = db_fetch_row_prepared("SELECT * FROM host WHERE id=? AND deleted=''", [$id]);
+            $view = $host && isset($host['id']) ? icct_nms_config_ports_view($host) : ['ports'=>[]];
+        }
+        $saved = icct_nms_port_correct_rule_names($saved, $view['ports']);
+    }
     $class = db_fetch_row_prepared("SELECT category_id,device_type FROM plugin_icct_nms_device_classification
         WHERE host_id=? AND device_type<>''", [$id]);
     if ($class) {

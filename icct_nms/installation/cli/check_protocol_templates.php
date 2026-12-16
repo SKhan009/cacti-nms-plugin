@@ -37,7 +37,20 @@ try {
     if ((int)($config['poller_id'] ?? 1) === 1) {
         require_once dirname(__DIR__,2).'/protocols/snmp/services/ups_core.php';
         require_once $config['base_path'].'/lib/data_query.php';
+        require_once dirname(__DIR__,2).'/protocols/snmp/services/cisco_core.php';
+        foreach (icct_cisco_core_templates() as $hash=>$template) {
+            $cisco = (int) db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=? AND name=?', [$hash,$template['name']]);
+            if (!$cisco) throw new RuntimeException('Missing device template: '.$template['name']);
+            foreach (icct_cisco_sensors() as $name=>[$table,$fields]) {
+                $query = db_fetch_cell_prepared('SELECT q.id FROM host_template_snmp_query h JOIN snmp_query q ON q.id=h.snmp_query_id WHERE h.host_template_id=? AND q.hash=?', [$cisco,icct_cisco_hash('query:'.$name)]);
+                if (!$query || array_diff_key($fields,get_data_query_array($query)['fields'] ?? [])) {
+                    throw new RuntimeException($template['name'].': missing or unreadable '.$name.' query.');
+                }
+            }
+            echo $template['name']." installed and environmental queries verified.\n";
+        }
         $ups = (int)db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?',[icct_ups_hash('host')]);
+        if (!$ups) throw new RuntimeException('Missing device template: UPS - SNMP Core');
         $fields = icct_ups_scalars();
         foreach (icct_ups_lines() as $name=>[$table,$lineFields]) {
             $query = db_fetch_cell_prepared('SELECT q.id FROM host_template_snmp_query h JOIN snmp_query q ON q.id=h.snmp_query_id

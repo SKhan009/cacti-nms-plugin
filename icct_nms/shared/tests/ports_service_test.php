@@ -48,6 +48,17 @@ expectPorts(
     'IF-MIB parsing or connector classification failed',
 );
 expectPorts(icct_backend_ports_status($ports[0], true) === 'In use', 'Live link not in use');
+$shortNames = icct_backend_ports_parse([
+    'index'=>[1=>'1', 2=>'2', 3=>'3'],
+    'name'=>[1=>'a', 2=>'Gi1/0/2', 3=>'b'],
+    'description'=>[1=>'GigabitEthernet1/0/1', 2=>'GigabitEthernet1/0/2'],
+]);
+expectPorts($shortNames[0]['name'] === 'GigabitEthernet1/0/1' &&
+    $shortNames[0]['reported_name'] === 'a' && $shortNames[0]['index'] === 1,
+    'Short ifName must use same-index reported description');
+expectPorts($shortNames[1]['name'] === 'Gi1/0/2' && $shortNames[2]['name'] === 'b',
+    'Preserve meaningful names and never fabricate unreported names');
+
 $restricted = icct_backend_ports_parse([
     'index' => [3 => '99'],
     'name' => [3 => 'mismatched', 7 => 'Gi1/0/7', 8 => 'No Such Instance currently exists'],

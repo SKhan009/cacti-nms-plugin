@@ -14,9 +14,10 @@ function icct_nms_available_data_queries($id, $host)
 {
     icct_backend_require_device_access($id);
     return db_fetch_assoc_prepared(
-        'SELECT id,name FROM snmp_query WHERE id NOT IN (SELECT snmp_query_id FROM host_snmp_query WHERE host_id=?)' .
-            ((int) $host['snmp_version'] === 0 ? ' AND data_input_id != 2' : '') .
-            ' ORDER BY name',
+        'SELECT q.id,q.name FROM snmp_query q JOIN data_input di ON di.id=q.data_input_id ' .
+            'WHERE NOT EXISTS (SELECT 1 FROM host_snmp_query h WHERE h.host_id=? AND h.snmp_query_id=q.id)' .
+            ((int) $host['snmp_version'] === 0 ? ' AND di.type_id != 3' : '') .
+            ' ORDER BY q.name',
         [$id],
     );
 }
@@ -73,20 +74,20 @@ function icct_nms_save_data_query($id, $host, $input)
     if (!in_array($action, $actions, true)) {
         throw new InvalidArgumentException('Unknown data query action.');
     }
+    $associated = (bool) db_fetch_cell_prepared(
+        'SELECT COUNT(*) FROM host_snmp_query WHERE host_id=? AND snmp_query_id=?',
+        [$id, $queryId],
+    );
     if ($action === 'add_data_query') {
-        $available = array_map(
-            'intval',
-            array_column(icct_nms_available_data_queries($id, $host), 'id'),
+        $query = db_fetch_row_prepared(
+            'SELECT q.id,di.type_id FROM snmp_query q JOIN data_input di ON di.id=q.data_input_id WHERE q.id=?',
+            [$queryId],
         );
-        if (!in_array($queryId, $available, true)) {
-            throw new InvalidArgumentException('Choose an available data query.');
+        if (!$query) throw new InvalidArgumentException('Choose an available data query.');
+        if (!$associated && (int) $query['type_id'] === 3 && (int) $host['snmp_version'] === 0) {
+            throw new InvalidArgumentException('Enable SNMP in Protocol Config and save before adding an SNMP data query.');
         }
-    } elseif (
-        !db_fetch_cell_prepared(
-            'SELECT COUNT(*) FROM host_snmp_query WHERE host_id=? AND snmp_query_id=?',
-            [$id, $queryId],
-        )
-    ) {
+    } elseif (!$associated) {
         throw new InvalidArgumentException('Data query association no longer exists.');
     }
     if (in_array($action, ['add_data_query', 'change_data_query'], true)) {
@@ -103,6 +104,11 @@ function icct_nms_save_data_query($id, $host, $input)
     require_once $config['base_path'] . '/lib/data_query.php';
     switch ($action) {
         case 'add_data_query':
+            // The template or another request may already have associated it since page load.
+            if ($associated) {
+                api_device_dq_change($id, $queryId, $method);
+                return 'Data query already associated; re-index method saved.';
+            }
             api_device_dq_add($id, $queryId, $method);
             return 'Data query associated.';
         case 'change_data_query':

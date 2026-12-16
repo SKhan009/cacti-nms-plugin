@@ -108,6 +108,22 @@ function icct_backend_ports_ticks($value)
     }
     return null;
 }
+/** Some agents report a single-letter ifName although ifDescr contains the interface name.
+ * Only use a description actually reported for this same ifIndex. Keep the raw name
+ * for matching existing alarm settings, not as a replacement for a meaningful ifName.
+ */
+function icct_backend_ports_normalize_name(array $port): array
+{
+    $name = trim((string) ($port['name'] ?? ''));
+    $description = trim((string) ($port['description'] ?? ''));
+    if (preg_match('/^[a-z]$/iD', $name) && strlen($description) > 1 &&
+        !preg_match('/^(?:no such |end of mib|endofmibview)/i', $description)) {
+        $port['reported_name'] = $name;
+        $port['name'] = $description;
+    }
+    return $port;
+}
+
 function icct_backend_ports_parse($columns)
 {
     $ports = [];
@@ -176,7 +192,7 @@ function icct_backend_ports_parse($columns)
         if (!$port['name']) {
             $port['name'] = $port['description'] ?: 'ifIndex ' . $index;
         }
-        $ports[] = $port;
+        $ports[] = icct_backend_ports_normalize_name($port);
     }
     usort($ports, static fn($a, $b) => $a['index'] <=> $b['index']);
     return $ports;
@@ -709,6 +725,7 @@ function icct_backend_ports_view($host)
         ($snapshot['signature'] ?? '') === icct_backend_ports_signature($host);
     $ports = $same && is_array($snapshot['ports'] ?? null) ? $snapshot['ports'] : [];
     foreach ($ports as &$port) {
+        if ($source === 'SNMP IF-MIB / IF-X-MIB') $port = icct_backend_ports_normalize_name($port);
         $port['interface_type'] = icct_nms_port_type_label($port);
         $port['status'] = icct_backend_ports_status($port, $fresh);
         $port['display_state'] = icct_nms_port_display_state($port, $fresh, $statusTime);
