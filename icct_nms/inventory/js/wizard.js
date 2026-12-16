@@ -629,31 +629,38 @@
         const type = dropdown.value;
         const all = form.querySelector('[data-query-all]');
         const boxes = [...form.querySelectorAll('input[name="query_indexes[]"]')];
-        let selected = 0;
-        const pending = [];
+        const selected = [];
+        let existing = 0, incomplete = 0;
         for (const box of boxes) {
             const row = box.closest('tr');
-            const exists = type && row.dataset.existing.split(',').includes(type);
+            const exists = !!type && (row.dataset.existing || '').split(',').includes(type);
+            const needsRepair = !!type && !exists && (row.dataset.incomplete || '').split(',').includes(type);
             if (source === all) box.checked = all.checked;
             if (source === dropdown)
                 row.querySelector('[data-query-state]').textContent =
-                    !type ? '—' : exists ? 'Created' : 'Available';
+                    !type ? '—' : exists ? 'Created' : needsRepair ? 'Incomplete' : 'Available';
             if (box.checked) {
-                selected++;
-                if (type && !exists) pending.push(box.value);
+                selected.push(box.value);
+                if (exists) existing++;
+                if (needsRepair) incomplete++;
             }
         }
         all.disabled = !boxes.length;
-        all.checked = selected > 0 && selected === boxes.length;
-        all.indeterminate = selected > 0 && selected < boxes.length;
-        form.querySelector('button[type="submit"]').disabled = !pending.length || pending.length > 100;
-        let message = selected + ' selected';
+        all.checked = selected.length > 0 && selected.length === boxes.length;
+        all.indeterminate = selected.length > 0 && selected.length < boxes.length;
+        // Existing instances are valid submissions: the server verifies them without duplication.
+        form.querySelector('button[type="submit"]').disabled = !type || !selected.length || selected.length > 100;
+        let message = selected.length + ' selected';
         if (!type) message += ' · Choose a graph type';
-        else if (pending.length > 100) message += ' · Select up to 100 new graphs per request';
-        else if (selected && !pending.length) message += ' · Already created. Choose another graph type.';
-        else if (selected) message += ' · ' + pending.length + ' to create · ' + (selected - pending.length) + ' existing';
+        else if (selected.length > 100) message += ' · Select up to 100 rows per request';
+        else if (selected.length) {
+            const missing = selected.length - existing - incomplete;
+            message += ' · ' + missing + ' to create · ' + existing + ' existing';
+            if (incomplete) message += ' · ' + incomplete + ' incomplete';
+            if (!missing && !incomplete) message += ' · Click Create to verify';
+        }
         form.querySelector('[role="status"]').textContent = message;
-        return pending;
+        return type ? selected : [];
     }
     wizard.addEventListener('click', async event => {
         const toggle = event.target.closest('[data-query-toggle]');
@@ -696,15 +703,17 @@
                 inline: true, context: form});
             return;
         }
-        const pending = updateQuerySelection(form);
-        const count = pending.length;
+        const selected = updateQuerySelection(form);
+        const count = selected.length;
         if (!count || count > 100) return;
         const data = new FormData(form);
         data.delete('query_indexes[]');
-        pending.forEach(index => data.append('query_indexes[]', index));
+        selected.forEach(index => data.append('query_indexes[]', index));
         const type = form.querySelector('select').selectedOptions[0].textContent;
         if (!await icctShowMessage({title: 'Create graphs', confirm: true, accept: 'Create',
-            text: 'Create ' + type + ' for ' + count + ' selected ' + (count === 1 ? 'row?' : 'rows?')})) return;
+            text: 'Create or verify ' + type + ' for ' + count + ' selected ' +
+                (count === 1 ? 'row?' : 'rows?') + ' Existing graphs will not be duplicated.'})) return;
+        if (busy || form.isConnected === false) return;
         busy = true;
         wizard.inert = true;
         try {

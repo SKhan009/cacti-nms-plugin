@@ -30,7 +30,7 @@ function db_fetch_cell_prepared($sql, $args) {
     if (str_contains($sql, 'FROM host_snmp_query')) return $args === [35,7] ? 1 : 0;
     if (str_contains($sql, 'SELECT di.type_id')) return 3;
     if (str_contains($sql, 'SELECT id FROM graph_local')) return $GLOBALS['graphs'][implode(':',$args)] ?? 0;
-    if (str_contains($sql, 'dtr.local_data_id>0')) return 1;
+    if (str_contains($sql, 'dtr.local_data_id>0')) return $GLOBALS['graphBound'] ?? 1;
     throw new RuntimeException('Unexpected query: '.$sql);
 }
 function db_execute_prepared($sql,$args) { $GLOBALS['presetInsert'] = $args; return true; }
@@ -110,6 +110,14 @@ try {
     $presetExists=0;
     $presetRows[0]['metric_hash']='unrecognized';
     check(icct_nms_seed_query_graph_presets(50)===0, 'Do not guess threshold for unknown graph metric');
+    $graphBound=0;
+    $summary=null;
+    $before=count($created);
+    $msg=icct_nms_generate_query_graphs(35,$host,[
+        'snmp_query_id'=>'7','query_graph_type_ids'=>['10'],'query_indexes'=>['1','9.2']
+    ],$summary);
+    check($summary['incomplete']===2 && $summary['failed']===2 && count($created)===$before &&
+        str_contains($msg,'no bound data source'), 'Incomplete graph verification must not duplicate or delete graph records');
     echo "Native indexed graph, preset and RRD alarm binding tests passed.\n";
 } finally {
     foreach(glob($fakeRoot.'/lib/*.php') as $f) unlink($f);
