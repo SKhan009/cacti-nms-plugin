@@ -71,7 +71,7 @@
                         <?php endif; ?>
                         <span class="graph-badge"><?= icct_nms_h($origin['label']) ?><?php if ($origin['edited']): ?> (Edited)<?php endif; ?></span>
                     </span>
-                    <?php if (!empty($template['indexed_removable']) || (!empty($template['removable']) && empty($template['indexed_count']))): ?>
+                    <?php if (!empty($template['draft_inherited']) || !empty($template['indexed_removable']) || (!empty($template['removable']) && empty($template['indexed_count']))): ?>
                     <form
                         method="post"
                         data-remove-graph-template
@@ -85,14 +85,16 @@
                             type="hidden"
                             name="graph_template_id"
                             value="<?= (int) $template['id'] ?>" />
-                        <?php if (!empty($template['indexed_removable'])): ?>
+                        <?php if (!empty($template['draft_inherited'])): ?>
+                            <input type="hidden" name="delete_inherited" value="1" />
+                        <?php elseif (!empty($template['indexed_removable'])): ?>
                             <input type="hidden" name="delete_indexed" value="1" />
                         <?php endif; ?>
                         <button
                             class="icon-button"
                             type="submit"
-                            aria-label="Remove <?= icct_nms_h($template['name']) ?> <?= !empty($template['indexed_removable']) ? 'graphs' : 'association' ?>"
-                            data-tooltip="<?= !empty($template['indexed_removable']) ? 'Remove these graph instances from this device. Data sources and history remain saved.' : 'Remove this template association. Existing graphs and data remain saved.' ?>">
+                            aria-label="Remove <?= icct_nms_h($template['name']) ?> <?= !empty($template['draft_inherited']) ? 'selection' : (!empty($template['indexed_removable']) ? 'graphs' : 'association') ?>"
+                            data-tooltip="<?= !empty($template['draft_inherited']) ? 'Remove this graph from the new device selection.' : (!empty($template['indexed_removable']) ? 'Remove these graph instances from this device. Data sources and history remain saved.' : 'Remove this template association. Existing graphs and data remain saved.') ?>">
                             <svg
                                 viewBox="0 0 24 24"
                                 aria-hidden="true">

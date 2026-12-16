@@ -74,6 +74,7 @@ try {
         [$templateId],
     );
     foreach ($graphAssociations as &$template) {
+        $template['draft_inherited'] = true;
         $template['graphs'] = [];
         $template['details'] = [];
         $template['parameters'] = icct_nms_graph_parameters((int) $template['id'], 0);

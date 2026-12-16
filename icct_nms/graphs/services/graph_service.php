@@ -123,6 +123,16 @@ function icct_nms_save_graph_association($id, $input)
     $templateId = icct_nms_id($input['graph_template_id'] ?? 0);
     require_once $config['base_path'] . '/lib/api_device.php';
     if (($input['action'] ?? '') === 'remove_graph_template') {
+        if (($input['delete_inherited'] ?? '') === '1') {
+            // The new-device preview is materialized by Cacti during Basic Save.
+            // Only explicitly excluded inherited graph types on this host may be cleaned up.
+            icct_backend_require_management(5);
+            if (!db_fetch_cell_prepared('SELECT COUNT(*) FROM host h JOIN host_template_graph htg ON htg.host_template_id=h.host_template_id WHERE h.id=? AND htg.graph_template_id=?', [$id,$templateId])) {
+                throw new InvalidArgumentException('Graph does not belong to the selected device template.');
+            }
+            $allowedIds = array_map('intval', array_column(icct_nms_device_graphs($id), 'local_graph_id'));
+            return icct_nms_remove_indexed_graphs((int)$id, $templateId, $allowedIds, true);
+        }
         if (($input['delete_indexed'] ?? '') === '1') {
             icct_backend_require_management(5);
             $allowedIds = array_map('intval', array_column(icct_nms_device_graphs($id), 'local_graph_id'));
@@ -167,6 +177,9 @@ function icct_nms_save_graph_association($id, $input)
         $id,
         $templateId,
     ]);
+    if (icct_nms_indexed_graph_is_suppressed((int)$id, $templateId)) {
+        icct_nms_clear_indexed_graph_suppression((int)$id, $templateId);
+    }
     // Native automation may create the graph; activation is idempotent and also
     // covers MIB graph-only templates without a generated device template.
     automation_hook_graph_template($id, $templateId);

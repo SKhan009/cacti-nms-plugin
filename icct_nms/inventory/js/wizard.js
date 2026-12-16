@@ -559,13 +559,15 @@
     window.addEventListener('hashchange', showStep);
     showStep();
     let templateRequest = 0;
+    let renderedTemplateId = null;
     async function updateTemplateAssociations() {
         if (id || basic.dataset.staticPreview) return;
         const request = ++templateRequest;
+        const requestedTemplateId = basic.elements.host_template_id.value;
         try {
             const response = await fetch(
                 'inventory/controllers/wizard_templates.php?template_id=' +
-                    encodeURIComponent(basic.elements.host_template_id.value),
+                    encodeURIComponent(requestedTemplateId),
                 { credentials: 'same-origin' },
             );
             const payload = await response.json();
@@ -577,7 +579,21 @@
             const queryDoc = parsed.parseFromString(payload.queries, 'text/html');
             const pendingGraphs = [...graphList.querySelectorAll('[data-graph-draft], [data-graph-draft-update]')]
                 .map(row => ({id: row.dataset.graphTemplateId, name: row.querySelector('[data-graph-name]').textContent}));
+            // Inherited removals belong to the template that supplied those rows.
+            // Retain them for a refresh of that template, never carry them to an unrelated one.
+            if (renderedTemplateId !== requestedTemplateId) {
+                for (const [key, data] of staged) {
+                    if (data.get('delete_inherited') === '1') staged.delete(key);
+                }
+            }
+            renderedTemplateId = requestedTemplateId;
             graphList.replaceChildren(...graphDoc.querySelector('.graph-accordion-list').childNodes);
+            for (const [key, data] of staged) {
+                if (data.get('delete_inherited') !== '1') continue;
+                const removed = graphRow(data.get('graph_template_id'));
+                if (removed) removed.setAttribute('data-graph-removed', '');
+                else staged.delete(key);
+            }
             for (const pending of pendingGraphs) {
                 if (graphRow(pending.id)) {
                     // The new device template already includes this graph.

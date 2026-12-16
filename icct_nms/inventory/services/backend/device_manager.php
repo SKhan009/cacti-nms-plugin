@@ -1,6 +1,7 @@
 <?php
 
 /** ICCT-owned device manager services, derived from the existing ICCT NMS implementation. */
+require_once __DIR__ . '/../../../graphs/services/indexed_graph_removal.php';
 
 /** Native association changes recache themselves; an unchanged empty query is loaded once per activation. */
 function icct_backend_device_prepare_query($device_id, $queryId): void
@@ -116,6 +117,7 @@ function icct_backend_device_activate_imported_templates(
     $known = array_column($templates, 'graph_template_id');
     foreach ($mibRows as $row) {
         // Indexed MIB graphs use Cacti's discovered cache and native poller lifecycle.
+        if (icct_nms_indexed_graph_is_suppressed($device_id, (int)$row['graph_template_id'])) continue;
         if (!empty($row['snmp_query_id']) && !empty($row['snmp_query_graph_id'])) {
             $queryId = (int) $row['snmp_query_id'];
             if (!isset($preparedQueries[$queryId])) {
@@ -182,6 +184,7 @@ function icct_backend_device_activate_imported_templates(
 
     foreach ($templates as $template) {
         $graph_template_id = (int) $template['graph_template_id'];
+        if (icct_nms_indexed_graph_is_suppressed($device_id, $graph_template_id)) continue;
         /* Cacti accepts suggested values by reference, so pass a real variable. */
         $suggested_values = [];
         $result = create_complete_graph_from_template(

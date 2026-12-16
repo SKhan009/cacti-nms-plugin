@@ -6,6 +6,10 @@ const source = fs.readFileSync(path.join(__dirname,'../../inventory/js/wizard.js
 const markup = fs.readFileSync(path.join(__dirname,'../../graphs/templates/graphs.php'),'utf8');
 const start = source.indexOf('    function createGraphDraftRow()');
 const end = source.indexOf('    function resetGraphPage()',start);
+const previewController = fs.readFileSync(path.join(__dirname,'../../inventory/controllers/wizard_templates.php'),'utf8');
+assert.ok(previewController.includes("$template['draft_inherited'] = true;"));
+assert.ok(markup.includes("if (!empty($template['draft_inherited']) ||"));
+assert.ok(markup.includes('name="delete_inherited" value="1"'));
 const template = markup.match(/<template id="graph-draft-row">([\s\S]*?)<\/template>/)[1];
 for (const token of ['<details class="graph-association"', '<summary>', 'graph-association-number', 'graph-badge', 'data-cancel-graph-draft', 'graph-association-content']) assert.ok(template.includes(token), token);
 function makeRow(id, name, draft=false) {
@@ -105,4 +109,21 @@ console.log('PASS: submit handler stages Add with both current and missing draft
     assert.equal(staged.get('graph:1').get('delete_indexed'),'1');
     assert.ok(row.hasAttribute('data-graph-removed'));
     console.log('PASS: indexed graph delete requires confirmation and stages device-scoped removal.');
+    // A template-supplied Add Device row uses the same icon and stages an exclusion,
+    // without requesting the saved indexed graph confirmation.
+    staged.clear();
+    row.removeAttribute('data-graph-removed');
+    context.id=0;
+    context.FormData = function(f) {
+        assert.equal(f,removeForm);
+        return new Map([['action','remove_graph_template'],['graph_template_id','1'],['delete_inherited','1']]);
+    };
+    context.icctShowMessage = () => {throw Error('Unsaved selection unexpectedly requested confirmation');};
+    await submit();
+    assert.equal(staged.get('graph:1').get('delete_inherited'),'1');
+    assert.equal(row.hidden,true);
+    add('1','Polling Time');
+    assert.equal(staged.has('graph:1'),false);
+    assert.equal(row.hasAttribute('data-graph-removed'),false);
+    console.log('PASS: inherited Add Device graph removal and undo use the same row and staged action.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
