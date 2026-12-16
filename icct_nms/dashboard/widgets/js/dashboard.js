@@ -1471,21 +1471,6 @@
             root.append(
                 element('p', 'No interfaces reported for the current device configurations.'),
             );
-        else {
-            const legend = element('div');
-            legend.className = 'ports-status-legend';
-            legend.setAttribute('aria-label', 'Port status legend');
-            for (const [tone, label] of [['up','Oper up'], ['amber','Admin up / Oper down'],
-                ['down','Oper down / Admin down or unknown'], ['unknown','Oper status unknown']]) {
-                const item = element('span'), key = element('i');
-                key.setAttribute('aria-hidden','true');
-                key.style.background = portLinkColors[tone];
-                item.append(key, document.createTextNode(label));
-                legend.append(item);
-            }
-            legend.append(element('span', 'Dashed outline: last reported'));
-            root.append(legend);
-        }
     }
     portTip.addEventListener('pointerenter', () => clearTimeout(tipTimer));
     portTip.addEventListener('pointerleave', hidePortTip);
