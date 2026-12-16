@@ -458,6 +458,26 @@ function icct_nms_fault_current_graph_rules(array $rules, array $catalogue, arra
     }));
 }
 
+/** A saved blank reference should inherit the updated numeric policy, never replace an
+ * operator's numeric thresholds or a live device-reported limit.
+ */
+function icct_nms_fault_inherit_policy_bounds(array $rule, array $preset): array
+{
+    if (empty($preset['policy_default']) || !empty($rule['limit_graph_id']) ||
+        ($rule['source'] ?? '') !== 'rrd' || ($rule['preset_key'] ?? '') !== ($preset['preset_key'] ?? null) ||
+        (int)($rule['template_id'] ?? 0) !== (int)$preset['template_id'] ||
+        (int)($rule['metric_id'] ?? 0) !== (int)$preset['metric_id'] ||
+        ($rule['parameter'] ?? '') !== $preset['parameter'] || ($rule['units'] ?? '') !== $preset['units'] ||
+        !in_array($rule['minimum'] ?? null,[null,''],true) || !in_array($rule['maximum'] ?? null,[null,''],true) ||
+        ($rule['condition'] ?? '') !== ($preset['parameter']==='charge_left' ? 'below' : 'above')) return $rule;
+    foreach (['condition','minimum','maximum'] as $field) $rule[$field]=$preset[$field];
+    if (($rule['severity'] ?? '') === 'Warning') $rule['severity']=$preset['severity'];
+    if (str_ends_with($rule['name'] ?? '', ' — Threshold')) $rule['name']=$preset['name'];
+    if (($rule['description'] ?? '') === 'Enter the approved limit in '.$rule['units'].' before enabling this alarm.') {
+        $rule['description']=$preset['description'];
+    }
+    return $rule;
+}
 function icct_nms_fault_rules($id, ?array $collectHost = null, array &$limits = [])
 {
     $stored = db_fetch_cell_prepared(
@@ -465,8 +485,15 @@ function icct_nms_fault_rules($id, ?array $collectHost = null, array &$limits = 
         ['fault_rules_' . $id],
     );
     $rules = $stored ? json_decode($stored, true, 64, JSON_THROW_ON_ERROR) : icct_nms_type_alarm_defaults($id, 'fault_rules');
+    $presets = icct_nms_fault_presets($id);
+    $byKey = array_column($presets,null,'preset_key');
+    foreach ($rules as &$rule) {
+        $preset = $byKey[$rule['preset_key'] ?? ''] ?? null;
+        if ($preset) $rule = icct_nms_fault_inherit_policy_bounds($rule,$preset);
+    }
+    unset($rule);
     $overrides = array_fill_keys(array_filter(array_column($rules, 'preset_key')), true);
-    foreach (icct_nms_fault_presets($id) as $preset) {
+    foreach ($presets as $preset) {
         if (!isset($overrides[$preset['preset_key']])) {
             $rules[] = $preset;
             $overrides[$preset['preset_key']] = true;
