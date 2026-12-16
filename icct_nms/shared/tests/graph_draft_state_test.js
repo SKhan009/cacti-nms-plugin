@@ -6,6 +6,10 @@ const source = fs.readFileSync(path.join(__dirname,'../../inventory/js/wizard.js
 const markup = fs.readFileSync(path.join(__dirname,'../../graphs/templates/graphs.php'),'utf8');
 const start = source.indexOf('    function createGraphDraftRow()');
 const end = source.indexOf('    function resetGraphPage()',start);
+const previewController = fs.readFileSync(path.join(__dirname,'../../inventory/controllers/wizard_templates.php'),'utf8');
+assert.ok(previewController.includes("$template['draft_inherited'] = true;"));
+assert.ok(markup.includes("!empty($template['draft_inherited']) ||"));
+assert.ok(markup.includes('name="delete_inherited" value="1"'));
 const template = markup.match(/<template id="graph-draft-row">([\s\S]*?)<\/template>/)[1];
 for (const token of ['<details class="graph-association"', '<summary>', 'graph-association-number', 'graph-badge', 'data-cancel-graph-draft', 'graph-association-content']) assert.ok(template.includes(token), token);
 function makeRow(id, name, draft=false) {
@@ -83,3 +87,59 @@ for (const [id,present] of [['5',true],['6',false]]) {
     assert.equal(staged.has('graph:'+id),false);
 }
 console.log('PASS: submit handler stages Add with both current and missing draft template; no invisible draft.');
+
+(async () => {
+    const row = rows[0];
+    const removeForm = {elements:{action:{value:'remove_graph_template'}},
+        hasAttribute:()=>false, dataset:{templateName:'Cisco - Temperature'},
+        closest:()=>row, isConnected:true};
+    // FormData must be constructible in the submit handler.
+    context.FormData = function(f) {
+        assert.equal(f,removeForm);
+        return new Map([['action','remove_graph_template'],['graph_template_id','1'],['delete_indexed','1']]);
+    };
+    const submit = () => dom.submit({target:removeForm,preventDefault(){},stopImmediatePropagation(){}});
+    let confirmed = false;
+    context.icctShowMessage = async e => { assert.ok(e.confirm && e.danger); return confirmed; };
+    await submit();
+    assert.equal(staged.has('graph:1'),false);
+    assert.equal(row.hasAttribute('data-graph-removed'),false);
+    confirmed = true;
+    await submit();
+    assert.equal(staged.get('graph:1').get('delete_indexed'),'1');
+    assert.ok(row.hasAttribute('data-graph-removed'));
+    console.log('PASS: indexed graph delete requires confirmation and stages device-scoped removal.');
+    // A template-supplied Add Device row uses the same icon and stages an exclusion,
+    // without requesting the saved indexed graph confirmation.
+    staged.clear();
+    row.removeAttribute('data-graph-removed');
+    context.id=0;
+    context.FormData = function(f) {
+        assert.equal(f,removeForm);
+        return new Map([['action','remove_graph_template'],['graph_template_id','1'],['delete_inherited','1']]);
+    };
+    context.icctShowMessage = () => {throw Error('Unsaved selection unexpectedly requested confirmation');};
+    await submit();
+    assert.equal(staged.get('graph:1').get('delete_inherited'),'1');
+    assert.equal(row.hidden,true);
+    add('1','Polling Time');
+    assert.equal(staged.has('graph:1'),false);
+    assert.equal(row.hasAttribute('data-graph-removed'),false);
+    console.log('PASS: inherited Add Device graph removal and undo use the same row and staged action.');
+    const fan1=makeRow('90','Cisco - Fan Status — Fan 1 (Index 1)');
+    const fan2=makeRow('90','Cisco - Fan Status — Fan 2 (Index 2)');
+    fan1.dataset.graphInstanceId='901'; fan2.dataset.graphInstanceId='902';
+    rows.push(fan1,fan2);
+    let target=fan1;
+    const instanceForm={...removeForm,closest:()=>target,dataset:{templateName:'Fan 1'}};
+    context.FormData = function() {return new Map([['action','remove_graph_template'],['graph_template_id','90'],['graph_instance_id',target.dataset.graphInstanceId]]);};
+    context.icctShowMessage = async e => {assert.ok(e.confirm && e.danger); return true;};
+    await dom.submit({target:instanceForm,preventDefault(){},stopImmediatePropagation(){}});
+    assert.ok(fan1.hidden && !fan2.hidden);
+    assert.equal(staged.get('graph:instance:901').get('graph_instance_id'),'901');
+    target=fan2;
+    await dom.submit({target:instanceForm,preventDefault(){},stopImmediatePropagation(){}});
+    assert.equal(staged.get('graph:instance:902').get('graph_instance_id'),'902');
+    assert.equal(staged.size,2);
+    console.log('PASS: individual indexed rows use independent removal keys.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

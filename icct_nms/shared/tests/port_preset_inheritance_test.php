@@ -39,3 +39,15 @@ verifyPort($settings['ports'][102]['oper_severity'] === 'Major', 'Discovery snap
 verifyPort($settings['ports'][101]['oper_severity'] === 'Minor', 'Device override still wins over frozen preset');
 verifyPort(icct_nms_onboarding_type(7, ['category_id'=>1,'device_type'=>'Other']) === null, 'Changed classification does not inherit old port preset');
 echo "PASS: manual slot presets, discovered identities, alarm severities, device overrides and ambiguous mappings.\n";
+
+$corrected = icct_nms_port_correct_rule_names(['enabled'=>true, 'ports'=>[
+    1=>array_replace($rule, ['name'=>'a']),
+    2=>array_replace($rule, ['name'=>'unrelated']),
+]], [
+    ['index'=>1,'name'=>'GigabitEthernet1/0/1','reported_name'=>'a'],
+    ['index'=>2,'name'=>'GigabitEthernet1/0/2','reported_name'=>'b'],
+]);
+verifyPort($corrected['ports'][1]['name']==='GigabitEthernet1/0/1' &&
+    $corrected['ports'][1]['alarm'] && $corrected['ports'][1]['oper_severity']==='Critical',
+    'Name correction must preserve existing alarm settings');
+verifyPort($corrected['ports'][2]['name']==='unrelated', 'Unrelated interface overrides must not migrate');

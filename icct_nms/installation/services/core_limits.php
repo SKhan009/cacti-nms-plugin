@@ -46,4 +46,65 @@ function icct_upgrade_core_limits(): void
                 [json_encode($next,JSON_THROW_ON_ERROR),$row['meta_key'],$row['meta_value']]);
         }
     }
+    icct_upgrade_policy_presets();
+}
+
+
+/** Upgrade only blank factory Core presets with a verified native metric and policy identity. */
+function icct_core_upgrade_policy_rules(array $rules, string $hash, string $label, int $template, array $metrics): array
+{
+    $next = [];
+    $keys = array_fill_keys(array_filter(array_column($rules,'preset_key')),true);
+    foreach ($rules as $rule) {
+        $field = $rule['parameter'] ?? '';
+        $metric = (int)($rule['metric_id'] ?? 0);
+        $family = $hash === icct_ups_hash('graph:'.$field) ? 'ups' : 'cisco';
+        $legacyKey = icct_core_policy_legacy_key($family,$hash,$field);
+        $legacyCondition = $family === 'ups' && $field==='charge_left' ? 'below' : 'above';
+        if (($rule['source'] ?? '') !== 'rrd' || ($rule['preset_key'] ?? '') !== $legacyKey ||
+            (int)($rule['template_id'] ?? 0) !== $template || ($metrics[$metric] ?? '') !== $field ||
+            ($rule['condition'] ?? '') !== $legacyCondition || ($rule['minimum'] ?? null) !== null ||
+            ($rule['maximum'] ?? null) !== null || !empty($rule['limit_graph_id']) ||
+            !icct_core_policy_options($family,$field,$rule['units'] ?? '')) {
+            $next[]=$rule;
+            continue;
+        }
+        $defaults = icct_core_alarm_rules([['name'=>$label,'hash'=>$hash,'graph_id'=>$template,
+            'metric_id'=>$metric,'data_source_name'=>$field,'units'=>$rule['units']]],$family);
+        foreach ($defaults as $default) {
+            if ($default['preset_key'] === $legacyKey) {
+                // Preserve user names, severity overrides, switches and notifications.
+                $primary = $rule;
+                foreach (['minimum','maximum','condition','policy_default'] as $key) $primary[$key]=$default[$key];
+                if (($rule['name'] ?? '') === $label.' — Threshold') $primary['name']=$default['name'];
+                if (($rule['description'] ?? '') === 'Enter the approved limit in '.$rule['units'].' before enabling this alarm.') {
+                    $primary['description']=$default['description'];
+                }
+                if (($rule['severity'] ?? '') === 'Warning') $primary['severity']=$default['severity'];
+                $next[]=$primary;
+            } elseif (!isset($keys[$default['preset_key']])) {
+                $next[]=$default;
+                $keys[$default['preset_key']]=true;
+            }
+        }
+    }
+    return $next;
+}
+
+function icct_upgrade_policy_presets(): void
+{
+    $rows = db_fetch_assoc("SELECT m.meta_key,m.meta_value,g.hash,g.name,g.id FROM plugin_icct_nms_meta m
+        JOIN graph_templates g ON m.meta_key=CONCAT('graph_fault_presets_',g.id)
+        WHERE m.meta_value LIKE '%null%'");
+    foreach ($rows as $row) {
+        $rules = json_decode($row['meta_value'],true,64,JSON_THROW_ON_ERROR);
+        $metrics = array_column(db_fetch_assoc_prepared(
+            'SELECT DISTINCT r.id,r.data_source_name FROM graph_templates_item i JOIN data_template_rrd r ON r.id=i.task_item_id
+             WHERE i.graph_template_id=? AND i.local_graph_id=0 AND r.local_data_id=0',[(int)$row['id']]),'data_source_name','id');
+        $next = icct_core_upgrade_policy_rules($rules,$row['hash'],$row['name'],(int)$row['id'],$metrics);
+        if ($next !== $rules) {
+            icct_mib_write('UPDATE plugin_icct_nms_meta SET meta_value=?,updated_at=NOW() WHERE meta_key=? AND BINARY meta_value=?',
+                [json_encode($next,JSON_THROW_ON_ERROR),$row['meta_key'],$row['meta_value']]);
+        }
+    }
 }

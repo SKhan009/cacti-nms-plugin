@@ -18,7 +18,8 @@
             <tbody>
             <?php foreach ($options['indexes'] as $item):
                 $index = $item['snmp_index']; ?>
-                <tr data-existing="<?= implode(',', $existing[$index] ?? []) ?>">
+                <tr data-existing="<?= implode(',', $existing[$index] ?? []) ?>"
+                    data-incomplete="<?= implode(',', $incomplete[$index] ?? []) ?>">
                     <?php if (!$columns): ?><td><?= icct_nms_h($index) ?></td><?php endif; ?>
                     <?php foreach ($columns as $key => $label): ?>
                         <td<?php if ($key === 'ifOperStatus' || $key === 'ifAdminStatus'):

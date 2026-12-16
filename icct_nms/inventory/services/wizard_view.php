@@ -1,7 +1,8 @@
 <?php
 
 /** Load editable wizard panels without creating or updating a device. */
-// Display the retained version without re-enabling native polling.
+// Keep native SNMP availability for query editing; display the retained version for protocol fields.
+$queryHost = $host;
 if ($id && !icct_backend_protocol_enabled($id, 'snmp')) {
     $host['snmp_version'] = (int) icct_nms_meta('protocol_snmp_version_' . $id);
 }
@@ -23,9 +24,9 @@ $graphAssociations = $id ? icct_nms_graph_associations($id) : [];
 $availableGraphTemplates = icct_nms_available_graph_templates($id);
 $dataQueryAssociations = $id ? icct_nms_data_query_associations($id) : [];
 $availableDataQueries = $id
-    ? icct_nms_available_data_queries($id, $host)
+    ? icct_nms_available_data_queries($id, $queryHost)
     : db_fetch_assoc('SELECT id,name FROM snmp_query ORDER BY name');
-$dataQueryMethods = icct_nms_data_query_methods($host);
+$dataQueryMethods = icct_nms_data_query_methods($queryHost);
 $defaultDataQueryMethod = (int) read_config_option('reindex_method');
 if (!isset($dataQueryMethods[$defaultDataQueryMethod])) {
     $defaultDataQueryMethod = 0;

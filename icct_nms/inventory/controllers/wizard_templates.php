@@ -20,7 +20,7 @@ try {
         $options = icct_nms_query_graph_options($id, $queryId);
         require_once $config['base_path'] . '/lib/data_query.php';
         $xml = get_data_query_array($queryId);
-        $values = $fields = $columns = $existing = $graphStates = [];
+        $values = $fields = $columns = $existing = $incomplete = $graphStates = [];
         foreach (db_fetch_assoc_prepared(
             'SELECT snmp_index,field_name,field_value FROM host_snmp_cache WHERE host_id=? AND snmp_query_id=?',
             [$id, $queryId]
@@ -47,7 +47,11 @@ try {
             }
         }
         foreach ($options['existing'] as $graph) {
-            $existing[$graph['snmp_index']][] = (int) $graph['snmp_query_graph_id'];
+            if (!empty($graph['bound'])) {
+                $existing[$graph['snmp_index']][] = (int) $graph['snmp_query_graph_id'];
+            } else {
+                $incomplete[$graph['snmp_index']][] = (int) $graph['snmp_query_graph_id'];
+            }
         }
         ob_start();
         require dirname(__DIR__, 2) . '/graphs/templates/query_instances.php';
@@ -70,6 +74,7 @@ try {
         [$templateId],
     );
     foreach ($graphAssociations as &$template) {
+        $template['draft_inherited'] = true;
         $template['graphs'] = [];
         $template['details'] = [];
         $template['parameters'] = icct_nms_graph_parameters((int) $template['id'], 0);
