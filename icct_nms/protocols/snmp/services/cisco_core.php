@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/ups_core.php';
+require_once dirname(__DIR__,3).'/graphs/services/indexed_graph_removal.php';
 /** Direct native references from the two Cisco SNMP Core exports. */
 function icct_cisco_core_templates(): array
 {
@@ -92,6 +93,7 @@ function icct_snmp_core_associated(array $data): void
             require_once $config['base_path'].'/lib/'.$lib.'.php';
         }
         foreach ($jobs as [$graph,$query]) {
+            if ($query && icct_nms_indexed_graph_is_suppressed($id, (int)$graph)) continue;
             if (db_fetch_cell_prepared("SELECT id FROM graph_local WHERE host_id=? AND graph_template_id=?
                 AND snmp_query_id=? AND (snmp_query_id=0 OR snmp_index=?) LIMIT 1",[$id,$graph,$qid,$query['snmp_index'] ?? ''])) continue;
             $values = [];

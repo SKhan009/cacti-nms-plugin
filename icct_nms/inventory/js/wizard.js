@@ -1195,6 +1195,13 @@
             }
             if (action === 'remove_graph_template') {
                 const data = new FormData(form);
+                if (busy) return;
+                if (data.get('delete_indexed') === '1' && !await icctShowMessage({
+                    title: 'Remove graphs', confirm: true, danger: true, accept: 'Remove',
+                    text: 'Remove all indexed graphs of ' + form.dataset.templateName +
+                        ' from this device when you save? Data sources, history and shared templates will remain saved.',
+                })) return;
+                if (busy || form.isConnected === false) return;
                 staged.set('graph:' + data.get('graph_template_id'), data);
                 const row = form.closest('.graph-association');
                 if (row) {

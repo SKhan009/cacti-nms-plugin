@@ -83,3 +83,26 @@ for (const [id,present] of [['5',true],['6',false]]) {
     assert.equal(staged.has('graph:'+id),false);
 }
 console.log('PASS: submit handler stages Add with both current and missing draft template; no invisible draft.');
+
+(async () => {
+    const row = rows[0];
+    const removeForm = {elements:{action:{value:'remove_graph_template'}},
+        hasAttribute:()=>false, dataset:{templateName:'Cisco - Temperature'},
+        closest:()=>row, isConnected:true};
+    // FormData must be constructible in the submit handler.
+    context.FormData = function(f) {
+        assert.equal(f,removeForm);
+        return new Map([['action','remove_graph_template'],['graph_template_id','1'],['delete_indexed','1']]);
+    };
+    const submit = () => dom.submit({target:removeForm,preventDefault(){},stopImmediatePropagation(){}});
+    let confirmed = false;
+    context.icctShowMessage = async e => { assert.ok(e.confirm && e.danger); return confirmed; };
+    await submit();
+    assert.equal(staged.has('graph:1'),false);
+    assert.equal(row.hasAttribute('data-graph-removed'),false);
+    confirmed = true;
+    await submit();
+    assert.equal(staged.get('graph:1').get('delete_indexed'),'1');
+    assert.ok(row.hasAttribute('data-graph-removed'));
+    console.log('PASS: indexed graph delete requires confirmation and stages device-scoped removal.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

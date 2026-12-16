@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/indexed_graph_removal.php';
+
 /** Device data query associations use Cacti's native cache and query APIs. */
 function icct_nms_data_query_methods($host)
 {
@@ -280,6 +282,10 @@ function icct_nms_generate_query_graphs(int $id, array $host, array $input, ?arr
             }
         }
         foreach (array_keys($completedTypes) as $templateId) {
+            // An explicit successful addition reverses a previous removal preference.
+            if (icct_nms_indexed_graph_is_suppressed($id, (int)$templateId)) {
+                icct_nms_clear_indexed_graph_suppression($id, (int)$templateId);
+            }
             try {
                 $presetCount += icct_nms_seed_query_graph_presets((int) $templateId);
             } catch (Throwable $error) {
