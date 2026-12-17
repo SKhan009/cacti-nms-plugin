@@ -96,6 +96,7 @@ function icct_nms_connection_save($input)
         $manual = $choice === 'manual';
         $index = $manual ? 0 : icct_backend_topology_integer($choice, 0, 2147483647, 'Interface index');
         $ports[$end . '_manual'] = $manual;
+        $ports[$end . '_inventory'] = false;
         $ports[$end . '_ifindex'] = $index;
         $ports[$end . '_identity'] = '';
         $ports[$end . '_port'] = '';
@@ -125,10 +126,11 @@ function icct_nms_connection_save($input)
             }
         }
         if (!$selected) {
-            throw new InvalidArgumentException('Interface collection changed or is unavailable. Refresh and select the interface again.');
+            throw new InvalidArgumentException(ucfirst($end) . ' interface collection changed or is unavailable. Select the interface again.');
         }
         $ports[$end . '_port'] = $selected['name'];
         $ports[$end . '_identity'] = $identity;
+        $ports[$end . '_inventory'] = !empty($selected['inventory']);
     }
     $lock = 'icct_topology_connections';
     if ((int) db_fetch_cell_prepared('SELECT GET_LOCK(?,10)', [$lock]) !== 1) {

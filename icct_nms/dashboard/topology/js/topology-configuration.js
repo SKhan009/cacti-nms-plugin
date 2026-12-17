@@ -12,6 +12,8 @@
         const describe = (message) => {
             select.title = message;
             select.setAttribute('aria-description', message);
+            const feedback = document.querySelector('[data-interface-message="' + end + '"]');
+            if (feedback) feedback.textContent = message;
         };
         let request = 0;
         let loadedDevice = select.dataset.interfaceDevice || '';
@@ -21,7 +23,15 @@
                 label.hidden = label.disabled = select.value !== 'manual';
                 label.required = !label.disabled;
             }
-            identity.value = select.selectedOptions[0]?.dataset.identity || '';
+            const selected = select.selectedOptions[0];
+            // A disabled stale option must be explicitly replaced, not silently
+            // converted to an unmapped endpoint by the browser.
+            if (selected?.disabled && select.value) {
+                select.setCustomValidity('Select an available interface or leave it explicitly unmapped.');
+                return;
+            }
+            identity.value = selected?.dataset.identity || '';
+            if (select.getAttribute?.('aria-busy') !== 'true') select.setCustomValidity('');
         };
         select.addEventListener('change', updateIdentity);
         const load = async () => {
@@ -57,7 +67,7 @@
                 if (current !== request || device.value !== id) return;
                 for (const port of data.interfaces) {
                     const option = new Option(port.name + ' · ifIndex ' + port.index +
-                        (port.alias ? ' · ' + port.alias : ''), String(port.index));
+                        (port.alias ? ' · ' + port.alias : '') + (port.inventory ? ' · Inventory' : ''), String(port.index));
                     option.dataset.identity = port.identity;
                     select.append(option);
                 }
@@ -87,6 +97,7 @@
         device.addEventListener('change', load);
         // Synchronize restored port choices with their hidden identity before submit.
         select.addEventListener('input', updateIdentity);
+        select.addEventListener('invalid', () => describe(select.validationMessage || 'Select an available interface.'));
         select.form.addEventListener('submit', updateIdentity);
         window.addEventListener('pageshow', () => { load(); updateIdentity(); });
         load();

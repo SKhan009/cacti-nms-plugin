@@ -8,6 +8,7 @@ class Control {
     addEventListener(type, fn) { (this.handlers[type] ||= []).push(fn); }
     async fire(type) { await Promise.all((this.handlers[type] || []).map(fn => fn())); }
     setAttribute(key, value) { this[key] = value; }
+    getAttribute(key) { return this[key]; }
     removeAttribute(key) { delete this[key]; }
     setCustomValidity(value) { this.validityMessage = value; }
     replaceChildren(...options) { this.options = options; this.value = options[0]?.value || ''; }
@@ -70,5 +71,17 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
     t.device.value = '16'; const restored = t.page.fire('pageshow');
     t.respond(6, ports); await restored; await flush();
     assert.equal(t.select.options[1].value, '2', 'Back/forward restore reloads the matching device');
+    const inv = setup('22');
+    inv.respond(0, [{index: 7, name: 'Gi1/0/7', identity: 'inventory-fingerprint', inventory: true}]);
+    await flush();
+    assert.match(inv.select.options[1].textContent, /Inventory/);
+    inv.select.value = '7'; await inv.select.fire('change'); await inv.form.fire('submit');
+    assert.equal(inv.identity.value, 'inventory-fingerprint');
+    inv.select.options[1].disabled = true;
+    await inv.select.fire('change');
+    assert.match(inv.select.validityMessage, /Select an available/);
+    inv.select.value = '0'; await inv.select.fire('change');
+    assert.equal(inv.identity.value, ''); assert.equal(inv.select.validityMessage, '');
+    console.log('PASS: inventory labels, identity and explicit stale selection clearing.');
     console.log('PASS: restored devices, identity synchronization, same-device preservation, request races, errors, retry and timeout.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

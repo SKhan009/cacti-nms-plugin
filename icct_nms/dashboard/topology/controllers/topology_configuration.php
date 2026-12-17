@@ -121,7 +121,7 @@ try {
             $_SESSION['icct_nms_notice'] =
                 $action === 'run_network'
                     ? $runNotice
-                    : 'Topology configuration saved.';
+                    : ($action === 'save_link' ? 'Connection saved successfully.' : 'Topology configuration saved.');
             icct_nms_redirect(
                 'dashboard/topology/controllers/topology_configuration.php?tab=' . $tab,
             );

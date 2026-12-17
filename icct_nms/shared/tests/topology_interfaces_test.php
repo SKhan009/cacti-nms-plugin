@@ -43,7 +43,17 @@ $snapshot=['status'=>'success','succeeded_at'=>date('Y-m-d H:i:s'),'config_hash'
 function icct_backend_nd_hosts() { global $host; return [$host]; }
 function icct_backend_protocol_enabled($id,$protocol) { return true; }
 function icct_backend_nd_hash($host) { return 'current'; }
-function db_fetch_row_prepared($sql,$args) { global $snapshot; return $snapshot; }
+$inventoryHosts = [];
+$inventoryRows = [];
+function db_fetch_row_prepared($sql,$args) {
+    global $snapshot, $inventoryHosts;
+    return str_contains($sql, 'FROM host WHERE') ? ($inventoryHosts[$args[0]] ?? null) : $snapshot;
+}
+function db_fetch_assoc_prepared($sql,$args) {
+    global $inventoryRows;
+    return $inventoryRows[$args[0]] ?? [];
+}
+function icct_backend_ports_view($host) { return ['ports' => [], 'profile_changed' => false]; }
 $r=icct_nms_link_reading(2,'Gi1/0/24',7,$fingerprint);
 verifyInterface($r['measurement_state']==='valid' && $r['in_bps']===1000.0,'Popup must report selected interface rates.');
 verifyInterface($r['sample_started']===1000 && $r['sample_ended']===1300,'Popup must retain both sample timestamps.');
@@ -97,6 +107,39 @@ $snapshot['succeeded_at']=date('Y-m-d H:i:s',time()-901);
 try { icct_nms_connection_save($input); throw new LogicException('Stale mapping accepted'); }
 catch (InvalidArgumentException $expected) {}
 echo "PASS: Save uses observed identity and rejects changed, missing, forged and stale endpoints.\n";
+
+// A switch with Cacti interface inventory but no neighbour collection may
+// configure a manual topology endpoint without claiming live measurements.
+$inventoryHosts[3] = ['id'=>3, 'disabled'=>'', 'snmp_version'=>2];
+$inventoryRows[3] = [
+    ['snmp_index'=>'5','if_name'=>'Gi1/0/5','if_descr'=>'GigabitEthernet1/0/5'],
+    ['snmp_index'=>'6','if_name'=>'Gi1/0/6','if_descr'=>''],
+    ['snmp_index'=>'6','if_name'=>'Different','if_descr'=>''],
+];
+$choices = icct_nms_link_interface_choices(3)['interfaces'];
+verifyInterface(count($choices)===1 && $choices[0]['index']===5 && $choices[0]['inventory'],
+    'Fallback uses only unambiguous, device-specific interface inventory.');
+$choice = $choices[0];
+$snapshot['succeeded_at'] = date('Y-m-d H:i:s');
+$inventoryInput = ['source'=>'3','target'=>'2','profile'=>'ethernet','source_ifindex'=>'5',
+    'source_identity'=>$choice['identity'], 'target_ifindex'=>'7', 'target_identity'=>$fingerprint];
+icct_nms_connection_save($inventoryInput);
+$link = reset($saved);
+verifyInterface($link['source_ifindex']===5 && $link['source_inventory'] &&
+    $link['source_port']==='Gi1/0/5' && $link['target_ifindex']===7 && !$link['target_inventory'],
+    'Inventory source and collected target save both real indexes and names.');
+$cache = [];
+$readings = icct_nms_link_endpoints($link, $cache, [2=>$host]);
+verifyInterface(!$readings[0]['available'] && $readings[0]['in_bps']===null &&
+    $readings[0]['ifindex']===5 && $readings[1]['available'],
+    'Inventory endpoint must never imply live traffic; collected target still works.');
+$inventoryRows[3][0]['if_name'] = 'Reused';
+try { icct_nms_connection_save($inventoryInput); throw new LogicException('Changed inventory mapping accepted'); }
+catch (InvalidArgumentException $expected) {}
+$inventoryHosts[3]['disabled'] = 'on';
+verifyInterface(icct_nms_link_interface_choices(3)['interfaces']===[], 'Disabled device inventory not offered.');
+echo "PASS: Cacti inventory fallback, save, conflict and measurement isolation.\n";
+
 
 // Native sampling times can differ from the plugin job's wall clock.
 $nativePrevious=$previous; $nativeCurrent=$current;

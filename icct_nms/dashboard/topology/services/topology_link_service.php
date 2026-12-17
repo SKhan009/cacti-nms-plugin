@@ -59,6 +59,70 @@ function icct_nms_link_snapshot($id, $hosts = null)
         'interval_seconds' => (int) $host['interval_seconds']];
 }
 
+/**
+ * A configured endpoint can use Cacti's actual interface inventory even if
+ * neighbour/identity collection is disabled. Inventory mappings are not
+ * measurement identities: never treat them as proof of a live cable or rate.
+ */
+function icct_nms_link_inventory_choices($id)
+{
+    $host = db_fetch_row_prepared("SELECT * FROM host WHERE id=? AND deleted=''", [$id]);
+    if (!$host || !empty($host['disabled']) || empty($host['snmp_version'])) {
+        return [];
+    }
+    // Native cached inventory can document a manual link independently of
+    // whether plugin SNMP collection is selected. Do not start any polling.
+    $view = icct_backend_protocol_enabled($id, 'snmp') ? icct_backend_ports_view($host) : [];
+    if (!empty($view['profile_changed'])) {
+        return [];
+    }
+    $ports = [];
+    foreach (($view['source'] ?? 'SNMP IF-MIB / IF-X-MIB') === 'SNMP IF-MIB / IF-X-MIB'
+        ? ($view['ports'] ?? []) : [] as $port) {
+        $index = (int) ($port['index'] ?? 0);
+        if ($index > 0) $ports[$index] = $port;
+    }
+    // Reuse the native IF-MIB query cache used by the Port Configuration view.
+    // Require a real ifIndex association and reject ambiguous cross-query names.
+    $rows = db_fetch_assoc_prepared(
+        "SELECT c.snmp_index,c.snmp_query_id,
+                MAX(CASE WHEN c.field_name='ifName' THEN c.field_value END) AS if_name,
+                MAX(CASE WHEN c.field_name='ifDescr' THEN c.field_value END) AS if_descr
+         FROM host_snmp_cache c
+         JOIN host_snmp_query h ON h.host_id=c.host_id AND h.snmp_query_id=c.snmp_query_id
+         WHERE c.host_id=? AND c.present=1 AND c.field_name IN ('ifName','ifDescr','ifIndex')
+         GROUP BY c.snmp_query_id,c.snmp_index
+         HAVING MAX(CASE WHEN c.field_name='ifIndex' THEN c.field_value END)=c.snmp_index",
+        [(int) $id]
+    ) ?: [];
+    $cached = [];
+    $ambiguous = [];
+    foreach ($rows as $row) {
+        $index = (int) $row['snmp_index'];
+        $name = trim((string) ($row['if_name'] ?: $row['if_descr']));
+        if ($index < 1 || $index > 2147483647 || (string) $index !== (string) $row['snmp_index'] ||
+            $name === '' || isset($ports[$index])) continue;
+        if (isset($cached[$index]) && $cached[$index]['name'] !== $name) {
+            $ambiguous[$index] = true;
+        }
+        $cached[$index] = ['index' => $index, 'name' => $name, 'description' => $row['if_descr'] ?? ''];
+    }
+    $ports += array_diff_key($cached, $ambiguous);
+    ksort($ports, SORT_NUMERIC);
+    $choices = [];
+    foreach ($ports as $index => $port) {
+        $name = trim((string) (($port['name'] ?? '') ?: ($port['description'] ?? '')));
+        if ($name === '' || $index > 2147483647) continue;
+        // Separate namespace from live identity fingerprints; includes the device.
+        $identity = hash('sha256', json_encode(['cacti-interface-inventory', (int) $id,
+            $index, $name], JSON_THROW_ON_ERROR));
+        $choices[] = ['index' => $index, 'name' => $name, 'identity' => $identity,
+            'description' => $port['description'] ?? '', 'alias' => $port['alias'] ?? '',
+            'inventory' => true];
+    }
+    return $choices;
+}
+
 function icct_nms_link_interface_choices($id)
 {
     $snapshot = icct_nms_link_snapshot($id);
@@ -70,7 +134,16 @@ function icct_nms_link_interface_choices($id)
         }
         $choices[] = ['index' => (int) $index, 'name' => $name,
             'identity' => icct_backend_interface_identity($port),
-            'description' => $port['description'] ?? '', 'alias' => $port['alias'] ?? ''];
+            'description' => $port['description'] ?? '', 'alias' => $port['alias'] ?? '',
+            'inventory' => false];
+    }
+    if (!$choices) {
+        $choices = icct_nms_link_inventory_choices($id);
+        if ($choices) {
+            return ['interfaces' => $choices,
+                'message' => 'Ports from Cacti interface inventory. Live link readings require current identity collection.',
+                'collected' => null];
+        }
     }
     return ['interfaces' => $choices, 'message' => $snapshot['measurement_message'] ??
         ($choices ? '' : 'No named interfaces in the latest collection.'),
@@ -143,6 +216,13 @@ function icct_nms_link_endpoints(array $link, array &$cache, array $hosts, array
         $manual = !empty($link[$end . '_manual']);
         $index = (int) ($link[$end . '_ifindex'] ?? 0);
         $port = $link[$end . '_port'] ?? '';
+        if (!empty($link[$end . '_inventory'])) {
+            $reading = icct_nms_link_reading($id, $port, $index, '', true);
+            $reading['ifindex'] = $index;
+            $reading['measurement_message'] = 'Cacti inventory mapping. Select a currently collected interface to enable live link readings.';
+            $readings[] = $reading;
+            continue;
+        }
         if (!$manual && ($port !== '' || $index)) {
             $cache[$id] ??= icct_nms_link_snapshot($id, $hosts);
         }

@@ -125,7 +125,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
         <?php if ($management): ?>
             <form
                 method="post"
-                class="topology-config-form">
+                class="topology-config-form"
+                action="dashboard/topology/controllers/topology_configuration.php?tab=connections">
                 <?php icct_nms_token(); ?>
                 <input
                     type="hidden"
@@ -230,7 +231,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                                 <?php foreach ($choices['interfaces'] as $port): ?>
                                     <?php $selected = $index === $port['index'] && $identity === $port['identity']; $mapped = $mapped || $selected; ?>
                                     <option value="<?= $port['index'] ?>" data-identity="<?= icct_nms_h($port['identity']) ?>"
-                                        <?= $selected ? 'selected' : '' ?>><?= icct_nms_h($port['name'] . ' · ifIndex ' . $port['index'] . ($port['alias'] !== '' ? ' · ' . $port['alias'] : '')) ?></option>
+                                        <?= $selected ? 'selected' : '' ?>><?= icct_nms_h($port['name'] . ' · ifIndex ' . $port['index'] . ($port['alias'] !== '' ? ' · ' . $port['alias'] : '') . (!empty($port['inventory']) ? ' · Inventory' : '')) ?></option>
                                 <?php endforeach; ?>
                                 <?php if ($index && !$mapped): ?>
                                     <option value="<?= $index ?>" selected disabled>Saved interface changed or unavailable — select again</option>
@@ -239,6 +240,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             <input name="<?= $end ?>_label" maxlength="128" aria-label="<?= $label ?> name"
                                 placeholder="Port name (unmonitored)" <?= $manual ? 'required' : 'hidden disabled' ?>
                                 value="<?= icct_nms_h($edit[$end . '_label'] ?? ($manual ? ($edit[$end . '_port'] ?? '') : '')) ?>">
+                            <small data-interface-message="<?= $end ?>" role="status" aria-live="polite"><?= icct_nms_h($choices['message']) ?></small>
                             <input type="hidden" name="<?= $end ?>_identity" value="<?= icct_nms_h($identity) ?>">
                         </div>
                     <?php endforeach; ?>
@@ -247,7 +249,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                     <a
                         class="button"
                         href="<?= icct_nms_h(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)) ?>?tab=connections">Cancel</a>
-                    <button class="button primary">Save Connection</button>
+                    <button type="submit" class="button primary">Save Connection</button>
                 </div>
             </form>
         <?php endif; ?>
