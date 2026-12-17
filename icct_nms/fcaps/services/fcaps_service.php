@@ -364,6 +364,57 @@ function icct_nms_fault_query_graph_ids($id, bool $createdOnly = false): array
          WHERE hsq.host_id=?', [$id]), 'graph_template_id'));
 }
 
+/** Device alarm editor: native query templates are eligible only after a query graph exists.
+ * Unlabelled Maksat probe columns are not operational alarm presets. Preserve existing rules
+ * in storage and do not alter the collector, graph templates or data-query definitions.
+ */
+function icct_nms_fault_device_editor_hidden_ids(int $id, array $catalogue): array
+{
+    $queryIds = array_map('intval', array_column(db_fetch_assoc(
+        'SELECT DISTINCT graph_template_id FROM snmp_query_graph'
+    ) ?: [], 'graph_template_id'));
+    $createdIds = $id > 0 ? icct_nms_fault_query_graph_ids($id, true) : [];
+    $hidden = array_diff($queryIds, $createdIds);
+    // Stable identities of the raw columns from the Maksat Radio SNMP Core import.
+    $rawHashes = [
+        '58b93f63f6addd594cd4ae781ebac0bf',
+        '57bbf7a7a357d7c39f8b5532a5d05d6b',
+        '18eabba0e76e5d5a4cdd4207ac0de5c1',
+        '6d795b38c7f0baf2d3a3ca9fb1876e26',
+        '38c4fbfff6b5c4d1b4eb8ce063e85702',
+        'bc2a2b0abcf8195b7d43fcaaff55de37',
+        'ce64685937476bd446378f70fbb833fe',
+        'e0c5b701d6328edf05491ad5c05f5a60',
+        '06fab87410307340c89dde95a1a95310',
+        'a1071e6d6548952ffcb72bfa9ca9239b',
+        '4c797ec04f835ec36c92e03eed0df1ef',
+        'c2bcaee0af19f0b6519c594e7c2944df',
+        '67c084eaa6d7770f84119ab1d67c519d',
+        '7c5e8bb768a4d211acb3516ddb4915d1',
+        'ea083c62546b45f2eb3df94a26af8e18',
+        '6601732b954cfacbe3b16e6340817f7a',
+        '05c1858dc8674e40cece30b2441ea8cd',
+        'e5ee4a5c7588c423d70fa0f24499fc72',
+        'cba3336831f1022d1b83c2286095fec2',
+        '0dc6a827d3de620b65fb489a4d74a8a6',
+        '6dc34d2f1c7e665d85c9dcf058bb26c0',
+        '9a6eccea4e0fe1e3866372abc75ea02a',
+    ];
+    foreach ($catalogue as $item) {
+        if (in_array($item['template_hash'] ?? '', $rawHashes, true) &&
+            preg_match('/^Maksat - (?:Radio|Remote Station) - Column [0-9]+$/D', $item['template_name'] ?? '')) {
+            $hidden[] = (int)$item['template_id'];
+        }
+    }
+    return array_values(array_unique($hidden));
+}
+
+function icct_nms_fault_device_editor_hidden_rule(array $rule, array $hiddenIds): bool
+{
+    return ($rule['source'] ?? 'rrd') === 'rrd' &&
+        in_array((int)($rule['template_id'] ?? 0), $hiddenIds, true);
+}
+
 /** Improve legacy generated preset names without changing custom names, keys or thresholds. */
 function icct_nms_fault_readable_preset(array $rule): array
 {
@@ -733,8 +784,16 @@ function icct_nms_save_faults($id, $input)
             }
         }
     }
+    $catalogue = icct_nms_fault_catalogue();
+    $hiddenIds = icct_nms_fault_device_editor_hidden_ids((int)$id, $catalogue);
+    // Old browser tabs must not create rules for a graph that the device editor no longer offers.
+    foreach (is_array($rules) ? $rules : [] as $rule) {
+        if (is_array($rule) && icct_nms_fault_device_editor_hidden_rule($rule, $hiddenIds)) {
+            throw new InvalidArgumentException('This data-query graph is not available for alarm editing. Reload the device and create the required graph first.');
+        }
+    }
     $associated = icct_nms_fault_associated_graph_ids($id);
-    $rules = icct_nms_fault_validate($rules, icct_nms_fault_catalogue(), $associated);
+    $rules = icct_nms_fault_validate($rules, $catalogue, $associated);
     // Device limits are refreshed on the collector, never trusted from a browser.
     if ($source === 'rrd' || $source === '') {
         $current = array_column(icct_nms_fault_rules($id),null,'preset_key');
@@ -750,7 +809,7 @@ function icct_nms_save_faults($id, $input)
             }
         }
         foreach ($current as $bound) {
-            if (!empty($bound['limit_missing'])) {
+            if (!empty($bound['limit_missing']) && !icct_nms_fault_device_editor_hidden_rule($bound, $hiddenIds)) {
                 unset($bound['limit_missing']);
                 $rules[] = $bound;
             }
@@ -780,11 +839,6 @@ function icct_nms_save_faults($id, $input)
             [$key, json_encode($rules, JSON_THROW_ON_ERROR)],
         );
     };
-    if ($source === '') {
-        $write($rules);
-        return;
-    }
-
     icct_backend_category_execute('START TRANSACTION', []);
     try {
         // Ensure there is a row to lock even when no rules have been saved yet.
@@ -799,8 +853,9 @@ function icct_nms_save_faults($id, $input)
         );
         $otherRules = array_filter(
             json_decode($stored, true, 64, JSON_THROW_ON_ERROR),
-            static fn($rule) => ($rule['source'] ?? 'rrd') !== $source ||
-                ($source === 'ntp' && !isset($supportedNtp[$rule['parameter']])),
+            static fn($rule) => icct_nms_fault_device_editor_hidden_rule($rule, $hiddenIds) ||
+                ($source !== '' && (($rule['source'] ?? 'rrd') !== $source ||
+                ($source === 'ntp' && !isset($supportedNtp[$rule['parameter']])))),
         );
         if (count($otherRules) + count($rules) > 250) {
             throw new InvalidArgumentException('Use no more than 250 fault rules.');
@@ -1317,3 +1372,4 @@ function icct_nms_udp_fault_observations($host, $rules)
     }
     return $observations;
 }
+

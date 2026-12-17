@@ -106,8 +106,19 @@
         </form>
         <?php require __DIR__ . '/passive_faults.php'; ?>
         <?php $faultCatalogue = icct_nms_fault_catalogue();
-        $createdQueriesOnly = $id && !isset($typeAlarms) && icct_nms_core_graphs_only((int)$id);
+        // Device Type is a reusable policy editor; devices only offer instantiated query graphs.
+        $deviceAlarmEditor = !isset($typeAlarms);
+        $hiddenAlarmGraphIds = $deviceAlarmEditor ? icct_nms_fault_device_editor_hidden_ids((int)$id, $faultCatalogue) : [];
         $faultRules = $typeAlarms['fault_rules'] ?? icct_nms_fault_rules($id);
+        $faultPresets = icct_nms_fault_presets($id, !$deviceAlarmEditor || !$id, !$deviceAlarmEditor);
+        if ($deviceAlarmEditor) {
+            $faultCatalogue = array_values(array_filter($faultCatalogue,
+                static fn($item) => !in_array((int)$item['template_id'], $hiddenAlarmGraphIds, true)));
+            $faultRules = array_values(array_filter($faultRules,
+                static fn($rule) => !icct_nms_fault_device_editor_hidden_rule($rule, $hiddenAlarmGraphIds)));
+            $faultPresets = array_values(array_filter($faultPresets,
+                static fn($rule) => !icct_nms_fault_device_editor_hidden_rule($rule, $hiddenAlarmGraphIds)));
+        }
         $faultObservations = $id ? icct_nms_fault_observations($old) : []; ?>
         <script
             type="application/json"
@@ -120,7 +131,7 @@
         $id ? (icct_nms_fault_basic_profile($id)['graph_ids'] ?? null) : null, JSON_THROW_ON_ERROR,
     ) ?></script>
     <script type="application/json" id="fault-query-graphs"><?= json_encode(
-        $id ? icct_nms_fault_query_graph_ids($id, $createdQueriesOnly) : [], JSON_THROW_ON_ERROR,
+        $id ? icct_nms_fault_query_graph_ids($id, $deviceAlarmEditor) : [], JSON_THROW_ON_ERROR,
     ) ?></script>
     <script
         type="application/json"
@@ -158,7 +169,7 @@
     <script
         type="application/json"
         id="fault-mib-preset-values"><?= json_encode(
-            icct_nms_fault_presets($id, isset($typeAlarms) || !$id, !$createdQueriesOnly),
+            $faultPresets,
             JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR,
         ) ?></script>
     <script
@@ -171,3 +182,4 @@
         icct_nms_fault_parameters($id),
         JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE,
     ) ?></script>
+

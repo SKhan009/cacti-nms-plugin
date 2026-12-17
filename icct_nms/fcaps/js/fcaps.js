@@ -22,7 +22,7 @@
     const protocolLabels = {snmp:'SNMP', ssh:'SSH', serial:'Serial Communication', ntp:'NTP', netflow:'NetFlow / IPFIX', cdp:'CDP', lldp:'LLDP'};
     const sourceProtocols = {snmp:'snmp', trap:'snmp', ntp:'ntp', netflow:'netflow'};
     function isQueryGraph(item) {
-        const ids = templateLinks ? (templateLinks.queryGraphs?.[selectedAlarmTemplate()] || []) : [];
+        const ids = templateLinks ? (templateLinks.queryGraphs?.[selectedAlarmTemplate()] || []) : queryGraphIds;
         return ids.map(Number).includes(Number(item.template_id));
     }
     const matchesProtocol = item => item.protocol !== 'syslog' &&
@@ -1147,6 +1147,7 @@
                     '.graph-association:not([data-graph-removed])[data-graph-template-id],.wizard-pending:not([data-graph-removed])[data-graph-template-id]',
                 ),
             ].map((node) => Number(node.dataset.graphTemplateId)).concat(queryGraphIds)
+                .filter(id => catalogue.some(item => Number(item.template_id) === id))
                 .filter(id => !Array.isArray(basicGraphIds) || basicGraphIds.map(Number).includes(id)),
         );
     }
@@ -1960,3 +1961,4 @@
         attributeFilter: ['data-graph-removed'],
     });
 })();
+
