@@ -112,7 +112,9 @@ try {
     check(icct_nms_seed_query_graph_presets(50)===0, 'Preserve administrator preset list');
     $presetExists=0;
     $presetRows[0]['metric_hash']='unrecognized';
-    check(icct_nms_seed_query_graph_presets(50)===0, 'Do not guess threshold for unknown graph metric');
+    check(icct_nms_seed_query_graph_presets(50)===1, 'Unknown metric gets a disabled configuration draft');
+    $draft = json_decode($presetInsert[1], true, 64, JSON_THROW_ON_ERROR)[0];
+    check(!$draft['enabled'] && $draft['minimum'] === null && $draft['maximum'] === null, 'No inferred numerical threshold');
     $broadcast = current(array_filter($manifest, static fn($m) => $m['graph_hash']==='ed3f434a9ebd2f23ab9bc173d608b3d7'));
     $presetRows = [['graph_hash'=>$broadcast['graph_hash'],'metric_hash'=>$broadcast['metric_hash'],'metric_id'=>321,'data_source_name'=>$broadcast['data_source_name']]];
     $rules = icct_nms_query_graph_preset_candidates(52);

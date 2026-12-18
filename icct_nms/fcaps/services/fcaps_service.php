@@ -343,8 +343,9 @@ function icct_nms_fault_basic_profile($id): ?array
     // A restricted basic profile remains the baseline, not a permanent block on
     // subsequently created data-query graphs. Do not include uncreated query options.
     $profile['graph_ids'] = array_map('intval', $profile['graph_ids']);
+    $profile['created_query_graph_ids'] = icct_nms_fault_query_graph_ids($id, true);
     $profile['added_query_graph_ids'] = array_values(array_diff(
-        icct_nms_fault_query_graph_ids($id, true), $profile['graph_ids']
+        $profile['created_query_graph_ids'], $profile['graph_ids']
     ));
     $profile['graph_ids'] = array_values(array_unique(array_merge($profile['graph_ids'], $profile['added_query_graph_ids'])));
     return $profile;
@@ -356,7 +357,8 @@ function icct_nms_fault_basic_filter(array $rules, ?array $profile): array
         if (($rule['source'] ?? 'rrd') !== 'rrd') return true;
         return in_array((int) ($rule['template_id'] ?? 0), $profile['graph_ids'], true) &&
             (empty($rule['preset_key']) || in_array($rule['preset_key'], $profile['preset_keys'], true) ||
-                in_array((int)($rule['template_id'] ?? 0), $profile['added_query_graph_ids'] ?? [], true));
+                in_array((int)($rule['template_id'] ?? 0), $profile['added_query_graph_ids'] ?? [], true) ||
+                (empty($rule['enabled']) && in_array((int)($rule['template_id'] ?? 0), $profile['created_query_graph_ids'] ?? [], true)));
     }));
 }
 
@@ -365,9 +367,7 @@ function icct_nms_fault_query_graph_ids($id, bool $createdOnly = false): array
     if ($createdOnly) {
         return array_map('intval', array_column(db_fetch_assoc_prepared(
             'SELECT DISTINCT gl.graph_template_id FROM graph_local gl WHERE gl.host_id=? AND gl.snmp_query_id>0
-             AND EXISTS(SELECT 1 FROM graph_templates_item gti JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id
-                 JOIN data_local dl ON dl.id=dtr.local_data_id AND dl.host_id=gl.host_id
-                 WHERE gti.local_graph_id=gl.id AND dtr.local_data_id>0)',
+             AND EXISTS(SELECT 1 FROM graph_templates_graph gtg WHERE gtg.local_graph_id=gl.id)',
             [$id]), 'graph_template_id'));
     }
     return array_map('intval', array_column(db_fetch_assoc_prepared(
@@ -885,6 +885,27 @@ function icct_nms_save_faults($id, $input)
             throw new InvalidArgumentException('Use no more than 250 fault rules.');
         }
         $write(array_merge($otherRules, $rules));
+        if ($source === 'rrd' || $source === '') {
+            $profileKey = 'fault_basic_profile_' . $id;
+            $rawProfile = db_fetch_cell_prepared(
+                'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=? FOR UPDATE', [$profileKey]
+            );
+            $profile = json_decode((string)$rawProfile, true);
+            if (is_array($profile) && isset($profile['graph_ids'], $profile['preset_keys'])) {
+                $createdQueries = icct_nms_fault_query_graph_ids($id, true);
+                foreach ($rules as $rule) {
+                    if (($rule['source'] ?? '') === 'rrd' && !empty($rule['preset_key']) &&
+                        in_array((int)$rule['template_id'], $createdQueries, true)) {
+                        $profile['preset_keys'][] = $rule['preset_key'];
+                    }
+                }
+                $profile['preset_keys'] = array_values(array_unique($profile['preset_keys']));
+                icct_backend_category_execute(
+                    'UPDATE plugin_icct_nms_meta SET meta_value=?,updated_at=NOW() WHERE meta_key=?',
+                    [json_encode($profile, JSON_THROW_ON_ERROR), $profileKey]
+                );
+            }
+        }
         icct_backend_category_execute('COMMIT', []);
     } catch (Throwable $e) {
         icct_backend_category_execute('ROLLBACK', []);

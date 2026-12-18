@@ -187,6 +187,16 @@ function icct_nms_port_alarm_view($host): array
     return $view;
 }
 
+/** Existing rules can use the original ifName or the same interface's ifDescr.
+ * Caller has already bound the observation to the saved ifIndex; never match a different index. */
+function icct_nms_port_rule_name_matches(array $port, string $name): bool
+{
+    if ($name === '') return false;
+    if (($port['name'] ?? '') === $name) return true;
+    if (!empty($port['hardware'])) return false;
+    return in_array($name, [$port['reported_name'] ?? '', $port['description'] ?? ''], true);
+}
+
 function icct_nms_port_fault_state($port, $rule, $fresh, array $previous = [])
 {
     if (!$fresh) {
@@ -230,7 +240,7 @@ function icct_nms_port_faults($host, bool $collector = false)
             continue;
         }
         $port = $ports[$index] ?? [];
-        $fresh = ($port['fresh'] ?? $view['fresh']) && ($port['name'] ?? '') === $rule['name'];
+        $fresh = ($port['fresh'] ?? $view['fresh']) && icct_nms_port_rule_name_matches($port, $rule['name']);
         $previous = $saved['ports'][$index] ?? [];
         $sameContext = ($previous['name'] ?? '') === $rule['name'] &&
             ($saved['endpoint'] ?? '') === icct_nms_port_alarm_endpoint($host);
@@ -351,7 +361,7 @@ function icct_nms_record_port_alarms($host, $view, $settings)
             $name = $rule['name'] ?? $previous['name'];
             $port = $ports[$index] ?? [];
             $observation = array_replace($view, array_intersect_key($port, array_flip(['fresh', 'source', 'collected'])));
-            $fresh = $observation['fresh'] && ($port['name'] ?? '') === $name;
+            $fresh = $observation['fresh'] && icct_nms_port_rule_name_matches($port, $name);
             $changedContext =
                 $previous &&
                 (($saved['endpoint'] ?? '') !== $next['endpoint'] ||

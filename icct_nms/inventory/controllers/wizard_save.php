@@ -118,6 +118,15 @@ try {
                 break;
             case 'create_query_graphs':
                 $message = icct_nms_generate_query_graphs($id, $host, $_POST, $graphSummary);
+                if (!empty($graphSummary['graphIds'])) {
+                    $visible = array_map('intval', array_column(icct_nms_device_graphs($id), 'local_graph_id'));
+                    $hidden = array_values(array_diff($graphSummary['graphIds'], $visible));
+                    if ($hidden) {
+                        $graphSummary['hiddenGraphIds'] = $hidden;
+                        $message .= ' Saved graphs not visible to the current Cacti account: ' .
+                            implode(', ', array_slice($hidden, 0, 10)) . '. Check native graph permissions.';
+                    }
+                }
                 break;
             case 'add_data_query':
             case 'change_data_query':

@@ -13,7 +13,7 @@ function db_fetch_assoc($sql) {
     return [['graph_template_id'=>'21'],['graph_template_id'=>'22'],['graph_template_id'=>'23']];
 }
 function db_fetch_assoc_prepared($sql,$params) {
-    if (!str_contains($sql,'snmp_query_id>0') || !str_contains($sql,'dl.host_id=gl.host_id')) throw new RuntimeException('Not restricted to created query graphs');
+    if (!str_contains($sql,'snmp_query_id>0') || !str_contains($sql,'gtg.local_graph_id=gl.id')) throw new RuntimeException('Not restricted to created query graphs');
     return $params[0] === 42 ? [['graph_template_id'=>'22'],['graph_template_id'=>'23']] : [];
 }
 $catalogue = [

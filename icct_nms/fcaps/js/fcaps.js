@@ -27,18 +27,14 @@
     }
     const matchesProtocol = item => item.protocol !== 'syslog' &&
         (protocolPicker.value === 'query' ? isQueryGraph(item) :
-            !isQueryGraph(item) && (!protocolPicker.value || (item.protocol || 'other') === protocolPicker.value));
-    // Every associated alarm belongs to exactly one graph/query category.
-    // Protocol-specific choices are subsets of standalone graphs only.
+            (!protocolPicker.value || (item.protocol || 'other') === protocolPicker.value));
+    // Graph alarms includes every instantiated graph; query/protocol filters are subsets.
     function countAlarmSource(totals, item) {
         if (!item || item.protocol === 'syslog') return;
-        if (isQueryGraph(item)) {
-            totals['rrd:query']++;
-        } else {
-            totals.rrd++;
-            const group = 'rrd:' + (item.protocol || 'other');
-            if (Object.prototype.hasOwnProperty.call(totals, group)) totals[group]++;
-        }
+        totals.rrd++;
+        if (isQueryGraph(item)) totals['rrd:query']++;
+        const group = 'rrd:' + (item.protocol || 'other');
+        if (Object.prototype.hasOwnProperty.call(totals, group)) totals[group]++;
     }
     const rowMatchesProtocol = row => {
         const source = row.querySelector('[data-source]').value;
@@ -67,10 +63,10 @@
         const value = sourcePicker.value;
         const allowed = associated();
         const selected = catalogue.filter(item => allowed.has(Number(item.template_id)) && item.protocol !== 'syslog');
-        const available = new Set(selected.filter(item => !isQueryGraph(item)).map(item => item.protocol));
+        const available = new Set(selected.map(item => item.protocol));
         const traps = trapProtocolSelected();
         const choices = [];
-        if (selected.some(item => !isQueryGraph(item))) choices.push(new Option('Graph alarms','rrd'));
+        if (selected.length) choices.push(new Option('Graph alarms','rrd'));
         if (selected.some(isQueryGraph)) choices.push(new Option('Data Query alarms','rrd:query'));
         for (const [key,label] of Object.entries(protocolLabels)) {
             if (available.has(key)) choices.push(new Option(label, 'rrd:' + key));

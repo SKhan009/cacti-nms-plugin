@@ -241,6 +241,7 @@ function icct_nms_generate_query_graphs(int $id, array $host, array $input, ?arr
     require_once __DIR__ . '/../../fcaps/services/query_graph_presets.php';
     $created = $existing = $failed = $incomplete = $presetCount = 0;
     $completedTypes = [];
+    $graphIds = [];
     $failures = [];
     $recordFailure = static function (int $type, string $index, string $reason) use (&$failures, &$failed): void {
         $failed++;
@@ -268,6 +269,7 @@ function icct_nms_generate_query_graphs(int $id, array $host, array $input, ?arr
                         if (icct_nms_instance_is_suppressed($id,$templateId,$queryId,$typeId,$index))
                             icct_nms_clear_instance_suppression($id,$templateId,$queryId,$typeId,$index);
                         $existing++; $completedTypes[$templateId] = true;
+                        $graphIds[] = (int)$present;
                     }
                     else { $recordFailure($typeId, $index, 'Existing graph has no bound data source'); $incomplete++; }
                     continue;
@@ -311,6 +313,7 @@ function icct_nms_generate_query_graphs(int $id, array $host, array $input, ?arr
                     if (icct_nms_instance_is_suppressed($id,$templateId,$queryId,$typeId,$index))
                         icct_nms_clear_instance_suppression($id,$templateId,$queryId,$typeId,$index);
                     $created++;
+                    $graphIds[] = (int)$savedGraph;
                     $completedTypes[$templateId] = true;
                 } catch (Throwable $error) {
                     $recordFailure($typeId, $index, 'Native graph creation error; see Cacti log');
@@ -333,8 +336,11 @@ function icct_nms_generate_query_graphs(int $id, array $host, array $input, ?arr
     } finally {
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
     }
-    $summary = compact('created', 'existing', 'failed', 'incomplete', 'presetCount', 'failures');
+    $summary = compact('created', 'existing', 'failed', 'incomplete', 'presetCount', 'failures', 'graphIds');
     $message = "$created graphs created, $existing already existed, $failed not completed.";
+    if ($graphIds) {
+        $message .= ' Cacti graph IDs: ' . implode(', ', array_slice($graphIds, 0, 10)) . (count($graphIds) > 10 ? '…' : '') . '.';
+    }
     if ($incomplete) {
         $message .= " $incomplete existing graph(s) have no bound data source. They were retained to avoid duplication or loss; inspect the graph/data source configuration.";
     }

@@ -124,3 +124,11 @@ if ($failures) {
     exit(1);
 }
 echo "PASS: port severity matrix, partial/stale observations, history transitions, recovery, hardware, SSH and shared NetFlow states.\n";
+
+checkPortAlarm(icct_nms_port_rule_name_matches(
+    ['index'=>2, 'name'=>'GigabitEthernet1/0/2','reported_name'=>'a','description'=>'GigabitEthernet1/0/2'], 'a'
+), 'Existing ifName alias must match the same observed index');
+checkPortAlarm(!icct_nms_port_rule_name_matches(['index'=>2,'name'=>'eth0','description'=>'eth0'], 'eth1'), 'Do not match a different port');
+$partial = icct_backend_ports_read_status_columns(static fn($root) => [],
+    [2], static fn($oid) => str_contains($oid, '.1.7.') ? 'up(1)' : 'down(2)', microtime(true)+5);
+checkPortAlarm($partial['admin'][2] === 'up(1)' && $partial['oper'][2] === 'down(2)', 'Retry missing configured interface state only');

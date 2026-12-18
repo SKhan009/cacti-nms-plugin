@@ -357,7 +357,8 @@ function icct_nms_collect_alarms()
                 time() - (int) ($snapshot['time'] ?? 0) >= 0 &&
                 time() - (int) ($snapshot['time'] ?? 0) <=
                     2 * icct_nms_poller_seconds());
-        if ($current || $host['disabled'] !== '') {
+        // Port rules are evaluated independently of graph snapshot readiness.
+        {
             foreach (
                 db_fetch_assoc_prepared(
                     "SELECT * FROM plugin_icct_nms_alarms WHERE host_id=? AND source NOT IN ('Syslog','SNMP Traps','Passive events') AND (source<>'NetFlow' OR graph_id>0) AND state IN ('Active','Closed')",
@@ -365,6 +366,7 @@ function icct_nms_collect_alarms()
                 )
                 as $saved
             ) {
+                if (!$current && $host['disabled'] === '' && $saved['source'] !== 'Port') continue;
                 if (in_array($saved['alarm_key'], $keys, true) && $host['disabled'] === '') {
                     continue;
                 }

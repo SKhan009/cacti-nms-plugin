@@ -59,23 +59,38 @@ function icct_backend_ports_status_integer($value, string $field): ?int
 }
 
 /** Live status columns must not mix native data-query caches or graph samples.
- * Use the existing configured SNMP transport; two bounded column walks only.
+ * Use the existing configured SNMP transport; bounded column walks and missing configured instances.
  * Failed or missing instances remain unknown, never substituted with old values.
  */
-function icct_backend_ports_read_status_columns(callable $read): array
+function icct_backend_ports_read_status_columns(callable $read, array $indexes = [], ?callable $get = null, ?float $deadline = null): array
 {
     $columns = ['admin' => [], 'oper' => []];
     foreach (['admin' => '1.3.6.1.2.1.2.2.1.7', 'oper' => '1.3.6.1.2.1.2.2.1.8'] as $field => $root) {
         try {
             $rows = $read($root);
         } catch (RuntimeException $error) {
-            continue;
+            $rows = [];
         }
         foreach (is_array($rows) ? $rows : [] as $oid => $raw) {
             $oid = ltrim((string) $oid, '.');
             if (!preg_match('/^' . preg_quote($root, '/') . '\.([1-9][0-9]{0,9})$/D', $oid, $match)) continue;
             if ((int) $match[1] > 2147483647 || icct_backend_ports_status_integer($raw, $field) === null) continue;
             $columns[$field][$match[1]] = $raw;
+        }
+        // A partial walk is common on restricted agents. Retry only saved, enabled
+        // alarm interfaces, with the same SNMP transport and a bounded time budget.
+        foreach ($indexes as $index) {
+            if (!$get || ($deadline !== null && microtime(true) >= $deadline)) break;
+            if (!preg_match('/^[1-9][0-9]{0,9}$/D', (string)$index) ||
+                (int)$index > 2147483647 || isset($columns[$field][$index])) continue;
+            try {
+                $raw = $get($root . '.' . $index);
+                if (icct_backend_ports_status_integer($raw, $field) !== null) {
+                    $columns[$field][$index] = $raw;
+                }
+            } catch (Throwable $error) {
+                // Leave unknown if no actual instance was returned.
+            }
         }
     }
     return $columns;
@@ -468,8 +483,16 @@ function icct_backend_collect_ports()
                 // Read volatile status together at the end of inventory collection.
                 // Metadata/counter cache timestamps must not age a live status sample.
                 $snapshot['status_time'] = time();
+                require_once __DIR__ . '/../port_monitoring_service.php';
+                $monitoring = icct_nms_saved_port_monitoring((int)$host['id']);
+                $alarmIndexes = !empty($monitoring['enabled']) ? array_keys(array_filter(
+                    $monitoring['ports'], static fn($rule) => !empty($rule['alarm'])
+                )) : [];
                 $status = icct_backend_ports_read_status_columns(
                     static fn($root) => icct_nms_snmp_walk_plain($host, $root),
+                    $alarmIndexes,
+                    static fn($oid) => icct_nms_snmp_typed_get($host, $oid),
+                    microtime(true) + min(10, max(1, icct_nms_poller_seconds() / 6)),
                 );
                 $columns = array_replace($columns, $status);
                 if (!$status['admin'] && !$status['oper']) {

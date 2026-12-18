@@ -766,8 +766,8 @@
         try {
             const result = await post(data);
             const summary = result.graph_summary || {};
-            const feedback = {title: summary.failed ? 'Check graph creation' : 'Graph creation complete',
-                text: result.message, danger: Boolean(summary.failed)};
+            const feedback = {title: summary.failed || summary.hiddenGraphIds?.length ? 'Check graph creation' : 'Graph creation complete',
+                text: result.message, danger: Boolean(summary.failed || summary.hiddenGraphIds?.length)};
             if (summary.failed && !summary.created && !summary.existing) {
                 icctInlineMessage({...feedback, context:form});
                 return;
@@ -777,8 +777,7 @@
             try {
                 sessionStorage.setItem(queryFeedbackKey(), JSON.stringify(feedback));
             } catch (_) {
-                icctInlineMessage({...feedback, text: feedback.text + ' Reopen the device to refresh graphs and alarms.', context:form});
-                return;
+                icctInlineMessage({...feedback, text: feedback.text + ' Refreshing saved graphs and alarms.', context:form});
             }
             leaving = true;
             location.reload();

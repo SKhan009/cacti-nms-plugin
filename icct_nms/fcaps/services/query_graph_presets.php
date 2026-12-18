@@ -13,12 +13,29 @@ function icct_nms_query_graph_preset_candidates(int $templateId): array
     );
     $rules = [];
     foreach ($rows as $row) {
+        $matched = false;
         foreach ($metrics as $metric) {
             if ($row['graph_hash'] !== $metric['graph_hash'] || $row['metric_hash'] !== $metric['metric_hash'] ||
                 $row['data_source_name'] !== $metric['data_source_name']) continue;
+            $matched = true;
             foreach ($metric['rules'] as $rule) {
                 $rules[$rule['preset_key']] = $rule + ['template_id'=>$templateId, 'metric_id'=>(int)$row['metric_id']];
             }
+        }
+        if (!$matched) {
+            // Custom/native imported templates may have different hashes. Offer an
+            // editable draft from the actual metric, never invent a numerical bound.
+            $key = hash('sha256', 'query-metric-draft:' . $row['graph_hash'] . ':' . $row['metric_hash']);
+            $parameter = mb_strcut((string)$row['data_source_name'], 0, 100, 'UTF-8');
+            $rules[$key] = [
+                'preset_key'=>$key, 'source'=>'rrd', 'template_id'=>$templateId,
+                'metric_id'=>(int)$row['metric_id'], 'parameter'=>$parameter,
+                'name'=>$parameter . ' — Threshold', 'units'=>'', 'oid'=>'', 'scale'=>1,
+                'condition'=>'above', 'minimum'=>null, 'maximum'=>null, 'severity'=>'Warning',
+                'description'=>'Set a threshold appropriate to this configured data source.',
+                'corrective_action'=>'Review the measured value and configure an appropriate threshold.',
+                'email_recipients'=>'', 'enabled'=>false, 'email'=>false, 'audio'=>false,
+            ];
         }
     }
     return array_values($rules);
