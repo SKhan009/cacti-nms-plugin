@@ -21,9 +21,7 @@
     const search = readingsPanel?.querySelector('#device-reading-search');
     const category = readingsPanel?.querySelector('#device-reading-category');
     const filter = readingsPanel?.querySelector('#device-reading-status-filter');
-    const showOid = readingsPanel?.querySelector('#device-reading-oid');
-    const detail = readingsPanel?.querySelector('#device-reading-detail');
-    let rows = [], selectedKey = null, lastGraphSignature = '', lastReadingsRefresh = 0;
+    let rows = [], lastReadingsRefresh = 0;
     let pollSeconds = Number(readingsPanel?.dataset.pollSeconds) || 60;
     const make = (tag, value, cls) => {
         const el = document.createElement(tag);
@@ -33,70 +31,10 @@
     };
     const timeText = epoch => Number(epoch) > 0 ? new Date(Number(epoch) * 1000).toLocaleString() : '—';
     const rowCategory = row => row.category || row.source || 'Other';
-    const rowKey = row => row.key || row.source + ':' + row.name;
     function badge(text, status) {
         const el = make('span', text, 'reading-tag');
         el.dataset.status = status;
         return el;
-    }
-    function renderDetail(row) {
-        if (!detail) return;
-        if (!row) { detail.hidden = true; detail.replaceChildren(); lastGraphSignature = ''; return; }
-        const graphSignature = [row.key, row.graph_image, row.sample_time].join(':');
-        const oldImage = graphSignature === lastGraphSignature ? detail.querySelector('img') : null;
-        detail.hidden = false;
-        const heading = make('header');
-        const close = make('button', 'Close', 'button');
-        close.type = 'button';
-        close.addEventListener('click', () => { selectedKey = null; renderTable(); });
-        heading.append(make('h3', row.name), close);
-        const fields = make('dl');
-        for (const [label, value] of [
-            ['Current reading (RRD for graphs)', display(row.reading) + (row.units && row.units !== '—' ? ' ' + row.units : '')],
-            ['Raw SNMP sample', row.raw_value === null || row.raw_value === undefined ? 'Not available' : row.raw_value],
-            ['Raw sample time', timeText(row.raw_time)],
-            ['Numeric OID', row.oid || 'Not available / non-SNMP data source'],
-            ['Instance', row.instance || 'Scalar or unindexed'],
-            ['Effective polling interval', row.interval ? row.interval + ' seconds' : '—'],
-            ['Last RRD sample', timeText(row.sample_time)],
-            ['Data status', (row.status || 'Other') + (row.reason ? ' · ' + row.reason : '')],
-        ]) fields.append(make('dt', label), make('dd', value));
-        detail.replaceChildren(heading, fields);
-        if (row.graph_url && row.graph_image) {
-            const anchor = make('a', 'Open full Cacti graph');
-            anchor.href = row.graph_url;
-            anchor.target = '_blank'; anchor.rel = 'noopener';
-            const image = oldImage || make('img');
-            if (!oldImage) {
-                const url = new URL(row.graph_image, location.origin);
-                url.searchParams.set('reading_sample', row.sample_time || 0);
-                image.src = url.href;
-                image.alt = 'Historical Cacti graph for ' + row.name;
-                image.loading = 'lazy';
-            }
-            detail.append(make('h4', 'Historical graph'), anchor, image);
-        }
-        lastGraphSignature = graphSignature;
-        detail.append(make('h4', 'Cacti configuration'));
-        if (!row.configurations?.length) detail.append(make('p', 'No associated Cacti graph.'));
-        for (const item of row.configurations || []) {
-            const config = make('dl');
-            for (const [label, value] of [
-                ['Graph', item.graph_name], ['Graph template', item.template], ['Data query', item.query || 'Not indexed'],
-                ['Index', item.instance], ['Data source', item.data_source + ' (#' + item.local_data_id + ')'],
-                ['Data source item', item.metric], ['Data input method', item.input], ['Graph axis label', item.graph_units],
-                ['Polling interval', item.interval + ' seconds'], ['RRD reading', item.reading + ' · ' + item.status],
-            ]) config.append(make('dt', label), make('dd', value));
-            detail.append(config);
-        }
-        detail.append(make('h4', 'Associated alarm rules'));
-        if (!row.rules?.length) detail.append(make('p', 'No alarm configured for this measurement.'));
-        for (const rule of row.rules || []) {
-            const line = make('p');
-            line.append(make('strong', rule.name), document.createTextNode(' · ' + rule.condition + ' ' + rule.threshold + ' ' + rule.units + ' · '));
-            line.append(badge(rule.enabled ? rule.state : 'Disabled', rule.enabled && !['Normal','Unknown','Disabled'].includes(rule.state) ? 'Alarm' : rule.state));
-            detail.append(line);
-        }
     }
     function renderTable() {
         if (!table || !readingsPanel) return;
@@ -108,13 +46,12 @@
         const fragment = document.createDocumentFragment();
         for (const row of shown) {
             const tr = make('tr');
-            if (rowKey(row) === selectedKey) tr.className = 'reading-selected';
             const name = make('td');
             name.append(make('strong', row.name), make('small', rowCategory(row) + (row.instance ? ' · Index ' + row.instance : '')));
-            if (showOid?.checked && row.oid) name.append(make('code', row.oid));
+            const oid = make('td');
+            oid.append(make('code', row.oid));
             const value = make('td');
             value.append(make('span', row.reading, 'reading-value'));
-            if (row.units && row.units !== '—') value.append(make('small', row.units));
             if (row.raw_value !== null && row.raw_value !== undefined && row.status !== 'Fresh') {
                 value.append(make('small', 'Raw SNMP: ' + row.raw_value + ' · ' + timeText(row.raw_time)));
             }
@@ -124,41 +61,32 @@
             const alarm = make('td');
             alarm.textContent = row.rules ? row.rules.filter(r => r.enabled).length + ' / ' + row.rules.length + ' enabled' : display(row.alarm_enabled);
             if (row.alarm_active) alarm.append(make('br'), badge('Matched', 'Alarm'));
-            const action = make('td');
-            const button = make('button', 'View', 'button');
-            button.type = 'button';
-            button.setAttribute('aria-label', 'View details for ' + row.name);
-            button.addEventListener('click', () => { selectedKey = rowKey(row); renderTable(); detail?.scrollIntoView({block:'nearest'}); });
-            action.append(button);
-            tr.append(name, value, state, make('td', timeText(row.sample_time)), alarm, action);
+            tr.append(oid, name, value, make('td', row.units), state, make('td', timeText(row.sample_time)), alarm);
             fragment.append(tr);
         }
         if (!shown.length) {
-            const tr = make('tr'), td = make('td', rows.length ? 'No measurements match these filters.' : 'No readings configured for this device.');
-            td.colSpan = 6; tr.append(td); fragment.append(tr);
+            const tr = make('tr'), td = make('td', rows.length ? 'No OIDs match these filters.' : 'No resolved numeric OIDs for this device. Check its configured Cacti graphs and data queries.');
+            td.colSpan = 7; tr.append(td); fragment.append(tr);
         }
         table.replaceChildren(fragment);
-        renderDetail(shown.find(row => rowKey(row) === selectedKey));
     }
     function renderRows(next, seconds) {
         if (!table || !readingsPanel) return;
-        rows = next;
+        // The server merges configured measurements by canonical numeric OID.
+        // Exclude diagnostics and non-SNMP sources; never invent an OID for a data source.
+        rows = next.filter(row => typeof row.oid === 'string' && /^\.?[0-9]+(?:\.[0-9]+)+$/.test(row.oid));
         if (Number(seconds) > 0) pollSeconds = Number(seconds);
         const categories = [...new Set(rows.flatMap(row => [rowCategory(row), ...(row.configurations || []).map(c => c.query || 'Graph templates')]))].sort();
         const oldCategory = category.value;
         category.replaceChildren(new Option('All categories', ''), ...categories.map(c => new Option(c, c)));
         category.value = categories.includes(oldCategory) ? oldCategory : '';
-        const measured = rows.filter(r => r.key);
-        const counts = {oids:measured.filter(r => r.oid).length, fresh:measured.filter(r => r.status === 'Fresh').length,
-            alarms:measured.filter(r => r.alarm_active).length, missing:measured.filter(r => ['Stale','No data'].includes(r.status)).length};
-        for (const el of readingsPanel.querySelectorAll('[data-reading-count]')) el.textContent = counts[el.dataset.readingCount];
         renderTable();
         const status = document.querySelector('#device-live-readings-status');
         if (status) status.textContent = 'Readings refreshed at ' + new Date().toLocaleTimeString() + '. Refresh interval: ' + pollSeconds + ' seconds (Cacti poller). Individual data sources may have longer intervals.';
         lastReadingsRefresh = Date.now();
     }
     if (readingsPanel) {
-        for (const el of [search, category, filter, showOid]) el.addEventListener(el === search ? 'input' : 'change', renderTable);
+        for (const el of [search, category, filter]) el.addEventListener(el === search ? 'input' : 'change', renderTable);
         try {
             const initial = JSON.parse(document.querySelector('#device-reading-data').textContent);
             renderRows(initial.rows || [], initial.poller_seconds);

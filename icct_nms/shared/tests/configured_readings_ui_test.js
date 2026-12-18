@@ -17,16 +17,18 @@ class Element {
 const panel = new Element('panel');
 panel.dataset.pollSeconds='60';
 const table = new Element('tbody');
-const detail = new Element('section');
-const search = new Element('input'), category = new Element('select'), filter = new Element('select'), oid=new Element('input'), status=new Element('p');
-const counts=['oids','fresh','alarms','missing'].map(k=>{const e=new Element('span');e.dataset.readingCount=k;return e;});
-const lookup={'#device-reading-search':search,'#device-reading-category':category,'#device-reading-status-filter':filter,'#device-reading-oid':oid,'#device-reading-detail':detail};
+const search = new Element('input'), category = new Element('select'), filter = new Element('select'), status=new Element('p');
+const lookup={'#device-reading-search':search,'#device-reading-category':category,'#device-reading-status-filter':filter};
 panel.querySelector=k=>lookup[k];
-panel.querySelectorAll=()=>counts;
 const data=new Element('script');
 data.textContent=JSON.stringify({poller_seconds:60,rows:[
-    {key:'.1.3.6.1.1',oid:'.1.3.6.1.1',name:'Battery charge',category:'UPS',source:'Cacti',reading:'86',status:'Fresh',rules:[{name:'Low',enabled:true,state:'Normal'}],configurations:[]},
-    {key:'.1.3.6.1.2',oid:'.1.3.6.1.2',name:'Port counter',category:'Interfaces',source:'Cacti',reading:'—',status:'No data',rules:[],configurations:[]}
+    {key:'.1.3.6.1.1',oid:'.1.3.6.1.1',name:'Battery charge',category:'UPS',source:'Cacti',reading:'86',units:'%',status:'Fresh',rules:[{name:'Low',enabled:true,state:'Normal'}],configurations:[]},
+    {key:'.1.3.6.1.2',oid:'.1.3.6.1.2',name:'Port counter',category:'Interfaces',source:'Cacti',reading:'—',status:'No data',rules:[],configurations:[]},
+    {source:'Cacti',key:'ds:20:polling_time',oid:'',name:'Polling time',reading:'0.008',status:'Fresh'},
+    {source:'Diagnostics',name:'Latency',reading:'1'},
+    {source:'NTP',name:'Offset',reading:'2'},
+    {source:'Cacti',name:'Unresolved metric',oid:'ifOperStatus.1'},
+    {source:'Cacti',name:'Invalid OID',oid:'ds:1'}
 ]});
 const doc={'#device-live-readings':table,'#device-readings-panel':panel,'#device-reading-data':data,'#device-live-readings-status':status,'#view-fcaps':new Element('section')};
 let timers=[];
@@ -35,18 +37,31 @@ const context={document:{querySelector:k=>doc[k] || null,createElement:t=>new El
     setInterval:(_fn,ms)=>timers.push(ms)};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../inventory/js/device-live-readings.js'),'utf8'),context);
 assert.equal(table.children.length,2);
-assert.equal(counts[0].textContent,'2');
 assert.match(status.textContent,/60 seconds/);
-oid.checked=true;oid.events.change();
-assert.match(table.children[0].textContent,/\.1\.3\.6\.1\.1/);
+assert.equal(table.children[0].children.length,7);
+assert.equal(table.children[0].children[0].textContent,'.1.3.6.1.1');
+assert.equal(table.children[0].children[3].textContent,'%');
+assert.doesNotMatch(table.textContent,/Polling time|Latency|Offset|Unresolved|Invalid/);
+assert.deepEqual(category.children.map(c=>c.value),['','Interfaces','UPS']);
 search.value='Battery';search.events.input();
 assert.equal(table.children.length,1);
-table.children[0].children[5].children[0].events.click();
-assert.equal(detail.hidden,false);
-assert.match(detail.textContent,/Associated alarm rules/);
+assert.equal(table.children[0].children[5].tagName,'td');
+search.value='.1.3.6.1.2';search.events.input();
+assert.equal(table.children.length,1);
+assert.match(table.textContent,/Port counter/);
 search.value='';search.events.input();
 filter.value='No data';filter.events.change();
 assert.equal(table.children.length,1);
 assert.match(table.textContent,/Port counter/);
+filter.value='';filter.events.change();
+category.value='Interfaces';category.events.change();
+assert.equal(table.children.length,1);
+assert.match(table.textContent,/Port counter/);
+search.value='not present';search.events.input();
+assert.equal(table.children[0].children[0].colSpan,7);
+assert.match(table.textContent,/No OIDs match/);
 assert.deepEqual(timers,[30000,1000]);
+const template=fs.readFileSync(path.join(__dirname,'../../inventory/templates/device_readings_panel.php'),'utf8');
+assert.doesNotMatch(template,/reading-summary|reading-detail|Show numeric OIDs/);
+assert.match(template,/<th>OID<\/th>/);
 console.log('Configured readings UI fixture passed');
