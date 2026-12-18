@@ -29,7 +29,7 @@ function icct_nms_configured_graph_sources(int $id, array $graphIds): array
     $marks = implode(',', array_fill(0, count($graphIds), '?'));
     return db_fetch_assoc_prepared(
         "SELECT DISTINCT gl.id AS graph_id, gl.graph_template_id AS template_id, gl.snmp_query_id,
-            gl.snmp_index, sqgr.snmp_field_name, gt.name AS template_name, gt.hash AS template_hash,
+            gl.snmp_index, gt.name AS template_name, gt.hash AS template_hash,
             gg.title_cache AS graph_name, gg.vertical_label AS graph_units, sq.name AS query_name,
             dtr.local_data_id, dtr.data_source_name, dtr.data_source_type_id,
             origin.id AS metric_id, dt.name AS data_template_name, dtd.name_cache AS data_name,
@@ -52,8 +52,6 @@ function icct_nms_configured_graph_sources(int $id, array $graphIds): array
              AND origin.data_template_id=dtr.data_template_id AND origin.data_source_name=dtr.data_source_name
          LEFT JOIN data_input di ON di.id=dtd.data_input_id
          LEFT JOIN snmp_query sq ON sq.id=gl.snmp_query_id
-         LEFT JOIN snmp_query_graph_rrd sqgr ON sqgr.snmp_query_graph_id=gl.snmp_query_graph_id
-             AND sqgr.data_template_rrd_id=origin.id AND sqgr.data_template_id=dtr.data_template_id
          LEFT JOIN poller_item pi ON pi.local_data_id=dl.id AND pi.host_id=gl.host_id
              AND pi.rrd_name=dtr.data_source_name AND pi.present=1
          WHERE gl.host_id=? AND gl.id IN ($marks)
@@ -83,14 +81,7 @@ function icct_nms_merge_configured_reading(array &$rows, array $row, array $conf
         if ($rank($row) > $rank($old) || ($rank($row) === $rank($old) && $row['sample_time'] > $old['sample_time'])) {
             $rows[$key] = $row + ['configurations'=>$old['configurations'], 'rules'=>$old['rules']];
         }
-        if (($rows[$key]['raw_value'] ?? null) === null && ($old['raw_value'] ?? null) !== null) {
-            $rows[$key]['raw_value'] = $old['raw_value'];
-            $rows[$key]['raw_time'] = $old['raw_time'];
-        }
-        if (($row['raw_value'] ?? null) !== null && ($row['raw_time'] ?? 0) >= ($rows[$key]['raw_time'] ?? 0)) {
-            $rows[$key]['raw_value'] = $row['raw_value'];
-            $rows[$key]['raw_time'] = $row['raw_time'];
-        }
+
     }
     $configKey = $configuration['graph_id'] . ':' . $configuration['local_data_id'] . ':' . $configuration['metric'];
     $rows[$key]['configurations'][$configKey] = $configuration;
@@ -114,18 +105,7 @@ function icct_nms_configured_readings(array $host, array $rules, array $observat
     $now = time();
     $cache = [];
     $rows = [];
-    // The native poller already captures raw samples. Only use ones bound to an allowed DS and
-    // its current endpoint profile/epoch. Never call SNMP or expose credentials to the browser.
-    $raw = [];
-    if ($sources && $host['disabled'] === '') {
-        $saved = json_decode((string) db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
-            ['cacti_snmp_samples_' . $id]), true);
-        $epoch = (string) db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
-            [icct_nms_snmp_shared_key($host) . '_epoch']);
-        if (($saved['signature'] ?? '') === icct_nms_snmp_profile($host) && ($saved['epoch'] ?? '') === $epoch) $raw = $saved['values'] ?? [];
-    }
     $ruleMap = [];
-    $querySchemas = [];
     foreach ($rules as $index => $rule) {
         if (($rule['source'] ?? 'rrd') !== 'rrd') continue;
         $ruleMap[(int)$rule['template_id'] . ':' . (int)$rule['metric_id']][$index] = $rule;
@@ -134,24 +114,16 @@ function icct_nms_configured_readings(array $host, array $rules, array $observat
         $ds = (int) $source['local_data_id'];
         $name = (string) $source['data_source_name'];
         $graphId = (int) $source['graph_id'];
+        // Indexed OIDs must come from the native poller item, not a
+        // reconstructed XML root/index string. A scalar source can also
+        // have an explicit numeric OID saved in Cacti's data input.
         $nativeSnmp = $source['poller_action'] === null || (string)$source['poller_action'] === '0';
         $oid = $nativeSnmp ? icct_nms_reading_oid($source['poller_oid'] ?? '') : '';
-        if (!$oid && $nativeSnmp) $oid = icct_nms_reading_oid($source['configured_oid'] ?? '');
-        if (!$oid && $nativeSnmp && (int)$source['input_type'] === 3 && !empty($source['snmp_query_id']) && !empty($source['snmp_field_name'])
-            && preg_match('/^[0-9]+(?:\.[0-9]+)*$/D', (string)$source['snmp_index'])) {
-            $queryId = (int)$source['snmp_query_id'];
-            try {
-                if (!isset($querySchemas[$queryId])) {
-                    require_once $config['base_path'] . '/lib/data_query.php';
-                    $querySchemas[$queryId] = get_data_query_array($queryId) ?: [];
-                }
-                $field = $querySchemas[$queryId]['fields'][$source['snmp_field_name']] ?? [];
-                $suffix = isset($field['oid_suffix']) ? '.' . $field['oid_suffix'] : '';
-                if (!empty($field['oid']) && in_array($field['method'] ?? '', ['get','walk'], true)) {
-                    $oid = icct_nms_reading_oid(rtrim($field['oid'], '.') . '.' . $source['snmp_index'] . $suffix);
-                }
-            } catch (Throwable $error) { /* Unresolved OID: keep the native DS identity. */ }
+        if ($nativeSnmp && $source['poller_action'] === null && (int)$source['input_type'] === 2 &&
+            (int)$source['snmp_query_id'] === 0) {
+            $oid = icct_nms_reading_oid($source['configured_oid'] ?? '');
         }
+        $oidExpected = (string)$source['poller_action'] === '0' || in_array((int)$source['input_type'], [2, 3], true);
         $interval = icct_nms_effective_poll_interval($base, (int)($source['poller_step'] ?: $source['rrd_step']));
         $key = $oid ?: 'ds:' . $ds . ':' . $name;
         $sample = ['value'=>null, 'sample_time'=>0, 'status'=>'No data'];
@@ -189,19 +161,13 @@ function icct_nms_configured_readings(array $host, array $rules, array $observat
         $value = $sample['value'];
         $label = $value !== null && $stateLabels ? ($stateLabels[(int)$value] ?? '') : '';
         $display = $value === null ? '—' : ($label ? $label . ' (' . $value . ')' : (string)round($value, 6));
-        $rawSample = $raw[ltrim($oid, '.')] ?? [];
-        $rawTime = (int)($rawSample['time'] ?? 0);
-        $rawValue = $oid && $sample['status'] !== 'Disabled' && ($rawSample['source'] ?? '') === 'native'
-            && empty($rawSample['inexact']) && (int)($rawSample['local_data_id'] ?? 0) === $ds
-            && ($rawSample['rrd_name'] ?? '') === $name && $rawTime > 0 && $rawTime <= $now && $now - $rawTime <= 2 * $interval
-            && is_numeric($rawSample['value'] ?? null) && is_finite((float)$rawSample['value']) ? (string)$rawSample['value'] : null;
         $category = $source['query_name'] ?: 'Graph templates';
         $measurement = $source['template_name'] ?: ($source['data_template_name'] ?: $source['graph_name']);
         if ($name !== 'value') $measurement .= ' · ' . str_replace('_', ' ', $name);
         $row = $sample + ['key'=>$key, 'source'=>'Cacti', 'name'=>$measurement,
             'category'=>$category, 'instance'=>(string)$source['snmp_index'], 'oid'=>$oid,
             'reading'=>$display, 'units'=>$unit, 'reason'=>$reason, 'interval'=>$interval,
-            'raw_value'=>$rawValue, 'raw_time'=>$rawValue !== null ? $rawTime : 0,
+            'oid_expected'=>$oidExpected,
             'graph_url'=>$config['url_path'] . 'graph.php?action=view&local_graph_id=' . $graphId,
             'graph_image'=>$config['url_path'] . 'graph_image.php?local_graph_id=' . $graphId . '&rra_id=0'];
         $configuration = ['oid'=>$oid, 'graph_id'=>$graphId, 'graph_name'=>$source['graph_name'], 'template'=>$source['template_name'],

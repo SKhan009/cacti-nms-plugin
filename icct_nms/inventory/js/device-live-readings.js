@@ -36,13 +36,9 @@
         el.dataset.status = status;
         return el;
     }
-    // RRD averages and raw SNMP values are different measurements (especially
-    // for COUNTER/DERIVE data sources). Use a verified raw sample as the OID
-    // reading only when RRD has no fresh value, and keep graph alarm states
-    // separate; the server already validates the raw sample's identity and age.
-    const usesRawSample = row => row.status !== 'Fresh' && row.status !== 'Disabled' &&
-        row.raw_value !== null && row.raw_value !== undefined && row.raw_value !== '' && Number(row.raw_time) > 0;
-    const readingStatus = row => usesRawSample(row) ? 'Fresh' : (row.status || 'Other');
+    // A graph row reports only its configured Cacti/RRD sample. Never
+    // substitute an SNMP cache value for missing or stale graph data.
+    const readingStatus = row => row.status || 'Other';
     const ruleMatched = rule => rule.enabled && rule.state && !['Normal', 'Unknown', 'Disabled'].includes(rule.state);
     function renderTable() {
         if (!table || !readingsPanel) return;
@@ -59,14 +55,11 @@
             name.append(make('strong', row.name), make('small', rowCategory(row) + (row.instance ? ' · Index ' + row.instance : '')));
             const oid = make('td');
             oid.append(make('code', row.oid));
-            const raw = usesRawSample(row);
             const value = make('td');
-            value.append(make('span', raw ? row.raw_value : row.reading, 'reading-value'));
-            if (raw) value.append(make('small', 'Raw SNMP sample'));
+            value.append(make('span', row.status === 'Fresh' ? row.reading : '—', 'reading-value'));
             if (row.reason) value.title = row.reason;
             const state = make('td');
             state.append(badge(readingStatus(row), readingStatus(row)));
-            if (raw) state.append(make('small', 'RRD: ' + (row.status || 'No data')));
             const alarm = make('td');
             const rules = row.rules || [];
             if (!rules.length) {
@@ -84,10 +77,7 @@
                 }
                 alarm.append(list);
             }
-            // Raw OID units are not necessarily graph units (rates, CDEFs or
-            // scaled sensors); never attribute those units to a raw fallback.
-            tr.append(oid, name, value, make('td', raw ? (row.units === 'State' ? 'State (raw)' : 'Raw SNMP') : row.units),
-                state, make('td', timeText(raw ? row.raw_time : row.sample_time)), alarm);
+            tr.append(oid, name, value, make('td', row.units), state, make('td', timeText(row.sample_time)), alarm);
             fragment.append(tr);
         }
         if (!shown.length) {
@@ -108,7 +98,9 @@
         category.value = categories.includes(oldCategory) ? oldCategory : '';
         renderTable();
         const status = document.querySelector('#device-live-readings-status');
-        if (status) status.textContent = 'Readings refreshed at ' + new Date().toLocaleTimeString() + '. Refresh interval: ' + pollSeconds + ' seconds (Cacti poller). Individual data sources may have longer intervals.';
+        const unresolved = next.filter(row => row.oid_expected && !row.oid).length;
+        if (status) status.textContent = 'Readings refreshed at ' + new Date().toLocaleTimeString() + '. Refresh interval: ' + pollSeconds + ' seconds (Cacti poller). Individual data sources may have longer intervals.' +
+            (unresolved ? ' ' + unresolved + ' configured SNMP data source(s) have no resolved numeric OID. Check the Cacti poller cache and data source configuration.' : '');
         lastReadingsRefresh = Date.now();
     }
     if (readingsPanel) {

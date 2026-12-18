@@ -9,9 +9,9 @@ const template = fs.readFileSync(path.join(__dirname,'../../inventory/templates/
 assert.match(template, /device-triggered-alarms\.css/);
 assert.match(template, /class="site-table-wrap device-triggered-alarm-table"/);
 assert.match(layout, /#view-fcaps:not\(\[hidden\]\)/);
-assert.match(layout, /height: calc\(100dvh - var\(--app-header-height, 48px\) - 24px\)/);
+assert.match(layout, /height: 100dvh;/);
 assert.match(layout, /\.device-alarm-pagination \{\s*margin: 0;\s*flex-shrink: 0;/);
-assert.match(layout, /flex: 1 1 0;\s*min-height: 100px;\s*overflow: auto;/);
+assert.match(layout, /flex: 1 1 0;\s*min-height: 0;\s*overflow: auto !important;/);
 assert.match(layout, /thead th \{\s*position: sticky;/);
 console.log('PASS: scoped full-height alarm layout CSS and template.');
 if (!process.env.CHROMIUM_PATH) {
@@ -19,8 +19,9 @@ if (!process.env.CHROMIUM_PATH) {
     process.exit(0);
 }
 const { chromium } = require('playwright');
+const sharedTablesCss = fs.readFileSync(path.join(__dirname,'../css/tables.css'),'utf8');
 const row = i => '<tr><td>GigabitEthernet1/0/'+i+' link status</td><td>Minor</td><td>Port</td><td>Active</td><td>18-12-2026 11:56:10</td><td>18-12-2026 11:56:15</td><td>1</td></tr>';
-const html = n => `<!doctype html><html><head><style>${css}\n${layout}</style></head>
+const html = n => `<!doctype html><html><head><style>${css}\n${sharedTablesCss}\n${layout}</style></head>
 <body class="icct-inventory" style="--app-header-height:48px"><header class="topbar">Header</header>
 <main class="workspace"><section class="device-panel"><div class="device-view">
 <header class="device-view-header"><div class="device-view-identity"><h1>Cisco Switch</h1><span>172.16.1.1</span></div><div>Packet Loss · Cacti Response Time · System Uptime</div></header>

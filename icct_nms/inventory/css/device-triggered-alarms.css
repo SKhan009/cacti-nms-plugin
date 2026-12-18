@@ -1,11 +1,18 @@
-/* Triggered alarms: use the existing device card, table and pager.
-   Only this visible subtab participates in the full-height layout. */
-.device-panel > .device-view:has(> #view-fcaps:not([hidden]) .device-triggered-alarm-table) {
+/* Fill the actual device card using its existing flex layout. No computed
+   header/pager heights or device-specific dimensions are needed. */
+body.icct-inventory:has(> .workspace > .device-panel > .device-view > #view-fcaps:not([hidden]) .device-triggered-alarm-table) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+}
+body.icct-inventory:has(> .workspace > .device-panel > .device-view > #view-fcaps:not([hidden]) .device-triggered-alarm-table) > .workspace {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
-    min-width: 0;
+    min-height: 0;
 }
+.device-panel:has(> .device-view > #view-fcaps:not([hidden]) .device-triggered-alarm-table),
+.device-panel > .device-view:has(> #view-fcaps:not([hidden]) .device-triggered-alarm-table),
 .device-view > #view-fcaps:not([hidden]):has(.device-triggered-alarm-table) {
     display: flex;
     flex-direction: column;
@@ -18,27 +25,27 @@
 #view-fcaps > .device-triggered-alarm-table {
     flex: 1 0 auto;
     min-width: 0;
-    overflow-x: auto;
+    overflow-x: auto !important;
 }
 #view-fcaps:has(.device-triggered-alarm-table) > .device-alarm-pagination {
     margin: 0;
     flex-shrink: 0;
 }
-/* On roomy displays, leave the pager in view and scroll the rows rather
-   than the whole card. Compact screens retain normal page scrolling. */
-@media (min-width: 1200px) and (min-height: 760px) {
-    .device-panel:has(> .device-view > #view-fcaps:not([hidden]) .device-triggered-alarm-table) {
-        height: calc(100dvh - var(--app-header-height, 48px) - 24px);
-        min-height: 0;
+/* Use the whole viewport on desktop with an independently scrolling table.
+   At compact sizes, normal page scrolling keeps wrapped controls accessible. */
+@media (min-width: 75em) and (min-height: 47.5em) {
+    body.icct-inventory:has(> .workspace > .device-panel > .device-view > #view-fcaps:not([hidden]) .device-triggered-alarm-table) {
+        height: 100dvh;
     }
+    .device-panel:has(> .device-view > #view-fcaps:not([hidden]) .device-triggered-alarm-table),
     .device-panel > .device-view:has(> #view-fcaps:not([hidden]) .device-triggered-alarm-table),
     .device-panel > .device-view > #view-fcaps:not([hidden]):has(.device-triggered-alarm-table) {
         min-height: 0;
     }
     .device-panel > .device-view > #view-fcaps > .device-triggered-alarm-table {
         flex: 1 1 0;
-        min-height: 100px;
-        overflow: auto;
+        min-height: 0;
+        overflow: auto !important;
     }
     .device-panel > .device-view > #view-fcaps > .device-triggered-alarm-table thead th {
         position: sticky;

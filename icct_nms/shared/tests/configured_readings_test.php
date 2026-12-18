@@ -17,7 +17,7 @@ $fetch['values'][0] = [700=>12];
 check_readings(icct_nms_reading_latest($fetch,'value',1000,60)['status'] === 'Stale', 'stale at one-minute polling');
 check_readings(icct_nms_reading_latest($fetch,'value',1000,300)['status'] === 'Fresh', 'five-minute source has its own cadence');
 $rows = [];
-$base = ['key'=>'.1.3.6.1.0','status'=>'No data','sample_time'=>900,'raw_value'=>null,'raw_time'=>0];
+$base = ['key'=>'.1.3.6.1.0','status'=>'No data','sample_time'=>900];
 $configuration = ['graph_id'=>1,'local_data_id'=>10,'metric'=>'value'];
 icct_nms_merge_configured_reading($rows,$base,$configuration,[1=>['state'=>'Unknown']]);
 $fresh = array_replace($base,['status'=>'Fresh','sample_time'=>1000,'value'=>42.0]);

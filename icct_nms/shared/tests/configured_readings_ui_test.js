@@ -31,6 +31,8 @@ data.textContent=JSON.stringify({poller_seconds:60,rows:[
     {source:'Diagnostics',name:'Latency',reading:'1'},
     {source:'NTP',name:'Offset',reading:'2'},
     {source:'Cacti',name:'Unresolved metric',oid:'ifOperStatus.1'},
+    {source:'Cacti',name:'Unresolved SNMP metric',oid:'',oid_expected:true},
+    {oid:'.1.3.6.1.6',name:'Zero value',category:'Sensors',source:'Cacti',reading:'0',units:'State',status:'Fresh',sample_time:1000,rules:[]},
     {source:'Cacti',name:'Invalid OID',oid:'ds:1'}
 ]});
 const doc={'#device-live-readings':table,'#device-readings-panel':panel,'#device-reading-data':data,'#device-live-readings-status':status,'#view-fcaps':new Element('section')};
@@ -39,31 +41,35 @@ const context={document:{querySelector:k=>doc[k] || null,createElement:t=>new El
     window:{addEventListener(){},icctRefreshMs:30000},location:{search:'?id=39'},URLSearchParams,Date,Option:function(label,value){return Object.assign(new Element('option'),{textContent:label,value});},
     setInterval:(_fn,ms)=>timers.push(ms)};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../inventory/js/device-live-readings.js'),'utf8'),context);
-assert.equal(table.children.length,5);
+assert.equal(table.children.length,6);
 assert.match(status.textContent,/60 seconds/);
+assert.match(status.textContent,/1 configured SNMP data source/);
 assert.equal(table.children[0].children.length,7);
 assert.equal(table.children[0].children[0].textContent,'.1.3.6.1.1');
 assert.equal(table.children[0].children[3].textContent,'%');
 assert.doesNotMatch(table.textContent,/Polling time|Latency|Offset|Unresolved|Invalid/);
 assert.deepEqual(category.children.map(c=>c.value),['','Interfaces','Sensors','UPS']);
 assert.match(table.children[0].children[6].textContent,/LowEnabled · Normal/);
-const raw=table.children[2].children;
-assert.match(raw[2].textContent,/1700Raw SNMP sample/);
-assert.equal(raw[3].textContent,'Raw SNMP');
-assert.match(raw[4].textContent,/FreshRRD: No data/);
-assert.equal(raw[5].textContent,new Date(940000).toLocaleString());
-assert.match(raw[6].textContent,/High temperatureEnabled · Unknown/);
-assert.match(raw[6].textContent,/Low temperatureDisabled/);
-assert.doesNotMatch(raw[6].textContent,/Matched/);
-assert.match(table.children[3].children[2].textContent,/^0Raw SNMP sample/);
-assert.doesNotMatch(table.children[4].children[2].textContent,/50/);
+const unavailable=table.children[2].children;
+assert.equal(unavailable[2].textContent,'—');
+assert.equal(unavailable[3].textContent,'°C');
+assert.equal(unavailable[4].textContent,'No data');
+assert.equal(unavailable[5].textContent,new Date(1000000).toLocaleString());
+assert.match(unavailable[6].textContent,/High temperatureEnabled · Unknown/);
+assert.match(unavailable[6].textContent,/Low temperatureDisabled/);
+assert.doesNotMatch(unavailable[6].textContent,/Matched/);
+assert.equal(table.children[3].children[2].textContent,'—');
+assert.equal(table.children[3].children[4].textContent,'Stale');
+assert.equal(table.children[4].children[2].textContent,'—');
+assert.doesNotMatch(table.textContent,/1700|Raw SNMP sample/);
 filter.value='Fresh'; filter.events.change();
-assert.equal(table.children.length,3);
-assert.match(table.textContent,/1700/);
+assert.equal(table.children.length,2);
+assert.match(table.textContent,/Zero value/);
 filter.value='';filter.events.change();
 search.value='High temperature';search.events.input();
 assert.equal(table.children.length,1);
-assert.match(table.textContent,/1700/);
+assert.match(table.textContent,/High temperature/);
+assert.doesNotMatch(table.textContent,/1700/);
 search.value='Battery';search.events.input();
 assert.equal(table.children.length,1);
 assert.equal(table.children[0].children[5].tagName,'td');
@@ -72,7 +78,7 @@ assert.equal(table.children.length,1);
 assert.match(table.textContent,/Port counter/);
 search.value='';search.events.input();
 filter.value='No data';filter.events.change();
-assert.equal(table.children.length,1);
+assert.equal(table.children.length,2);
 assert.match(table.textContent,/Port counter/);
 filter.value='';filter.events.change();
 category.value='Interfaces';category.events.change();
