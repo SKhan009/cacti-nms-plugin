@@ -1248,7 +1248,7 @@ function icct_nms_fault_observations($host, $collector = false)
         $age > 2 * icct_nms_poller_seconds() ||
         ($data['rules_hash'] ?? '') !== hash('sha256', json_encode($rules, JSON_THROW_ON_ERROR))
     ) {
-        return array_merge(icct_nms_port_faults($host), $ntp, $udp);
+        return array_merge(icct_nms_port_faults($host, $collector), $ntp, $udp);
     }
     $allowed = $collector
         ? array_map(
@@ -1267,7 +1267,7 @@ function icct_nms_fault_observations($host, $collector = false)
                     in_array((int) $row['graph_id'], $allowed, true),
             ),
         ),
-        icct_nms_port_faults($host),
+        icct_nms_port_faults($host, $collector),
         $ntp,
         $udp,
     );

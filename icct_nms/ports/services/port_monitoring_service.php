@@ -174,20 +174,40 @@ function icct_nms_save_port_monitoring($id, $input)
         ['port_monitoring_' . $id, json_encode($settings, JSON_THROW_ON_ERROR)],
     );
 }
-function icct_nms_port_fault_state($port, $rule, $fresh)
+/** Use only the collector's direct interface observation for port-config alarms.
+ * RRD buckets can average enumerations or lag the IF-MIB snapshot. The graph
+ * display remains unchanged, but must not replace the alarm's live evidence. */
+function icct_nms_port_alarm_view($host): array
 {
-    if (!$fresh || icct_nms_port_status_conflict($port)) {
+    $view = icct_backend_ports_view($host);
+    $hardware = icct_nms_hardware_view($host);
+    $view['ports'] = array_merge($view['ports'], icct_nms_hardware_ports(
+        $hardware, icct_nms_saved_port_monitoring($host['id']) ?? ['ports'=>[]]
+    ));
+    return $view;
+}
+
+function icct_nms_port_fault_state($port, $rule, $fresh, array $previous = [])
+{
+    if (!$fresh) {
         return 'Unknown';
     }
     if (!empty($port['hardware'])) {
         return ($port['oper'] ?? null) === 1 ? 'Normal' : (($port['oper'] ?? null) === 2 ? ($rule['oper_severity'] ?: 'Unknown') : 'Unknown');
     }
+    // Admin DOWN is an independent configured condition, even if oper reports UP.
     if (($port['admin'] ?? null) === 2) {
         return $rule['admin_severity'] ?: 'Unknown';
     }
-    // A link failure is distinct from an intentional shutdown. Without a current
-    // enabled admin state, do not replace a retained admin alarm with a link alarm.
-    if (($port['admin'] ?? null) === 1 && in_array($port['oper'] ?? null, [2, 7], true)) {
+    // A first fresh operational DOWN can raise an alarm when admin is unavailable.
+    // Never reclassify an existing incident from partial admin evidence.
+    $admin = $port['admin'] ?? null;
+    if (in_array($port['oper'] ?? null, [2, 7], true) &&
+        ($admin === 1 || ($admin === null && (
+            !icct_nms_port_alarm_severity($previous['active'] ?? '') ||
+            (($previous['admin'] ?? null) === null && in_array($previous['oper'] ?? null, [2, 7], true) &&
+                icct_nms_port_alarm_severity($previous['state'] ?? ''))
+        )))) {
         return $rule['oper_severity'] ?: 'Unknown';
     }
     if (($port['admin'] ?? null) === 1 && ($port['oper'] ?? null) === 1) {
@@ -195,13 +215,13 @@ function icct_nms_port_fault_state($port, $rule, $fresh)
     }
     return 'Unknown';
 }
-function icct_nms_port_faults($host)
+function icct_nms_port_faults($host, bool $collector = false)
 {
-    $settings = icct_nms_port_monitoring((int) $host['id']);
+    $view = icct_nms_port_alarm_view($host);
+    $settings = icct_nms_port_monitoring((int) $host['id'], $view);
     if (!$settings['enabled']) {
         return [];
     }
-    $view = icct_nms_config_ports_view($host);
     $ports = array_column($view['ports'], null, 'index');
     $out = [];
     $saved = icct_nms_port_alarm_snapshot((int) $host['id']);
@@ -211,10 +231,12 @@ function icct_nms_port_faults($host)
         }
         $port = $ports[$index] ?? [];
         $fresh = ($port['fresh'] ?? $view['fresh']) && ($port['name'] ?? '') === $rule['name'];
-        $state = icct_nms_port_fault_state($port, $rule, $fresh);
         $previous = $saved['ports'][$index] ?? [];
+        $sameContext = ($previous['name'] ?? '') === $rule['name'] &&
+            ($saved['endpoint'] ?? '') === icct_nms_port_alarm_endpoint($host);
+        $state = icct_nms_port_fault_state($port, $rule, $fresh, $sameContext ? $previous : []);
         if (
-            $state === 'Unknown' &&
+            !$collector && $state === 'Unknown' &&
             ($host['disabled'] ?? '') === '' &&
             ($previous['name'] ?? '') === $rule['name'] &&
             ($saved['endpoint'] ?? '') === icct_nms_port_alarm_endpoint($host) &&
@@ -228,8 +250,9 @@ function icct_nms_port_faults($host)
             'graph' => $rule['name'] . ' link status',
             'value' => $fresh ? ($port['oper'] ?? null) : null,
             'sample_time' => $fresh ? ($port['collected'] ?? $view['collected']) : 0,
+            'observed_at' => $fresh ? date('Y-m-d H:i:s', (int) ($port['collected'] ?? $view['collected'])) : null,
             'state' => $state,
-            'port_context' => $previous['details'] ?? [],
+            'port_context' => $sameContext ? ($previous['details'] ?? []) : [],
         ];
     }
     return $out;
@@ -329,11 +352,11 @@ function icct_nms_record_port_alarms($host, $view, $settings)
             $port = $ports[$index] ?? [];
             $observation = array_replace($view, array_intersect_key($port, array_flip(['fresh', 'source', 'collected'])));
             $fresh = $observation['fresh'] && ($port['name'] ?? '') === $name;
-            $state = $enabled ? icct_nms_port_fault_state($port, $rule, $fresh) : 'Disabled';
             $changedContext =
                 $previous &&
                 (($saved['endpoint'] ?? '') !== $next['endpoint'] ||
                     ($previous['name'] ?? '') !== $name);
+            $state = $enabled ? icct_nms_port_fault_state($port, $rule, $fresh, $changedContext ? [] : $previous) : 'Disabled';
             $transition = icct_nms_port_alarm_transition($previous, $state, $name, $changedContext);
             $admin = $fresh ? $port['admin'] ?? null : null;
             $oper = $fresh ? $port['oper'] ?? null : null;
@@ -435,7 +458,7 @@ function icct_backend_collect_port_alarms()
         WHERE h.deleted='' AND h.poller_id=? AND (" . implode(' OR ', $conditions) . ')', $args);
     foreach ($hosts as $host) {
         try {
-            $view = icct_nms_config_ports_view($host);
+            $view = icct_nms_port_alarm_view($host);
             icct_nms_record_port_alarms($host, $view, icct_nms_port_monitoring((int) $host['id'], $view));
         } catch (Throwable $error) {
             cacti_log(

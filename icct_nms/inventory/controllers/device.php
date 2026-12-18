@@ -21,6 +21,27 @@ require_once dirname(__DIR__, 2) . '/fcaps/services/fcaps_service.php';
 require_once dirname(__DIR__, 2) . '/protocols/shared/services/protocol_service.php';
 require_once dirname(__DIR__, 2) . '/protocols/serial/services/serial_service.php';
 require_once dirname(__DIR__, 2) . '/protocols/shared/services/protocol_preset_service.php';
+if (($_GET['fragment'] ?? '') === 'triggered_alarms' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store');
+    ob_start();
+    try {
+        icct_nms_backend();
+        $id = icct_nms_id($_GET['id'] ?? 0);
+        icct_nms_device($id);
+        require_once dirname(__DIR__, 2) . '/alarms/services/alarm_service.php';
+        $deviceAlarms = icct_nms_device_alarm_rows($id);
+        echo '<table data-alarm-refresh-result><tbody>';
+        require dirname(__DIR__, 2) . '/inventory/templates/device_triggered_alarm_rows.php';
+        echo '</tbody></table>';
+        echo ob_get_clean();
+    } catch (Throwable $error) {
+        ob_end_clean();
+        http_response_code(400);
+        echo 'Unable to refresh triggered alarms.';
+    }
+    exit();
+}
 if (($_GET['fragment'] ?? '') === 'live_readings' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');

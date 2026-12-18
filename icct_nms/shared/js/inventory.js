@@ -2238,6 +2238,9 @@ document.addEventListener('device-readings-replaced', () => initDiagnosticReadin
     const search = control('search');
     const severity = control('severity');
     const enabled = control('enabled');
+    const status = control('status');
+    const source = control('source');
+    const pageControls = control('page-controls');
     const clear = control('clear');
     const size = control('page-size');
     const pageNumber = control('page-number');
@@ -2247,22 +2250,27 @@ document.addEventListener('device-readings-replaced', () => initDiagnosticReadin
     const emptyMessage = empty.cells[0].textContent;
     const count = control('result-count');
     const pageCount = control('page-count');
-    const rows = [...table.querySelectorAll('tr[data-alarm-severity]')].map((row) => ({
+    const readRows = () => [...table.querySelectorAll('tr[data-alarm-severity]')].map((row) => ({
         row,
         text: [...row.cells].map((cell) => cell.textContent.trim()).join(' ').toLocaleLowerCase(),
     }));
+    let rows = readRows();
     let page = 1;
 
     function render() {
         const query = search.value.trim().toLocaleLowerCase();
-        const filtered = Boolean(query || severity.value || enabled?.value);
+        const filtered = Boolean(query || severity.value || enabled?.value || status?.value || source?.value);
         const matches = rows.filter(({ row, text }) => {
             row.hidden = true;
             return (!severity.value || row.dataset.alarmSeverity === severity.value) &&
                 (!enabled?.value || row.dataset.alarmEnabled === enabled.value) &&
+                (!status?.value || row.dataset.alarmStatus === status.value) &&
+                (!source?.value || row.dataset.alarmSource === source.value) &&
                 text.includes(query);
         });
-        const limit = Number(size.value);
+        const all = size.value === 'all';
+        const limit = all ? Math.max(1, matches.length) : Math.max(1, Number(size.value) || 10);
+        if (pageControls) pageControls.hidden = all;
         const pages = Math.max(1, Math.ceil(matches.length / limit));
         page = Math.min(pages, Math.max(1, page));
         const start = (page - 1) * limit;
@@ -2289,10 +2297,10 @@ document.addEventListener('device-readings-replaced', () => initDiagnosticReadin
         render();
     }
     search.addEventListener('input', resetPage);
-    for (const filter of [severity, enabled, size]) filter?.addEventListener('change', resetPage);
+    for (const filter of [severity, enabled, status, source, size]) filter?.addEventListener('change', resetPage);
     clear.addEventListener('click', () => {
         search.value = severity.value = '';
-        if (enabled) enabled.value = '';
+        for (const filter of [enabled, status, source]) if (filter) filter.value = '';
         resetPage();
         search.focus();
     });
@@ -2311,6 +2319,46 @@ document.addEventListener('device-readings-replaced', () => initDiagnosticReadin
     render();
     control('filters').hidden = false;
     control('pagination').hidden = false;
+    // Read the saved journal at the native poller interval. Do not run SNMP or
+    // alter alarm state from the browser. Filters and the selected page size survive.
+    if (table.dataset?.alarmRefreshUrl) {
+        const refreshStatus = control('refresh-status');
+        const interval = Math.max(1000, Number(table.dataset.alarmRefreshMs) || 60000);
+        const normalMessage = refreshStatus.textContent;
+        let updating = false;
+        async function refresh() {
+            if (updating || document.hidden || table.closest('[hidden]') || !table.getClientRects().length ||
+                table.contains(document.activeElement)) return;
+            updating = true;
+            try {
+                const response = await fetch(table.dataset.alarmRefreshUrl, {
+                    cache: 'no-store', credentials: 'same-origin'
+                });
+                if (!response.ok) throw new Error('Refresh failed');
+                const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const body = html.querySelector('table[data-alarm-refresh-result] tbody');
+                if (!body) throw new Error('Invalid alarm response');
+                const fresh = [...body.querySelectorAll('tr[data-alarm-severity]')];
+                rows.forEach(({row}) => row.remove());
+                empty.before(...fresh);
+                rows = readRows();
+                const selectedSource = source.value;
+                const sources = [...new Set(rows.map(({row}) => row.dataset.alarmSource))].filter(Boolean);
+                if (selectedSource && !sources.includes(selectedSource)) sources.push(selectedSource);
+                sources.sort((a,b) => a.localeCompare(b));
+                source.replaceChildren(new Option('All sources', ''), ...sources.map(value => new Option(value, value)));
+                source.value = selectedSource;
+                render();
+                refreshStatus.textContent = normalMessage;
+            } catch (_) {
+                refreshStatus.textContent = 'Unable to refresh alarms. Showing the last loaded list; will retry automatically.';
+            } finally {
+                updating = false;
+            }
+        }
+        setInterval(refresh, interval);
+    }
+
 })();
 
 const diagnosticPager = document.querySelector('[data-diagnostic-pager]');

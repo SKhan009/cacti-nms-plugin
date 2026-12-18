@@ -376,9 +376,10 @@ function icct_nms_collect_alarms()
         }
     }
 }
-function icct_nms_alarm_rows()
+function icct_nms_alarm_rows(int $deviceId = 0)
 {
     $devices = array_column(icct_nms_inventory(), null, 'id');
+    if ($deviceId > 0) $devices = array_intersect_key($devices, [$deviceId=>true]);
     if (!$devices) {
         return [];
     }
@@ -432,6 +433,18 @@ function icct_nms_alarm_rows()
     unset($row);
     return $rows;
 }
+/** Device view and its read-only poller-paced refresh share the same authorized list. */
+function icct_nms_device_alarm_rows(int $id): array
+{
+    if ($id <= 0) return [];
+    $rows = icct_nms_alarm_rows($id);
+    usort($rows, static fn($a, $b) =>
+        (($b['state'] === 'Active') <=> ($a['state'] === 'Active')) ?:
+        ((int)$b['observed_epoch'] <=> (int)$a['observed_epoch']) ?:
+        strcmp($a['alarm_key'], $b['alarm_key']));
+    return $rows;
+}
+
 function icct_nms_alarm_require_access($row)
 {
     icct_backend_require_device_access((int) $row['host_id']);

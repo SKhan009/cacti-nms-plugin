@@ -143,7 +143,9 @@ function icct_nms_port_evidence(
                 ? 'The device reports the interface administratively DOWN. The user or system that disabled it is not reported.'
                 : (($port['oper'] ?? null) === 7
                     ? 'The device reports a lower-layer interface DOWN. The underlying link has not become operational.'
-                    : 'The interface is enabled but reports its operational link DOWN. The device does not report the physical root cause.');
+                    : (($port['admin'] ?? null) === 1
+                        ? 'The interface is enabled but reports its operational link DOWN. The device does not report the physical root cause.'
+                        : 'The device reports its operational link DOWN. Current administrative status and physical root cause are not reported.'));
     }
     if ($fresh && $active && !empty($port['hardware'])) {
         $issue = 'Hardware is absent from the current OS inventory or its connector reports disconnected.';
