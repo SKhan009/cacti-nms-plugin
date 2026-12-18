@@ -1,0 +1,71 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const source = fs.readFileSync(path.join(__dirname,'../../inventory/js/wizard.js'),'utf8');
+const update = source.slice(source.indexOf('    function updateQuerySelection('),source.indexOf("    wizard.addEventListener('click', async event => {", source.indexOf('    function updateQuerySelection(')));
+const create = source.slice(source.indexOf('    async function createQueryGraphs('),source.indexOf('    async function post(data)'));
+const button = {disabled:true}, all = {checked:false}, status = {};
+const dropdown = {value:'10',selectedOptions:[{textContent:'Cisco - Fan Status'}]};
+const rows = ['1','2','3','4'].map(value => {
+    const state = {};
+    const row={dataset:{existing:'10',incomplete:''},querySelector:()=>state};
+    return {value,checked:true,closest:()=>row,state,row};
+});
+const form={isConnected:true,querySelector(s){return ({select:dropdown,'[data-query-all]':all,'button[type="submit"]':button,'[role="status"]':status})[s];},querySelectorAll(){return rows;}};
+let posted = [], notices = [], reloaded=false, confirmation=true;
+const context={
+    busy:false,id:38,dirty:()=>false,wizard:{},leaving:false,
+    FormData:function(){const values=[];return {delete(){values.length=0;},append(k,v){values.push(v);},values};},
+    icctShowMessage:async message=>{notices.push(message);return confirmation;},
+    post:async data=>{posted.push([...data.values]);return {message:'Existing graph verified',graph_summary:{existing:4,failed:0}};},
+    icctInlineMessage:message=>notices.push(message),
+    queryFeedbackKey:()=> 'icct-query-graph-feedback:38',
+    sessionStorage:{setItem(k,v){notices.push({key:k,...JSON.parse(v)});}},
+    location:{reload(){reloaded=true;}}
+};
+vm.createContext(context);
+vm.runInContext(update+create+';this.update=updateQuerySelection;this.create=createQueryGraphs;',context);
+(async()=>{
+    const selected=context.update(form,dropdown);
+    assert.equal(button.disabled,false);
+    assert.equal(selected.length,4);
+    assert.match(status.textContent,/4 existing.*Click Create to verify/);
+    assert.ok(rows.every(r=>r.state.textContent==='Created'));
+    await context.create(form);
+    assert.deepEqual(posted[0],['1','2','3','4']);
+    assert.equal(reloaded,true);
+    assert.equal(notices.at(-1).key,'icct-query-graph-feedback:38');
+    assert.equal(notices.at(-1).title,'Graph creation complete');
+    reloaded=false;
+    context.post=async()=>({message:'No graphs created',graph_summary:{created:0,existing:0,failed:4}});
+    await context.create(form);
+    assert.equal(reloaded,false);
+    assert.equal(notices.at(-1).danger,true);
+    assert.equal(notices.at(-1).context,form);
+    assert.equal(notices.at(-1).text,'No graphs created');
+    rows[0].row.dataset.existing='';
+    rows[1].row.dataset.existing='';
+    rows[1].row.dataset.incomplete='10';
+    context.update(form,dropdown);
+    assert.equal(rows[0].state.textContent,'Available');
+    assert.equal(rows[1].state.textContent,'Incomplete');
+    assert.match(status.textContent,/1 to create · 2 existing · 1 incomplete/);
+    assert.equal(button.disabled,false);
+    confirmation=false;
+    await context.create(form);
+    assert.equal(posted.length,1);
+    dropdown.value='';
+    context.update(form,dropdown);
+    assert.equal(button.disabled,true);
+    dropdown.value='10';
+    rows.forEach(row=>row.checked=false);
+    context.update(form);
+    assert.equal(button.disabled,true);
+    while(rows.length<101) rows.push({...rows[0],checked:true,value:String(rows.length+1)});
+    rows.forEach(row=>row.checked=true);
+    context.update(form);
+    assert.equal(button.disabled,true);
+    assert.match(status.textContent,/100 rows per request/);
+    console.log('PASS: Create enabled for existing and mixed graphs, sends all selected indexes, handles incomplete graphs, confirmation, empty selection and request limit.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

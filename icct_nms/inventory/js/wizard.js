@@ -262,9 +262,17 @@
         </details>`;
         return fallback.content.firstElementChild;
     }
-    function graphRow(itemId) {
+    function graphRows(itemId) {
         return [...graphList.querySelectorAll('[data-graph-template-id]')]
-            .find(row => row.dataset.graphTemplateId === String(itemId));
+            .filter(row => row.dataset.graphTemplateId === String(itemId));
+    }
+    function graphRow(itemId) {
+        const rows = graphRows(itemId);
+        return rows.find(row => !row.dataset.graphInstanceId) || rows[0];
+    }
+    function graphStageKey(row) {
+        return row.dataset.graphInstanceId ? 'graph:instance:' + row.dataset.graphInstanceId
+            : 'graph:' + row.dataset.graphTemplateId;
     }
     function showGraphDraft(itemId, label) {
         const row = graphRow(itemId);
@@ -331,7 +339,7 @@
         const query = graphSearch.value.trim().toLocaleLowerCase();
         const matches = rows.filter((row) => {
             row.hidden = true;
-            const action = staged.get('graph:' + row.dataset.graphTemplateId)?.get('action');
+            const action = staged.get(graphStageKey(row))?.get('action');
             if (row.hasAttribute('data-graph-removed') || action === 'remove_graph_template') return false;
             return [...row.querySelectorAll('[data-graph-name], .graph-association-content > h3')]
                 .some((name) => name.textContent.toLocaleLowerCase().includes(query));
@@ -372,7 +380,16 @@
         const data = new FormData(form);
         const itemId = select.value;
         const key = 'graph:' + itemId;
-        const wasRemoved = graphRow(itemId)?.hasAttribute('data-graph-removed');
+        // Add Graph restores any unsaved per-instance removals of this type.
+        for (const row of graphRows(itemId)) {
+            if (row.dataset.graphInstanceId && row.hasAttribute('data-graph-removed') &&
+                staged.has(graphStageKey(row))) {
+                staged.delete(graphStageKey(row));
+                row.removeAttribute('data-graph-removed');
+            }
+        }
+        const wasRemoved = graphRow(itemId)?.hasAttribute('data-graph-removed') &&
+            !graphRow(itemId)?.dataset.graphInstanceId;
         if (!id || basic.dataset.staticPreview || wasRemoved) {
             showGraphDraft(itemId, selected.textContent);
             if (!wasRemoved) staged.set(key, data);
@@ -393,11 +410,15 @@
                     const response = await fetch('inventory/controllers/device.php?id=' + id, {cache: 'no-store'});
                     if (!response.ok) throw new Error();
                     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-                    const row = doc.querySelector('#graph-accordion-list [data-graph-template-id="' + itemId + '"]');
+                    const rows = [...doc.querySelectorAll('#graph-accordion-list [data-graph-template-id="' + itemId + '"]')];
                     const choices = doc.querySelector('#graph-add-panel select[name="graph_template_id"]');
-                    if (!row || !choices) throw new Error();
-                    graphRow(itemId)?.remove();
-                    graphList.append(row);
+                    if (!rows.length || !choices) throw new Error();
+                    graphRows(itemId).forEach(row => row.remove());
+                    for (const row of rows) {
+                        if (staged.get(graphStageKey(row))?.get('action') === 'remove_graph_template')
+                            row.setAttribute('data-graph-removed', '');
+                        graphList.append(row);
+                    }
                     select.replaceChildren(...choices.options);
                     select.disabled = choices.disabled;
                     form.querySelector('[type="submit"]').disabled = choices.disabled;
@@ -558,14 +579,24 @@
     });
     window.addEventListener('hashchange', showStep);
     showStep();
+    const queryFeedbackKey = () => 'icct-query-graph-feedback:' + id;
+    try {
+        const pendingFeedback = sessionStorage.getItem(queryFeedbackKey());
+        if (pendingFeedback) {
+            sessionStorage.removeItem(queryFeedbackKey());
+            icctInlineMessage({...JSON.parse(pendingFeedback), context:document.querySelector('#device-data-queries')});
+        }
+    } catch (_) { /* Feedback storage is optional; the graph state is persisted on the server. */ }
     let templateRequest = 0;
+    let renderedTemplateId = null;
     async function updateTemplateAssociations() {
         if (id || basic.dataset.staticPreview) return;
         const request = ++templateRequest;
+        const requestedTemplateId = basic.elements.host_template_id.value;
         try {
             const response = await fetch(
                 'inventory/controllers/wizard_templates.php?template_id=' +
-                    encodeURIComponent(basic.elements.host_template_id.value),
+                    encodeURIComponent(requestedTemplateId),
                 { credentials: 'same-origin' },
             );
             const payload = await response.json();
@@ -577,7 +608,21 @@
             const queryDoc = parsed.parseFromString(payload.queries, 'text/html');
             const pendingGraphs = [...graphList.querySelectorAll('[data-graph-draft], [data-graph-draft-update]')]
                 .map(row => ({id: row.dataset.graphTemplateId, name: row.querySelector('[data-graph-name]').textContent}));
+            // Inherited removals belong to the template that supplied those rows.
+            // Retain them for a refresh of that template, never carry them to an unrelated one.
+            if (renderedTemplateId !== requestedTemplateId) {
+                for (const [key, data] of staged) {
+                    if (data.get('delete_inherited') === '1') staged.delete(key);
+                }
+            }
+            renderedTemplateId = requestedTemplateId;
             graphList.replaceChildren(...graphDoc.querySelector('.graph-accordion-list').childNodes);
+            for (const [key, data] of staged) {
+                if (data.get('delete_inherited') !== '1') continue;
+                const removed = graphRow(data.get('graph_template_id'));
+                if (removed) removed.setAttribute('data-graph-removed', '');
+                else staged.delete(key);
+            }
             for (const pending of pendingGraphs) {
                 if (graphRow(pending.id)) {
                     // The new device template already includes this graph.
@@ -629,31 +674,38 @@
         const type = dropdown.value;
         const all = form.querySelector('[data-query-all]');
         const boxes = [...form.querySelectorAll('input[name="query_indexes[]"]')];
-        let selected = 0;
-        const pending = [];
+        const selected = [];
+        let existing = 0, incomplete = 0;
         for (const box of boxes) {
             const row = box.closest('tr');
-            const exists = type && row.dataset.existing.split(',').includes(type);
+            const exists = !!type && (row.dataset.existing || '').split(',').includes(type);
+            const needsRepair = !!type && !exists && (row.dataset.incomplete || '').split(',').includes(type);
             if (source === all) box.checked = all.checked;
             if (source === dropdown)
                 row.querySelector('[data-query-state]').textContent =
-                    !type ? '—' : exists ? 'Created' : 'Available';
+                    !type ? '—' : exists ? 'Created' : needsRepair ? 'Incomplete' : 'Available';
             if (box.checked) {
-                selected++;
-                if (type && !exists) pending.push(box.value);
+                selected.push(box.value);
+                if (exists) existing++;
+                if (needsRepair) incomplete++;
             }
         }
         all.disabled = !boxes.length;
-        all.checked = selected > 0 && selected === boxes.length;
-        all.indeterminate = selected > 0 && selected < boxes.length;
-        form.querySelector('button[type="submit"]').disabled = !pending.length || pending.length > 100;
-        let message = selected + ' selected';
+        all.checked = selected.length > 0 && selected.length === boxes.length;
+        all.indeterminate = selected.length > 0 && selected.length < boxes.length;
+        // Existing instances are valid submissions: the server verifies them without duplication.
+        form.querySelector('button[type="submit"]').disabled = !type || !selected.length || selected.length > 100;
+        let message = selected.length + ' selected';
         if (!type) message += ' · Choose a graph type';
-        else if (pending.length > 100) message += ' · Select up to 100 new graphs per request';
-        else if (selected && !pending.length) message += ' · Already created. Choose another graph type.';
-        else if (selected) message += ' · ' + pending.length + ' to create · ' + (selected - pending.length) + ' existing';
+        else if (selected.length > 100) message += ' · Select up to 100 rows per request';
+        else if (selected.length) {
+            const missing = selected.length - existing - incomplete;
+            message += ' · ' + missing + ' to create · ' + existing + ' existing';
+            if (incomplete) message += ' · ' + incomplete + ' incomplete';
+            if (!missing && !incomplete) message += ' · Click Create to verify';
+        }
         form.querySelector('[role="status"]').textContent = message;
-        return pending;
+        return type ? selected : [];
     }
     wizard.addEventListener('click', async event => {
         const toggle = event.target.closest('[data-query-toggle]');
@@ -696,21 +748,36 @@
                 inline: true, context: form});
             return;
         }
-        const pending = updateQuerySelection(form);
-        const count = pending.length;
+        const selected = updateQuerySelection(form);
+        const count = selected.length;
         if (!count || count > 100) return;
         const data = new FormData(form);
         data.delete('query_indexes[]');
-        pending.forEach(index => data.append('query_indexes[]', index));
+        selected.forEach(index => data.append('query_indexes[]', index));
         const type = form.querySelector('select').selectedOptions[0].textContent;
-        if (!await icctShowMessage({title: 'Create graphs', confirm: true, accept: 'Create',
-            text: 'Create ' + type + ' for ' + count + ' selected ' + (count === 1 ? 'row?' : 'rows?')})) return;
+        if (!await icctShowMessage({title: 'Create Graphs', confirm: true, accept: 'Create',
+            text: 'Create or verify ' + type + ' for ' + count + ' selected ' +
+                (count === 1 ? 'row?' : 'rows?') + ' Existing graphs will not be duplicated.'})) return;
+        if (busy || form.isConnected === false) return;
         busy = true;
         wizard.inert = true;
         try {
             const result = await post(data);
-            icctQueueToast({title: result.graph_summary?.failed ? 'Check graph creation' : 'Graph creation complete',
-                text: result.message});
+            const summary = result.graph_summary || {};
+            const feedback = {title: summary.failed ? 'Check graph creation' : 'Graph creation complete',
+                text: result.message, danger: Boolean(summary.failed)};
+            if (summary.failed && !summary.created && !summary.existing) {
+                icctInlineMessage({...feedback, context:form});
+                return;
+            }
+            // Refresh Step 4 and Step 7 from persisted graph records, then restore
+            // the same inline feedback in Step 5 rather than queuing a blue toast.
+            try {
+                sessionStorage.setItem(queryFeedbackKey(), JSON.stringify(feedback));
+            } catch (_) {
+                icctInlineMessage({...feedback, text: feedback.text + ' Reopen the device to refresh graphs and alarms.', context:form});
+                return;
+            }
             leaving = true;
             location.reload();
         } catch (error) {
@@ -1126,7 +1193,7 @@
             } else {
                 refreshQueryTable(section, payload.queries, data.get('snmp_query_id'));
             }
-            icctToast({title:payload.message, text:''});
+            icctInlineMessage({title:payload.message, text:'', context:section});
         } catch (error) {
             if (method) form.reset();
             icctShowMessage({title:'Data query error', text:error.message, danger:true, context:section});
@@ -1195,7 +1262,15 @@
             }
             if (action === 'remove_graph_template') {
                 const data = new FormData(form);
-                staged.set('graph:' + data.get('graph_template_id'), data);
+                if (busy) return;
+                const instance = data.get('graph_instance_id');
+                if ((instance || data.get('delete_indexed') === '1') && !await icctShowMessage({
+                    title: instance ? 'Remove graph' : 'Remove graphs', confirm: true, danger: true, accept: 'Remove',
+                    text: (instance ? 'Remove only ' + form.dataset.templateName : 'Remove all indexed graphs of ' + form.dataset.templateName) +
+                        ' from this device when you save? Data sources, history and shared templates will remain saved.',
+                })) return;
+                if (busy || form.isConnected === false) return;
+                staged.set(instance ? 'graph:instance:' + instance : 'graph:' + data.get('graph_template_id'), data);
                 const row = form.closest('.graph-association');
                 if (row) {
                     row.hidden = true;

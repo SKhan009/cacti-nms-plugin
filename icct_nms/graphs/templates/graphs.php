@@ -59,7 +59,10 @@
             ?>
             <details
                 class="graph-association"
-                data-graph-template-id="<?= (int) $template['id'] ?>">
+                data-graph-template-id="<?= (int) $template['id'] ?>"
+                <?php if (!empty($template['instance_id'])): ?>
+                    data-graph-instance-id="<?= (int) $template['instance_id'] ?>"
+                <?php endif; ?>>
                 <summary>
                     <span class="graph-association-name">
                         <span class="graph-association-number"><?= (int) $index + 1 ?>)</span>
@@ -71,7 +74,7 @@
                         <?php endif; ?>
                         <span class="graph-badge"><?= icct_nms_h($origin['label']) ?><?php if ($origin['edited']): ?> (Edited)<?php endif; ?></span>
                     </span>
-                    <?php if (!empty($template['removable'])): ?>
+                    <?php if (!empty($template['instance_removable']) || (empty($template['instance_id']) && (!empty($template['draft_inherited']) || !empty($template['indexed_removable']) || (!empty($template['removable']) && empty($template['indexed_count']))))): ?>
                     <form
                         method="post"
                         data-remove-graph-template
@@ -85,11 +88,18 @@
                             type="hidden"
                             name="graph_template_id"
                             value="<?= (int) $template['id'] ?>" />
+                        <?php if (!empty($template['instance_id'])): ?>
+                            <input type="hidden" name="graph_instance_id" value="<?= (int) $template['instance_id'] ?>" />
+                        <?php elseif (!empty($template['draft_inherited'])): ?>
+                            <input type="hidden" name="delete_inherited" value="1" />
+                        <?php elseif (!empty($template['indexed_removable'])): ?>
+                            <input type="hidden" name="delete_indexed" value="1" />
+                        <?php endif; ?>
                         <button
                             class="icon-button"
                             type="submit"
-                            aria-label="Remove <?= icct_nms_h($template['name']) ?> association"
-                            data-tooltip="Remove this template association. Existing graphs and data remain saved.">
+                            aria-label="Remove <?= icct_nms_h($template['name']) ?> <?= !empty($template['instance_id']) ? 'graph instance' : (!empty($template['draft_inherited']) ? 'selection' : (!empty($template['indexed_removable']) ? 'graphs' : 'association')) ?>"
+                            data-tooltip="<?= !empty($template['instance_id']) ? 'Remove only this graph instance. Data sources and history remain saved.' : (!empty($template['draft_inherited']) ? 'Remove this graph from the new device selection.' : (!empty($template['indexed_removable']) ? 'Remove these graph instances from this device. Data sources and history remain saved.' : 'Remove this template association. Existing graphs and data remain saved.')) ?>">
                             <svg
                                 viewBox="0 0 24 24"
                                 aria-hidden="true">

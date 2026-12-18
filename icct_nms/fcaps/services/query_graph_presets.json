@@ -499,7 +499,7 @@
         "minimum": 10,
         "maximum": 50,
         "severity": "Warning",
-        "description": "Provisional raw range based on captured 12\u201342 mV; validate rail ratings and scaling per sensor",
+        "description": "Provisional raw range based on captured 12–42 mV; validate rail ratings and scaling per sensor",
         "corrective_action": "Verify the current reading, device specification and normal baseline before enabling or changing this policy.",
         "email_recipients": "",
         "enabled": false,
@@ -750,6 +750,58 @@
         "severity": "Major",
         "description": "Not functioning (CISCO-ENVMON state 6)",
         "corrective_action": "Verify the current reading, device specification and normal baseline before enabling or changing this policy.",
+        "email_recipients": "",
+        "enabled": false,
+        "email": false,
+        "audio": false
+      }
+    ]
+  },
+  {
+    "graph_hash": "ed3f434a9ebd2f23ab9bc173d608b3d7",
+    "metric_hash": "93e2b6f59b10b13f2ddf2da3ae98b89a",
+    "data_source_name": "nonunicast_in",
+    "rules": [
+      {
+        "preset_key": "f91359d8acca81e361035cf0193b6988ec59c32da67e83686ac512dc5025a4ec",
+        "source": "rrd",
+        "parameter": "Inbound broadcast packets",
+        "name": "Inbound broadcast packets — High rate",
+        "units": "packets/s",
+        "oid": "",
+        "scale": 1,
+        "condition": "above",
+        "minimum": null,
+        "maximum": null,
+        "severity": "Warning",
+        "description": "Enter a site-approved broadcast packet rate threshold before enabling.",
+        "corrective_action": "Review interface baseline and investigate broadcast storms if the approved limit is exceeded.",
+        "email_recipients": "",
+        "enabled": false,
+        "email": false,
+        "audio": false
+      }
+    ]
+  },
+  {
+    "graph_hash": "ed3f434a9ebd2f23ab9bc173d608b3d7",
+    "metric_hash": "7be68cbc4ee0b2973eb9785f8c7a35c7",
+    "data_source_name": "nonunicast_out",
+    "rules": [
+      {
+        "preset_key": "1fa00a409540fc819b06582071ab17ba0fd0a0e98d23fc69d74d8e69574b76dd",
+        "source": "rrd",
+        "parameter": "Outbound broadcast packets",
+        "name": "Outbound broadcast packets — High rate",
+        "units": "packets/s",
+        "oid": "",
+        "scale": 1,
+        "condition": "above",
+        "minimum": null,
+        "maximum": null,
+        "severity": "Warning",
+        "description": "Enter a site-approved broadcast packet rate threshold before enabling.",
+        "corrective_action": "Review interface baseline and investigate broadcast storms if the approved limit is exceeded.",
         "email_recipients": "",
         "enabled": false,
         "email": false,

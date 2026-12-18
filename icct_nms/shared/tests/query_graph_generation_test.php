@@ -30,12 +30,15 @@ function db_fetch_cell_prepared($sql, $args) {
     if (str_contains($sql, 'FROM host_snmp_query')) return $args === [35,7] ? 1 : 0;
     if (str_contains($sql, 'SELECT di.type_id')) return 3;
     if (str_contains($sql, 'SELECT id FROM graph_local')) return $GLOBALS['graphs'][implode(':',$args)] ?? 0;
-    if (str_contains($sql, 'dtr.local_data_id>0')) return 1;
+    if (str_contains($sql, 'dtr.local_data_id>0')) return $GLOBALS['graphBound'] ?? 1;
     throw new RuntimeException('Unexpected query: '.$sql);
 }
 function db_execute_prepared($sql,$args) { $GLOBALS['presetInsert'] = $args; return true; }
 function get_best_data_query_index_type($id, $qid) { return 'ifIndex'; }
-function test_data_sources($tpl, $host, $query, $index) { return $GLOBALS['dataValid']; }
+function test_data_sources($tpl, $host, $query, $index) {
+    check(in_array($GLOBALS['fakeRoot'].'/lib/api_automation_tools.php', get_included_files(), true), 'Native helper library loaded before source validation');
+    return $GLOBALS['dataValid'];
+}
 function create_complete_graph_from_template($tpl, $host, $query, &$suggested) {
     check($query['snmp_index_on'] === 'ifIndex', 'Native index field');
     check($query['snmp_query_id'] === 7 && $host === 35, 'Native query ownership');
@@ -55,7 +58,7 @@ $released = 0;
 $lockAvailable = $dataValid = $snmpEnabled = true;
 $fakeRoot = sys_get_temp_dir() . '/icct-query-test-' . bin2hex(random_bytes(8));
 mkdir($fakeRoot . '/lib', 0700, true);
-foreach (['api_automation','api_data_source','api_graph','template','poller','utility','data_query'] as $file)
+foreach (['api_automation','api_automation_tools','snmp','api_data_source','api_graph','template','poller','utility','data_query'] as $file)
     file_put_contents($fakeRoot.'/lib/'.$file.'.php', '<?php');
 $config = ['base_path'=>$fakeRoot];
 try {
@@ -80,7 +83,7 @@ try {
     $graphs=[];
     $dataValid=false;
     $msg=icct_nms_generate_query_graphs(35,$host,$post);
-    check(str_contains($msg,'4 not completed') && !$graphs && $released===3,'Native source test failures reported, lock released');
+    check(str_contains($msg,'4 not completed') && str_contains($msg,'Index 1: Cacti rejected the data source') && !$graphs && $released===3,'Native source test failures reported per index, lock released');
     $r = [
         ['enabled'=>true,'source'=>'rrd','name'=>'Inbound interface errors','template_id'=>50,'metric_id'=>100],
         ['enabled'=>true,'source'=>'rrd','name'=>'Temperature critical','template_id'=>51,'metric_id'=>101],
@@ -110,6 +113,19 @@ try {
     $presetExists=0;
     $presetRows[0]['metric_hash']='unrecognized';
     check(icct_nms_seed_query_graph_presets(50)===0, 'Do not guess threshold for unknown graph metric');
+    $broadcast = current(array_filter($manifest, static fn($m) => $m['graph_hash']==='ed3f434a9ebd2f23ab9bc173d608b3d7'));
+    $presetRows = [['graph_hash'=>$broadcast['graph_hash'],'metric_hash'=>$broadcast['metric_hash'],'metric_id'=>321,'data_source_name'=>$broadcast['data_source_name']]];
+    $rules = icct_nms_query_graph_preset_candidates(52);
+    check(count($rules)===1 && $rules[0]['maximum']===null && !$rules[0]['enabled'] && $rules[0]['metric_id']===321,
+        'Broadcast draft is bound to native metric, disabled until an approved threshold is entered');
+    $graphBound=0;
+    $summary=null;
+    $before=count($created);
+    $msg=icct_nms_generate_query_graphs(35,$host,[
+        'snmp_query_id'=>'7','query_graph_type_ids'=>['10'],'query_indexes'=>['1','9.2']
+    ],$summary);
+    check($summary['incomplete']===2 && $summary['failed']===2 && count($created)===$before &&
+        str_contains($msg,'no bound data source'), 'Incomplete graph verification must not duplicate or delete graph records');
     echo "Native indexed graph, preset and RRD alarm binding tests passed.\n";
 } finally {
     foreach(glob($fakeRoot.'/lib/*.php') as $f) unlink($f);

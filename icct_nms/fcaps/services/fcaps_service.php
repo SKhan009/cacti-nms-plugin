@@ -339,7 +339,15 @@ function icct_nms_fault_basic_profile($id): ?array
     if (!$id) return null;
     $value = db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['fault_basic_profile_' . $id]);
     $profile = json_decode((string) $value, true);
-    return is_array($profile) && isset($profile['graph_ids'], $profile['preset_keys']) ? $profile : null;
+    if (!is_array($profile) || !isset($profile['graph_ids'], $profile['preset_keys'])) return null;
+    // A restricted basic profile remains the baseline, not a permanent block on
+    // subsequently created data-query graphs. Do not include uncreated query options.
+    $profile['graph_ids'] = array_map('intval', $profile['graph_ids']);
+    $profile['added_query_graph_ids'] = array_values(array_diff(
+        icct_nms_fault_query_graph_ids($id, true), $profile['graph_ids']
+    ));
+    $profile['graph_ids'] = array_values(array_unique(array_merge($profile['graph_ids'], $profile['added_query_graph_ids'])));
+    return $profile;
 }
 function icct_nms_fault_basic_filter(array $rules, ?array $profile): array
 {
@@ -347,7 +355,8 @@ function icct_nms_fault_basic_filter(array $rules, ?array $profile): array
     return array_values(array_filter($rules, static function ($rule) use ($profile) {
         if (($rule['source'] ?? 'rrd') !== 'rrd') return true;
         return in_array((int) ($rule['template_id'] ?? 0), $profile['graph_ids'], true) &&
-            (empty($rule['preset_key']) || in_array($rule['preset_key'], $profile['preset_keys'], true));
+            (empty($rule['preset_key']) || in_array($rule['preset_key'], $profile['preset_keys'], true) ||
+                in_array((int)($rule['template_id'] ?? 0), $profile['added_query_graph_ids'] ?? [], true));
     }));
 }
 
@@ -355,7 +364,10 @@ function icct_nms_fault_query_graph_ids($id, bool $createdOnly = false): array
 {
     if ($createdOnly) {
         return array_map('intval', array_column(db_fetch_assoc_prepared(
-            'SELECT DISTINCT graph_template_id FROM graph_local WHERE host_id=? AND snmp_query_id>0',
+            'SELECT DISTINCT gl.graph_template_id FROM graph_local gl WHERE gl.host_id=? AND gl.snmp_query_id>0
+             AND EXISTS(SELECT 1 FROM graph_templates_item gti JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id
+                 JOIN data_local dl ON dl.id=dtr.local_data_id AND dl.host_id=gl.host_id
+                 WHERE gti.local_graph_id=gl.id AND dtr.local_data_id>0)',
             [$id]), 'graph_template_id'));
     }
     return array_map('intval', array_column(db_fetch_assoc_prepared(
@@ -453,7 +465,7 @@ function icct_nms_fault_readable_preset(array $rule): array
 /** Graph alarm presets are scoped to the device unless the Device Type editor supplies its own selection. */
 function icct_nms_fault_presets($id, bool $allTemplates = false, bool $queryOptions = false)
 {
-    $query = "SELECT DISTINCT m.meta_value FROM graph_templates gt JOIN plugin_icct_nms_meta m
+    $query = "SELECT DISTINCT gt.id AS template_id,m.meta_value FROM graph_templates gt JOIN plugin_icct_nms_meta m
         ON m.meta_key=CONCAT('graph_fault_presets_',gt.id)";
     $rows = $allTemplates ? db_fetch_assoc($query) : db_fetch_assoc_prepared($query .
         ' WHERE EXISTS(SELECT 1 FROM host_graph hg WHERE hg.graph_template_id=gt.id AND hg.host_id=?)
@@ -466,6 +478,18 @@ function icct_nms_fault_presets($id, bool $allTemplates = false, bool $queryOpti
             $key = $rule['preset_key'] ?? hash('sha256', json_encode($rule, JSON_THROW_ON_ERROR));
             $rule['preset_key'] = $key;
             $unique[$key] = icct_nms_fault_readable_preset($rule);
+        }
+    }
+    // Graphs created via native Cacti or a previous plugin build might not have
+    // a preset row yet. Offer known factory drafts without mutating DB on GET.
+    // A stored list, even an empty list, is an explicit administrator decision.
+    if ($id && !$allTemplates) {
+        require_once __DIR__ . '/query_graph_presets.php';
+        $storedIds = array_map('intval', array_column($rows, 'template_id'));
+        foreach (array_diff(icct_nms_fault_query_graph_ids($id, true), $storedIds) as $templateId) {
+            foreach (icct_nms_query_graph_preset_candidates((int)$templateId) as $rule) {
+                $unique[$rule['preset_key']] = icct_nms_fault_readable_preset($rule);
+            }
         }
     }
     return icct_nms_fault_basic_filter(array_values($unique), $allTemplates ? null : icct_nms_fault_basic_profile($id));
@@ -483,7 +507,7 @@ function icct_nms_fault_associated_graph_ids($id): array
             'graph_template_id',
         ),
     );
-    $associated = array_values(array_unique(array_merge($associated, icct_nms_fault_query_graph_ids($id))));
+    $associated = array_values(array_unique(array_merge($associated, icct_nms_fault_query_graph_ids($id, true))));
     $basicProfile = icct_nms_fault_basic_profile($id);
     if ($basicProfile !== null) $associated = array_values(array_intersect($associated, $basicProfile['graph_ids']));
     return $associated;

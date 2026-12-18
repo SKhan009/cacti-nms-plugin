@@ -10,7 +10,7 @@ const ctx = vm.createContext({
     busy:false, id:101, basic:{dataset:{}}, wizard:{inert:false},
     FormData: class extends Map {constructor(form){super(Object.entries(form.values));}},
     post:async data=>{ posts.push(Object.fromEntries(data)); return {queries:'saved', message:'Saved'}; },
-    refreshQueryTable:(...args)=>updates.push(args), icctToast:()=>{},
+    refreshQueryTable:(...args)=>updates.push(args), icctInlineMessage:()=>{},
     icctShowMessage:opts=>{alerts.push(opts);return false;}
 });
 vm.runInContext(source.slice(start,end),ctx);

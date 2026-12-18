@@ -1118,6 +1118,10 @@
             out_queue: 'Output queue length', last_change: 'Interface last change',
         };
         const raw = item.data_source_name || '';
+        if (item.template_hash === 'ed3f434a9ebd2f23ab9bc173d608b3d7') {
+            if (raw === 'nonunicast_in') return 'Inbound broadcast packets';
+            if (raw === 'nonunicast_out') return 'Outbound broadcast packets';
+        }
         if (labels[raw]) return labels[raw];
         if (raw === 'value') return (item.template_name || 'Value').replace(/^Cisco Router - LNMS - /, '');
         return raw.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
