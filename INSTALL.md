@@ -85,6 +85,13 @@ and publishes the media to `--media-root/<distribution>-<release>-<architecture>
 for example, `rhel-9.4-x86_64/` and `rhel-9.8-aarch64/`. It refuses to
 build a target different from the host. Run independently on each matching RHEL-family
 9 x86_64 or ARM64 build host with approved repositories pinned to that release.
+A catalog build stages all RPMs and native files outside the catalog until the
+complete release ZIP and dependency audit succeed. Failed builds never expose a
+partial matching bundle under the plugin media directory. On success the audited
+platform tree and its audit report are published atomically. To retry with an
+explicit persistent build cache instead, use `--media /path/to/cache` and audit
+it before transferring it into the catalog.
+
 Keep all completed media trees inside the plugin distribution to let the launcher
 select the correct one automatically. Retain existing flat media only when its
 target does not duplicate a tree in the catalog. A target is identified by its
@@ -124,6 +131,20 @@ native ELF architecture and dependency resolution with **no installed packages a
 repositories**. Only then does it publish the ZIP, SHA-256 file and `.audit.json` report.
 The report explicitly says `runtime_tested: false`: it is a package audit, not a claim that
 a fresh Cacti VM has passed deployment tests.
+
+For a verified build performed in a Git checkout, stage only the newly audited
+target directory (including the audit report, which is ignored by default). Review the staged
+files and ensure the new output is not a source-only or partial release:
+
+```sh
+git add -f icct_nms/installation/bundles/media/rhel-9.4-x86_64
+git diff --cached --stat
+git commit -m "Bundle audited RHEL 9.4 x86_64 offline media"
+git push origin main
+```
+
+Run these publication commands only after the genuine target build and an offline
+installation test. No GitHub or internet access is needed on the collector.
 
 Before distributing a new build, install it on a disposable offline RHEL 9.4 x86_64 Cacti VM,
 repeat the installation to confirm reuse, and exercise diagnostics and real protocol data

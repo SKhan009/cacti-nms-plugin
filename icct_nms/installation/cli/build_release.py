@@ -175,20 +175,51 @@ def build(media, output, target, existing=False):
     return report
 
 
+def build_catalog(catalog, output, target, existing=False):
+    """Publish target media only after the complete release and all audit checks pass."""
+    require_target(target)
+    catalog = Path(catalog).resolve()
+    destination = catalog / host_platform.target_key(target)
+    matching = host_platform.matching_media(catalog, target)
+    if existing:
+        if matching is None:
+            raise ValueError('No existing audited target media to package: ' + str(destination))
+        return build(matching, output, target, existing=True)
+    if matching is not None or destination.exists():
+        raise ValueError('Target media already exists; audit it with --existing-media or build into a new catalog. '
+                         'Never merge incomplete target media: ' + str(matching or destination))
+    catalog.mkdir(parents=True, exist_ok=True)
+    # Stage outside the catalog so the main-ZIP launcher cannot discover a partially
+    # downloaded packages/bundle.json. The same parent filesystem permits atomic rename.
+    with tempfile.TemporaryDirectory(prefix='.icct-catalog-build-', dir=catalog.parent) as temporary:
+        staging = Path(temporary) / 'media'
+        report = build(staging, output, target)
+        if report.get('target') != target:
+            raise ValueError('Refusing to publish media without the matching complete audit.')
+        (staging / 'audit.json').write_text(json.dumps(report, indent=2) + '\n')
+        if destination.exists() or host_platform.matching_media(catalog, target) is not None:
+            raise ValueError('Catalog changed during the build; the new audited release ZIP is preserved.')
+        staging.rename(destination)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     locations = parser.add_mutually_exclusive_group(required=True)
     locations.add_argument('--media', type=Path, help='Build/cache directory for the complete target media.')
     locations.add_argument('--media-root', type=Path,
-                           help='Media catalog root; build into its exact detected platform subdirectory.')
+                           help='Media catalog root; publish an exact platform subdirectory only after complete audit.')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--existing-media', action='store_true', help='Audit and package already built media without downloads.')
     parser.add_argument('--target', default='auto',
                         help='auto or exact distribution-version-architecture, e.g. rhel-9.4-x86_64.')
     args = parser.parse_args()
     target = choose_target(args.target)
-    media = args.media or args.media_root / host_platform.target_key(target)
-    print(json.dumps(build(media.resolve(), args.output.resolve(), target, args.existing_media), indent=2))
+    if args.media_root:
+        report = build_catalog(args.media_root, args.output.resolve(), target, args.existing_media)
+    else:
+        report = build(args.media.resolve(), args.output.resolve(), target, args.existing_media)
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == '__main__':
