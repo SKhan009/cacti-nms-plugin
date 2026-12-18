@@ -49,17 +49,27 @@
         <p>Enable and save this device before creating graphs.</p>
     <?php else: ?>
         <div class="query-toolbar">
-            <span role="status">Choose a graph type to check existing graphs.</span>
-            <label class="field">Graph Type
-                <span class="select-wrap">
-                    <select name="query_graph_type_ids[]" required>
-                        <option value="">Select Graph Type</option>
-                        <?php foreach ($options['types'] as $type): ?>
-                            <option value="<?= (int) $type['id'] ?>"><?= icct_nms_h($type['name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </span>
-            </label>
+            <?php if (count($options['types']) === 1):
+                // Cacti's native New Graphs page submits the only associated
+                // query graph type without requiring a redundant selection.
+                $onlyType = array_values($options['types'])[0]; ?>
+                <span role="status">0 selected</span>
+                <input type="hidden" name="query_graph_type_ids[]" value="<?= (int)$onlyType['id'] ?>"
+                    data-graph-type-label="<?= icct_nms_h($onlyType['name']) ?>">
+                <span>Graph Type: <strong><?= icct_nms_h($onlyType['name']) ?></strong></span>
+            <?php else: ?>
+                <span role="status">Choose a graph type to check existing graphs.</span>
+                <label class="field">Graph Type
+                    <span class="select-wrap">
+                        <select name="query_graph_type_ids[]" required>
+                            <option value="">Select Graph Type</option>
+                            <?php foreach ($options['types'] as $type): ?>
+                                <option value="<?= (int) $type['id'] ?>"><?= icct_nms_h($type['name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </span>
+                </label>
+            <?php endif; ?>
             <button type="submit" class="button primary" disabled>Create</button>
         </div>
     <?php endif; ?>

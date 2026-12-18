@@ -7,18 +7,20 @@ const update = source.slice(source.indexOf('    function updateQuerySelection(')
 const create = source.slice(source.indexOf('    async function createQueryGraphs('),source.indexOf('    async function post(data)'));
 const button = {disabled:true}, all = {checked:false}, status = {};
 const dropdown = {value:'10',selectedOptions:[{textContent:'Cisco - Fan Status'}]};
+const fixedType = {value:'10',dataset:{graphTypeLabel:'Cisco - Fan Status'}};
+let typeControl = dropdown;
 const rows = ['1','2','3','4'].map(value => {
     const state = {};
     const row={dataset:{existing:'10',incomplete:''},querySelector:()=>state};
     return {value,checked:true,closest:()=>row,state,row};
 });
-const form={isConnected:true,querySelector(s){return ({select:dropdown,'[data-query-all]':all,'button[type="submit"]':button,'[role="status"]':status})[s];},querySelectorAll(){return rows;}};
-let posted = [], notices = [], reloaded=false, confirmation=true;
+const form={isConnected:true,querySelector(s){return ({'[name="query_graph_type_ids[]"]':typeControl,'[data-query-all]':all,'button[type="submit"]':button,'[role="status"]':status})[s];},querySelectorAll(){return rows;}};
+let posted = [], postedTypes = [], notices = [], reloaded=false, confirmation=true;
 const context={
     busy:false,id:38,dirty:()=>false,wizard:{},leaving:false,
-    FormData:function(){const values=[];return {delete(){values.length=0;},append(k,v){values.push(v);},values};},
+    FormData:function(){const values=[];return {typeId:typeControl.value,delete(){values.length=0;},append(k,v){values.push(v);},values};},
     icctShowMessage:async message=>{notices.push(message);return confirmation;},
-    post:async data=>{posted.push([...data.values]);return {message:'Existing graph verified',graph_summary:{existing:4,failed:0}};},
+    post:async data=>{posted.push([...data.values]);postedTypes.push(data.typeId);return {message:'Existing graph verified',graph_summary:{existing:4,failed:0}};},
     icctInlineMessage:message=>notices.push(message),
     queryFeedbackKey:()=> 'icct-query-graph-feedback:38',
     sessionStorage:{setItem(k,v){notices.push({key:k,...JSON.parse(v)});}},
@@ -34,6 +36,7 @@ vm.runInContext(update+create+';this.update=updateQuerySelection;this.create=cre
     assert.ok(rows.every(r=>r.state.textContent==='Created'));
     await context.create(form);
     assert.deepEqual(posted[0],['1','2','3','4']);
+    assert.equal(postedTypes[0],'10');
     assert.equal(reloaded,true);
     assert.equal(notices.at(-1).key,'icct-query-graph-feedback:38');
     assert.equal(notices.at(-1).title,'Graph creation complete');
@@ -67,5 +70,30 @@ vm.runInContext(update+create+';this.update=updateQuerySelection;this.create=cre
     context.update(form);
     assert.equal(button.disabled,true);
     assert.match(status.textContent,/100 rows per request/);
-    console.log('PASS: Create enabled for existing and mixed graphs, sends all selected indexes, handles incomplete graphs, confirmation, empty selection and request limit.');
+    // A single native graph type is submitted by the hidden input: no dropdown.
+    typeControl=fixedType;
+    rows.splice(4);
+    rows.forEach(row=>row.checked=false);
+    rows[0].checked=true;
+    context.update(form,fixedType);
+    assert.equal(button.disabled,false);
+    assert.equal(rows[0].state.textContent,'Available');
+    confirmation=true;
+    context.post=async data=>{posted.push([...data.values]);postedTypes.push(data.typeId);return {message:'Created',graph_summary:{created:1,failed:0}};};
+    await context.create(form);
+    assert.equal(postedTypes.at(-1),'10');
+    assert.deepEqual(posted.at(-1),['1']);
+    assert.ok(notices.some(message=>message.confirm && message.text.includes('Cisco - Fan Status')));
+    assert.equal(reloaded,true);
+    // No associated graph types must not allow submission.
+    typeControl=null;
+    assert.equal(context.update(form).length,0);
+    const before=posted.length;
+    await context.create(form);
+    assert.equal(posted.length,before);
+    const template = fs.readFileSync(path.join(__dirname,'../../graphs/templates/query_instances.php'),'utf8');
+    assert.match(template,/count\(\$options\['types'\]\) === 1/);
+    assert.ok(template.includes('type="hidden" name="query_graph_type_ids[]"'));
+    assert.ok(template.includes('<select name="query_graph_type_ids[]" required>'));
+    console.log('PASS: single automatic graph type, multiple graph types, zero types, existing/mixed/incomplete graphs, confirmation and request limit.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

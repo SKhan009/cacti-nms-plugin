@@ -670,8 +670,9 @@
     }
     // Query rows are independent of the device drafts and load only when opened.
     function updateQuerySelection(form, source) {
-        const dropdown = form.querySelector('select');
-        const type = dropdown.value;
+        const typeControl = form.querySelector('[name="query_graph_type_ids[]"]');
+        if (!typeControl) return [];
+        const type = typeControl.value;
         const all = form.querySelector('[data-query-all]');
         const boxes = [...form.querySelectorAll('input[name="query_indexes[]"]')];
         const selected = [];
@@ -681,9 +682,8 @@
             const exists = !!type && (row.dataset.existing || '').split(',').includes(type);
             const needsRepair = !!type && !exists && (row.dataset.incomplete || '').split(',').includes(type);
             if (source === all) box.checked = all.checked;
-            if (source === dropdown)
-                row.querySelector('[data-query-state]').textContent =
-                    !type ? '—' : exists ? 'Created' : needsRepair ? 'Incomplete' : 'Available';
+            row.querySelector('[data-query-state]').textContent =
+                !type ? '—' : exists ? 'Created' : needsRepair ? 'Incomplete' : 'Available';
             if (box.checked) {
                 selected.push(box.value);
                 if (exists) existing++;
@@ -730,9 +730,10 @@
             const doc = new DOMParser().parseFromString(result.html, 'text/html');
             panel.replaceChildren(...doc.body.children);
             const form = panel.querySelector('form');
-            if (form?.querySelector('select')) {
+            const typeControl = form?.querySelector('[name="query_graph_type_ids[]"]');
+            if (typeControl) {
                 form.querySelectorAll('input[type="checkbox"]').forEach(box => { box.disabled = false; });
-                updateQuerySelection(form, form.querySelector('select'));
+                updateQuerySelection(form, typeControl);
                 form.addEventListener('change', e => updateQuerySelection(form, e.target));
             }
         } catch (error) {
@@ -754,7 +755,8 @@
         const data = new FormData(form);
         data.delete('query_indexes[]');
         selected.forEach(index => data.append('query_indexes[]', index));
-        const type = form.querySelector('select').selectedOptions[0].textContent;
+        const typeControl = form.querySelector('[name="query_graph_type_ids[]"]');
+        const type = typeControl.selectedOptions?.[0]?.textContent || typeControl.dataset.graphTypeLabel;
         if (!await icctShowMessage({title: 'Create Graphs', confirm: true, accept: 'Create',
             text: 'Create or verify ' + type + ' for ' + count + ' selected ' +
                 (count === 1 ? 'row?' : 'rows?') + ' Existing graphs will not be duplicated.'})) return;
