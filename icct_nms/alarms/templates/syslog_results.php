@@ -8,7 +8,7 @@ $severities = icct_backend_syslog_severity_labels();
 $facilities = icct_backend_syslog_facility_labels();
 $oldest = ($syslogParams['sort'] ?? '') === 'oldest';
 ?>
-<div id="alarm-syslog-results" data-refresh-seconds="<?= $syslogRefreshSeconds ?>">
+<div id="alarm-syslog-results" data-refresh-seconds="<?= $syslogRefreshSeconds ?>" data-notice="<?= icct_nms_h($syslogConsole['notice'] ?? '') ?>">
     <div class="alarm-table-wrap">
         <table class="alarm-table alarm-syslog-table" aria-label="Syslog events">
             <thead>
@@ -40,7 +40,7 @@ $oldest = ($syslogParams['sort'] ?? '') === 'oldest';
                         <td><?= icct_nms_time_cell($event['event_time']) ?></td>
                         <td><a href="inventory/controllers/device.php?id=<?= (int) $event['host_id'] ?>&amp;view=1#view-syslog"><?= icct_nms_h($device['description']) ?></a>
                             <?php if (!empty($device['short_name'])): ?><small><?= icct_nms_h($device['short_name']) ?></small><?php endif; ?></td>
-                        <td><?= icct_nms_h($event['source_ip']) ?><small><?= icct_nms_h(strtoupper($event['transport'])) ?></small></td>
+                        <td><?= icct_nms_h($event['source_ip']) ?><small><?= icct_nms_h(icct_nms_alarm_syslog_transport_label($event)) ?></small></td>
                         <td><span class="alarm-syslog-priority" data-priority="<?= $priority ?>"><?= icct_nms_h($severities[$priority] ?? 'Unknown') ?></span></td>
                         <td><?= icct_nms_h($facilities[(int) $event['facility_code']] ?? $event['facility']) ?></td>
                         <td><div class="alarm-syslog-message"><?= icct_nms_h($event['message']) ?> (<?= number_format((int) $event['repeat_count']) ?>)</div>
@@ -50,7 +50,7 @@ $oldest = ($syslogParams['sort'] ?? '') === 'oldest';
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$syslogConsole['events']): ?>
-                    <tr><td colspan="7">No Syslog messages match the current filters.</td></tr>
+                    <tr><td colspan="7">No Syslog or internal availability events match the current filters.</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>

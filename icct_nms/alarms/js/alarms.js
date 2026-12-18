@@ -69,6 +69,7 @@
         all.addEventListener('click', () => {
             selectedDevices.clear();
             devices();
+            eventSources();
             page = 1;
             render();
         });
@@ -87,6 +88,7 @@
                     : selectedDevices.size === 1 ? choices.get([...selectedDevices][0])
                     : `${selectedDevices.size} devices`;
                 all.setAttribute('aria-pressed', String(selectedDevices.size === 0));
+                eventSources();
                 page = 1;
                 render();
             });
@@ -100,17 +102,18 @@
     }
     function eventSources() {
         const select = controls.source;
-        const selected = select.value.toLowerCase() === 'syslog' ? '' : select.value;
-        // Keep supported event sources selectable even before the first alarm arrives.
-        const sources = [...new Set(['Availability', 'Cacti', 'SNMP', 'SNMP Traps',
-            'NTP', 'NetFlow', 'Port', 'SSH', 'Serial', 'LLDP', 'CDP', 'iPerf3 UDP',
-            ...rows.map(row => row.source).filter(source => source && source.toLowerCase() !== 'syslog')])];
-        if (selected && !sources.includes(selected)) sources.push(selected);
-        sources.sort((a, b) => a.localeCompare(b));
-        if (sources.length === select.options.length - 1 &&
-            sources.every((source, index) => source === select.options[index + 1].value)) return;
-        select.replaceChildren(select.options[0], ...sources.map((source) => new Option(source, source)));
-        select.value = selected;
+        const selected = select.value;
+        // Use the same authorized records and exact source labels as the alarm table.
+        const sources = [...new Set(rows
+            .filter(row => !selectedDevices.size || selectedDevices.has(String(row.host_id)))
+            .map(row => row.source)
+            .filter(source => typeof source === 'string' && source.trim() !== ''))]
+            .sort((a, b) => a.localeCompare(b));
+        if (sources.length !== select.options.length - 1 ||
+            !sources.every((source, index) => source === select.options[index + 1].value)) {
+            select.replaceChildren(select.options[0], ...sources.map(source => new Option(source, source)));
+        }
+        select.value = sources.includes(selected) ? selected : '';
     }
     function filterDeviceOptions() {
         const query = deviceSearch.value.trim().toLowerCase();

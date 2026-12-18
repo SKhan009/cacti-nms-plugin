@@ -50,18 +50,46 @@ try {
             $initialized = true;
         }
         clearstatcache(true, $file);
-        $result = is_file($file) && is_readable($file)
-            ? icct_backend_syslog_import_spool_once($file, 2000, $ingestLine)
-            : null;
-        // The durable outbox is drained even when no new packets arrive after an upgrade/restart.
-        $faults = icct_backend_syslog_sync_faults();
+        $result = null;
+        $faults = 0;
+        $retryErrors = [];
+        // Import and projection are independent durable stages. A temporarily busy
+        // alarm journal cannot prevent the receiver spool from being consumed.
+        try {
+            if (is_file($file) && is_readable($file)) {
+                $result = icct_backend_syslog_import_spool_once($file, 2000, $ingestLine);
+            }
+        } catch (Throwable $error) {
+            if ($once) throw $error;
+            $retryErrors[] = 'Ingestion: ' . $error->getMessage();
+        }
+        try {
+            // Always drain persisted events, even when no new packets arrive.
+            $faults = icct_backend_syslog_sync_faults();
+        } catch (Throwable $error) {
+            if ($once) throw $error;
+            $retryErrors[] = 'Alarm sync: ' . $error->getMessage();
+        }
+        if ($retryErrors) {
+            $message = implode('; ', $retryErrors);
+            // Avoid flooding the Cacti log on a persistent failure.
+            if (($diagnostics['last_error'] ?? '') !== $message ||
+                time() - (int) strtotime((string) ($diagnostics['last_error_at'] ?? '')) >= 60) {
+                cacti_log('ICCT NMS Syslog worker: ' . $message, false, 'ICCT NMS');
+            }
+        }
         [, $state] = icct_backend_syslog_worker_state($file);
         $diagnostics = icct_backend_syslog_worker_diagnostics($diagnostics, $result);
+        if ($retryErrors && (($diagnostics['last_error'] ?? '') !== $message ||
+            time() - (int) strtotime((string) ($diagnostics['last_error_at'] ?? '')) >= 60)) {
+            $diagnostics['last_error'] = $message;
+            $diagnostics['last_error_at'] = date('Y-m-d H:i:s');
+        }
         icct_backend_syslog_heartbeat(
             [
                 'pid' => getmypid(),
                 'file' => $file,
-                'status' => $result === null ? 'waiting-for-spool' : 'running',
+                'status' => $retryErrors ? 'retrying' : ($result === null ? 'waiting-for-spool' : 'running'),
                 'offset' => (int) ($state['source_offset'] ?? 0),
                 'ingested' => (int) ($state['records_ingested'] ?? 0),
                 'dropped' => (int) ($state['records_dropped'] ?? 0),
@@ -72,7 +100,7 @@ try {
             ] + $diagnostics,
             $heartbeatKey,
         );
-        if (!$once && ($result['processed'] ?? 0) < 2000 && $faults < 200) {
+        if (!$once && ($retryErrors || (($result['processed'] ?? 0) < 2000 && $faults < 200))) {
             usleep((int) ($sleep * 1000000));
         }
     } while (!$once);

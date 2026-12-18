@@ -11,7 +11,7 @@ foreach ($syslogConsole['events'] as $event) {
     $device = $syslogConsole['devices'][$event['host_id']];
     $row = [
         $event['event_time'], $device['description'], $device['short_name'] ?? '',
-        $event['source_ip'], strtoupper($event['transport']), $severities[(int) $event['severity_code']] ?? 'Unknown',
+        $event['source_ip'], icct_nms_alarm_syslog_transport_label($event), $severities[(int) $event['severity_code']] ?? 'Unknown',
         $facilities[(int) $event['facility_code']] ?? $event['facility'], $event['program'],
         $event['message'], $event['repeat_count'], $event['last_seen'],
     ];

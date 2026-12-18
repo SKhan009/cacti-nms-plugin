@@ -2,6 +2,7 @@
     'use strict';
     const status = document.querySelector('#alarm-syslog-refresh-status');
     let seconds = Number(document.querySelector('#alarm-syslog-results').dataset.refreshSeconds);
+    status.textContent = document.querySelector('#alarm-syslog-results').dataset.notice || '';
     const url = new URL(location.href);
     url.hash = '';
     url.searchParams.set('fragment', 'syslog_results');
@@ -53,10 +54,10 @@
                 clearInterval(timer);
                 timer = setInterval(refresh, seconds * 1000);
             }
-            if (results.innerHTML !== next.innerHTML || results.dataset.refreshSeconds !== next.dataset.refreshSeconds) {
+            if (results.innerHTML !== next.innerHTML || results.dataset.refreshSeconds !== next.dataset.refreshSeconds || results.dataset.notice !== next.dataset.notice) {
                 results.replaceWith(next);
             }
-            status.textContent = '';
+            status.textContent = next.dataset.notice || '';
         } catch {
             if (!document.hidden) status.textContent = 'Unable to refresh Syslog. The page will retry automatically.';
         } finally {

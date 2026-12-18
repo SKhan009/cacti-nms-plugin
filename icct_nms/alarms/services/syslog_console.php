@@ -23,7 +23,7 @@ function icct_nms_alarm_syslog_console(array $input)
     }
     [$filters] = icct_nms_syslog_history_request(0, $params);
     unset($filters['host_id']);
-    $filters['origin'] = 'syslog';
+    // Match device history: received Syslog and separately labeled internal availability events.
     $ids = array_keys($devices);
     if (($input['device'] ?? '') !== '') {
         $device = icct_nms_id($input['device']);
@@ -51,5 +51,41 @@ function icct_nms_alarm_syslog_console(array $input)
         $page = $pages;
         $events = $read($page);
     }
-    return compact('devices', 'events', 'params', 'size', 'page', 'pages', 'total');
+    $notice = '';
+    if ($ids && !array_filter($events, static fn($event) => $event['event_origin'] === 'syslog')) {
+        $received = db_fetch_cell_prepared(
+            "SELECT 1 FROM plugin_icct_nms_syslog_events WHERE event_origin='syslog' AND host_id IN (" .
+            implode(',', array_fill(0, count($ids), '?')) . ') LIMIT 1',
+            $ids,
+        );
+        if (!$received) {
+            $notice = 'No received Syslog messages for the selected devices. Cacti availability events are internal.';
+        }
+    }
+    // Only show worker-wide health to managers; never expose other devices' raw records.
+    if ($ids && function_exists('is_realm_allowed') && is_realm_allowed(3)) {
+        $heartbeat = db_fetch_row_prepared(
+            'SELECT meta_value,UNIX_TIMESTAMP(updated_at) AS updated_epoch FROM plugin_icct_nms_meta WHERE meta_key=?',
+            ['syslog_worker_status'],
+        );
+        $health = json_decode((string) ($heartbeat['meta_value'] ?? ''), true);
+        if (!$heartbeat || time() - (int) ($heartbeat['updated_epoch'] ?? 0) > 60) {
+            $notice = 'Syslog worker heartbeat is missing or stale. Check the Syslog worker service.';
+        } elseif (($health['status'] ?? '') === 'waiting-for-spool') {
+            $notice = 'Syslog worker is waiting for the receiver spool.';
+        } elseif (($health['status'] ?? '') === 'retrying') {
+            $notice = 'Syslog worker is retrying ingestion or alarm synchronization.';
+        } elseif (!$events && !empty($health['last_drop_reasons'])) {
+            $notice = 'The worker has reported rejected records. Check device Syslog settings and worker diagnostics.';
+        }
+    }
+    return compact('devices', 'events', 'params', 'size', 'page', 'pages', 'total', 'notice');
+}
+
+/** Distinguish internal Cacti events from packets actually received by Syslog. */
+function icct_nms_alarm_syslog_transport_label(array $event): string
+{
+    return ($event['event_origin'] ?? '') === 'availability'
+        ? 'Cacti availability (internal)'
+        : strtoupper((string) ($event['transport'] ?? ''));
 }

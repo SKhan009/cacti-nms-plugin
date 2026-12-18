@@ -110,15 +110,21 @@ function icct_nms_alarm_graph_source(int $graphId, int $hostId): string
     if (!$graphId) return 'Cacti';
     require_once __DIR__ . '/../../fcaps/services/fcaps_service.php';
     $inputs = db_fetch_assoc_prepared(
-        'SELECT DISTINCT di.type_id AS input_type,di.input_string,di.name AS data_input_name
-         FROM graph_local gl JOIN graph_templates_item gi ON gi.local_graph_id=gl.id
+        'SELECT DISTINCT di.type_id AS input_type,di.input_string,di.name AS data_input_name,sq.name AS query_name
+         FROM graph_local gl LEFT JOIN snmp_query sq ON sq.id=gl.snmp_query_id JOIN graph_templates_item gi ON gi.local_graph_id=gl.id
          JOIN data_template_rrd dr ON dr.id=gi.task_item_id
          JOIN data_template_data dd ON dd.local_data_id=dr.local_data_id
          JOIN data_input di ON di.id=dd.data_input_id
          WHERE gl.id=? AND gl.host_id=? AND dr.local_data_id>0',
         [$graphId, $hostId]
     );
-    $protocols = array_unique(array_map('icct_nms_fault_input_protocol', $inputs ?: []));
+    $protocols = array_unique(array_map(static function ($input) {
+        // A native SNMP query may explicitly collect LLDP or CDP neighbor data.
+        if (preg_match('/\b(LLDP|CDP)\b/i', (string) ($input['query_name'] ?? ''), $match)) {
+            return strtolower($match[1]);
+        }
+        return icct_nms_fault_input_protocol($input);
+    }, $inputs ?: []));
     if (count($protocols) !== 1) return 'Cacti';
     return ['snmp'=>'SNMP','ntp'=>'NTP','netflow'=>'NetFlow','ssh'=>'SSH',
         'serial'=>'Serial','lldp'=>'LLDP','cdp'=>'CDP'][$protocols[0]] ?? 'Cacti';
@@ -419,8 +425,9 @@ function icct_nms_alarm_rows(int $deviceId = 0)
     }
     foreach ($rows as &$row) {
         $host = $devices[$row['host_id']];
-        if ($row['source'] === 'Cacti' && (int) $row['graph_id']) {
-            $row['source'] = icct_nms_alarm_graph_source((int) $row['graph_id'], (int) $row['host_id']);
+        if (in_array($row['source'], ['Cacti', 'SNMP'], true) && (int) $row['graph_id']) {
+            $source = icct_nms_alarm_graph_source((int) $row['graph_id'], (int) $row['host_id']);
+            if ($source !== 'Cacti') $row['source'] = $source;
         }
         $row['device_name'] = $host['description'];
         $row['short_name'] = $host['short_name'] ?? '';
@@ -608,8 +615,9 @@ function icct_nms_alarm_detail($key)
     if (!$device) {
         throw new RuntimeException('Alarm unavailable.');
     }
-    if ($row['source'] === 'Cacti' && (int) $row['graph_id']) {
-        $row['source'] = icct_nms_alarm_graph_source((int) $row['graph_id'], (int) $row['host_id']);
+    if (in_array($row['source'], ['Cacti', 'SNMP'], true) && (int) $row['graph_id']) {
+        $source = icct_nms_alarm_graph_source((int) $row['graph_id'], (int) $row['host_id']);
+        if ($source !== 'Cacti') $row['source'] = $source;
     }
     $row += [
         'device_name' => $device['description'],
