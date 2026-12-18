@@ -20,6 +20,7 @@ REQUIRED_SOURCE = (
     "setup.php",
     "install.py",
     "installation/cli/launcher.py",
+    "installation/cli/host_platform.py",
     "installation/cli/package.py",
     "installation/cli/deploy.py",
     "installation/cli/setup.py",
@@ -91,7 +92,8 @@ def build_dependencies_archive(root, output, media=None):
         raise ValueError('Use a new archive filename outside the plugin directory.')
     files = [(root / name, 'icct_nms/' + name) for name in (
         'installation/dependencies.json', 'installation/cli/setup.py',
-        'installation/cli/offline_rpm.py', 'installation/cli/packages_only.py')]
+        'installation/cli/offline_rpm.py', 'installation/cli/packages_only.py',
+        'installation/cli/host_platform.py')]
     files.append((root.parent / 'install-packages.py', 'install-packages.py'))
     target = None
     if media:
@@ -281,9 +283,14 @@ def main():
         parser.error('--source-only cannot be combined with media options.')
     if not args.source_only and not (args.media or args.bundle or args.component_bundle or args.native_bundle):
         bundled = ROOT / 'installation/bundles/media'
-        if not (bundled / 'packages/bundle.json').is_file():
-            parser.error('No bundled base media found. Supply --media or explicitly select --source-only.')
-        args.media = str(bundled)
+        host_spec = importlib.util.spec_from_file_location(
+            "icct_host_platform", Path(__file__).with_name("host_platform.py"))
+        host = importlib.util.module_from_spec(host_spec)
+        host_spec.loader.exec_module(host)
+        selected = host.matching_media(bundled, setup.os_info())
+        if selected is None:
+            parser.error('No matching bundled media. Supply --media or explicitly select --source-only.')
+        args.media = str(selected)
     result = build_archive(
         ROOT, args.output, args.bundle, args.native_bundle, args.component_bundle, media=args.media,
         allow_partial=args.allow_partial_media
@@ -305,3 +312,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

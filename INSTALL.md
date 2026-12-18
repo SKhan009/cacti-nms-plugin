@@ -63,7 +63,7 @@ It keeps Cacti's database connection, users, permissions, devices, graphs and po
 The source archive is not an offline package payload, and the ARM media cannot be relabeled
 for x86_64. Partial media requires explicit `--allow-partial-media`.
 
-## Build the RHEL 9.4 x86_64 release once
+## Build matching offline media once per target
 
 Use an unprivileged build account on **RHEL 9.4 x86_64** with approved BaseOS, AppStream and
 optional repositories that actually contain all requested packages. Pin those sources to
@@ -75,9 +75,43 @@ From the repository root:
 
 ```sh
 python3 icct_nms/installation/cli/build_release.py \
-  --media /path/to/build/rhel-9.4-x86_64 \
-  --output /path/to/releases/icct-nms-1.4.29-rhel-9.4-x86_64-offline.zip
+  --target rhel-9.4-x86_64 \
+  --media-root icct_nms/installation/bundles/media \
+  --output /path/to/releases/icct-nms-rhel-9.4-x86_64-offline.zip
 ```
+
+The builder also accepts `--target auto` (the default). It detects the build host
+and publishes the media to `--media-root/<distribution>-<release>-<architecture>/`;
+for example, `rhel-9.4-x86_64/` and `rhel-9.8-aarch64/`. It refuses to
+build a target different from the host. Run independently on each matching RHEL-family
+9 x86_64 or ARM64 build host with approved repositories pinned to that release.
+Keep all completed media trees inside the plugin distribution to let the launcher
+select the correct one automatically. Retain existing flat media only when its
+target does not duplicate a tree in the catalog. A target is identified by its
+manifest, never by its folder name. The RPM downloader explicitly supplies the
+detected release version and CPU architecture. This does not make unavailable
+packages or unapproved repositories available; a build failure is not a release.
+
+Check the current machine and bundled media without administrator rights, Cacti,
+or package modifications:
+
+```sh
+python3 install.py --platform-info
+```
+
+On native Microsoft Windows (PowerShell), with Python installed:
+
+```powershell
+py -3 install.py --platform-info
+```
+
+The Windows command is **inventory only**. Native Windows deployment is not implemented;
+the Linux service/receiver adapters, Bash/SELinux setup, POSIX worker permissions,
+and pinned Linux native executables require separate Windows implementations and
+compatible offline media. The installer refuses a Windows install before modifying
+Cacti or contacting package repositories. A Linux VM with matching offline media
+is a supported architecture path, subject to its own validation; it is not
+native Windows support.
 
 The builder downloads the base and every repository-supported optional profile with all
 dependencies, builds the pinned Pathchar and strict-auth Guacamole sources, creates their
@@ -377,3 +411,4 @@ Existing devices are matched by an unambiguous endpoint on the assigned collecto
 GNSS SNMP readings use the same native sample bridge, retaining the oldest actual source timestamp for each fix. A faster configured GNSS interval collects only the cadence that the native source cannot supply. The existing location worker refreshes its in-memory evidence each iteration. Inventory observers serialize change detection per collector to prevent duplicate events.
 
 The discovery UI and native template matching rules are unchanged. Unknown device models still require appropriate native matching rules/templates. Physical GNSS receivers and a second remote collector require site-specific acceptance testing; fixture tests do not replace hardware validation.
+

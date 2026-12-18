@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import host_platform
 import offline_rpm
 import setup
 
@@ -76,7 +77,10 @@ def execute(media, selection, preview=True):
     setup.check_python_runtime()
     target = setup.os_info()
     selected = selected_profiles(selection)
-    files, names = verified_packages(Path(media).resolve(), target, selected)
+    selected_media = host_platform.matching_media(Path(media).resolve(), target)
+    if selected_media is None:
+        raise ValueError('No matching offline media for ' + json.dumps(target) + '; no download was attempted.')
+    files, names = verified_packages(selected_media, target, selected)
     validate_rpms(files, target)
     preserve_unmanaged_runtimes(selected)
     if not preview and os.geteuid() != 0:
@@ -106,3 +110,4 @@ if __name__ == '__main__':
         main()
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
         sys.exit('Package installation stopped: ' + str(error))
+

@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -200,10 +201,32 @@ def verify_bundle(directory, target):
     return data
 
 
+def verify_payload_architecture(directory, data, target):
+    """Verify binaries AND shared libraries from ELF bytes, not filenames or manifests."""
+    expected = {'x86_64': 62, 'aarch64': 183}.get(target['arch'])
+    if expected is None:
+        raise ValueError('Unsupported native CPU architecture: ' + target['arch'])
+    for name in data['files']:
+        parts = PurePosixPath(name).parts
+        if parts[0] != 'sbin' and '.so' not in parts[-1]:
+            continue
+        path = Path(directory) / 'payload' / name
+        with path.open('rb') as stream:
+            header = stream.read(20)
+        if (len(header) != 20 or header[:4] != b'\x7fELF' or header[4:6] != b'\x02\x01'
+                or struct.unpack('<H', header[18:20])[0] != expected):
+            raise ValueError('Incompatible native ELF architecture: ' + str(path))
+    if data['component'] == 'guacamole-strict' and 'lib/libguac-client-ssh.so' not in data['files']:
+        raise ValueError('Guacamole strict runtime requires its SSH shared library.')
+
+
+
 @contextmanager
 def frozen_bundle(directory):
     directory = Path(directory).resolve()
-    data = verify_bundle(directory, setup.os_info())
+    target = setup.os_info()
+    data = verify_bundle(directory, target)
+    verify_payload_architecture(directory, data, target)
     # Root-owned private staging prevents replacement between verification and execution.
     with tempfile.TemporaryDirectory(prefix="icct-native-install-") as temporary:
         staged = Path(temporary)
@@ -212,7 +235,8 @@ def frozen_bundle(directory):
             destination = staged / "payload" / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(directory / "payload" / name, destination)
-        verify_bundle(staged, setup.os_info())
+        verify_bundle(staged, target)
+        verify_payload_architecture(staged, data, target)
         yield staged, data
 
 
@@ -336,3 +360,4 @@ if __name__ == "__main__":
         main()
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         raise SystemExit("Native setup stopped: " + str(error))
+

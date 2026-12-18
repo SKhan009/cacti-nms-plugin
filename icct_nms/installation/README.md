@@ -9,8 +9,13 @@ requirements from local media and refuses to replace installed packages. It prov
 the package runner through the full installer and reuses Cacti's existing APIs and database.
 Missing or mismatched media never causes an implicit online installation.
 
-The one-time `cli/build_release.py --media BUILD_DIRECTORY --output RELEASE.zip` command
-builds and audits all profiles on RHEL 9.4 x86_64. See the repository `INSTALL.md` for
+The one-time `cli/build_release.py --target auto --media-root BUILD_CATALOG --output RELEASE.zip`
+command builds and audits all profiles on the detected RHEL-family 9 x86_64 or ARM64
+host. Use an explicit `--target rhel-9.4-x86_64` to guard a specific build.
+The launcher discovers matching manifests in platform-specific catalog directories.
+`python3 install.py --platform-info` reports the observed host and available media;
+on native Windows use `py -3 install.py --platform-info` (inventory only, not a
+native Windows installation). See the repository `INSTALL.md` for
 build prerequisites and release acceptance. The current checked-in media remains
 RHEL 9.8 aarch64; the source changes do not supply the missing x86_64 RPMs.
 
@@ -452,3 +457,4 @@ Choose **UPS - SNMP Core** and configure SNMP on the device. The template uses [
 In **Alarms**, the collector reads the UPS low-battery runtime from upsConfigLowBattTime. It reads Cisco ENVMON shutdown temperature and voltage limits separately for each sensor index. These limits are read-only and refreshed on collection. Presets start disabled. Other model-specific thresholds remain blank until an operator supplies an approved value. A normal reading alone cannot establish a safe limit. Protocol status codes retain their standard meanings. Graphs and thresholds use native RRD units, including tenths of a volt for battery voltage, tenths of an amp for current and tenths of a hertz for frequency. The input fault counter is a rate. The active alarm count does not identify individual traps.
 
 From the plugin directory run `php installation/cli/ups_core.php` to restore missing defaults and `php installation/cli/check_protocol_templates.php` to check the installation. No UPS device is created by the installer.
+

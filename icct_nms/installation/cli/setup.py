@@ -2,7 +2,6 @@
 """Portable ICCT dependency setup. Package/service mutations require an explicit install command."""
 import argparse
 import datetime
-import grp
 import hashlib
 import importlib.util
 import ipaddress
@@ -10,12 +9,16 @@ import json
 import os
 from pathlib import Path
 import platform
-import pwd
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+
+# Windows can import platform detection without importing POSIX-only modules.
+if os.name == "posix":
+    import grp
+    import pwd
 
 PLUGIN = Path(__file__).resolve().parents[2]
 MANIFEST = json.loads((PLUGIN / "installation/dependencies.json").read_text())
@@ -27,26 +30,11 @@ def run(args, **kwargs):
 
 
 def os_info():
-    values = {}
-    for line in Path("/etc/os-release").read_text().splitlines():
-        if "=" in line:
-            key, value = line.split("=", 1)
-            values[key] = value.strip('"')
-    names = (values.get("ID", "") + " " + values.get("ID_LIKE", "")).split()
-    if any(name in names for name in ["rhel", "fedora", "centos", "rocky", "almalinux"]):
-        family = "rhel"
-    elif any(name in names for name in ["debian", "ubuntu"]):
-        family = "debian"
-    else:
-        raise ValueError(
-            "Unsupported OS. Use the check page and provision dependencies manually on this OS."
-        )
-    return dict(
-        family=family,
-        id=values["ID"],
-        version=values["VERSION_ID"],
-        arch=platform.machine(),
-    )
+    spec = importlib.util.spec_from_file_location(
+        "icct_host_platform", Path(__file__).with_name("host_platform.py"))
+    host = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(host)
+    return host.linux_target()
 
 
 def validate_root(value):
@@ -143,6 +131,42 @@ def verify_bundle(directory, target, component=None):
     return sorted(files)
 
 
+def verify_package_headers(files, target, required):
+    """Before any release deployment, validate package format/CPU from actual metadata."""
+    allowed = {'x86_64': 'amd64', 'aarch64': 'arm64'}
+    family = target['family']
+    expected_arch = target['arch'] if family == 'rhel' else allowed[target['arch']]
+    independent = 'noarch' if family == 'rhel' else 'all'
+    suffix = '.rpm' if family == 'rhel' else '.deb'
+    present = set()
+    identities = set()
+    for path in files:
+        path = Path(path)
+        if path.suffix != suffix:
+            raise ValueError('Unexpected package format for collector: ' + str(path))
+        if family == 'rhel':
+            args = ['rpm', '-qp', '--qf', '%{NAME}\t%{ARCH}', str(path)]
+            output = subprocess.run(args, check=True, capture_output=True, text=True).stdout
+            name, arch = output.strip().split('\t')
+        else:
+            output = subprocess.run(['dpkg-deb', '-f', str(path), 'Package', 'Architecture'],
+                                    check=True, capture_output=True, text=True).stdout
+            fields = dict(line.split(': ', 1) for line in output.splitlines() if ': ' in line)
+            name, arch = fields['Package'], fields['Architecture']
+        if arch not in (expected_arch, independent):
+            raise ValueError('Package header architecture differs from collector: ' + str(path) + ' (' + arch + ')')
+        key = (name, arch)
+        if key in identities:
+            raise ValueError('Multiple package versions in the same profile: ' + name)
+        identities.add(key)
+        present.add(name)
+        present.add(name + ':' + arch)
+    missing = set(required) - present
+    if missing:
+        raise ValueError('Offline media lacks requested packages: ' + ', '.join(sorted(missing)))
+    return identities
+
+
 def verify_component_bundle(directory, target):
     component = json.loads((Path(directory) / "bundle.json").read_text()).get("component")
     if component not in MANIFEST["optional_components"]:
@@ -162,7 +186,8 @@ def download_bundle(directory, target, component=None):
         packages = component_packages(target, component)
         if target["family"] == "rhel":
             # dnf-plugins-core provides download; --alldeps includes already installed dependencies.
-            run(["dnf", "download", "--resolve", "--alldeps", "--destdir", dest, *packages])
+            run(["dnf", "--releasever=" + target["version"], "--forcearch=" + target["arch"],
+                 "download", "--resolve", "--alldeps", "--destdir", dest, *packages])
         else:
             # Empty dpkg status makes apt include dependencies already installed on the build machine.
             cache = dest / "cache"
@@ -923,3 +948,4 @@ if __name__ == "__main__":
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         print("Setup stopped: " + str(error), file=sys.stderr)
         sys.exit(1)
+

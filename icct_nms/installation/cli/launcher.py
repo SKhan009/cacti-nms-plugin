@@ -12,16 +12,11 @@ import zipfile
 
 def matching_media(directory, target):
     """Select exact, declared targets; never substitute another release or CPU."""
-    directory = Path(directory)
-    candidates = sorted({manifest.parent.parent for manifest in directory.rglob('packages/bundle.json')})
-    matches = []
-    for candidate in candidates:
-        manifest = json.loads((candidate / 'packages/bundle.json').read_text())
-        if manifest.get('target') == target:
-            matches.append(candidate)
-    if len(matches) > 1:
-        raise ValueError('Multiple matching offline bundles; select one with --media.')
-    return matches[0] if matches else None
+    spec = importlib.util.spec_from_file_location(
+        'icct_host_platform', Path(__file__).with_name('host_platform.py'))
+    host = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(host)
+    return host.matching_media(directory, target)
 
 
 def installation_source(setup, directory, arguments, offline=False):
@@ -53,18 +48,34 @@ def main():
     source = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description=__doc__, add_help=False)
     parser.add_argument('--cacti-root')
+    parser.add_argument('--platform-info', action='store_true', help='Read-only host and media inventory (also on Windows).')
     parser.add_argument('--media', type=Path, help='Offline media or a directory containing platform-specific media trees.')
     parser.add_argument('--offline', action='store_true', help='Require matching offline media; never use repositories.')
     parser.add_argument('--allow-partial-media', action='store_true',
                         help='Explicitly allow a verified but incomplete package bundle.')
     args, remaining = parser.parse_known_args()
+    location = args.media or source / 'installation/bundles/media'
+    spec = importlib.util.spec_from_file_location('icct_host_platform', source / 'installation/cli/host_platform.py')
+    host = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(host)
+    if args.platform_info:
+        if remaining or args.offline or args.allow_partial_media or args.cacti_root:
+            parser.error('--platform-info is read-only; only --media may be added.')
+        print(json.dumps(host.report(location), indent=2))
+        return
+    if any(flag in remaining for flag in ('-h', '--help')):
+        # Do not repackage the entire source (or import Linux-only modules) for help.
+        parser.print_help()
+        print('\nInstallation options:', flush=True)
+        subprocess.run([sys.executable, str(source / 'installation/cli/deploy.py'), '--help'], check=True)
+        return
+    host.linux_target()
     spec = importlib.util.spec_from_file_location('icct_release_package', source / 'installation/cli/package.py')
     package = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(package)
-    if not any(flag in remaining for flag in ('-h', '--help')):
-        args.cacti_root = str(package.setup.discover_cacti_root(args.cacti_root))
+    args.cacti_root = str(package.setup.discover_cacti_root(args.cacti_root))
     media, remaining = installation_source(package.setup,
-        args.media or source / 'installation/bundles/media', remaining, args.offline)
+        location, remaining, args.offline)
     with tempfile.TemporaryDirectory(prefix='icct-complete-installer-') as temporary:
         archive = Path(temporary) / 'installer.zip'
         package.build_archive(source, archive, media=media, allow_partial=args.allow_partial_media)
@@ -74,6 +85,8 @@ def main():
         command = [sys.executable, str(release / 'install.py')]
         if args.allow_partial_media:
             command.append('--allow-partial-media')
+        if args.offline:
+            command.append('--offline')
         if args.cacti_root:
             command += ['--cacti-root', args.cacti_root]
         subprocess.run(command + remaining, check=True)
@@ -85,3 +98,4 @@ if __name__ == '__main__':
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print('Installation stopped: ' + str(error), file=sys.stderr)
         sys.exit(1)
+

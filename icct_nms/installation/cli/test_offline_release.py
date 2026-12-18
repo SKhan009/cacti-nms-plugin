@@ -12,6 +12,8 @@ import deploy
 import offline_rpm
 import setup
 
+TARGET = dict(family="rhel", id="rhel", version="9.4", arch="x86_64")
+
 
 def rpm(name, arch='x86_64'):
     return SimpleNamespace(name=name, arch=arch)
@@ -30,7 +32,7 @@ class OfflineTransactions(unittest.TestCase):
         self.base.transaction.install_set = [rpm('iperf3'), rpm('libnew')]
         self.base.transaction.remove_set = []
         self.dnf = SimpleNamespace(Base=MagicMock(return_value=self.base))
-        self.target = build_release.TARGET
+        self.target = TARGET
         patcher = patch.dict(sys.modules, {'dnf': self.dnf})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -99,10 +101,10 @@ class OfflineTransactions(unittest.TestCase):
 class CompleteReleaseAudit(unittest.TestCase):
     def test_wrong_build_host_stops_before_downloading_or_packaging(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(build_release.setup, 'os_info',
-                return_value=dict(build_release.TARGET, arch='aarch64')), patch.object(
+                return_value=dict(TARGET, arch='aarch64')), patch.object(
                 build_release, 'prepare_media') as prepare:
             with self.assertRaisesRegex(ValueError, 'Build host must match'):
-                build_release.build(Path(temp) / 'media', Path(temp) / 'release.zip', build_release.TARGET)
+                build_release.build(Path(temp) / 'media', Path(temp) / 'release.zip', TARGET)
             prepare.assert_not_called()
             self.assertEqual(list(Path(temp).iterdir()), [])
 
@@ -140,8 +142,9 @@ class CompleteReleaseAudit(unittest.TestCase):
                   patch.object(build_release.native, 'verify_bundle', side_effect=[
                       {'component': 'pathchar', 'files': {'sbin/pchar': {}}},
                       {'component': 'guacamole-strict', 'files': {'sbin/guacd': {}, 'lib/libguac-client-ssh.so': {}}}]),
-                  patch.object(build_release, 'verify_elf')):
-                report = build_release.audit(media, build_release.TARGET)
+                  patch.object(build_release, 'verify_elf'),
+                  patch.object(build_release.native, 'verify_payload_architecture')):
+                report = build_release.audit(media, TARGET)
             base.fill_sack.assert_called_once_with(load_system_repo=False, load_available_repos=False)
             base.do_transaction.assert_not_called()
             self.assertFalse(report['runtime_tested'])
@@ -159,7 +162,7 @@ class CompleteReleaseAudit(unittest.TestCase):
                                           (('iperf3', 'aarch64', 'iperf3-1'), 'architecture')]:
                     with patch.object(build_release, 'rpm_identity', return_value=identity):
                         with self.assertRaisesRegex(ValueError, message):
-                            build_release.audit(Path(temp), build_release.TARGET)
+                            build_release.audit(Path(temp), TARGET)
 
     def test_standard_cacti_root_detection_rejects_missing_or_ambiguous_installations(self):
         for matches in [[], ['/usr/share/cacti', '/var/www/html/cacti']]:
@@ -172,8 +175,8 @@ class CompleteReleaseAudit(unittest.TestCase):
     def test_release_mode_errors_stop_before_destination_access(self):
         for flags, manifest, error in [
             (['--offline'], {'target': None}, 'source-only archive'),
-            ([], {'target': build_release.TARGET, 'partial_media': True}, 'incomplete media'),
-            (['--no-packages'], {'target': build_release.TARGET}, 'cannot use --no-packages'),
+            ([], {'target': TARGET, 'partial_media': True}, 'incomplete media'),
+            (['--no-packages'], {'target': TARGET}, 'cannot use --no-packages'),
         ]:
             with (patch.object(sys, 'argv', ['install.py', *flags]),
                   patch.object(deploy, 'verify_release', return_value=manifest),
@@ -185,3 +188,4 @@ class CompleteReleaseAudit(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

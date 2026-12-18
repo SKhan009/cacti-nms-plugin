@@ -46,11 +46,12 @@ class AutoInstallation(unittest.TestCase):
             root = Path(temp)
             media = root / 'installation/bundles/media'
             (media / 'packages').mkdir(parents=True)
-            (media / 'packages/bundle.json').write_text('{}')
+            (media / 'packages/bundle.json').write_text(json.dumps({'target': self.target()}))
             for flags, expected in [([], str(media)), (['--source-only'], None)]:
                 with patch.object(package, 'ROOT', root), patch.object(setup.sys, 'argv',
                         ['package.py', '--output', str(root.parent / 'fixture.zip'), *flags]), patch.object(
-                        package, 'build_archive', return_value=result) as build:
+                        package, 'build_archive', return_value=result) as build, patch.object(
+                        package.setup, 'os_info', return_value=self.target()):
                     package.main()
                     self.assertEqual(build.call_args.kwargs['media'], expected)
 
@@ -206,3 +207,4 @@ class AutoInstallation(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

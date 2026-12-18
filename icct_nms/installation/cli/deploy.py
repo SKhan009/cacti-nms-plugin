@@ -49,6 +49,7 @@ def verify_release(directory):
         "icct_nms/INFO",
         "icct_nms/setup.php",
         "icct_nms/installation/cli/setup.py",
+        "icct_nms/installation/cli/host_platform.py",
         "icct_nms/shared/services/device_readings.php",
         "icct_nms/dashboard/topology/services/topology_protocols.php",
     ]:
@@ -195,6 +196,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cacti-root", help="Existing Cacti root; detected automatically for standard installations.")
     parser.add_argument("--plan", action="store_true")
+    parser.add_argument("--platform-info", action="store_true", help="Read-only host and bundled media inventory.")
     parser.add_argument("--online", action="store_true")
     parser.add_argument("--offline", action="store_true", help="Require bundled packages; never use repositories.")
     parser.add_argument("--allow-partial-media", action="store_true")
@@ -223,10 +225,22 @@ def main():
     manifest = verify_release(directory)
     if args.offline and not manifest.get('target'):
         raise ValueError('This source-only archive contains no offline packages.')
-    if manifest.get('partial_media') and not args.application_only and not args.allow_partial_media:
+    if manifest.get('partial_media') and not args.platform_info and not args.application_only and not args.allow_partial_media:
         raise ValueError('This archive has incomplete media. Use a complete release or explicitly select --allow-partial-media.')
     if manifest.get('target') and args.no_packages:
         raise ValueError('A bundled release cannot use --no-packages; use the full installer.')
+    host_spec = importlib.util.spec_from_file_location(
+        "icct_host_platform", directory / "icct_nms/installation/cli/host_platform.py")
+    host = importlib.util.module_from_spec(host_spec)
+    host_spec.loader.exec_module(host)
+    if args.platform_info:
+        if any((args.plan, args.offline, args.online, args.no_packages, args.application_only,
+                args.cacti_root, args.allow_partial_media, args.ssh_origin, args.trap_auth_file,
+                args.trap_listener, args.web_user, args.web_group, args.migrate_netflow_graphs)):
+            parser.error("--platform-info is read-only; do not combine with installation options.")
+        print(json.dumps(host.report(directory / MEDIA_PATH), indent=2))
+        return
+    host.linux_target()
     if not args.plan and os.geteuid() != 0:
         command = shlex.join(["sudo", "python3", "install.py", *sys.argv[1:]])
         raise ValueError(
@@ -259,7 +273,8 @@ def main():
     elif manifest["target"]:
         if args.online:
             raise ValueError("A bundled release cannot use online package repositories.")
-        setup.verify_bundle(media / "packages", target)
+        files = setup.verify_bundle(media / "packages", target)
+        setup.verify_package_headers(files, target, setup.component_packages(target))
     elif args.online == args.no_packages:
         raise ValueError("Source-only release requires either --online or --no-packages.")
     package_components = manifest.get("package_components", [])
@@ -273,6 +288,8 @@ def main():
             observed = setup.verify_component_bundle(media / "components" / component, target)
             if observed != component:
                 raise ValueError("Package component does not match release directory.")
+            files = setup.verify_bundle(media / "components" / component, target, component)
+            setup.verify_package_headers(files, target, setup.component_packages(target, component))
     components = manifest.get("native_components", [])
     complete_media = manifest.get("complete_media", False)
     if complete_media and not args.application_only:
@@ -298,6 +315,7 @@ def main():
             data = native.verify_bundle(media / "native" / component, target)
             if data["component"] != component:
                 raise ValueError("Native component does not match release directory.")
+            native.verify_payload_architecture(media / "native" / component, data, target)
     plan = {
         "version": release_version,
         "destination": str(destination),
@@ -421,3 +439,4 @@ if __name__ == "__main__":
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         print("Installation stopped: " + str(error), file=sys.stderr)
         sys.exit(1)
+

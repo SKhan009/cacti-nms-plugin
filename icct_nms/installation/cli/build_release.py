@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and audit one complete offline release on the matching RHEL build host."""
+"""Build and audit one complete offline release on a matching RHEL 9 build host."""
 import argparse
 import hashlib
 import json
@@ -12,12 +12,24 @@ import sys
 import tempfile
 import zipfile
 
+import host_platform
 import native
 import native_rpm
 import package
 import setup
 
-TARGET = dict(family='rhel', id='rhel', version='9.4', arch='x86_64')
+
+def choose_target(requested, observed=None):
+    """Auto uses the real build host; explicit targets are never cross-compiled or relabeled."""
+    observed = setup.os_info() if observed is None else observed
+    if (observed['family'] != 'rhel' or observed['version'].split('.')[0] != '9'
+            or observed['arch'] not in ('x86_64', 'aarch64')):
+        raise ValueError('The complete RPM/native builder currently requires a RHEL-family 9 '
+                         'x86_64 or aarch64 host; observed ' + json.dumps(observed))
+    required = host_platform.target_key(observed)
+    if requested not in ('auto', required):
+        raise ValueError('Build host must match requested target ' + requested + '; observed ' + required)
+    return observed
 
 
 def require_target(target):
@@ -85,6 +97,7 @@ def audit(media, target):
         if data['component'] != component or executable not in data['files']:
             raise ValueError('Native bundle is missing its required executable: ' + component)
         verify_elf(directory / 'payload' / executable, target['arch'])
+        native.verify_payload_architecture(directory, data, target)
         if component == 'guacamole-strict' and 'lib/libguac-client-ssh.so' not in data['files']:
             raise ValueError('Guacamole was built without the SSH client library.')
     with tempfile.TemporaryDirectory(prefix='icct-release-audit-') as temporary, dnf.Base() as base:
@@ -164,12 +177,18 @@ def build(media, output, target, existing=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--media', type=Path, required=True, help='Build/cache directory for the complete target media.')
+    locations = parser.add_mutually_exclusive_group(required=True)
+    locations.add_argument('--media', type=Path, help='Build/cache directory for the complete target media.')
+    locations.add_argument('--media-root', type=Path,
+                           help='Media catalog root; build into its exact detected platform subdirectory.')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--existing-media', action='store_true', help='Audit and package already built media without downloads.')
-    parser.add_argument('--target', default='rhel-9.4-x86_64', choices=['rhel-9.4-x86_64'])
+    parser.add_argument('--target', default='auto',
+                        help='auto or exact distribution-version-architecture, e.g. rhel-9.4-x86_64.')
     args = parser.parse_args()
-    print(json.dumps(build(args.media.resolve(), args.output.resolve(), TARGET, args.existing_media), indent=2))
+    target = choose_target(args.target)
+    media = args.media or args.media_root / host_platform.target_key(target)
+    print(json.dumps(build(media.resolve(), args.output.resolve(), target, args.existing_media), indent=2))
 
 
 if __name__ == '__main__':
@@ -177,3 +196,4 @@ if __name__ == '__main__':
         main()
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         sys.exit('Release build stopped: ' + str(error))
+
