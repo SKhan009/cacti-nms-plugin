@@ -7,7 +7,7 @@ function plugin_icct_nms_version()
 {
     return [
         'name' => 'icct_nms',
-        'version' => '1.4.100',
+        'version' => '1.4.101',
         'longname' => 'ICCT NMS Device Mgmt',
         'author' => 'NMS Project',
         'homepage' => 'https://www.cacti.net/',
@@ -194,4 +194,3 @@ function icct_nms_setup_registration()
 }
 /** Keep ICCT configuration and core devices for a later reinstall. */
 function plugin_icct_nms_uninstall() {}
-

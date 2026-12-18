@@ -1093,42 +1093,12 @@ function icct_backend_collect_faults()
                 $interval = icct_nms_rrd_cadence($key, $baseInterval);
                 $value = null;
                 $sample = 0;
-                try {
-                    if (!isset($cache[$key])) {
-                        $cache[$key] = icct_nms_rrd_fetch(
-                            $key,
-                            $now - 3 * $interval,
-                            $now,
-                            $interval,
-                            true,
-                            null,
-                            'AVERAGE',
-                        );
+                if ($source['active'] === 'on') {
+                    $reading = icct_nms_rrd_current_sample($key, $source['data_source_name'], $now, $interval, $cache);
+                    $sample = $reading['sample_time'];
+                    if ($reading['value'] !== null && icct_core_valid_sample($source['template_hash'], $reading['value'])) {
+                        $value = $reading['value'];
                     }
-                    $fetch = $cache[$key];
-                    $column = array_search(
-                        $source['data_source_name'],
-                        $fetch['data_source_names'] ?? [],
-                        true,
-                    );
-                    $points = $column === false ? [] : $fetch['values'][$column] ?? [];
-                    krsort($points, SORT_NUMERIC);
-                    foreach ($points as $timestamp => $point) {
-                        if ((int) $timestamp > $now) {
-                            continue;
-                        }
-                        $sample = (int) $timestamp;
-                        if (
-                            $now - $sample <= 2 * $interval &&
-                            is_numeric($point) &&
-                            is_finite((float) $point) && icct_core_valid_sample($source['template_hash'], (float)$point)
-                        ) {
-                            $value = (float) $point;
-                        }
-                        break; // Never substitute an older good sample for an unknown latest sample.
-                    }
-                } catch (Throwable $failure) {
-                    $value = null;
                 }
                 $results[] = [
                     'rule' => $number,
@@ -1163,7 +1133,7 @@ function icct_nms_fault_rrd_read($host, $templateId, $metricId, int $graphId = 0
         array_column(icct_nms_device_graphs((int) $host['id']), 'local_graph_id'),
     );
     $sources = db_fetch_assoc_prepared(
-        'SELECT DISTINCT gl.id AS graph_id,gt.hash AS template_hash,gl.snmp_index,dtr.local_data_id,dtr.data_source_name,di.input_string,gtg.vertical_label AS units ' .
+        'SELECT DISTINCT gl.id AS graph_id,gt.hash AS template_hash,gl.snmp_index,dtr.local_data_id,dtr.data_source_name,dtd.active,di.input_string,gtg.vertical_label AS units ' .
             'FROM graph_local gl JOIN graph_templates gt ON gt.id=gl.graph_template_id JOIN graph_templates_item gti ON gti.local_graph_id=gl.id ' .
             'LEFT JOIN graph_templates_graph gtg ON gtg.graph_template_id=gl.graph_template_id AND gtg.local_graph_id=0 ' .
             'JOIN data_template_rrd dtr ON dtr.id=gti.task_item_id ' .
@@ -1174,6 +1144,7 @@ function icct_nms_fault_rrd_read($host, $templateId, $metricId, int $graphId = 0
         [$metricId, (int) $host['id'], $templateId],
     );
     $results = [];
+    $cache = [];
     $now = time();
     $interval = $baseInterval = icct_nms_poller_seconds();
     foreach ($sources as $source) {
@@ -1183,38 +1154,12 @@ function icct_nms_fault_rrd_read($host, $templateId, $metricId, int $graphId = 0
         $interval = icct_nms_rrd_cadence((int) $source['local_data_id'], $baseInterval);
         $value = null;
         $reason = 'No fresh Cacti sample; check Data Source Debug.';
-        if ($host['disabled'] !== '') {
-            $reason = 'Device polling is disabled.';
+        if ($host['disabled'] !== '' || $source['active'] !== 'on') {
+            $reason = 'Device or data source polling is disabled.';
         } else {
-            $fetch = icct_nms_rrd_fetch(
-                (int) $source['local_data_id'],
-                $now - 3 * $interval,
-                $now,
-                $interval,
-                true,
-                null,
-                'AVERAGE',
-            );
-            $column = array_search(
-                $source['data_source_name'],
-                $fetch['data_source_names'] ?? [],
-                true,
-            );
-            $points = $column === false ? [] : $fetch['values'][$column] ?? [];
-            krsort($points, SORT_NUMERIC);
-            foreach ($points as $timestamp => $point) {
-                if ((int) $timestamp > $now) {
-                    continue;
-                }
-                if (
-                    $now - (int) $timestamp <= 2 * $interval &&
-                    is_numeric($point) &&
-                    is_finite((float) $point)
-                ) {
-                    $value = (float) $point;
-                }
-                break;
-            }
+            $reading = icct_nms_rrd_current_sample((int)$source['local_data_id'], $source['data_source_name'], $now, $interval, $cache);
+            $value = $reading['value'];
+            $reason = $reading['reason'];
             if (
                 $value === null &&
                 preg_match(
@@ -1417,4 +1362,5 @@ function icct_nms_udp_fault_observations($host, $rules)
     }
     return $observations;
 }
+
 

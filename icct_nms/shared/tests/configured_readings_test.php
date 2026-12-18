@@ -10,12 +10,12 @@ function check_readings($condition, string $message): void {
 check_readings(icct_nms_reading_oid('.1.3.06.1.0') === '.1.3.6.1.0', 'canonical OID');
 check_readings(icct_nms_reading_oid('not an OID') === '', 'invalid OID');
 $fetch = ['data_source_names'=>['value'], 'values'=>[[1000=>null, 940=>15, 1060=>60]]];
-check_readings(icct_nms_reading_latest($fetch,'value',1000,60)['status'] === 'No data', 'latest unknown must not reuse older good sample');
+check_readings(icct_nms_rrd_latest_bucket($fetch,'value',1000,60)['status'] === 'No data', 'latest unknown must not reuse older good sample');
 $fetch['values'][0][1000] = 0;
-check_readings(icct_nms_reading_latest($fetch,'value',1000,60)['value'] === 0.0, 'zero is a real sample');
+check_readings(icct_nms_rrd_latest_bucket($fetch,'value',1000,60)['value'] === 0.0, 'zero is a real sample');
 $fetch['values'][0] = [700=>12];
-check_readings(icct_nms_reading_latest($fetch,'value',1000,60)['status'] === 'Stale', 'stale at one-minute polling');
-check_readings(icct_nms_reading_latest($fetch,'value',1000,300)['status'] === 'Fresh', 'five-minute source has its own cadence');
+check_readings(icct_nms_rrd_latest_bucket($fetch,'value',1000,60)['status'] === 'Stale', 'stale at one-minute polling');
+check_readings(icct_nms_rrd_latest_bucket($fetch,'value',1000,300)['status'] === 'Fresh', 'five-minute source has its own cadence');
 $rows = [];
 $base = ['key'=>'.1.3.6.1.0','status'=>'No data','sample_time'=>900];
 $configuration = ['graph_id'=>1,'local_data_id'=>10,'metric'=>'value'];
@@ -27,3 +27,4 @@ check_readings(count($rows[$base['key']]['rules'])===2 && $rows[$base['key']]['s
 icct_nms_merge_configured_reading($rows,array_replace($fresh,['key'=>'.1.3.6.1.2']),$configuration,[]);
 check_readings(count($rows)===2, 'different indexed OIDs stay distinct');
 echo "Configured readings tests passed\n";
+

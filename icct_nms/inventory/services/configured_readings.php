@@ -1,25 +1,12 @@
 <?php
 
+require_once __DIR__ . '/../../shared/services/native_rrd.php';
+
 /** Identity is the full instance OID, never a threshold name or a query's root OID. */
 function icct_nms_reading_oid($value): string
 {
     $oid = icct_nms_snmp_oid($value);
     return $oid === '' ? '' : '.' . implode('.', array_map(static fn($part) => ltrim($part, '0') ?: '0', explode('.', $oid)));
-}
-
-function icct_nms_reading_latest(array $fetch, string $name, int $now, int $interval): array
-{
-    $column = array_search($name, $fetch['data_source_names'] ?? [], true);
-    $points = $column === false ? [] : ($fetch['values'][$column] ?? []);
-    krsort($points, SORT_NUMERIC);
-    foreach ($points as $timestamp => $point) {
-        $timestamp = (int) $timestamp;
-        if ($timestamp > $now) continue;
-        if ($now - $timestamp > 2 * $interval) return ['value'=>null, 'sample_time'=>$timestamp, 'status'=>'Stale'];
-        if (!is_numeric($point) || !is_finite((float) $point)) return ['value'=>null, 'sample_time'=>$timestamp, 'status'=>'No data'];
-        return ['value'=>(float) $point, 'sample_time'=>$timestamp, 'status'=>'Fresh'];
-    }
-    return ['value'=>null, 'sample_time'=>0, 'status'=>'No data'];
 }
 
 /** All instantiated, authorized graph DS items, including those with no alarm. */
@@ -132,20 +119,13 @@ function icct_nms_configured_readings(array $host, array $rules, array $observat
             $sample['status'] = 'Disabled';
             $reason = 'Device or data source polling is disabled.';
         } else {
-            try {
-                if (!array_key_exists($ds, $cache)) {
-                    $cache[$ds] = icct_nms_rrd_fetch($ds, $now - 4 * $interval, $now, $interval, true, null, 'AVERAGE');
-                }
-                $sample = icct_nms_reading_latest(is_array($cache[$ds]) ? $cache[$ds] : [], $name, $now, $interval);
-                if ($sample['value'] !== null && !icct_core_valid_sample((string)$source['template_hash'], $sample['value'])) {
-                    $sample['value'] = null;
-                    $sample['status'] = 'No data';
-                    $reason = 'Latest RRD sample does not represent a discrete state.';
-                }
-            } catch (Throwable $error) {
-                $cache[$ds] = null;
+            $sample = icct_nms_rrd_current_sample($ds, $name, $now, $interval, $cache);
+            $reason = $sample['reason'];
+            if ($sample['value'] !== null && !icct_core_valid_sample((string)$source['template_hash'], $sample['value'])) {
+                $sample['value'] = null;
+                $sample['status'] = 'No data';
+                $reason = 'Latest sample does not represent a discrete state.';
             }
-            if (!$reason && $sample['status'] !== 'Fresh') $reason = 'No fresh Cacti RRD sample. Check Data Source Debug and the poller.';
         }
         $matched = [];
         $units = [];
@@ -164,9 +144,10 @@ function icct_nms_configured_readings(array $host, array $rules, array $observat
         $category = $source['query_name'] ?: 'Graph templates';
         $measurement = $source['template_name'] ?: ($source['data_template_name'] ?: $source['graph_name']);
         if ($name !== 'value') $measurement .= ' · ' . str_replace('_', ' ', $name);
+        $sample['reason'] = $reason;
         $row = $sample + ['key'=>$key, 'source'=>'Cacti', 'name'=>$measurement,
             'category'=>$category, 'instance'=>(string)$source['snmp_index'], 'oid'=>$oid,
-            'reading'=>$display, 'units'=>$unit, 'reason'=>$reason, 'interval'=>$interval,
+            'reading'=>$display, 'units'=>$unit, 'interval'=>$interval,
             'oid_expected'=>$oidExpected,
             'graph_url'=>$config['url_path'] . 'graph.php?action=view&local_graph_id=' . $graphId,
             'graph_image'=>$config['url_path'] . 'graph_image.php?local_graph_id=' . $graphId . '&rra_id=0'];
@@ -206,3 +187,4 @@ function icct_nms_configured_readings(array $host, array $rules, array $observat
     unset($row);
     return array_values($rows);
 }
+
