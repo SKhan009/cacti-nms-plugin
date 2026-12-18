@@ -12,42 +12,25 @@ function icct_nms_device_live_readings($host)
         'diagnostics' => is_realm_allowed(3) ? icct_backend_diag_selected_labels($id) : [],
         'diagnostic_measurement' => icct_nms_map_measurement($host),
     ], $sources['ping'] ?? []);
-    $rows = [];
+    require_once __DIR__ . '/configured_readings.php';
+    $base = icct_nms_poller_seconds();
     $rules = icct_nms_fault_rules($id);
-    $observations = icct_nms_fault_observations($host);
-    $rrdReadings = [];
+    $observations = array_filter($rules, static fn($r) => in_array($r['source'] ?? '', ['snmp','iperf3_udp'], true))
+        ? icct_nms_fault_observations($host) : [];
+    $rows = icct_nms_configured_readings($host, $rules, $observations, $base);
+    // Preserve non-graph diagnostic alarm readings, once per parameter.
+    $extra = [];
     foreach ($rules as $index => $rule) {
-        $readings = array_values(array_filter(
-            $observations,
-            static fn($item) => isset($item['rule']) && (string) $item['rule'] === (string) $index,
-        ));
-        if (($rule['source'] ?? 'rrd') === 'rrd') {
-            $key = ($rule['template_id'] ?? 0) . ':' . ($rule['metric_id'] ?? 0) . ':' . ($rule['limit_graph_id'] ?? 0);
-            if (!isset($rrdReadings[$key])) {
-                try {
-                    $rrdReadings[$key] = icct_nms_fault_rrd_read(
-                        $host,
-                        (int) $rule['template_id'],
-                        (int) $rule['metric_id'],
-                        (int) ($rule['limit_graph_id'] ?? 0),
-                    );
-                } catch (Throwable $error) {
-                    $rrdReadings[$key] = [['value' => null, 'reason' => 'Unavailable (no fresh sample)']];
-                }
-            }
-            $readings = $rrdReadings[$key];
-        }
-        $fields = icct_nms_fault_summary_fields($rule, $readings);
-        $rows[] = [
-            'source' => ['rrd' => 'Cacti', 'snmp' => 'SNMP', 'ntp' => 'NTP'][
-                $rule['source'] ?? 'rrd'
-            ] ?? 'Measurement',
-            'name' => (string) $rule['name'],
-            'units' => $fields['units'],
-            'reading' => $fields['reading'],
-            'alarm_enabled' => !empty($rule['enabled']) ? 'Yes' : 'No',
-        ];
+        if (($rule['source'] ?? '') !== 'iperf3_udp') continue;
+        $key = 'iperf3_udp:' . ($rule['parameter'] ?? '');
+        $matches = array_values(array_filter($observations, static fn($r) => isset($r['rule']) && (string)$r['rule'] === (string)$index));
+        $fields = icct_nms_fault_summary_fields($rule, $matches);
+        if (!isset($extra[$key])) $extra[$key] = ['source'=>'iPerf3 UDP', 'name'=>$rule['parameter'], 'units'=>$fields['units'],
+            'reading'=>$fields['reading'], 'alarm_enabled'=>'No', 'rules'=>[]];
+        $extra[$key]['rules'][] = icct_nms_reading_rule($rule, $matches[0]['value'] ?? null);
+        if (!empty($rule['enabled'])) $extra[$key]['alarm_enabled'] = 'Yes';
     }
+    $rows = array_merge($rows, array_values($extra));
     $ntp = icct_nms_ntp_assignment($id) ? icct_nms_ntp_latest($id) : null;
     if ($ntp !== null) {
         $ntp['readings'] = icct_nms_ntp_reading_values($ntp);
@@ -101,5 +84,5 @@ function icct_nms_device_live_readings($host)
             ];
         }
     }
-    return ['rows' => $rows, 'ntp' => $ntp];
+    return ['rows' => $rows, 'ntp' => $ntp, 'poller_seconds' => $base];
 }

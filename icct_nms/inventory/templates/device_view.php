@@ -579,21 +579,7 @@ if (!$viewGraphs): ?>
         </div>
         <?php endif; ?>
         <?php else: ?>
-        <h3>Current readings</h3>
-        <?php require_once __DIR__ . '/../services/live_readings.php';
-        $liveDeviceReadings = icct_nms_device_live_readings($old); ?>
-        <p id="device-live-readings-status" role="status">Refreshing every 30 seconds while this tab is open.</p>
-        <div class="site-table-wrap"><table class="site-table">
-            <thead><tr><th>Source</th><th>Measurement</th><th>Units</th><th>Current Reading</th><th>Alarm Enabled</th></tr></thead>
-            <tbody id="device-live-readings">
-            <?php foreach ($liveDeviceReadings['rows'] as $reading): ?>
-                <tr><td><?= $display($reading['source']) ?></td><td><?= $display($reading['name']) ?></td>
-                    <td><?= $display($reading['units']) ?></td><td style="white-space: pre-line"><?= $display($reading['reading']) ?></td>
-                    <td><?= $display($reading['alarm_enabled']) ?></td></tr>
-            <?php endforeach; ?>
-            <?php if (!$liveDeviceReadings['rows']): ?><tr><td colspan="5">No readings configured for this device.</td></tr><?php endif; ?>
-            </tbody>
-        </table></div>
+        <?php require_once __DIR__ . '/device_readings_panel.php'; ?>
         <?php endif; ?>
     </section>
     <?php require __DIR__ . '/../../protocols/syslog/templates/device_view_syslog.php';
