@@ -17,7 +17,7 @@ const rows = ['1','2','3','4'].map(value => {
 const form={isConnected:true,querySelector(s){return ({'[name="query_graph_type_ids[]"]':typeControl,'[data-query-all]':all,'button[type="submit"]':button,'[role="status"]':status})[s];},querySelectorAll(){return rows;}};
 let posted = [], postedTypes = [], notices = [], reloaded=false, confirmation=true;
 const context={
-    busy:false,id:38,dirty:()=>false,wizard:{},leaving:false,
+    busy:false,id:38,basic:{dataset:{}},dirty:()=>false,wizard:{},leaving:false,
     FormData:function(){const values=[];return {typeId:typeControl.value,delete(){values.length=0;},append(k,v){values.push(v);},values};},
     icctShowMessage:async message=>{notices.push(message);return confirmation;},
     post:async data=>{posted.push([...data.values]);postedTypes.push(data.typeId);return {message:'Existing graph verified',graph_summary:{existing:4,failed:0}};},
@@ -85,6 +85,58 @@ vm.runInContext(update+create+';this.update=updateQuerySelection;this.create=cre
     assert.deepEqual(posted.at(-1),['1']);
     assert.ok(notices.some(message=>message.confirm && message.text.includes('Cisco - Fan Status')));
     assert.equal(reloaded,true);
+    // Existing saved device with other unsaved wizard changes: one explicit
+    // confirmation, save before posting, preserve selection and reload after success.
+    let pending = true, saveSucceeds = true, saves = 0;
+    const sequence = [];
+    context.dirty=()=>pending;
+    context.save=async()=>{saves++;sequence.push('save'); if (saveSucceeds) pending=false; return saveSucceeds;};
+    context.post=async data=>{sequence.push('post');posted.push([...data.values]);postedTypes.push(data.typeId);return {message:'Created',graph_summary:{created:1,failed:0}};};
+    confirmation=false;
+    reloaded=false;
+    const beforeCancel=posted.length;
+    await context.create(form);
+    assert.equal(notices.at(-1).accept,'Save and Create');
+    assert.equal(saves,0);
+    assert.equal(posted.length,beforeCancel);
+    assert.equal(reloaded,false);
+    confirmation=true;
+    saveSucceeds=false;
+    await context.create(form);
+    assert.deepEqual(sequence,['save']);
+    assert.equal(posted.length,beforeCancel);
+    assert.equal(reloaded,false);
+    saveSucceeds=true;
+    sequence.length=0;
+    await context.create(form);
+    assert.deepEqual(sequence,['save','post']);
+    assert.deepEqual(posted.at(-1),['1']);
+    assert.equal(postedTypes.at(-1),'10');
+    assert.equal(reloaded,true);
+    // A draft that changes while the confirmation is open must not be
+    // saved without a second explicit confirmation.
+    const originalMessage=context.icctShowMessage;
+    context.icctShowMessage=async message=>{
+        notices.push(message);
+        if (message.accept==='Create') {pending=true;return true;}
+        return false;
+    };
+    sequence.length=0;
+    await context.create(form);
+    assert.deepEqual(sequence,[]);
+    assert.equal(notices.at(-1).accept,'Save and Create');
+    context.icctShowMessage=originalMessage;
+    pending=false;
+    // A new device or static preview still cannot post graph creation.
+    context.id=0;
+    const prior=posted.length;
+    await context.create(form);
+    assert.equal(posted.length,prior);
+    context.id=38;
+    context.basic.dataset.staticPreview='1';
+    await context.create(form);
+    assert.equal(posted.length,prior);
+    delete context.basic.dataset.staticPreview;
     // No associated graph types must not allow submission.
     typeControl=null;
     assert.equal(context.update(form).length,0);
@@ -95,5 +147,5 @@ vm.runInContext(update+create+';this.update=updateQuerySelection;this.create=cre
     assert.match(template,/count\(\$options\['types'\]\) === 1/);
     assert.ok(template.includes('type="hidden" name="query_graph_type_ids[]"'));
     assert.ok(template.includes('<select name="query_graph_type_ids[]" required>'));
-    console.log('PASS: single automatic graph type, multiple graph types, zero types, existing/mixed/incomplete graphs, confirmation and request limit.');
+    console.log('PASS: single automatic graph type, multiple graph types, zero types, existing/mixed/incomplete graphs, confirmation, save-before-create, cancel/failure, new-device guard and request limit.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

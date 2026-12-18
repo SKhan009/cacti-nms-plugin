@@ -346,7 +346,7 @@
         });
         matches.forEach((row, index) => {
             const number = row.querySelector('.graph-association-number');
-            if (number) number.textContent = (index + 1) + ')';
+            if (number && number.textContent !== (index + 1) + ')') number.textContent = (index + 1) + ')';
         });
         const limit = Number(graphPageSize.value);
         const pages = Math.max(1, Math.ceil(matches.length / limit));
@@ -744,9 +744,9 @@
     });
     async function createQueryGraphs(form) {
         if (busy) return;
-        if (!id || dirty()) {
-            icctShowMessage({title: 'Save changes first', text: 'Save device changes before creating graphs.',
-                inline: true, context: form});
+        if (!id || basic.dataset.staticPreview) {
+            icctInlineMessage({title: 'Save device first', text: 'Open a saved device to create query graphs.',
+                context: form});
             return;
         }
         const selected = updateQuerySelection(form);
@@ -757,10 +757,27 @@
         selected.forEach(index => data.append('query_indexes[]', index));
         const typeControl = form.querySelector('[name="query_graph_type_ids[]"]');
         const type = typeControl.selectedOptions?.[0]?.textContent || typeControl.dataset.graphTypeLabel;
-        if (!await icctShowMessage({title: 'Create Graphs', confirm: true, accept: 'Create',
-            text: 'Create or verify ' + type + ' for ' + count + ' selected ' +
-                (count === 1 ? 'row?' : 'rows?') + ' Existing graphs will not be duplicated.'})) return;
+        const pending = dirty();
+        const confirmation = 'Create or verify ' + type + ' for ' + count + ' selected ' +
+            (count === 1 ? 'row?' : 'rows?') + ' Existing graphs will not be duplicated.';
+        if (!await icctShowMessage({title: 'Create Graphs', confirm: true,
+            accept: pending ? 'Save and Create' : 'Create',
+            text: (pending ? 'Save pending device changes, then create the selected graphs. ' : '') + confirmation})) return;
         if (busy || form.isConnected === false) return;
+        // Do not discard unrelated edits on reload or block graph creation simply
+        // because another step has unsaved settings. The operator explicitly
+        // authorizes the existing wizard save flow before creating the graphs.
+        if (pending) {
+            if (!await save()) return; // Validation/persistence errors keep the draft open.
+            if (busy || form.isConnected === false) return;
+        } else if (dirty()) {
+            // An asynchronous editor update may have changed the draft while the
+            // confirmation was open. Do not save new edits without consent.
+            if (!await icctShowMessage({title: 'Save and Create', confirm: true, accept: 'Save and Create',
+                text: 'The device has pending changes. Save them before creating the selected graphs?'})) return;
+            if (busy || form.isConnected === false || !await save()) return;
+            if (busy || form.isConnected === false) return;
+        }
         busy = true;
         wizard.inert = true;
         try {
