@@ -36,13 +36,22 @@
         el.dataset.status = status;
         return el;
     }
+    // RRD averages and raw SNMP values are different measurements (especially
+    // for COUNTER/DERIVE data sources). Use a verified raw sample as the OID
+    // reading only when RRD has no fresh value, and keep graph alarm states
+    // separate; the server already validates the raw sample's identity and age.
+    const usesRawSample = row => row.status !== 'Fresh' && row.status !== 'Disabled' &&
+        row.raw_value !== null && row.raw_value !== undefined && row.raw_value !== '' && Number(row.raw_time) > 0;
+    const readingStatus = row => usesRawSample(row) ? 'Fresh' : (row.status || 'Other');
+    const ruleMatched = rule => rule.enabled && rule.state && !['Normal', 'Unknown', 'Disabled'].includes(rule.state);
     function renderTable() {
         if (!table || !readingsPanel) return;
         const phrase = (search?.value || '').trim().toLowerCase();
         const shown = rows.filter(row => (!category?.value || rowCategory(row) === category.value || (row.configurations || []).some(c => (c.query || 'Graph templates') === category.value)) &&
-            (!filter?.value || (row.status || 'Other') === filter.value) &&
+            (!filter?.value || readingStatus(row) === filter.value) &&
             (!phrase || [row.name, row.oid, row.instance, rowCategory(row),
-                ...(row.configurations || []).map(c => c.graph_name + ' ' + c.metric + ' ' + c.template)].join(' ').toLowerCase().includes(phrase)));
+                ...(row.configurations || []).map(c => c.graph_name + ' ' + c.metric + ' ' + c.template),
+                ...(row.rules || []).map(rule => rule.name)].join(' ').toLowerCase().includes(phrase)));
         const fragment = document.createDocumentFragment();
         for (const row of shown) {
             const tr = make('tr');
@@ -50,18 +59,35 @@
             name.append(make('strong', row.name), make('small', rowCategory(row) + (row.instance ? ' · Index ' + row.instance : '')));
             const oid = make('td');
             oid.append(make('code', row.oid));
+            const raw = usesRawSample(row);
             const value = make('td');
-            value.append(make('span', row.reading, 'reading-value'));
-            if (row.raw_value !== null && row.raw_value !== undefined && row.status !== 'Fresh') {
-                value.append(make('small', 'Raw SNMP: ' + row.raw_value + ' · ' + timeText(row.raw_time)));
-            }
+            value.append(make('span', raw ? row.raw_value : row.reading, 'reading-value'));
+            if (raw) value.append(make('small', 'Raw SNMP sample'));
             if (row.reason) value.title = row.reason;
             const state = make('td');
-            state.append(badge(row.status || 'Other', row.status || 'Other'));
+            state.append(badge(readingStatus(row), readingStatus(row)));
+            if (raw) state.append(make('small', 'RRD: ' + (row.status || 'No data')));
             const alarm = make('td');
-            alarm.textContent = row.rules ? row.rules.filter(r => r.enabled).length + ' / ' + row.rules.length + ' enabled' : display(row.alarm_enabled);
-            if (row.alarm_active) alarm.append(make('br'), badge('Matched', 'Alarm'));
-            tr.append(oid, name, value, make('td', row.units), state, make('td', timeText(row.sample_time)), alarm);
+            const rules = row.rules || [];
+            if (!rules.length) {
+                alarm.textContent = 'No alarm rule';
+            } else {
+                alarm.append(make('small', rules.filter(rule => rule.enabled).length + ' / ' + rules.length + ' enabled', 'reading-rule-count'));
+                const list = make('ul', undefined, 'reading-rules');
+                for (const rule of rules) {
+                    const item = make('li');
+                    item.append(make('span', rule.name || 'Alarm'));
+                    const label = !rule.enabled ? 'Disabled' : ruleMatched(rule) ? 'Matched · ' + rule.state :
+                        'Enabled · ' + (rule.state || 'Unknown');
+                    item.append(make('small', label, ruleMatched(rule) ? 'reading-rule-matched' : ''));
+                    list.append(item);
+                }
+                alarm.append(list);
+            }
+            // Raw OID units are not necessarily graph units (rates, CDEFs or
+            // scaled sensors); never attribute those units to a raw fallback.
+            tr.append(oid, name, value, make('td', raw ? (row.units === 'State' ? 'State (raw)' : 'Raw SNMP') : row.units),
+                state, make('td', timeText(raw ? row.raw_time : row.sample_time)), alarm);
             fragment.append(tr);
         }
         if (!shown.length) {

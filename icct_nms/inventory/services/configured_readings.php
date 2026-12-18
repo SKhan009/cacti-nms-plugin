@@ -134,8 +134,10 @@ function icct_nms_configured_readings(array $host, array $rules, array $observat
         $ds = (int) $source['local_data_id'];
         $name = (string) $source['data_source_name'];
         $graphId = (int) $source['graph_id'];
-        $oid = icct_nms_reading_oid((string)$source['poller_action'] === '0' ? $source['poller_oid'] : $source['configured_oid']);
-        if (!$oid && $source['poller_action'] === null && (int)$source['input_type'] === 3 && !empty($source['snmp_query_id']) && !empty($source['snmp_field_name'])
+        $nativeSnmp = $source['poller_action'] === null || (string)$source['poller_action'] === '0';
+        $oid = $nativeSnmp ? icct_nms_reading_oid($source['poller_oid'] ?? '') : '';
+        if (!$oid && $nativeSnmp) $oid = icct_nms_reading_oid($source['configured_oid'] ?? '');
+        if (!$oid && $nativeSnmp && (int)$source['input_type'] === 3 && !empty($source['snmp_query_id']) && !empty($source['snmp_field_name'])
             && preg_match('/^[0-9]+(?:\.[0-9]+)*$/D', (string)$source['snmp_index'])) {
             $queryId = (int)$source['snmp_query_id'];
             try {
@@ -191,8 +193,8 @@ function icct_nms_configured_readings(array $host, array $rules, array $observat
         $rawTime = (int)($rawSample['time'] ?? 0);
         $rawValue = $oid && $sample['status'] !== 'Disabled' && ($rawSample['source'] ?? '') === 'native'
             && empty($rawSample['inexact']) && (int)($rawSample['local_data_id'] ?? 0) === $ds
-            && ($rawSample['rrd_name'] ?? '') === $name && $rawTime <= $now && $now - $rawTime <= 2 * $interval
-            && is_numeric($rawSample['value'] ?? null) ? (string)$rawSample['value'] : null;
+            && ($rawSample['rrd_name'] ?? '') === $name && $rawTime > 0 && $rawTime <= $now && $now - $rawTime <= 2 * $interval
+            && is_numeric($rawSample['value'] ?? null) && is_finite((float)$rawSample['value']) ? (string)$rawSample['value'] : null;
         $category = $source['query_name'] ?: 'Graph templates';
         $measurement = $source['template_name'] ?: ($source['data_template_name'] ?: $source['graph_name']);
         if ($name !== 'value') $measurement .= ' · ' . str_replace('_', ' ', $name);

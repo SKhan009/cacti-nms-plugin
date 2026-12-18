@@ -24,6 +24,9 @@ const data=new Element('script');
 data.textContent=JSON.stringify({poller_seconds:60,rows:[
     {key:'.1.3.6.1.1',oid:'.1.3.6.1.1',name:'Battery charge',category:'UPS',source:'Cacti',reading:'86',units:'%',status:'Fresh',rules:[{name:'Low',enabled:true,state:'Normal'}],configurations:[]},
     {key:'.1.3.6.1.2',oid:'.1.3.6.1.2',name:'Port counter',category:'Interfaces',source:'Cacti',reading:'—',status:'No data',rules:[],configurations:[]},
+    {oid:'.1.3.6.1.3',name:'Temperature 1',category:'Sensors',source:'Cacti',reading:'—',units:'°C',status:'No data',sample_time:1000,raw_value:'1700',raw_time:940,rules:[{name:'High temperature',enabled:true,state:'Unknown'},{name:'Low temperature',enabled:false,state:'Disabled'}]},
+    {oid:'.1.3.6.1.4',name:'Temperature 2',category:'Sensors',source:'Cacti',reading:'—',units:'°C',status:'Stale',raw_value:'0',raw_time:950,rules:[{name:'Temperature alarm',enabled:true,state:'Unknown'}]},
+    {oid:'.1.3.6.1.5',name:'Disabled sensor',category:'Sensors',source:'Cacti',reading:'—',status:'Disabled',raw_value:'50',raw_time:950,rules:[]},
     {source:'Cacti',key:'ds:20:polling_time',oid:'',name:'Polling time',reading:'0.008',status:'Fresh'},
     {source:'Diagnostics',name:'Latency',reading:'1'},
     {source:'NTP',name:'Offset',reading:'2'},
@@ -36,13 +39,31 @@ const context={document:{querySelector:k=>doc[k] || null,createElement:t=>new El
     window:{addEventListener(){},icctRefreshMs:30000},location:{search:'?id=39'},URLSearchParams,Date,Option:function(label,value){return Object.assign(new Element('option'),{textContent:label,value});},
     setInterval:(_fn,ms)=>timers.push(ms)};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../inventory/js/device-live-readings.js'),'utf8'),context);
-assert.equal(table.children.length,2);
+assert.equal(table.children.length,5);
 assert.match(status.textContent,/60 seconds/);
 assert.equal(table.children[0].children.length,7);
 assert.equal(table.children[0].children[0].textContent,'.1.3.6.1.1');
 assert.equal(table.children[0].children[3].textContent,'%');
 assert.doesNotMatch(table.textContent,/Polling time|Latency|Offset|Unresolved|Invalid/);
-assert.deepEqual(category.children.map(c=>c.value),['','Interfaces','UPS']);
+assert.deepEqual(category.children.map(c=>c.value),['','Interfaces','Sensors','UPS']);
+assert.match(table.children[0].children[6].textContent,/LowEnabled · Normal/);
+const raw=table.children[2].children;
+assert.match(raw[2].textContent,/1700Raw SNMP sample/);
+assert.equal(raw[3].textContent,'Raw SNMP');
+assert.match(raw[4].textContent,/FreshRRD: No data/);
+assert.equal(raw[5].textContent,new Date(940000).toLocaleString());
+assert.match(raw[6].textContent,/High temperatureEnabled · Unknown/);
+assert.match(raw[6].textContent,/Low temperatureDisabled/);
+assert.doesNotMatch(raw[6].textContent,/Matched/);
+assert.match(table.children[3].children[2].textContent,/^0Raw SNMP sample/);
+assert.doesNotMatch(table.children[4].children[2].textContent,/50/);
+filter.value='Fresh'; filter.events.change();
+assert.equal(table.children.length,3);
+assert.match(table.textContent,/1700/);
+filter.value='';filter.events.change();
+search.value='High temperature';search.events.input();
+assert.equal(table.children.length,1);
+assert.match(table.textContent,/1700/);
 search.value='Battery';search.events.input();
 assert.equal(table.children.length,1);
 assert.equal(table.children[0].children[5].tagName,'td');

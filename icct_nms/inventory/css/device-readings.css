@@ -14,3 +14,10 @@
 #device-readings-panel .reading-tag[data-status="Fresh"] { background:#a7f0ba; color:#044317; }
 #device-readings-panel .reading-tag[data-status="No data"], #device-readings-panel .reading-tag[data-status="Stale"] { background:#fddc69; color:#684e00; }
 #device-readings-panel .reading-tag[data-status="Alarm"] { background:#ffd7d9; color:#750e13; }
+
+#device-readings-panel .reading-rules { list-style:none; margin:8px 0 0; padding:0; }
+#device-readings-panel .reading-rules li + li { margin-top:8px; padding-top:8px; border-top:1px solid var(--line, #d0d0d0); }
+#device-readings-panel .reading-rules li small { margin-top:2px; }
+#device-readings-panel .reading-rules .reading-rule-matched { color:#a2191f; font-weight:600; opacity:1; }
+#device-readings-panel td .reading-rule-count { margin-top:0; }
+#device-readings-panel th:last-child { width:24%; }

@@ -538,7 +538,8 @@ if (!$viewGraphs): ?>
             </table>
         </div>
         <?php else: ?>
-        <div class="site-table-wrap"><table class="site-table" id="<?= $alarmTableId ?>" data-device-alarm-list
+        <link rel="stylesheet" href="inventory/css/device-triggered-alarms.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../css/device-triggered-alarms.css'), 0, 12) ?>">
+        <div class="site-table-wrap device-triggered-alarm-table"><table class="site-table" id="<?= $alarmTableId ?>" data-device-alarm-list
             data-alarm-refresh-url="inventory/controllers/device.php?id=<?= (int)$id ?>&amp;fragment=triggered_alarms"
             data-alarm-refresh-ms="<?= max(1000, 1000 * icct_nms_poller_seconds()) ?>">
             <thead><tr><th>Alarm</th><th>Severity</th><th>Event source</th><th>Status</th><th>First occurred</th><th>Last observed</th><th>Count</th></tr></thead>
