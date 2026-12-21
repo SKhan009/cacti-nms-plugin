@@ -31,6 +31,8 @@ enabled=1
 gpgcheck=1
 gpgkey=https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-9
 EOF
+# DNF --forcearch still permits multilib i686 packages; exclude them in this build only.
+sed -i "/^\[main\]/a excludepkgs=*.i686,*.i386,*.i586" /etc/dnf/dnf.conf
 rpmkeys --import /etc/pki/rpm-gpg/RPM-GPG-KEY-AlmaLinux-9
 rpmkeys --import https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-9
 dnf --releasever=9.4 -y swap coreutils-single coreutils

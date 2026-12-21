@@ -17,6 +17,23 @@ REPOS = ["AlmaLinux 9.4 vault BaseOS", "AlmaLinux 9.4 vault AppStream",
          "AlmaLinux 9.4 vault CRB", "Fedora EPEL 9.4 archive 2024-11-12"]
 
 
+def reject_or_remove_multilib(media):
+    """The public build supports only x86_64/noarch; audit closure after pruning extras."""
+    for profile in [None] + setup.repository_components(SOURCE):
+        directory = build_release.profile_directory(media, profile)
+        path = directory / "bundle.json"
+        data = json.loads(path.read_text())
+        for file in setup.verify_bundle(directory, SOURCE, profile):
+            _, arch, _ = build_release.rpm_identity(file)
+            if arch in ("i686", "i386", "i586"):
+                print("Removing unnecessary multilib RPM:", file.name, flush=True)
+                del data["files"][file.name]
+                file.unlink()
+            elif arch not in ("x86_64", "noarch"):
+                raise ValueError("Unexpected RPM architecture: " + str(file))
+        path.write_text(json.dumps(data, indent=2) + "\n")
+
+
 def verify_repository_signatures(media):
     """Verify third-party RPM signatures against the imported public distributor keys."""
     for profile in [None] + setup.repository_components(SOURCE):
@@ -53,6 +70,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix=".icct-el94-", dir=destination.parent) as temp:
         media = Path(temp) / "media"
         build_release.prepare_media(media, SOURCE)
+        reject_or_remove_multilib(media)
         verify_repository_signatures(media)
         source_report = build_release.audit(media, SOURCE)
         destination_manifests(media)
