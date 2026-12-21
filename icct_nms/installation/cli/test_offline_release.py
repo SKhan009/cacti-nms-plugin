@@ -46,10 +46,17 @@ class OfflineTransactions(unittest.TestCase):
         self.base.read_all_repos.assert_not_called()
         self.base.download_packages.assert_not_called()
         self.base.package_install.assert_called_once_with(self.base.add_remote_rpms.return_value[1])
+        self.base.sack.add_excludes.assert_called_once_with([self.base.add_remote_rpms.return_value[0]])
         self.base.resolve.assert_called_once_with(allow_erasing=False)
         self.base.do_transaction.assert_called_once()
         self.assertFalse(self.base.conf.plugins)
         self.assertFalse(self.base.conf.install_weak_deps)
+
+    def test_runtime_does_not_require_exact_policy_build_tools(self):
+        with patch.object(setup, 'component_packages', return_value=['iperf3', 'selinux-policy-devel']):
+            self.assertEqual(setup.runtime_packages(TARGET), ['iperf3'])
+            self.assertEqual(setup.runtime_packages(TARGET, ssh_policy=True),
+                             ['iperf3', 'selinux-policy-devel'])
 
     def test_repeated_install_reuses_all_installed_packages(self):
         self.base.sack.query.return_value.installed.return_value.append(rpm('iperf3'))

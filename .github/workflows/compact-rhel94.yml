@@ -20,6 +20,9 @@ jobs:
         with:
           ref: main
           fetch-depth: 1
+      - name: Test offline transaction safeguards
+        working-directory: icct_nms/installation/cli
+        run: python3 -m unittest test_offline_release test_auto_install test_setup test_packages_only
       - name: Build and verify single-target offline archive
         run: |
           set -euo pipefail
@@ -32,9 +35,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="v1.4.102-rhel94-x86_64-compact"
+          tag="v1.4.102-rhel94-x86_64-selinux-fix"
           archive="$RUNNER_TEMP/icct-compact/icct-nms-rhel-9.4-x86_64-offline.tar.gz"
-          gh release create "$tag" "$archive" "$archive.sha256" \
+          patch="$RUNNER_TEMP/icct-compact/ICCT_NMS_RHEL94_SELinux_Fix_Changes_Only.zip"
+          zip -q "$patch" icct_nms/installation/cli/{offline_rpm,rpm_backend,setup,activation}.py
+          gh release create "$tag" "$archive" "$archive.sha256" "$patch" \
             --target "$(git rev-parse HEAD)" --latest=false \
-            --title "ICCT NMS 1.4.102 - compact RHEL 9.4 x86_64 offline installer" \
-            --notes "Full plugin and all audited x86_64/noarch RPM profiles; no ARM media. Identical RPMs are stored once using tar hard links. Extract with GNU tar, verify the SHA-256 file, and run sudo /usr/bin/python3 install.py --cacti-root /usr/share/cacti --offline. Public AlmaLinux/EPEL-compatible candidate; live RHEL installation validation remains pending."
+            --title "ICCT NMS 1.4.102 - compact RHEL 9.4 x86_64 offline installer (SELinux dependency fix)" \
+            --notes "Full plugin and all audited x86_64/noarch RPM profiles; no ARM media. Identical RPMs are stored once using tar hard links. Extract with GNU tar, verify the SHA-256 file, and run sudo /usr/bin/python3 install.py --cacti-root /usr/share/cacti --offline. Normal installation preserves installed SELinux policies and defers version-locked strict SSH policy build tools. Public AlmaLinux/EPEL-compatible candidate; live RHEL installation validation remains pending."

@@ -17,15 +17,22 @@ def install_missing(files, names, target, preview=False):
         base.conf.clean_requirements_on_remove = False
         # Never read repository configuration or download metadata/packages.
         base.fill_sack(load_system_repo=True, load_available_repos=False)
-        installed = {pkg.name for pkg in base.sack.query().installed()
+        installed_rpms = list(base.sack.query().installed())
+        installed_names = {pkg.name for pkg in installed_rpms}
+        installed = {pkg.name for pkg in installed_rpms
                      if pkg.arch in (target['arch'], 'noarch')}
         missing = sorted(set(names) - installed)
         if not missing:
             print('Required packages already installed; reusing existing dependencies.', flush=True)
             return []
         candidates = base.add_remote_rpms([str(path) for path in paths])
+        # Do not give the solver alternative versions of already installed RPMs.
+        # Post-resolution checks alone reject otherwise valid missing-only plans.
+        protected = [pkg for pkg in candidates if pkg.name in installed_names]
+        if protected:
+            base.sack.add_excludes(protected)
         for name in missing:
-            matches = [pkg for pkg in candidates if pkg.name == name
+            matches = [pkg for pkg in candidates if pkg.name == name and pkg.name not in installed_names
                        and pkg.arch in (target['arch'], 'noarch')]
             if len(matches) != 1:
                 raise ValueError('Expected one compatible bundled RPM for ' + name + '.')
@@ -34,7 +41,7 @@ def install_missing(files, names, target, preview=False):
         adding = {pkg.name for pkg in base.transaction.install_set}
         removing = {pkg.name for pkg in base.transaction.remove_set}
         # Covers upgrades, downgrades, obsoletes, reinstalls and parallel versions.
-        replaced = removing | (adding & installed)
+        replaced = removing | (adding & installed_names)
         if replaced:
             raise ValueError('Offline dependencies would replace installed packages: ' +
                              ', '.join(sorted(replaced)) +

@@ -259,7 +259,20 @@ def missing_packages(target, packages):
     return missing
 
 
-def install_packages(target, bundle, online=False, component=None):
+def runtime_packages(target, component=None, ssh_policy=False):
+    """Keep build-time policy tools out of ordinary provisioning.
+
+    The bundled selinux-policy-devel is tied to the exact distro policy EVR.
+    It is only required when compiling the strict SSH policy for an explicit
+    HTTPS origin. Keep the verified media manifest unchanged.
+    """
+    names = component_packages(target, component)
+    if target["family"] == "rhel" and not ssh_policy:
+        return [name for name in names if name != "selinux-policy-devel"]
+    return names
+
+
+def install_packages(target, bundle, online=False, component=None, ssh_policy=False):
     if bundle and online:
         raise ValueError("--online cannot be combined with --bundle.")
     native_binary = MANIFEST["optional_components"].get(component, {}).get("native_binary")
@@ -285,7 +298,7 @@ def install_packages(target, bundle, online=False, component=None):
                 'icct_offline_rpm', Path(__file__).with_name('offline_rpm.py'))
             offline = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(offline)
-            offline.install_missing(files, component_packages(target, component), target)
+            offline.install_missing(files, runtime_packages(target, component, ssh_policy), target)
         else:
             # APT 2.6's --no-download breaks local-DEB dependency installation.
             # Empty sources AND lists leave only installed packages and verified local DEBs.
@@ -316,7 +329,7 @@ def install_packages(target, bundle, online=False, component=None):
                     env=dict(os.environ, DEBIAN_FRONTEND="noninteractive"),
                 )
     elif online:
-        packages = missing_packages(target, component_packages(target, component))
+        packages = missing_packages(target, runtime_packages(target, component, ssh_policy))
         if not packages:
             print('Required packages already installed; reusing existing dependencies.')
             return
@@ -875,7 +888,12 @@ def main():
         )
     check_cacti_lifecycle(root)
     if not args.application_only and not args.no_packages:
-        install_packages(target, args.bundle, args.online)
+        if args.ssh_origin:
+            install_packages(target, args.bundle, args.online, ssh_policy=True)
+        else:
+            if target["family"] == "rhel":
+                print("Strict SSH SELinux build tools are deferred until explicit --ssh-origin setup; installed policy is preserved.", flush=True)
+            install_packages(target, args.bundle, args.online)
     elif args.bundle:
         raise ValueError("--no-packages cannot be combined with --bundle.")
     for component in selected_components:

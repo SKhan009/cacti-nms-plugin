@@ -45,6 +45,9 @@ def protected_file(path):
 def plan_packages(runner, media, target, grouped, installed, external):
     """Validate every required profile before any transaction; never substitute releases."""
     missing = set().union(*map(set, grouped.values())) - set(installed) - set(external)
+    # Activation starts configured services; it never builds the strict SSH policy.
+    if target['family'] == 'rhel':
+        missing.discard('selinux-policy-devel')
     if not missing:
         return []
     if media is None:
