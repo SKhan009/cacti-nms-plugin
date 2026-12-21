@@ -23,6 +23,7 @@ from setup import (
 )
 import native
 import activation
+import host_platform
 
 STATE = Path("/var/lib/icct-nms-package-runner")
 UNIT = "icct-nms-package-runner"
@@ -194,13 +195,17 @@ def provision(args, target):
     if uid == 0:
         raise ValueError("Use the existing unprivileged PHP service account.")
     bundled = root / "plugins/icct_nms/installation/bundles/media"
-    source = Path(args.media).absolute() if args.media else bundled
+    location = Path(args.media).absolute() if args.media else bundled
+    # Both a single-target release and the main ZIP's multi-target catalog are valid.
+    source = host_platform.matching_media(location, target) if not args.syslog_only else None
     # Explicit media is always verified and copied to the runner's private state.
     # This also permits a durable snapshot before changing plugin folder modes.
     use_bundled = not args.media and source == bundled
     # Receiver setup also runs on air-gapped hosts without RPM bundles.
     # Preserve the verified package media on upgrades of full installations.
-    syslog_only = args.syslog_only or (args.no_packages and not args.media and not bundled.exists())
+    syslog_only = args.syslog_only or (args.no_packages and not args.media and source is None)
+    if source is None and not syslog_only:
+        raise ValueError("No matching offline media for this OS release and architecture in " + str(location))
     if syslog_only:
         previous = STATE / "config.json"
         saved = json.loads(previous.read_text()) if previous.exists() else {}
@@ -603,8 +608,9 @@ def adopt_bundled_media(config, target):
     """Inventory-only runners may adopt verified, administrator-owned media without a shell job."""
     if config.get("media"):
         return
-    candidate = Path(config["root"]) / "plugins/icct_nms/installation/bundles/media"
-    if not (candidate / "packages/bundle.json").is_file():
+    catalog = Path(config["root"]) / "plugins/icct_nms/installation/bundles/media"
+    candidate = host_platform.matching_media(catalog, target)
+    if candidate is None:
         return
     require_private_media(candidate)
     verify_available_media(candidate, target)
