@@ -1,0 +1,40 @@
+name: Publish compact RHEL 9.4 x86_64 installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/compact-rhel94.yml'
+      - 'icct_nms/installation/cli/build_compact_rhel94.py'
+permissions:
+  contents: write
+concurrency:
+  group: compact-rhel94-release
+  cancel-in-progress: false
+jobs:
+  compact-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Build and verify single-target offline archive
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/icct-compact"
+          python3 icct_nms/installation/cli/build_compact_rhel94.py \
+            --repo "$GITHUB_WORKSPACE" \
+            --output "$RUNNER_TEMP/icct-compact/icct-nms-rhel-9.4-x86_64-offline.tar.gz"
+      - name: Publish verified download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v1.4.102-rhel94-x86_64-compact"
+          archive="$RUNNER_TEMP/icct-compact/icct-nms-rhel-9.4-x86_64-offline.tar.gz"
+          gh release create "$tag" "$archive" "$archive.sha256" \
+            --target "$(git rev-parse HEAD)" --latest=false \
+            --title "ICCT NMS 1.4.102 - compact RHEL 9.4 x86_64 offline installer" \
+            --notes "Full plugin and all audited x86_64/noarch RPM profiles; no ARM media. Identical RPMs are stored once using tar hard links. Extract with GNU tar, verify the SHA-256 file, and run sudo /usr/bin/python3 install.py --cacti-root /usr/share/cacti --offline. Public AlmaLinux/EPEL-compatible candidate; live RHEL installation validation remains pending."
