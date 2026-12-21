@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "target": {
+    "family": "rhel",
+    "id": "rhel",
+    "version": "9.4",
+    "arch": "x86_64"
+  },
+  "component": "pathchar",
+  "packages": [
+    "icct-nms-pathchar"
+  ],
+  "files": {
+    "icct-nms-pathchar-1.5-1.el9.x86_64.rpm": "0e4bc745079d24ca8dcf1c68a7dc95f5c73a94ae34690b838c7f1cdf04b9996d"
+  },
+  "source_target": {
+    "family": "rhel",
+    "id": "almalinux",
+    "version": "9.4",
+    "arch": "x86_64"
+  },
+  "repository_sources": [
+    "AlmaLinux 9.4 vault BaseOS",
+    "AlmaLinux 9.4 vault AppStream",
+    "AlmaLinux 9.4 vault CRB",
+    "Fedora EPEL 9.4 archive 2024-11-12"
+  ],
+  "compatibility": "EL9.4 public repository candidate; RHEL runtime not validated"
+}

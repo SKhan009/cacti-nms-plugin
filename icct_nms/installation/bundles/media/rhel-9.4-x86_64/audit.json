@@ -1,0 +1,64 @@
+{
+  "target": {
+    "family": "rhel",
+    "id": "rhel",
+    "version": "9.4",
+    "arch": "x86_64"
+  },
+  "profiles": {
+    "base": 297,
+    "websocket": 53,
+    "ntp": 112,
+    "tacacs": 125,
+    "pathchar": 1,
+    "guacamole-strict": 1,
+    "guacamole": 235,
+    "transfer": 87
+  },
+  "unique_rpms": 401,
+  "dependency_closure": "resolved without installed packages or repositories",
+  "native_components": [
+    "pathchar",
+    "guacamole-strict"
+  ],
+  "runtime_tested": false,
+  "source_target": {
+    "family": "rhel",
+    "id": "almalinux",
+    "version": "9.4",
+    "arch": "x86_64"
+  },
+  "repository_sources": [
+    "AlmaLinux 9.4 vault BaseOS",
+    "AlmaLinux 9.4 vault AppStream",
+    "AlmaLinux 9.4 vault CRB",
+    "Fedora EPEL 9.4 archive 2024-11-12"
+  ],
+  "source_dependency_audit": {
+    "target": {
+      "family": "rhel",
+      "id": "almalinux",
+      "version": "9.4",
+      "arch": "x86_64"
+    },
+    "profiles": {
+      "base": 297,
+      "websocket": 53,
+      "ntp": 112,
+      "tacacs": 125,
+      "pathchar": 1,
+      "guacamole-strict": 1,
+      "guacamole": 235,
+      "transfer": 87
+    },
+    "unique_rpms": 401,
+    "dependency_closure": "resolved without installed packages or repositories",
+    "native_components": [
+      "pathchar",
+      "guacamole-strict"
+    ],
+    "runtime_tested": false
+  },
+  "compatibility": "EL9.4 candidate; no live RHEL runtime validation",
+  "repository_rpm_signatures": "verified"
+}

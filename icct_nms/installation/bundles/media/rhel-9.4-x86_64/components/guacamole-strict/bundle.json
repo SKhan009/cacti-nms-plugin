@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "target": {
+    "family": "rhel",
+    "id": "rhel",
+    "version": "9.4",
+    "arch": "x86_64"
+  },
+  "component": "guacamole-strict",
+  "packages": [
+    "icct-nms-guacamole-strict"
+  ],
+  "files": {
+    "icct-nms-guacamole-strict-1.6.0-1.el9.x86_64.rpm": "6f37ce85b9a66910dd5764e1cb8494b5ed65246e40d6204943215a73a194d034"
+  },
+  "source_target": {
+    "family": "rhel",
+    "id": "almalinux",
+    "version": "9.4",
+    "arch": "x86_64"
+  },
+  "repository_sources": [
+    "AlmaLinux 9.4 vault BaseOS",
+    "AlmaLinux 9.4 vault AppStream",
+    "AlmaLinux 9.4 vault CRB",
+    "Fedora EPEL 9.4 archive 2024-11-12"
+  ],
+  "compatibility": "EL9.4 public repository candidate; RHEL runtime not validated"
+}
