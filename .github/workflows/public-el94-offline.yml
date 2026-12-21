@@ -1,0 +1,48 @@
+name: Build public EL9.4 x86_64 offline media
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/public-el94-offline.yml'
+      - 'icct_nms/installation/cli/build_public_el94.py'
+      - 'icct_nms/installation/cli/public_el94_build.sh'
+permissions:
+  contents: write
+concurrency:
+  group: public-el94-media
+  cancel-in-progress: false
+jobs:
+  build-audit-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Refuse to overwrite existing verified media
+        run: test ! -e icct_nms/installation/bundles/media/rhel-9.4-x86_64
+      - name: Build and audit against pinned public repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/icct-el94"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/source:ro" \
+            -v "$RUNNER_TEMP/icct-el94:/output" \
+            quay.io/almalinuxorg/almalinux@sha256:4d872c9270d7a8a533fc7b8b8b667831f89c2cf1018284a23910ca0a50b5c16d \
+            bash /source/icct_nms/installation/cli/public_el94_build.sh
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/icct-el94"
+          test -f "$RUNNER_TEMP/icct-el94/rhel-9.4-x86_64/audit.json"
+      - name: Publish complete verified candidate in main
+        shell: bash
+        run: |
+          set -euo pipefail
+          target=icct_nms/installation/bundles/media/rhel-9.4-x86_64
+          mv "$RUNNER_TEMP/icct-el94/rhel-9.4-x86_64" "$target"
+          git add -f "$target"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Bundle signed public EL9.4 x86_64 RPMs and audited native runtimes"
+          git push origin HEAD:main

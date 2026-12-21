@@ -433,3 +433,20 @@ GNSS SNMP readings use the same native sample bridge, retaining the oldest actua
 
 The discovery UI and native template matching rules are unchanged. Unknown device models still require appropriate native matching rules/templates. Physical GNSS receivers and a second remote collector require site-specific acceptance testing; fixture tests do not replace hardware validation.
 
+
+### Public EL9.4 x86_64 compatibility candidate (no Red Hat account)
+
+The optional **Build public EL9.4 x86_64 offline media** workflow uses the
+official AlmaLinux 9.4 x86_64 container, pinned AlmaLinux vault BaseOS/AppStream/CRB
+and Fedora EPEL 9.4 snapshot (2024-11-12). It verifies repository RPM signatures, builds the pinned
+ICCT native packages and audits the entire dependency closure before publishing
+the separate `rhel-9.4-x86_64` catalog tree. Existing ARM media is preserved.
+
+The manifests record the actual source distribution and intended RHEL destination
+separately. These are third-party EL9-compatible packages, not official Red Hat
+RPMs or a Red Hat-supported system configuration. The audit checks dependency
+closure, architecture and hashes, not a live RHEL installation. A RHEL machine's
+existing package versions may prevent a transaction; the installer refuses to
+replace them. If a package cannot be resolved against the pinned sources or the
+audit fails, the workflow does not publish incomplete media. The vault is an
+archived release, not a continuously updated security repository.
