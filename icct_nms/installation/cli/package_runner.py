@@ -22,6 +22,7 @@ from setup import (
     os_info, run, validate_root, verify_bundle, write_unit,
 )
 import native
+import activation
 
 STATE = Path("/var/lib/icct-nms-package-runner")
 UNIT = "icct-nms-package-runner"
@@ -259,6 +260,9 @@ def provision(args, target):
         program = STATE / "runner/installation"
         (program / "cli").mkdir(parents=True, exist_ok=True)
         for file in [Path(__file__), Path(__file__).with_name("setup.py"), Path(__file__).with_name("native.py"),
+                     Path(__file__).with_name("host_platform.py"),
+                     Path(__file__).with_name("activation.py"),
+                     Path(__file__).with_name("rpm_backend.py"),
                      Path(__file__).parents[1] / "dependencies.json"]:
             destination = program / ("cli" if file.suffix == ".py" else "") / file.name
             shutil.copyfile(file, destination)
@@ -280,8 +284,8 @@ def provision(args, target):
             f"ExecStart=/usr/bin/bash {SYSLOG_SCRIPTS}/install_syslog_rhel.sh {root}\n",
         )
         write_unit(UNIT + ".service", "[Unit]\nDescription=ICCT NMS offline package runner\n"
-                   "[Service]\nType=oneshot\nUMask=0022\nTimeoutStartSec=15min\nPrivateNetwork=yes\n"
-                   f"ExecStart=/usr/bin/python3 {program}/cli/package_runner.py work\n")
+                   "[Service]\nType=oneshot\nUMask=0022\nTimeoutStartSec=15min\n"
+                   f"ExecStart={sys.executable} {program}/cli/package_runner.py work\n")
         write_unit(UNIT + ".timer", "[Unit]\nDescription=Check for ICCT NMS package jobs\n"
                    "[Timer]\nOnBootSec=3s\nOnUnitInactiveSec=4s\nAccuracySec=1s\n"
                    "[Install]\nWantedBy=timers.target\n")
@@ -339,10 +343,15 @@ def inventory_versions(grouped, installed):
 def package_versions(media, target, grouped, installed):
     from functools import cmp_to_key
 
-    import rpm
+    try:
+        import rpm
+    except ImportError:
+        rpm = None
 
     def compare(left, right):
-        return rpm.labelCompare(left[:3], right[:3])
+        if rpm is not None:
+            return rpm.labelCompare(left[:3], right[:3])
+        return int(platform_rpm_call(dict(operation="compare", left=left[:3], right=right[:3])))
 
     def display(version):
         epoch, value, release, arch = version
@@ -446,18 +455,20 @@ def package_scope(target):
     return grouped, tools, protected
 
 
-def read_request(path, uid):
+def read_request(path, uid, max_age=90):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid or info.st_size > 512
-                or not 0 <= time.time() - info.st_mtime < 90):
+                or not 0 <= time.time() - info.st_mtime < max_age):
             raise ValueError("Invalid or expired package request.")
         job = json.loads(stream.read(513))
     if (not isinstance(job, dict) or not re.fullmatch(r"[a-f0-9]{32}", job.get("id", ""))
-            or job.get("action") not in ("install", "uninstall", "preview-uninstall", "verify", "syslog-port")
+            or job.get("action") not in ("install", "uninstall", "preview-uninstall", "verify", "syslog-port", "activate")
             or not isinstance(job.get("target"), str)):
         raise ValueError("Invalid package request.")
+    if job["action"] == "activate" and job["target"] != "all":
+        raise ValueError("Unknown activation request.")
     if job["action"] == "uninstall" and not re.fullmatch(r"[a-f0-9]{32}", job.get("preview") or ""):
         raise ValueError("Review the uninstall preview before confirming.")
     if job["action"] == "syslog-port" and not valid_syslog_port(job["target"]):
@@ -494,42 +505,30 @@ def apply_syslog_port(port):
         )
 
 
-def apply_transaction(action, names, files, target, step, preview=False):
-    import dnf
+def platform_rpm_call(payload):
+    # RHEL 8 exposes DNF/RPM bindings via platform-python (often Python 3.6).
+    # Keep the plugin itself on its supported Python 3.9+ runtime.
+    interpreter = Path("/usr/libexec/platform-python")
+    if not interpreter.is_file():
+        raise ValueError("The RHEL system RPM/DNF Python bindings are required.")
+    result = subprocess.run([str(interpreter), str(Path(__file__).with_name("rpm_backend.py"))],
+                            input=json.dumps(payload), capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError("Offline RPM operation failed: " + result.stderr[-2000:])
+    return result.stdout.strip()
 
-    # The sack contains the installed RPM database and verified local media only.
-    # Reject upgrades, obsoletes and dependency removals before applying a transaction.
-    with dnf.Base() as base:
-        base.conf.plugins = False
-        base.conf.install_weak_deps = False
-        base.conf.clean_requirements_on_remove = False
-        base.fill_sack(load_system_repo=True, load_available_repos=False)
-        if action == "install":
-            candidates = base.add_remote_rpms([str(path) for path in files])
-            for name in names:
-                matches = [pkg for pkg in candidates if pkg.name == name
-                           and pkg.arch in (target["arch"], "noarch")]
-                if len(matches) != 1:
-                    raise ValueError("Expected one matching local RPM for " + name + ".")
-                base.package_install(matches[0])
-        else:
-            for package in base.sack.query().installed().filter(name=list(names)):
-                base.package_remove(package)
-        base.resolve(allow_erasing=False)
-        adding = {pkg.name for pkg in base.transaction.install_set}
-        removing = {pkg.name for pkg in base.transaction.remove_set}
-        if action == "install" and (removing or not set(names) <= adding):
-            raise ValueError("Installation would replace existing packages or omit a requested package.")
-        if action == "uninstall" and (adding or removing != set(names)):
-            other = sorted(adding | (removing - set(names)))
-            raise ValueError(
-                "Removal would also change these RPMs: " + ", ".join(other)
-                if other else "The installed RPM selection changed. Review removal again."
-            )
-        planned = sorted(adding if action == "install" else removing)
-        step("Transaction checked for changes to existing packages.", "Affected RPMs: " + ", ".join(planned))
-        if not preview:
-            base.do_transaction()
+
+def apply_transaction(action, names, files, target, step, preview=False):
+    try:
+        import dnf
+    except ImportError:
+        messages = json.loads(platform_rpm_call(dict(
+            operation="transaction", action=action, names=names, files=list(map(str, files)),
+            target=target, preview=preview)).splitlines()[-1])
+        step(*messages)
+    else:
+        from rpm_backend import apply_transaction as transaction
+        transaction(action, names, files, target, step, preview)
 
 
 def removal_usage(config, names):
@@ -648,6 +647,7 @@ def work(target, inventory_only=False):
     names = set().union(*map(set, grouped.values()))
     path = STATE / "public/status.json"
     pending = STATE / "requests/pending.json"
+    automatic = STATE / "requests/activation.json"
     receipts_path = STATE / "receipts.json"
     receipts = json.loads(receipts_path.read_text()) if receipts_path.exists() else {}
     state = json.loads(path.read_text()) if path.exists() else {}
@@ -658,6 +658,7 @@ def work(target, inventory_only=False):
 
     def refresh():
         state["target"] = target
+        state["auto_activation_supported"] = True
         state.pop("media_error", None)
         if media_error:
             state["media_error"] = media_error
@@ -687,14 +688,17 @@ def work(target, inventory_only=False):
     if interrupted:
         job["status"] = "failed"
         job["steps"].append("The runner stopped before verifying the result. Check installed packages before retrying.")
-        pending.unlink(missing_ok=True)
+        interrupted_path = automatic if job["action"] == "activate" else pending
+        interrupted_path.unlink(missing_ok=True)
+    if not pending.is_symlink() and not pending.exists():
+        pending = automatic
     if not pending.is_symlink() and not pending.exists():
         if time.time() - state.get("time", 0) >= 12 or interrupted:
             refresh()
             publish()
         return
     try:
-        request = read_request(pending, config["uid"])
+        request = read_request(pending, config["uid"], 86400 if pending == automatic else 90)
     except (OSError, ValueError, TypeError) as error:
         LOGGER.warning("Rejected package request: %s", error)
         pending.unlink(missing_ok=True)
@@ -710,6 +714,47 @@ def work(target, inventory_only=False):
 
     try:
         selection = job["target"]
+        if job["action"] == "activate":
+            if pending != automatic:
+                raise ValueError("Activation must be submitted through the enable lifecycle.")
+            if not activation.enabled(config):
+                raise ValueError("The plugin is no longer enabled in Cacti.")
+            activation.validate_service_inputs(config)
+            refresh()
+            plan = activation.plan_packages(
+                sys.modules[__name__], media, target, grouped,
+                state["installed"], state["external"])
+            for _, requested, files in plan:
+                apply_transaction("install", requested, files, target, lambda *_: None, preview=True)
+            job["total"] = 2 + 2 * len(plan)
+            step("Verified missing package profiles for " + target["id"] + " " +
+                 target["version"] + " " + target["arch"] + ".")
+            for profile, requested, files in plan:
+                actual = installed_packages(names)
+                selected = sorted(set(requested) - set(actual))
+                if selected:
+                    apply_transaction("install", selected, files, target, step)
+                else:
+                    step("No new RPM transaction required for " + profile + ".")
+                actual = installed_packages(names)
+                if set(selected) - set(actual):
+                    raise ValueError("RPM database did not confirm all requested packages.")
+                for name in selected:
+                    receipts[name] = actual[name]
+                write_json(receipts_path, receipts)
+                step("Verified installed RPMs for " + profile + ".")
+            # Pathchar requires the same scoped group access as an individual install.
+            if any("icct-nms-pathchar" in selected for _, selected, _ in plan):
+                binary = Path(native.PROFILES["pathchar"]["prefix"]) / NATIVE_EXECUTABLES["pathchar"]
+                os.chown(binary, 0, config["gid"])
+                run(["/usr/sbin/setcap", "cap_net_raw=ep", binary])
+            notes = activation.provision_services(config, target)
+            refresh()
+            job["status"] = "complete"
+            step("Common services installed, enabled and verified.", *notes)
+            return
+        if pending == automatic:
+            raise ValueError("Only activation may use the activation queue.")
         if job["action"] == "syslog-port":
             job["total"] = 1
             apply_syslog_port(selection)

@@ -458,3 +458,39 @@ In **Alarms**, the collector reads the UPS low-battery runtime from upsConfigLow
 
 From the plugin directory run `php installation/cli/ups_core.php` to restore missing defaults and `php installation/cli/check_protocol_templates.php` to check the installation. No UPS device is created by the installer.
 
+## Automatic offline setup when enabling ICCT NMS (1.4.102)
+
+On RHEL-family collectors with systemd, enabling ICCT NMS in **Console → Configuration →
+Plugins** queues a fixed automatic setup request after Cacti successfully updates its
+plugin state. The local root-managed package runner rechecks the enabled state as the
+unprivileged Cacti account, checks all missing RPM profiles against the actual distribution
+ID, full release and architecture, validates local manifests, hashes, RPM architectures
+and transaction plans, then installs missing RPMs without replacing installed packages.
+The runner configures the standard worker units and Syslog, NTP access and peer discovery.
+It enables previously configured trap and SSH services; fresh trap authorization/listener
+and SSH HTTPS origin/strict-auth configuration remain site-specific and are not guessed.
+The result is visible in **Settings → Installation Checks → Offline Packages → Last operation**.
+There is no implicit internet fallback or general privileged web shell.
+
+On a fresh system, an administrator must install the runner once. Cacti/PHP, Python 3.9+
+with RHEL RPM/DNF bindings (or the RHEL 8 system platform-python bindings), systemd and a matching verified offline media set must
+already be available. Deploy the plugin as an administrator with root-owned source and
+private media, then run:
+
+```sh
+sudo /usr/bin/python3 /usr/share/cacti/plugins/icct_nms/installation/cli/package_runner.py provision \
+  --cacti-root /usr/share/cacti --web-user apache
+```
+
+Use the correct PHP service account and Python executable. This bootstraps the runner
+and its own prerequisites without enabling the plugin or installing all protocol profiles.
+Then install and enable the plugin in Cacti. For existing installations, reprovision the
+updated runner once, disable the plugin and enable it again. If an enable operation fails,
+correct the reported missing/incompatible media or service configuration and re-enable.
+A complete release's full command-line installer remains an alternative.
+
+RHEL minor versions (for example 8.1, 9.4, 9.8) are detected from the destination
+`/etc/os-release`, not selected by source-code constants. A matching media set and supported
+PHP/Python/package runtime are required for **each** exact version and CPU. No claim is
+made that RPMs are available for every historical RHEL release or that one RHEL 9.4 RPM
+bundle will install on RHEL 8.1 or 9.8. A source ZIP alone does not supply missing RPMs.

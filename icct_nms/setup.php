@@ -7,7 +7,7 @@ function plugin_icct_nms_version()
 {
     return [
         'name' => 'icct_nms',
-        'version' => '1.4.101',
+        'version' => '1.4.102',
         'longname' => 'ICCT NMS Device Mgmt',
         'author' => 'NMS Project',
         'homepage' => 'https://www.cacti.net/',
@@ -64,6 +64,8 @@ function plugin_icct_nms_check_config()
     ) {
         throw new RuntimeException('ICCT NMS upgrade version could not be saved.');
     }
+    require_once __DIR__ . '/installation/services/activation.php';
+    icct_nms_schedule_offline_activation();
     return true;
 }
 /** Registration must run from a Cacti-approved lifecycle setup entry point. */
