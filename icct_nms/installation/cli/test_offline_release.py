@@ -106,6 +106,19 @@ class OfflineTransactions(unittest.TestCase):
 
 
 class CompleteReleaseAudit(unittest.TestCase):
+    def test_native_receipt_is_published_without_service_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory)
+            data = {'component': 'guacamole-strict', 'files': {'sbin/guacd': {'sha256': 'fixture'}}}
+            build_release.native.write_verified_receipt(prefix, data)
+            receipt = prefix / 'icct-verified.json'
+            self.assertEqual(__import__('json').loads(receipt.read_text()), data)
+            self.assertEqual(receipt.stat().st_mode & 0o777, 0o644)
+            receipt.unlink()
+            receipt.symlink_to(prefix / 'unrelated')
+            with self.assertRaisesRegex(ValueError, 'Unsafe native verification receipt'):
+                build_release.native.write_verified_receipt(prefix, data)
+
     def test_wrong_build_host_stops_before_downloading_or_packaging(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(build_release.setup, 'os_info',
                 return_value=dict(TARGET, arch='aarch64')), patch.object(

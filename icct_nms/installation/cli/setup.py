@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 # Windows can import platform detection without importing POSIX-only modules.
 if os.name == "posix":
@@ -498,6 +499,7 @@ def refresh_local_exporter():
 
 
 WORKER_SCRIPTS = {
+    "icct-nms-diagnostics.service": "inventory/diagnostics/cli/diagnostic_listener.php",
     "icct-nms-discovery.service": "inventory/discovery/cli/discovery_worker.php",
     "icct-nms-location.service": "dashboard/location/cli/location_worker.php",
     "icct-nms-netflow.service": "protocols/netflow/cli/netflow_worker.php",
@@ -512,6 +514,48 @@ def worker_unit(name, content):
     for source in ("shared/services/bootstrap.php", WORKER_SCRIPTS[name]):
         digest.update(hashlib.sha256((PLUGIN / source).read_bytes()).digest())
     return "# ICCT worker SHA256 " + digest.hexdigest() + "\n" + content
+
+
+def worker_state(name):
+    result = subprocess.run(
+        ["systemctl", "show", "--property=ActiveState", "--property=SubState",
+         "--property=Result", "--property=NRestarts", "--property=MainPID", "--", name],
+        capture_output=True, text=True, timeout=5,
+    )
+    if result.returncode:
+        return {}
+    return dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+
+
+def wait_for_workers(names, timeout=30, stable_seconds=7, interval=1):
+    """Type=simple can briefly be active before PHP exits; reject restart loops."""
+    names = list(names)
+    deadline = time.monotonic() + timeout
+    observed = {}
+    states = {}
+    while True:
+        now = time.monotonic()
+        ready = set()
+        for name in names:
+            state = states[name] = worker_state(name)
+            signature = (state.get("MainPID"), state.get("NRestarts"))
+            if (state.get("ActiveState") != "active" or state.get("SubState") != "running"
+                    or state.get("MainPID", "0") in ("", "0") or state.get("Result") != "success"):
+                observed.pop(name, None)
+                continue
+            if name not in observed or observed[name][0] != signature:
+                observed[name] = (signature, now)
+            if now - observed[name][1] >= stable_seconds:
+                ready.add(name)
+        if ready == set(names):
+            return
+        if time.monotonic() >= deadline:
+            failed = [name for name in names if name not in ready]
+            for name in failed:
+                print("Worker did not stabilize: " + name + " " + json.dumps(states[name]), flush=True)
+                print("Inspect: sudo journalctl -u " + name + " -n 80 --no-pager", flush=True)
+            raise ValueError("Workers did not remain active: " + ", ".join(failed))
+        time.sleep(interval)
 
 
 def services(root, user, group):
@@ -562,10 +606,10 @@ def services(root, user, group):
     exporter_changed = refresh_local_exporter()
     run(["systemctl", "daemon-reload"])
     for name, updated in changed.items():
-        run(["systemctl", "enable", "--now", name])
-        if updated:
-            run(["systemctl", "restart", name])
-        run(["systemctl", "is-active", "--quiet", name])
+        run(["systemctl", "enable", name])
+        # A changed unit needs one restart, not a start followed by a restart.
+        run(["systemctl", "restart" if updated else "start", name])
+    wait_for_workers(changed)
     if exporter_changed and subprocess.run(
         ['systemctl', 'is-active', '--quiet', 'icct-nms-local-exporter.service'],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -942,18 +986,27 @@ def main():
         # Only the collector account gets this fixed read command; no daemon or clock edits.
         run([sys.executable, PLUGIN / "installation/cli/ntp_access.py", "install", "--user", user])
     configure_peer_discovery(target)
-    services(root, user, group)
-    if args.ssh_origin:
-        configure_ssh(
-            root,
-            user,
-            group,
-            args.ssh_origin,
-            args.native_bundle,
-            args.ssh_service_user,
-            args.ssh_state_directory,
-            args.ssh_guacd_port,
-        )
+    try:
+        services(root, user, group)
+        if args.ssh_origin:
+            configure_ssh(
+                root,
+                user,
+                group,
+                args.ssh_origin,
+                args.native_bundle,
+                args.ssh_service_user,
+                args.ssh_state_directory,
+                args.ssh_guacd_port,
+            )
+    except (ValueError, OSError, subprocess.SubprocessError):
+        # Publish measured readiness even if one worker fails to stabilize.
+        # Do not mask the original failure with a secondary inventory failure.
+        try:
+            run([php, PLUGIN / "installation/cli/check.php", "--save"])
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            print("Could not save installation checks: " + str(error), file=sys.stderr)
+        raise
     run([php, PLUGIN / "installation/cli/check.php", "--save"])
     print(
         "Selected packages and common services installed and checked. Open Settings > Installation Checks for feature readiness and remaining configuration."

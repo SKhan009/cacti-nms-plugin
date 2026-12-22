@@ -16,6 +16,13 @@ readiness_assert(icct_nms_installation_component_status(['installed'=>false, 'ru
 readiness_assert(icct_nms_installation_component_status(['installed'=>false, 'runtime_available'=>false]) === 'Missing', 'Unavailable runtimes must not pass.');
 readiness_assert(icct_nms_installation_component_status([]) === 'Not checked', 'Unknown package inventory must not become missing.');
 readiness_assert(!icct_nms_installation_component_runtime(['runtime_verification'=>'strict-auth'], [__FILE__])['runtime_available'], 'An executable without a trusted receipt must not count as strict-auth.');
+$unverified = icct_nms_installation_component_runtime(
+    ['runtime_service'=>'absent.service', 'runtime_verification'=>'strict-auth'], [__FILE__]);
+readiness_assert(!$unverified['runtime_available'] && !isset($unverified['runtime_path']),
+    'An unverified installed daemon must not be used as the configured service executable.');
+readiness_assert(icct_nms_installation_manifest()['optional_components']['guacamole']['binaries'] === ['guacd'],
+    'The distribution RPM must not use the separate strict native daemon as its runtime.');
+
 $receiverSpec = icct_nms_installation_manifest()['features']['Syslog'];
 $report = ['hostname'=>'collector', 'time'=>1000, 'services'=>['rsyslog.service'=>'active']];
 $fresh = icct_nms_installation_snapshot(json_encode($report), 'collector', 1001, 600);

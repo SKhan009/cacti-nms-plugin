@@ -21,6 +21,7 @@ SERVICE_INPUTS = (
     "protocols/syslog/rhel/icct-nms-syslog.logrotate.in",
     "protocols/snmp/traps/rhel/install_traps_rhel.sh",
     "installation/cli/ntp_access.py",
+    "installation/cli/check.php",
     "shared/deployment/configure_peer_discovery_rhel.sh",
     "chat/deployment/icct-nms-chat.service",
     "shared/deployment/icct-nms-diagnostics.service",
@@ -46,7 +47,7 @@ def plan_packages(runner, media, target, grouped, installed, external):
     """Validate every required profile before any transaction; never substitute releases."""
     missing = set().union(*map(set, grouped.values())) - set(installed) - set(external)
     # Activation starts configured services; it never builds the strict SSH policy.
-    if target['family'] == 'rhel':
+    if target.get('family') == 'rhel':
         missing.discard('selinux-policy-devel')
     if not missing:
         return []
@@ -129,6 +130,13 @@ def provision_services(config, target):
                 notes.append(instruction)
         return notes
     finally:
+        # Collect readiness after every service start attempt, including failures.
+        # Run PHP as the collector account, not as the privileged runner.
+        try:
+            setup.run(["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/php",
+                       plugin / "installation/cli/check.php", "--save-only"])
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            print("Could not save installation checks: " + str(error), file=sys.stderr)
         setup.PLUGIN = previous
         if old_flag is None:
             os.environ.pop("ICCT_DEFER_RUNNER_TO_FULL_INSTALLER", None)

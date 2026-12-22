@@ -7,6 +7,7 @@ Wants=network-online.target
 Type=simple
 User=apache
 Group=apache
+Environment=ICCT_NMS_DIAGNOSTIC_SERVICE=1
 WorkingDirectory=/var/www/html/cacti
 ExecStart=/usr/bin/php -q /var/www/html/cacti/plugins/icct_nms/inventory/diagnostics/cli/diagnostic_listener.php
 Restart=always

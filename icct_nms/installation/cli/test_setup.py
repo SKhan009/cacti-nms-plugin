@@ -6,6 +6,7 @@ import tempfile
 import subprocess
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 spec = importlib.util.spec_from_file_location("icct_setup", Path(__file__).with_name("setup.py"))
 setup = importlib.util.module_from_spec(spec)
@@ -13,6 +14,37 @@ spec.loader.exec_module(setup)
 
 
 class BundleSafety(unittest.TestCase):
+    def test_worker_wait_requires_stable_pid_and_restart_count(self):
+        clock = [0]
+        active = dict(ActiveState='active', SubState='running', MainPID='11', NRestarts='0', Result='success')
+        def observe(name):
+            if clock[0] == 0:
+                return active
+            if clock[0] == 1:
+                return dict(active, ActiveState='activating', SubState='auto-restart')
+            return dict(active, MainPID='12', NRestarts='1')
+        with (patch.object(setup, 'worker_state', side_effect=observe),
+              patch.object(setup.time, 'monotonic', side_effect=lambda: clock[0]),
+              patch.object(setup.time, 'sleep', side_effect=lambda seconds: clock.__setitem__(0, clock[0]+seconds))):
+            setup.wait_for_workers(['netflow'], timeout=10, stable_seconds=3)
+        self.assertEqual(clock[0], 5)
+
+    def test_worker_restart_loop_is_not_reported_ready(self):
+        clock = [0]
+        def observe(name):
+            return dict(ActiveState='active', SubState='running', MainPID=str(100+clock[0]),
+                        NRestarts=str(clock[0]), Result='success')
+        with (patch.object(setup, 'worker_state', side_effect=observe),
+              patch.object(setup.time, 'monotonic', side_effect=lambda: clock[0]),
+              patch.object(setup.time, 'sleep', side_effect=lambda seconds: clock.__setitem__(0, clock[0]+seconds))):
+            with self.assertRaisesRegex(ValueError, 'Workers did not remain active: netflow'):
+                setup.wait_for_workers(['netflow'], timeout=4, stable_seconds=3)
+
+    def test_worker_state_reports_systemd_failure(self):
+        with patch.object(setup.subprocess, 'run', return_value=SimpleNamespace(
+                returncode=0, stdout='ActiveState=activating\nSubState=auto-restart\nNRestarts=3\n')):
+            self.assertEqual(setup.worker_state('netflow')['SubState'], 'auto-restart')
+
     def test_changed_worker_code_updates_only_affected_units(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(setup, 'PLUGIN', Path(directory)):
             for name in ['shared/services/bootstrap.php', *setup.WORKER_SCRIPTS.values()]:

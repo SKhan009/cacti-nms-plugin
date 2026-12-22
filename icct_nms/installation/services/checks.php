@@ -253,6 +253,24 @@ function icct_nms_installation_component_runtime(array $spec, array $paths): arr
     }
     if (isset($spec['runtime_service'])) {
         $path = icct_nms_installation_native_binary($spec);
+        if (!$path && ($spec['runtime_verification'] ?? '') === 'strict-auth') {
+            // A verified daemon on disk is distinct from a configured service.
+            // Do not save it as runtime_path: the SSH broker must still verify
+            // the executable bound to its actual systemd unit.
+            foreach ($paths as $installedPath) {
+                try {
+                    icct_nms_installation_verify_guacamole($installedPath);
+                    return ['runtime_available' => true, 'installed_runtime_path' => $installedPath,
+                        'runtime_detail' => 'Verified native daemon installed: ' . $installedPath .
+                            ' · SSH service requires site HTTPS configuration.'];
+                } catch (Throwable $error) {
+                    // Keep checking declared installed binaries; never use stock guacd.
+                }
+            }
+            return ['runtime_available' => false,
+                'runtime_detail' => $paths ? 'Installed strict-auth verification failed.' :
+                    'Verified strict-auth daemon not found.'];
+        }
         $paths = $path ? [$path] : [];
     }
     if (!$paths) {
@@ -371,7 +389,19 @@ function icct_nms_installation_checks()
                 $path = $saved['binaries'][$feature][$label] ?? '';
             }
             if ($feature === 'SSH' && $label === 'SSH terminal backend') {
-                $path = icct_nms_installation_native_binary($manifest['optional_components']['guacamole-strict']);
+                $strict = $manifest['optional_components']['guacamole-strict'];
+                $observation = PHP_SAPI === 'cli'
+                    ? icct_nms_installation_component('guacamole-strict', $strict)
+                    : ($saved['components']['guacamole-strict'] ?? []);
+                $verified = !empty($observation['runtime_available']);
+                $present = !empty($observation['installed']) || (bool) $path ||
+                    !empty($observation['installed_runtime_path']);
+                $add($feature, $label,
+                    $verified ? 'Ready' : ($present ? 'Needs setup' :
+                        ($observation ? 'Missing' : 'Not checked')),
+                    $observation['runtime_detail'] ?? 'Awaiting local collector verification of the strict-auth daemon.');
+                $checks[count($checks) - 1]['installed'] = $present ? true : ($observation['installed'] ?? null);
+                continue;
             }
             $report = !$path ? icct_nms_installation_receiver_report($spec, $label, $saved) : '';
             $present = $path ?: icct_nms_installation_binary($names, false);
@@ -404,12 +434,16 @@ function icct_nms_installation_checks()
                 $unit,
                 $state === 'active'
                     ? 'Ready'
-                    : ($state === 'Not checked'
-                        ? 'Not checked'
-                        : 'Needs setup'),
+                    : ($state === 'Not checked' ? 'Not checked' :
+                        ($state === 'activating' ? 'Starting / restarting' :
+                            ($state === 'failed' ? 'Failed' : 'Needs setup'))),
                 $feature === 'SNMP Traps' && $installed === false && $state !== 'active'
                     ? 'Configure trap authorization and listener using --trap-auth-file and --trap-listener.'
-                    : $state . $observed . ' · applies to this server/collector only.',
+                    : ($feature === 'SSH' && $installed === false
+                        ? 'Configure the verified SSH broker using --ssh-origin and the native bundle.'
+                        : $state . $observed . ' · applies to this server/collector only.' .
+                            (in_array($state, ['failed', 'activating'], true)
+                                ? ' Check the local service journal: journalctl -u ' . $unit . ' -n 80 --no-pager.' : '')),
             );
             $checks[count($checks) - 1]['installed'] = $installed;
         }

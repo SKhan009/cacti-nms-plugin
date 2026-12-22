@@ -39,7 +39,11 @@ function icct_backend_diag_dispatch()
         return;
     }
     // A managed service owns startup/recovery; do not race it from each poller cycle.
-    $launcher = $config['icct_backend_diagnostic_listener_launcher'] ?? 'poller';
+    // Installer-managed systemd service owns the listener on this collector.
+    // Retain an explicit administrator choice and use the poller only on
+    // installations without the enabled service.
+    $managed = is_file('/etc/systemd/system/multi-user.target.wants/icct-nms-diagnostics.service');
+    $launcher = $config['icct_backend_diagnostic_listener_launcher'] ?? ($managed ? 'service' : 'poller');
     if ($launcher === 'service') {
         return;
     }

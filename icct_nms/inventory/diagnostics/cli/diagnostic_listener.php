@@ -12,7 +12,14 @@ try {
     icct_backend_diag_worker_database();
     $collector = icct_backend_inventory_collector_id();
     $lock = 'icct_backend_diag_listener_' . $collector;
-    if ((int) db_fetch_cell_prepared('SELECT GET_LOCK(?,0)', [$lock]) !== 1) {
+    // Give the existing poller-launched listener a chance to release its
+    // lock on upgrade. Poller launches never wait for a managed listener.
+    $managed = getenv('ICCT_NMS_DIAGNOSTIC_SERVICE') === '1';
+    if ((int) db_fetch_cell_prepared('SELECT GET_LOCK(?,?)', [$lock, $managed ? 10 : 0]) !== 1) {
+        if ($managed) {
+            fwrite(STDERR, "Another diagnostic listener owns this collector's database lock.\n");
+            exit(1);
+        }
         exit();
     }
     $connection = (int) db_fetch_cell('SELECT CONNECTION_ID()');

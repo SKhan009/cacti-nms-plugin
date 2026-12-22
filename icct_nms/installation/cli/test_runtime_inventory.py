@@ -118,12 +118,12 @@ class RuntimeInventory(unittest.TestCase):
             root = Path(directory)
             media = root / 'plugins/icct_nms/installation/bundles/media'
             (media / 'packages').mkdir(parents=True)
-            (media / 'packages/bundle.json').write_text('{}')
+            target = dict(family='rhel', id='rhel', version='9.8', arch='aarch64')
+            (media / 'packages/bundle.json').write_text(json.dumps({'target': target}))
             (media / 'components/websocket').mkdir(parents=True)
             for component in runner.NATIVE_EXECUTABLES:
                 (media / 'native' / component).mkdir(parents=True)
             config = {'root': str(root), 'media': None}
-            target = dict(family='rhel', id='rhel', version='9.8', arch='aarch64')
             with (patch.object(runner, 'STATE', root),
                   patch.object(runner, 'require_private_media') as private,
                   patch.object(runner, 'profiles', return_value={'base': [], 'websocket': []}),
@@ -142,7 +142,8 @@ class RuntimeInventory(unittest.TestCase):
             root = Path(directory)
             media = root / 'plugins/icct_nms/installation/bundles/media'
             (media / 'packages').mkdir(parents=True)
-            (media / 'packages/bundle.json').write_text('{}')
+            target = dict(family='rhel', id='rhel', version='9.8', arch='aarch64')
+            (media / 'packages/bundle.json').write_text(json.dumps({'target': target}))
             (media / 'components/websocket').mkdir(parents=True)
             for component in runner.NATIVE_EXECUTABLES:
                 (media / 'native' / component).mkdir(parents=True)
@@ -155,7 +156,7 @@ class RuntimeInventory(unittest.TestCase):
                       patch.object(runner, 'native_media'),
                       patch.object(runner, boundary, side_effect=ValueError('invalid media'))):
                     with self.assertRaisesRegex(ValueError, 'invalid media'):
-                        runner.adopt_bundled_media(config, {})
+                        runner.adopt_bundled_media(config, target)
                     self.assertIsNone(config['media'])
                     self.assertFalse((root / 'config.json').exists())
 

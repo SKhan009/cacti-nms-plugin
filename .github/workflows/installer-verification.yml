@@ -1,0 +1,40 @@
+name: Verify installer and collector readiness
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'icct_nms/installation/cli/**'
+      - 'icct_nms/installation/services/**'
+      - 'icct_nms/installation/tests/**'
+      - 'icct_nms/installation/dependencies.json'
+      - 'icct_nms/inventory/diagnostics/**'
+      - 'icct_nms/shared/deployment/icct-nms-diagnostics.service'
+      - '.github/workflows/installer-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          sparse-checkout: |
+            /*
+            !/icct_nms/installation/bundles/media/
+          sparse-checkout-cone-mode: false
+      - name: Run offline installer tests (no package or service mutations)
+        working-directory: icct_nms/installation/cli
+        run: python3 -m unittest test_setup test_offline_release test_runtime_inventory test_auto_install test_packages_only
+      - name: Test activation planning
+        working-directory: icct_nms/installation/tests
+        run: python3 -m unittest test_offline_activation
+      - name: Validate PHP readiness and package inventory
+        run: |
+          php -l icct_nms/inventory/diagnostics/cli/diagnostic_listener.php
+          php -l icct_nms/inventory/diagnostics/services/backend/diagnostics_queue.php
+          php -l icct_nms/installation/cli/check.php
+          php -l icct_nms/installation/services/checks.php
+          php icct_nms/installation/cli/check_readiness_test.php
+          php icct_nms/installation/cli/check_package_catalog_test.php

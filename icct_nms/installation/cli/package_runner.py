@@ -754,6 +754,14 @@ def work(target, inventory_only=False):
                 binary = Path(native.PROFILES["pathchar"]["prefix"]) / NATIVE_EXECUTABLES["pathchar"]
                 os.chown(binary, 0, config["gid"])
                 run(["/usr/sbin/setcap", "cap_net_raw=ep", binary])
+            # The strict RPM provides native bytes, but the receipt must be
+            # created from the matching verified native bundle, not RPM presence.
+            strict_dir = media / "native/guacamole-strict" if media else None
+            strict_binary = Path(native.PROFILES["guacamole-strict"]["prefix"]) / NATIVE_EXECUTABLES["guacamole-strict"]
+            if strict_dir and strict_dir.is_dir() and not strict_runtime_verified(strict_binary):
+                require_private_media(media)
+                native_media(media, target, "guacamole-strict")
+                native.install(strict_dir, grp.getgrgid(config["gid"]).gr_name)
             notes = activation.provision_services(config, target)
             refresh()
             job["status"] = "complete"

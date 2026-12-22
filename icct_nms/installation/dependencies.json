@@ -372,11 +372,7 @@
                 "rhel": ["guacd"],
                 "debian": []
             },
-            "binaries": [
-                "/opt/icct-nms/native/guacamole-1.6.0/sbin/guacd",
-                "guacd",
-                "/opt/nms-guacamole/1.6.0/sbin/guacd"
-            ],
+            "binaries": ["guacd"],
             "note": "Native daemon dependency. Strict-auth patch, SSH broker and HTTPS are required separately. Debian requires an approved native build.",
             "category": "Optional services"
         },

@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import stat
 import struct
 import subprocess
 import tarfile
@@ -247,6 +248,25 @@ def install(directory, web_group):
         install_verified(staged, data, web_group)
 
 
+def write_verified_receipt(prefix, data):
+    """Record verified installed native bytes separately from service setup."""
+    receipt = prefix / "icct-verified.json"
+    if receipt.exists() or receipt.is_symlink():
+        info = receipt.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError("Unsafe native verification receipt: " + str(receipt))
+    with tempfile.NamedTemporaryFile(mode="w", dir=prefix, prefix=".icct-verified-", delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            json.dump(data, stream, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o644)
+            os.replace(temporary, receipt)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
 def install_verified(directory, data, web_group):
     profile = PROFILES[data["component"]]
     if data["component"] == "pathchar" and Path("/proc/self/status").exists():
@@ -317,6 +337,8 @@ def install_verified(directory, data, web_group):
     subprocess.run(
         [str(executable), flag], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
     )
+    if data["component"] == "guacamole-strict":
+        write_verified_receipt(prefix, data)
     if shutil.which("restorecon"):
         subprocess.run(["restorecon", "-RF", str(prefix)], check=True)
     print(
