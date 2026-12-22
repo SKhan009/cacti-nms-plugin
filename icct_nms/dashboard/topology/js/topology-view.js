@@ -366,45 +366,20 @@
         }
         return n.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' ' + units[i];
     }
-    function appendProtocols(section, reading) {
-        const when = epoch => new Date(epoch * 1000).toLocaleString();
-        const add = (title, entries) => {
-            section.append(el('b', '', title));
-            const rows = el('dl', '');
-            for (const [label, value] of Object.entries(entries)) {
-                if (value != null) rows.append(el('dt', '', label), el('dd', '', String(value)));
-            }
-            section.append(rows);
-        };
-        if (reading.settings) add('Device settings', reading.settings);
-        const ping = reading.diagnostics;
-        if (ping) {
-            add('Diagnostics · device', {
-                Source: ping.source,
-                Reachability: ping.reachability ?? 'Unknown',
-                Latency: ping.latency_ms == null ? 'Unavailable' : Number(ping.latency_ms.toFixed(3)) + ' ms',
-                'Packet loss': ping.packet_loss == null ? 'Unavailable' : Number(ping.packet_loss.toFixed(2)) + '%',
-                'Last diagnostic': ping.last_ping || ping.at || ping.last_at ? when(ping.last_ping || ping.at || ping.last_at) : 'Unavailable',
-                'Graph updated': ping.last_ping && ping.at ? when(ping.at) : null,
-                Sample: ping.previous ? 'Last complete interval' : null,
-            });
+    function showBandwidth(link, readings) {
+        linkTip.replaceChildren();
+        for (const [index, reading] of readings.entries()) {
+            if (!reading?.available || reading.device_only ||
+                (reading.in_bps == null && reading.out_bps == null)) continue;
+            const id = index ? link.target : link.source;
+            const device = devices.find(d => Number(d.id) === Number(id));
+            const row = el('div', '');
+            row.append(el('strong', '', device?.name || 'Device ' + id));
+            row.append(el('div', '', 'In ' + bandwidth(reading.in_bps) +
+                ' · Out ' + bandwidth(reading.out_bps)));
+            linkTip.append(row);
         }
-        const flow = reading.netflow;
-        if (!flow) return;
-        const protocols = flow.protocols?.map(p => ({1:'ICMP',6:'TCP',17:'UDP',58:'ICMPv6'})[p] ?? p);
-        add('NetFlow · 5 min', {
-            'Device records (RRD)': flow.device_records,
-            'RRD updated': flow.at ? when(flow.at) : null,
-            Status: flow.state,
-            Interface: flow.latest ? reading.port : null,
-            'Active flows': flow.active,
-            'Records in / out': flow.latest ? flow.inbound + ' / ' + flow.outbound : null,
-            'Top sources': flow.hosts?.join(', '),
-            'Top destinations': flow.destinations?.join(', '),
-            'Top applications': flow.applications?.join(', '),
-            'Top protocols': protocols?.join(', '),
-            'Last flow': flow.latest ? when(flow.latest) : null,
-        });
+        if (!linkTip.childElementCount) linkTip.textContent = 'Bandwidth unavailable';
     }
     function showLink(link, anchor, event) {
         if (editing) return;
@@ -413,27 +388,17 @@
         activeLink?.classList.remove('active-link');
         activeLink = anchor;
         anchor.classList.add('active-link');
-        linkTip.replaceChildren();
-        linkTip.append(el('strong', '', link.label || 'Network link'));
+        linkTip.textContent = 'Loading bandwidth…';
         const rect = anchor.getBoundingClientRect();
         const left = event?.clientX ?? rect.left + rect.width / 2,
             top = event?.clientY ?? rect.top;
         linkTip.hidden = false;
-        linkTip.style.left = Math.max(8, Math.min(left + 14, window.innerWidth - 350)) + 'px';
-        linkTip.style.top = Math.max(8, Math.min(top + 14, window.innerHeight - 300)) + 'px';
-        const heading = current => {
-            linkTip.replaceChildren(el('strong', '', current.label || 'Network link'));
-            if (current.protocol === 'routes') {
-                linkTip.append(el('p', '', 'Outgoing interface · ' + current.source_port),
-                    el('p', '', 'Next hop · ' + current.gateway),
-                    el('p', '', 'Last observed · ' + current.observed));
-            } else {
-                linkTip.append(el('p', '', 'Link status · ' + (current.status || 'Unknown')));
-            }
-        };
-        heading(link);
-        const loading = el('p', '', 'Loading link readings…');
-        linkTip.append(loading);
+        linkTip.style.width = 'max-content';
+        function positionTip() {
+            linkTip.style.left = Math.max(8, Math.min(left + 14, window.innerWidth - linkTip.offsetWidth - 8)) + 'px';
+            linkTip.style.top = Math.max(8, Math.min(top + 14, window.innerHeight - linkTip.offsetHeight - 8)) + 'px';
+        }
+        positionTip();
         function refresh() {
             fetch(
                 'dashboard/controllers/topology.php?link_source=' +
@@ -450,72 +415,13 @@
                 })
                 .then((fresh) => {
                     if (!activeLink || request !== linkRequest) return;
-                    const scrollTop = linkTip.scrollTop;
-                    heading(fresh);
-                    (fresh.readings || []).forEach((reading, i) => {
-                        const device = devices.find(
-                            (d) => Number(d.id) === Number(i ? link.target : link.source),
-                        );
-                        const section = el('section', '');
-                        section.append(
-                            el(
-                                'b',
-                                '',
-                                (device?.name || 'Device') +
-                                    (reading.port === 'Not specified' ? '' : ' · ' + reading.port),
-                            ),
-                        );
-                        if (reading.measurement_message)
-                            section.append(el('p', '', reading.measurement_message));
-                        if (reading.device_only) section.append(el('p', '', 'Routed next hop'));
-                        else if (!reading.available)
-                            section.append(el('p', '', 'Bandwidth: unavailable'));
-                        else {
-                            const rows = el('dl', '');
-                            const values = {
-                                Source: reading.bandwidth_source || 'SNMP interface',
-                                'Port status': reading.status || 'Unknown',
-                                Capacity: bandwidth(reading.capacity_bps),
-                                Inbound: bandwidth(reading.in_bps),
-                                Outbound: bandwidth(reading.out_bps),
-                                Updated: reading.collected,
-                                'Sample interval': reading.sample_seconds === null ? '—' : reading.sample_seconds + ' seconds',
-                                'Interface index': reading.ifindex,
-                                'Sample start': reading.sample_started ? new Date(reading.sample_started * 1000).toLocaleString() : '—',
-                                'Sample end': reading.sample_ended ? new Date(reading.sample_ended * 1000).toLocaleString() : '—',
-                            };
-                            if (reading.capacity_bps > 0) {
-                                for (const dir of ['in', 'out'])
-                                    if (reading[dir + '_bps'] !== null)
-                                        values[
-                                            dir === 'in'
-                                                ? 'Inbound utilization'
-                                                : 'Outbound utilization'
-                                        ] =
-                                            (
-                                                (reading[dir + '_bps'] / reading.capacity_bps) *
-                                                100
-                                            ).toLocaleString(undefined, { maximumSignificantDigits: 3 }) + '%';
-                            }
-                            Object.entries(values).forEach(([name, value]) => {
-                                rows.append(el('dt', '', name), el('dd', '', value));
-                            });
-                            section.append(rows);
-                        }
-                        appendProtocols(section, reading);
-                        linkTip.append(section);
-                    });
-                    linkTip.scrollTop = scrollTop;
-                    linkTip.style.top =
-                        Math.max(
-                            8,
-                            Math.min(top + 14, window.innerHeight - linkTip.offsetHeight - 8),
-                        ) + 'px';
+                    showBandwidth(link, fresh.readings || []);
+                    positionTip();
                 })
                 .catch(() => {
                     if (activeLink && request === linkRequest) {
-                        heading(link);
-                        linkTip.append(el('p', '', 'Readings unavailable'));
+                        showBandwidth(link, []);
+                        positionTip();
                     }
                 })
                 .finally(() => {

@@ -155,7 +155,7 @@
             sweep++; cursor=''; complete=false; currentScope=scope.value; issue='';
             if (!automatic) { records.clear(); page=0; category.value=''; search.value=''; }
         }
-        started=true; busy=true; status.textContent='Reading device through SNMP…'; render();
+        started=true; busy=true; status.hidden=true; status.textContent=''; render();
         try {
             const data = new FormData(form);
             data.set('action','direct_device_readings'); data.set('scope',currentScope); data.set('cursor',cursor);
@@ -168,12 +168,10 @@
             for (const row of result.rows) records.set(row.oid,{...row,sweep});
             if (result.complete && !result.error) for (const [oid,row] of records) if (row.sweep!==sweep) records.delete(oid);
             cursor=result.next || ''; complete=result.complete; issue=result.error || '';
-            status.textContent=records.size+' actual OID readings. '+(issue || (complete ? 'Read complete.' : 'Partial walk; continues on the next poller interval. Read more OIDs to continue now.'))+
-                (Number.isFinite(interval) && interval>0 ? ' Cacti poller: '+interval/1000+' sec.' : '')+
-                (result.warnings?.length ? ' '+result.warnings.join(' ') : '');
+            status.textContent = [issue, ...(result.warnings || [])].filter(Boolean).join(' ');
         } catch (error) {
             issue=error.message; status.textContent=issue+(records.size ? ' Earlier readings remain visible with their original read times.' : '');
-        } finally { busy=false; due=Math.max(Date.now(),readStarted+interval); if (automatic && !append && selectedCategory) { render(); category.value=selectedCategory; } render(); schedule(); }
+        } finally { status.hidden = !status.textContent; busy=false; due=Math.max(Date.now(),readStarted+interval); if (automatic && !append && selectedCategory) { render(); category.value=selectedCategory; } render(); schedule(); }
     }
     form.addEventListener('submit',event=>{event.preventDefault();collect(false);});
     more.addEventListener('click',()=>collect(true));
