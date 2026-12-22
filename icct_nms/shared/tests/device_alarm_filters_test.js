@@ -16,12 +16,12 @@ function mockControl(value = '') {
 }
 function run(configured) {
     const controls = Object.fromEntries(['search','severity','clear','page-size','page-number','previous','next','empty','result-count','page-count','filters','pagination','page-controls',
-        ...(configured ? ['enabled'] : ['status','source'])].map(name => [name, mockControl()]));
+        ...(configured ? [] : ['status','source'])].map(name => [name, mockControl()]));
     controls['page-size'].value = 'all';
     controls.empty.cells = [{textContent:'No alarms'}];
     controls.empty.dataset = {noMatches:'No matches'};
     const rows = Array.from({length: 26}, (_, i) => ({
-        dataset: {alarmSeverity: i % 2 ? 'Major' : 'Minor', alarmEnabled: i % 2 ? '1':'0',
+        dataset: {alarmSeverity: i % 2 ? 'Major' : 'Minor', alarmEnabled: configured ? '1' : (i % 2 ? '1':'0'),
             alarmState: i % 2 ? 'Active':'Resolved', alarmStatus: i % 2 ? 'Active':'Resolved', alarmSource: i < 20 ? 'Port':'SNMP'},
         cells: [{textContent: 'Port ' + (i+1)}],
     }));
@@ -39,10 +39,7 @@ function run(configured) {
     assert.equal(visible().length,26);
     controls.severity.value='Major'; controls.severity.fire('change');
     assert.equal(visible().length,13);
-    if (configured) {
-        controls.enabled.value='1'; controls.enabled.fire('change');
-        assert.equal(visible().length,13);
-    } else {
+    if (!configured) {
         controls.status.value='Active'; controls.status.fire('change');
         controls.source.value='Port'; controls.source.fire('change');
         assert.equal(visible().length,10);
@@ -60,7 +57,15 @@ const rowTemplate = fs.readFileSync(path.join(root,'inventory/templates/device_t
 assert(rowTemplate.includes('data-alarm-status=') && rowTemplate.includes('data-alarm-source='));
 assert(template.includes('data-alarm-refresh-ms=') && template.includes('fragment=triggered_alarms'));
 assert(full.includes('setInterval(refresh, interval)'));
-assert(template.includes('portAlarmRules'));
+assert(template.includes('icct_nms_enabled_port_alarm_settings($portAlarmSettings)'));
+assert(template.includes('icct_nms_enabled_alarm_settings(icct_nms_fault_rules($id))'));
+assert(template.includes('icct_nms_enabled_alarm_settings(icct_nms_passive_fault_rules($id))'));
+assert(template.includes('($viewRules || $portAlarmRules || $passiveViewRules)'));
+assert(!template.includes('<h3>Received event rules</h3>'));
+assert(!template.includes('id="device-alarm-enabled"'));
+const configuredMarkup = template.slice(template.indexOf('<?php if ($configuredAlarmList): ?>'), template.indexOf('device-triggered-alarms.css'));
+assert.equal((configuredMarkup.match(/<table /g)||[]).length,1);
+assert(configuredMarkup.includes('foreach ($passiveViewRules as $rule)'));
 async function testRefresh() {
     const names = ['search','severity','clear','page-size','page-number','previous','next','empty','result-count','page-count','filters','pagination','page-controls','status','source','refresh-status'];
     const controls = Object.fromEntries(names.map(name => [name, mockControl()]));
@@ -97,4 +102,4 @@ async function testRefresh() {
     assert.equal(rows.length,2);
     assert.match(controls['refresh-status'].textContent,/last loaded list/);
 }
-testRefresh().then(()=>console.log('PASS: full list by default, pagination, severity, source, status, enabled, search, clear filters and poller-paced refresh.')).catch(error=>{console.error(error);process.exitCode=1;});
+testRefresh().then(()=>console.log('PASS: full list by default, pagination, severity, source, status, single enabled-only settings list, search, clear filters and poller-paced refresh.')).catch(error=>{console.error(error);process.exitCode=1;});

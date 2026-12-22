@@ -395,7 +395,12 @@ if (!$viewGraphs): ?>
         <?php
         $faultTab = $_GET['fault_tab'] ?? 'settings';
         if (!in_array($faultTab, ['settings', 'triggered', 'readings'], true)) $faultTab = 'settings';
-        $viewRules = $faultTab === 'settings' ? icct_nms_fault_rules($id) : [];
+        $viewRules = $passiveViewRules = [];
+        if ($faultTab === 'settings') {
+            require_once __DIR__ . '/../services/device_alarm_settings.php';
+            $viewRules = icct_nms_enabled_alarm_settings(icct_nms_fault_rules($id));
+            $passiveViewRules = icct_nms_enabled_alarm_settings(icct_nms_passive_fault_rules($id));
+        }
         $graphUnits = [];
         // Alarm Settings only displays configuration. Read unit labels without fetching any samples.
         if ($allowedDeviceGraphs && array_filter($viewRules, static fn ($rule) =>
@@ -425,18 +430,10 @@ if (!$viewGraphs): ?>
                 sort($alarmSources, SORT_NATURAL | SORT_FLAG_CASE);
             } else {
                 $portAlarmSettings = icct_nms_port_monitoring($id, icct_nms_port_alarm_view($old));
-                $portAlarmRules = [];
-                foreach ($portAlarmSettings['ports'] as $index => $portRule) {
-                    foreach (['oper_severity'=>'Operational down', 'admin_severity'=>'Administrative down'] as $key=>$condition) {
-                        if (empty($portRule[$key])) continue;
-                        $portAlarmRules[] = ['name'=>$portRule['name'] . ((int)$index <= 2147483647 ? ' (ifIndex ' . $index . ')' : '') . ' — ' . $condition,
-                            'severity'=>$portRule[$key], 'condition'=>$condition,
-                            'enabled'=>$portAlarmSettings['enabled'] && !empty($portRule['alarm'])];
-                    }
-                }
+                $portAlarmRules = icct_nms_enabled_port_alarm_settings($portAlarmSettings);
             }
         ?>
-        <h3><?= $configuredAlarmList ? 'All configured alarms' : 'Triggered alarms for this device' ?></h3>
+        <h3><?= $configuredAlarmList ? 'Active configured alarms' : 'Triggered alarms for this device' ?></h3>
         <?php if (!$configuredAlarmList): ?>
             <p id="device-alarm-refresh-status" class="device-alarm-refresh-status" role="status">Updates every <?= (int)icct_nms_poller_seconds() ?> seconds while this tab is open.</p>
         <?php endif; ?>
@@ -450,16 +447,7 @@ if (!$viewGraphs): ?>
                     <?php endforeach; ?>
                 </select>
             </label>
-            <?php if ($configuredAlarmList): ?>
-            <label class="field">
-                <span class="field-label">Enabled</span>
-                <select id="device-alarm-enabled" aria-controls="<?= $alarmTableId ?>">
-                    <option value="">All rules</option>
-                    <option value="1">Enabled</option>
-                    <option value="0">Disabled</option>
-                </select>
-            </label>
-            <?php else: ?>
+            <?php if (!$configuredAlarmList): ?>
             <label class="field">
                 <span class="field-label">Status</span>
                 <select id="device-alarm-status" aria-controls="<?= $alarmTableId ?>">
@@ -481,7 +469,7 @@ if (!$viewGraphs): ?>
             <?php endif; ?>
             <label class="field device-alarm-search-field">
                 <span class="field-label">Search</span>
-                <input id="device-alarm-search" type="search" placeholder="<?= $configuredAlarmList ? 'Search configured alarms' : 'Search triggered alarms' ?>"
+                <input id="device-alarm-search" type="search" placeholder="<?= $configuredAlarmList ? 'Search active alarms' : 'Search triggered alarms' ?>"
                     aria-controls="<?= $alarmTableId ?>" />
             </label>
             <button type="button" class="button" id="device-alarm-clear" disabled>Clear filters</button>
@@ -507,7 +495,7 @@ if (!$viewGraphs): ?>
                         $summaryFields = icct_nms_fault_summary_fields($rule, $units === '' ? [] : [['units' => $units]]);
                     ?>
                         <tr data-alarm-severity="<?= icct_nms_h($rule['severity']) ?>"
-                            data-alarm-enabled="<?= $rule['enabled'] ? '1' : '0' ?>">
+                            data-alarm-enabled="1">
                             <td><?= $display($rule['name']) ?></td>
                             <td>
                                 <span
@@ -519,20 +507,39 @@ if (!$viewGraphs): ?>
                             <td><?= $display($summaryFields['units']) ?></td>
                             <td><?= $display($rule['description'] ?? '') ?></td>
                             <td><?= $display($rule['corrective_action'] ?? '') ?></td>
-                            <td><?= $rule['enabled'] ? 'Yes' : 'No' ?></td>
+                            <td>Yes</td>
                         </tr>
                     <?php endforeach; ?>
                     <?php foreach ($portAlarmRules as $rule): ?>
-                        <tr data-alarm-severity="<?= icct_nms_h($rule['severity']) ?>" data-alarm-enabled="<?= $rule['enabled'] ? '1' : '0' ?>">
+                        <tr data-alarm-severity="<?= icct_nms_h($rule['severity']) ?>" data-alarm-enabled="1">
                             <td><?= $display($rule['name']) ?></td>
                             <td><span class="device-status" data-log-status="<?= icct_nms_h($rule['severity']) ?>"><?= $display($rule['severity']) ?></span></td>
                             <td><?= $display($rule['condition']) ?></td>
                             <td>Down</td><td>State</td><td>Port Config alarm</td><td>Check interface status</td>
-                            <td><?= $rule['enabled'] ? 'Yes' : 'No' ?></td>
+                            <td>Yes</td>
                         </tr>
                     <?php endforeach; ?>
-                    <tr id="device-alarm-empty" data-no-matches="No configured alarms match these filters." <?= ($viewRules || $portAlarmRules) ? 'hidden' : '' ?>>
-                        <td colspan="8">No fault rules configured.</td>
+                    <?php foreach ($passiveViewRules as $rule): ?>
+                        <tr data-alarm-severity="<?= icct_nms_h($rule['severity']) ?>" data-alarm-enabled="1">
+                            <td><?= $display($rule['name']) ?></td>
+                            <td><span class="device-status" data-log-status="<?= icct_nms_h($rule['severity']) ?>"><?= $display($rule['severity']) ?></span></td>
+                            <td>
+                                <?php if ($rule['source'] === 'trap'): ?>
+                                    <a class="fault-alarm-link" href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1#view-traps">SNMP Trap History</a>
+                                    <br><code><?= icct_nms_h($rule['oid']) ?></code>
+                                <?php else: ?>
+                                    Syslog
+                                <?php endif; ?>
+                            </td>
+                            <td><?= $display('') ?></td>
+                            <td><?= $display('') ?></td>
+                            <td><?php if (!empty($rule['group'])): ?>Incident group: <?= $display($rule['group']) ?><?php else: ?><?= $display('') ?><?php endif; ?></td>
+                            <td><?= $display('') ?></td>
+                            <td>Yes</td>
+                        </tr>
+                    <?php endforeach; ?>
+                    <tr id="device-alarm-empty" data-no-matches="No active configured alarms match these filters." <?= ($viewRules || $portAlarmRules || $passiveViewRules) ? 'hidden' : '' ?>>
+                        <td colspan="8">No enabled alarm rules configured.</td>
                     </tr>
                 </tbody>
             </table>
@@ -584,39 +591,6 @@ if (!$viewGraphs): ?>
                 </button>
             </div>
         </div>
-        <?php if ($configuredAlarmList): ?>
-        <?php $passiveViewRules = icct_nms_passive_fault_rules($id); ?>
-        <h3>Received event rules</h3>
-        <p>These rules match incoming events. Open an event’s history to check whether it arrived and has a linked alarm.</p>
-        <div class="site-table-wrap">
-            <table class="site-table">
-                <thead>
-                    <tr><th>Rule</th><th>Event source</th><th>Severity</th><th>Incident group</th><th>Enabled</th></tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($passiveViewRules as $rule): ?>
-                        <tr>
-                            <td><?= $display($rule['name']) ?></td>
-                            <td>
-                                <?php if ($rule['source'] === 'trap'): ?>
-                                    <a class="fault-alarm-link" href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1#view-traps">SNMP Trap History</a>
-                                    <br><code><?= icct_nms_h($rule['oid']) ?></code>
-                                <?php else: ?>
-                                    Syslog
-                                <?php endif; ?>
-                            </td>
-                            <td><span class="device-status" data-log-status="<?= icct_nms_h($rule['severity']) ?>"><?= $display($rule['severity']) ?></span></td>
-                            <td><?= $display($rule['group']) ?></td>
-                            <td><?= $rule['enabled'] ? 'Yes' : 'No' ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                    <?php if (!$passiveViewRules): ?>
-                        <tr><td colspan="5">No received event rules configured.</td></tr>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-        <?php endif; ?>
         <?php else: ?>
         <?php require_once __DIR__ . '/device_readings_panel.php'; ?>
         <?php endif; ?>

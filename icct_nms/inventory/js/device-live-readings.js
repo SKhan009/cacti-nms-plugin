@@ -21,6 +21,7 @@
     const search = readingsPanel?.querySelector('#device-reading-search');
     const category = readingsPanel?.querySelector('#device-reading-category');
     const filter = readingsPanel?.querySelector('#device-reading-status-filter');
+    const clear = readingsPanel?.querySelector('#device-reading-clear');
     let rows = [], lastReadingsRefresh = 0;
     let pollSeconds = Number(readingsPanel?.dataset.pollSeconds) || 60;
     const make = (tag, value, cls) => {
@@ -43,6 +44,7 @@
     function renderTable() {
         if (!table || !readingsPanel) return;
         const phrase = (search?.value || '').trim().toLowerCase();
+        if (clear) clear.disabled = !(phrase || category?.value || filter?.value);
         const shown = rows.filter(row => (!category?.value || rowCategory(row) === category.value || (row.configurations || []).some(c => (c.query || 'Graph templates') === category.value)) &&
             (!filter?.value || readingStatus(row) === filter.value) &&
             (!phrase || [row.name, row.oid, row.instance, rowCategory(row),
@@ -105,6 +107,11 @@
     }
     if (readingsPanel) {
         for (const el of [search, category, filter]) el.addEventListener(el === search ? 'input' : 'change', renderTable);
+        clear?.addEventListener('click', () => {
+            search.value = category.value = filter.value = '';
+            renderTable();
+            search.focus();
+        });
         try {
             const initial = JSON.parse(document.querySelector('#device-reading-data').textContent);
             renderRows(initial.rows || [], initial.poller_seconds);

@@ -13,12 +13,14 @@ class Element {
     addEventListener(k,fn) { this.events[k]=fn; }
     querySelector() {return null;}
     scrollIntoView() {}
+    focus() {}
 }
 const panel = new Element('panel');
 panel.dataset.pollSeconds='60';
 const table = new Element('tbody');
 const search = new Element('input'), category = new Element('select'), filter = new Element('select'), status=new Element('p');
-const lookup={'#device-reading-search':search,'#device-reading-category':category,'#device-reading-status-filter':filter};
+const clear = new Element('button');
+const lookup={'#device-reading-clear':clear,'#device-reading-search':search,'#device-reading-category':category,'#device-reading-status-filter':filter};
 panel.querySelector=k=>lookup[k];
 const data=new Element('script');
 data.textContent=JSON.stringify({poller_seconds:60,rows:[
@@ -42,6 +44,7 @@ const context={document:{querySelector:k=>doc[k] || null,createElement:t=>new El
     setInterval:(_fn,ms)=>timers.push(ms)};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../inventory/js/device-live-readings.js'),'utf8'),context);
 assert.equal(table.children.length,6);
+assert.equal(clear.disabled,true);
 assert.match(status.textContent,/60 seconds/);
 assert.match(status.textContent,/1 configured SNMP data source/);
 assert.equal(table.children[0].children.length,7);
@@ -87,8 +90,17 @@ assert.match(table.textContent,/Port counter/);
 search.value='not present';search.events.input();
 assert.equal(table.children[0].children[0].colSpan,7);
 assert.match(table.textContent,/No OIDs match/);
+assert.equal(clear.disabled,false);
+filter.value='Fresh'; filter.events.change();
+clear.events.click();
+assert.deepEqual([search.value, category.value, filter.value], ['', '', '']);
+assert.equal(table.children.length,6);
+assert.equal(clear.disabled,true);
 assert.deepEqual(timers,[30000,1000]);
 const template=fs.readFileSync(path.join(__dirname,'../../inventory/templates/device_readings_panel.php'),'utf8');
 assert.doesNotMatch(template,/reading-summary|reading-detail|Show numeric OIDs/);
+assert.match(template,/class="device-alarm-filters reading-toolbar"/);
+assert.equal((template.match(/class="field-label"/g)||[]).length,3);
+assert.match(template,/id="device-reading-clear"/);
 assert.match(template,/<th>OID<\/th>/);
 console.log('Configured readings UI fixture passed');

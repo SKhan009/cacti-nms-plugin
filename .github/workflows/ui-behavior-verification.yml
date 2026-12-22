@@ -1,10 +1,14 @@
-name: Verify preset and dashboard behavior
+name: Verify plugin UI behavior
 on:
   push:
     branches: [main]
     paths:
       - 'icct_nms/presets/**'
       - 'icct_nms/dashboard/**'
+      - 'icct_nms/inventory/**'
+      - 'icct_nms/shared/css/inventory.css'
+      - 'icct_nms/shared/tests/device_alarm*'
+      - 'icct_nms/shared/tests/configured_readings_ui_test.js'
       - 'icct_nms/shared/js/inventory.js'
       - 'icct_nms/shared/tests/device_type_segment_edit_test.js'
       - 'icct_nms/shared/tests/dashboard_drag_test.js'
@@ -22,6 +26,8 @@ jobs:
           sparse-checkout: |
             icct_nms/presets
             icct_nms/dashboard
+            icct_nms/inventory
+            icct_nms/shared/js
             icct_nms/shared/tests
       - name: Check JavaScript and PHP syntax
         run: |
@@ -29,9 +35,16 @@ jobs:
           node --check icct_nms/dashboard/widgets/js/dashboard.js
           php -l icct_nms/presets/templates/device_types.php
           php -l icct_nms/dashboard/map/templates/map.php
-      - name: Regressions for segment editing, drag and drop, and existing behavior
+          php -l icct_nms/inventory/templates/device_view.php
+          php -l icct_nms/inventory/templates/device_readings_panel.php
+          php -l icct_nms/inventory/services/device_alarm_settings.php
+          node --check icct_nms/inventory/js/device-live-readings.js
+      - name: Regressions for segment editing, drag and drop, alarms and readings
         run: |
           node icct_nms/shared/tests/device_type_segment_edit_test.js
           node icct_nms/shared/tests/dashboard_drag_test.js
           node icct_nms/shared/tests/device_type_submit_test.js
           node icct_nms/shared/tests/dashboard_port_state_test.js
+          php icct_nms/shared/tests/device_alarm_settings_test.php
+          node icct_nms/shared/tests/device_alarm_filters_test.js
+          node icct_nms/shared/tests/configured_readings_ui_test.js

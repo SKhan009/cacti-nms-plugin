@@ -1,10 +1,6 @@
-#device-readings-panel .reading-toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin:16px 0; }
-#device-readings-panel .reading-toolbar label { display:flex; flex-direction:column; gap:4px; min-width:150px; }
-#device-readings-panel .reading-toolbar label:first-child { flex:1 1 240px; }
-#device-readings-panel .reading-toolbar input:not([type=checkbox]), #device-readings-panel .reading-toolbar select { width:100%; min-height:36px; }
 #device-readings-panel .reading-table { overflow-x:auto; }
 #device-readings-panel table { table-layout:auto; width:100%; }
-#device-readings-panel td { vertical-align:middle; white-space:normal; overflow-wrap:anywhere; }
+#device-readings-panel td { vertical-align:top; white-space:normal; overflow-wrap:anywhere; }
 #device-readings-panel td:first-child { min-width:180px; }
 #device-readings-panel td:nth-child(2) { min-width:180px; }
 #device-readings-panel td small { display:block; opacity:.78; margin-top:5px; font-size:.86em; }
