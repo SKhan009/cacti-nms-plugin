@@ -374,12 +374,28 @@
             const id = index ? link.target : link.source;
             const device = devices.find(d => Number(d.id) === Number(id));
             const row = el('div', '');
-            row.append(el('strong', '', device?.name || 'Device ' + id));
+            const name = device?.name || 'Device ' + id;
+            const scope = reading.port && reading.port !== 'Not specified' ? ' · ' + reading.port + ' total' : '';
+            row.append(el('strong', '', name + scope));
+            if (reading.measurement_state === 'previous') row.append(el('small', '', ' Last complete interval'));
             row.append(el('div', '', 'In ' + bandwidth(reading.in_bps) +
                 ' · Out ' + bandwidth(reading.out_bps)));
             linkTip.append(row);
         }
         if (!linkTip.childElementCount) linkTip.textContent = 'Bandwidth unavailable';
+    }
+    // Each endpoint can have a different Cacti data source and polling cadence.
+    function bandwidthRefreshDelay(readings, serverTime) {
+        const delays = [];
+        for (const reading of readings) {
+            const interval = Number(reading?.interval_seconds) * 1000;
+            if (!Number.isFinite(interval) || interval <= 0) continue;
+            const due = Number(reading.sample_ended) * 1000 + interval - serverTime;
+            // During rollover, retry while Cacti finishes writing the next RRD bucket.
+            delays.push(due > 0 && due <= interval && reading.measurement_state !== 'previous'
+                ? due : Math.min(interval, linkRefreshMs));
+        }
+        return delays.length ? Math.min(...delays) : linkRefreshMs;
     }
     function showLink(link, anchor, event) {
         if (editing) return;
@@ -400,6 +416,8 @@
         }
         positionTip();
         function refresh() {
+            let delay = linkRefreshMs;
+            let serverTime;
             fetch(
                 'dashboard/controllers/topology.php?link_source=' +
                     encodeURIComponent(link.source) +
@@ -411,11 +429,14 @@
             )
                 .then((r) => {
                     if (!r.ok) throw Error();
+                    serverTime = Date.parse(r.headers?.get('Date')) || Date.now();
                     return r.json();
                 })
                 .then((fresh) => {
                     if (!activeLink || request !== linkRequest) return;
-                    showBandwidth(link, fresh.readings || []);
+                    const readings = fresh.readings || [];
+                    showBandwidth(link, readings);
+                    delay = bandwidthRefreshDelay(readings, serverTime);
                     positionTip();
                 })
                 .catch(() => {
@@ -426,7 +447,7 @@
                 })
                 .finally(() => {
                     if (activeLink && request === linkRequest)
-                        linkTimer = setTimeout(refresh, linkRefreshMs);
+                        linkTimer = setTimeout(refresh, delay);
                 });
         }
         refresh();
