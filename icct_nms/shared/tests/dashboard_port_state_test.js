@@ -23,6 +23,7 @@ assert.equal(context.color({alarm_state:'Critical'},true),'#8d8d8d');
 assert.equal(context.color({link_tone:'constructor'},true),'#8d8d8d');
 assert.ok(source.includes('dot.style.background = portLinkColor(port, fresh);'));
 assert.ok(!source.includes('colors[port.alarm_state]'));
+assert.ok(!source.includes('ports-status-legend'), 'Keep the compact and expanded ports widget free of a legend');
 assert.ok(source.includes("['Alarm state', port.alarm_state || 'Unmonitored']"));
 console.log('PASS: dashboard uses link colours independently of alarm severity, including stale and unknown readings.');
 

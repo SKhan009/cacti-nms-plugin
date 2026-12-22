@@ -113,6 +113,7 @@
         return preferences.dashboards[preferences.selected].views || viewKeys;
     }
     preferences.dashboards.forEach((dashboard) => {
+        dashboard.name = dashboard.name || 'Untitled dashboard';
         dashboard.columns = 'auto';
     });
     let statusTimer;
@@ -130,7 +131,7 @@
             return savePromise;
         }
         savePromise = (async () => {
-            let ok = true;
+            let ok;
             reportStatus();
             do {
                 saveAgain = false;
@@ -145,6 +146,7 @@
                     if (!r.ok) throw Error(`HTTP ${r.status}`);
                     const stored = await r.json();
                     if (!stored || !Array.isArray(stored.dashboards)) throw Error();
+                    ok = true;
                     reportStatus('Dashboard saved successfully.', true);
                 } catch (e) {
                     ok = false;
@@ -434,6 +436,8 @@
     });
     function openWidgetEditor(mode) {
         if (mode === 'create' && preferences.dashboards.length >= 5) return;
+        // The configuration list provides its own row index. The toolbar follows the live selection.
+        if (mode === 'widgets') editorDashboardIndex = preferences.selected;
         widgetEditorMode = mode;
         widgetEditor.classList.toggle('dashboard-widget-editor-create', mode === 'create');
         widgetEditor.classList.toggle('dashboard-widget-editor-view', mode === 'view');
@@ -578,10 +582,8 @@
                 editorDashboard().views = previousViews;
                 editorDashboard().name = previousName;
                 layout();
-                if (configurationPage) {
-                    widgetError.textContent = 'Dashboard could not be saved.';
-                    widgetError.hidden = false;
-                }
+                widgetError.textContent = 'Dashboard could not be saved. Please try again.';
+                widgetError.hidden = false;
             }
         } finally {
             widgetSave.disabled = false;
@@ -1453,21 +1455,6 @@
             root.append(
                 element('p', 'No interfaces reported for the current device configurations.'),
             );
-        else {
-            const legend = element('div');
-            legend.className = 'ports-status-legend';
-            legend.setAttribute('aria-label', 'Port status legend');
-            for (const [tone, label] of [['up','Oper up'], ['amber','Admin up / Oper down'],
-                ['down','Oper down / Admin down or unknown'], ['unknown','Oper status unknown']]) {
-                const item = element('span'), key = element('i');
-                key.setAttribute('aria-hidden','true');
-                key.style.background = portLinkColors[tone];
-                item.append(key, document.createTextNode(label));
-                legend.append(item);
-            }
-            legend.append(element('span', 'Dashed outline: last reported'));
-            root.append(legend);
-        }
     }
     portTip.addEventListener('pointerenter', () => clearTimeout(tipTimer));
     portTip.addEventListener('pointerleave', hidePortTip);
