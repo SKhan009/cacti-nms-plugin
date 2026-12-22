@@ -40,3 +40,29 @@ checkDirect($d['complete'] && count($d['rows'])===2,'Hardware sensor scope');
 try { icct_nms_direct_walk_page($session,'enterprise','1.3.6.1.2.1.1',$defs); throw new LogicException('accepted foreign cursor'); }
 catch (InvalidArgumentException $expected) {}
 echo "Direct SNMP fixture: standard, enterprise, sensor, pagination and exact readings passed\n";
+
+// The actual bundled RFC1213/IP-MIB/IF-MIB metadata must resolve the screenshot OIDs offline.
+[$bundled, $warnings] = icct_nms_direct_bundled_definitions();
+checkDirect(count($bundled)>100, 'Bundled MIB catalog must be loaded, not just the small built-in list: '.implode('; ', $warnings));
+foreach ($bundled as $object) icct_nms_direct_merge_definition($defs,$object);
+$cases = [
+    ['1.3.6.1.2.1.3.1.1.1.1.127.0.0.1',2,'1','atIfIndex','Index'],
+    ['1.3.6.1.2.1.3.1.1.2.1.127.0.0.1',4,'a','atPhysAddress','Not applicable'],
+    ['1.3.6.1.2.1.3.1.1.3.1.127.0.0.1',64,'127.0.0.1','atNetAddress','Not applicable'],
+    ['1.3.6.1.2.1.4.1.0',2,'1','ipForwarding','Enumeration'],
+    ['1.3.6.1.2.1.4.2.0',2,'1','ipDefaultTTL','hops'],
+    ['1.3.6.1.2.1.2.2.1.19.1',65,'1','ifOutDiscards','packets'],
+    ['1.3.6.1.2.1.2.2.1.20.1',65,'1','ifOutErrors','packets'],
+    ['1.3.6.1.2.1.2.2.1.21.1',66,'1','ifOutQLen','packets'],
+];
+foreach ($cases as [$oid,$type,$value,$name,$unit]) {
+    $row=icct_nms_direct_row($oid,['type'=>$type,'value'=>$value],$defs,1);
+    checkDirect($row['name']===$name && $row['units']===$unit && $row['value']===$value,
+        'Live definition mismatch: '.json_encode($row));
+    checkDirect($row['index']!=='' && $row['mib']!=='','Resolved MIB and exact index are required.');
+}
+$unknown=icct_nms_direct_row('1.3.6.1.4.1.424242.99.1',['type'=>65,'value'=>'1'],$defs,1);
+checkDirect($unknown['priority']==='mib' && $unknown['units']==='Not declared' && $unknown['value']==='1','Unknown metadata must not fabricate readings or units.');
+$fan=icct_nms_direct_row('1.3.6.1.4.1.9.9.91.1.1.1.1.4.17',['type'=>2,'value'=>'3300'],$defs,1);
+checkDirect($fan['name']==='entSensorValue' && $fan['priority']==='high','Bundled Cisco sensor metadata must resolve actual OID: '.json_encode($fan));
+echo "Bundled standard/Cisco names, exact indices, units, priority, and unknown metadata passed\n";

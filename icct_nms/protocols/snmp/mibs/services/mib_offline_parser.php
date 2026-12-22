@@ -354,6 +354,48 @@ final class IcctMibOfflineParser
         }
         return $this->syntax($owner, $resolved, $seen) . substr($syntax, strlen($name));
     }
+    /**
+     * Lightweight read-only object catalog for live SNMP walks.
+     * Unlike the upload wizard, a single unresolved optional dependency must not
+     * hide the other independently resolvable objects. No templates are created.
+     */
+    public function readableObjects(array $requested): array
+    {
+        $records = [];
+        $unresolved = 0;
+        foreach ($requested as $module) {
+            foreach ($this->modules[$module]['defs'] ?? [] as $name => $def) {
+                if ($def['kind'] !== 'OBJECT-TYPE') continue;
+                $body = $def['body'];
+                $access = $this->clause($body, 'MAX-ACCESS') ?: $this->clause($body, 'ACCESS');
+                if (!in_array($access, ['read-only', 'read-write', 'read-create'], true)) continue;
+                try {
+                    $oid = $this->oid($module, $name);
+                } catch (RuntimeException $e) {
+                    $this->resolving = [];
+                    $unresolved++;
+                    continue;
+                }
+                $syntax = $this->clause($body, 'SYNTAX');
+                try {
+                    if ($syntax !== '') $syntax = $this->syntax($module, $syntax);
+                } catch (RuntimeException $e) {
+                    // The OID/name/declared units remain valid even if a textual
+                    // convention is missing. Do not guess the resolved syntax.
+                }
+                $records[] = [
+                    'symbol' => $module . '::' . $name,
+                    'kind' => 'OBJECT-TYPE',
+                    'access' => $access,
+                    'base_oid' => $oid,
+                    'syntax' => $syntax,
+                    'units' => $this->clause($body, 'UNITS'),
+                ];
+            }
+        }
+        return [$records, $unresolved];
+    }
+
     public function records(array $requested, ?callable $progress = null): array
     {
         $records = [];

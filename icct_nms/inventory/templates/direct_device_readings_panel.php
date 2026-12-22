@@ -17,6 +17,7 @@
         <button type="button" class="button" id="direct-clear" disabled>Clear filters</button>
     </form>
     <p class="device-alarm-refresh-status" id="direct-status" role="status">Reads automatically while this tab is open, every <?= (int)icct_nms_poller_seconds() ?> seconds (Cacti poller). No graphs are required.</p>
+    <p class="device-alarm-refresh-status">Monitoring colors indicate parameter importance, not an active alarm. Unknown parameters require their defining MIB; actual numeric OIDs and readings remain visible.</p>
     <div class="site-table-wrap reading-table"><table class="site-table" id="direct-reading-table">
         <thead><tr><th>Parameter name</th><th>OID</th><th>Index Value</th><th>Actual reading</th><th>Units</th><th>Data type</th><th>Category</th><th>OID Type</th><th>MIB Name</th><th>Last read time</th></tr></thead>
         <tbody id="direct-rows"><tr><td colspan="10">Waiting for device readings.</td></tr></tbody>
