@@ -233,7 +233,7 @@
                         <button
                             type="button"
                             class="widget-grip"
-                            draggable="true"
+                            draggable="false"
                             aria-label="Move <?= $label ?> widget"
                             title="Drag to reorder; use arrow keys to move">⠿</button>
                         <h2><?= $label ?></h2>

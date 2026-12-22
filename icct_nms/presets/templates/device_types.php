@@ -95,7 +95,7 @@ $pageUrl = static fn ($n) => $listUrl(['page' => $n]); ?>
                     ): ?>
                         <option
                             value="<?= (int) $segment['id'] ?>"
-                            <?= (int) ($typeValues['category_id'] ?? 0) === (int) $segment['id'] ? 'selected' : '' ?>><?= icct_nms_h($segment['name']) ?></option>
+                            <?= (int) ($typeValues['category_id'] ?? $editingType['category_id'] ?? 0) === (int) $segment['id'] ? 'selected' : '' ?>><?= icct_nms_h($segment['name']) ?></option>
                     <?php endforeach; ?>
                 </select>
                 </span>
@@ -166,7 +166,7 @@ $pageUrl = static fn ($n) => $listUrl(['page' => $n]); ?>
             foreach (($typeRacks ?? []) as $rack) {
                 $rackOptions[$rack['id']] = $rack['name'];
             }
-            icct_nms_select('Rack Name', 'rack_id', $rackOptions, $typeValues['rack_id'] ?? 0, 'data-searchable-template="Rack"');
+            icct_nms_select('Rack Name', 'rack_id', $rackOptions, $typeValues['rack_id'] ?? $editingType['rack_id'] ?? 0, 'data-searchable-template="Rack"');
             icct_nms_input('Cross Launch URL', 'cross_launch_url', $typeValues['cross_launch_url'] ?? '', 'url', 'maxlength="2048" placeholder="https://device-hostname"');
             ?>
         </div>

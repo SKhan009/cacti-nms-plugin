@@ -431,6 +431,10 @@ function openTypeEditor(type = {}) {
     for (const view of ['network', 'rack'])
         fields[`display_${view}`] = type.display_modes?.[view] ?? (type.type_id ? 'icon' : '');
     for (const [name, value] of Object.entries(fields)) typeEditor.elements[name].value = value;
+    // inventory.js creates searchable controls before this editor is hydrated.
+    // Notify those controls once the native form values have been restored.
+    for (const name of ['category_id', 'rack_id'])
+        typeEditor.elements[name].dispatchEvent(new Event('change', { bubbles: true }));
     updateTypeSaveState();
     document.querySelector('#type-editor-title').textContent = type.type_id
         ? 'Edit Device Type'

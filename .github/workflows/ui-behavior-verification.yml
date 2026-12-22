@@ -1,0 +1,37 @@
+name: Verify preset and dashboard behavior
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'icct_nms/presets/**'
+      - 'icct_nms/dashboard/**'
+      - 'icct_nms/shared/js/inventory.js'
+      - 'icct_nms/shared/tests/device_type_segment_edit_test.js'
+      - 'icct_nms/shared/tests/dashboard_drag_test.js'
+      - '.github/workflows/ui-behavior-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          sparse-checkout: |
+            icct_nms/presets
+            icct_nms/dashboard
+            icct_nms/shared/tests
+      - name: Check JavaScript and PHP syntax
+        run: |
+          node --check icct_nms/presets/js/presets.js
+          node --check icct_nms/dashboard/widgets/js/dashboard.js
+          php -l icct_nms/presets/templates/device_types.php
+          php -l icct_nms/dashboard/map/templates/map.php
+      - name: Regressions for segment editing, drag and drop, and existing behavior
+        run: |
+          node icct_nms/shared/tests/device_type_segment_edit_test.js
+          node icct_nms/shared/tests/dashboard_drag_test.js
+          node icct_nms/shared/tests/device_type_submit_test.js
+          node icct_nms/shared/tests/dashboard_port_state_test.js

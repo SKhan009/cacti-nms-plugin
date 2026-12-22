@@ -672,44 +672,34 @@
         document
             .querySelectorAll('.drag-target,.drag-before,.drag-after')
             .forEach((card) => card.classList.remove('drag-target', 'drag-before', 'drag-after'));
-        if (commit && state.destination)
+        if (state.header.hasPointerCapture(state.id)) state.header.releasePointerCapture(state.id);
+        if (commit && state.active && state.destination)
             move(state.key, state.destination.card.dataset.widget, state.destination.after);
     }
     document.querySelectorAll('.dashboard-card header').forEach((header) => {
         const card = header.closest('[data-widget]'),
             grip = header.querySelector('.widget-grip'),
             key = card.dataset.widget;
-        header.draggable = true;
-        grip.draggable = true;
-        header.addEventListener('dragstart', (e) => {
-            if (
-                card.classList.contains('widget-expanded') ||
-                e.target.closest('button:not(.widget-grip),a,input,select')
-            ) {
-                e.preventDefault();
-                return;
-            }
-            endCardDrag(false);
-            cardDrag = { key, card, native: true, active: true, x: e.clientX, y: e.clientY };
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', key);
-            card.classList.add('card-dragging');
-            document.body.classList.add('dashboard-dragging');
-        });
-        header.addEventListener('dragend', () => endCardDrag(false));
+        // Keep mouse, pen and touch on the same pointer path. Native HTML drag
+        // from a button/header can be cancelled by Firefox on Linux before drop.
+        header.draggable = false;
+        grip.draggable = false;
+        header.addEventListener('dragstart', (e) => e.preventDefault());
         header.addEventListener('pointerdown', (e) => {
             if (
-                e.pointerType === 'mouse' ||
+                cardDrag ||
+                !e.isPrimary ||
                 e.button !== 0 ||
                 card.classList.contains('widget-expanded') ||
-                e.target.closest('button:not(.widget-grip),a,input,select')
+                e.target.closest('button:not(.widget-grip),a,input,select,textarea')
             )
                 return;
             e.preventDefault();
-            grip.focus();
+            grip.focus({ preventScroll: true });
             cardDrag = {
                 key,
                 card,
+                header,
                 id: e.pointerId,
                 startX: e.clientX,
                 startY: e.clientY,
@@ -718,6 +708,9 @@
                 active: false,
             };
             header.setPointerCapture(e.pointerId);
+        });
+        header.addEventListener('lostpointercapture', (e) => {
+            if (cardDrag && e.pointerId === cardDrag.id) endCardDrag(false);
         });
         grip.addEventListener('keydown', (e) => {
             if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
@@ -733,7 +726,7 @@
     document.addEventListener(
         'pointermove',
         (e) => {
-            if (!cardDrag || cardDrag.native || e.pointerId !== cardDrag.id) return;
+            if (!cardDrag || e.pointerId !== cardDrag.id) return;
             cardDrag.x = e.clientX;
             cardDrag.y = e.clientY;
             if (!cardDrag.active) {
@@ -752,28 +745,17 @@
         },
         { passive: false },
     );
-    grid.addEventListener('dragover', (e) => {
-        if (!cardDrag?.native) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        cardDrag.x = e.clientX;
-        cardDrag.y = e.clientY;
-        paintDrop();
-    });
-    grid.addEventListener('drop', (e) => {
-        if (!cardDrag?.native) return;
-        e.preventDefault();
-        cardDrag.x = e.clientX;
-        cardDrag.y = e.clientY;
-        paintDrop();
+    document.addEventListener('pointerup', (e) => {
+        if (!cardDrag || e.pointerId !== cardDrag.id) return;
+        if (cardDrag.active) {
+            cardDrag.x = e.clientX;
+            cardDrag.y = e.clientY;
+            paintDrop();
+        }
         endCardDrag(true);
     });
-    document.addEventListener('pointerup', (e) => {
-        if (cardDrag && e.pointerId === cardDrag.id) endCardDrag(true);
-    });
-    // Native HTML dragging cancels its pointer stream while the drag is still active.
-    document.addEventListener('pointercancel', () => {
-        if (!cardDrag?.native) endCardDrag(false);
+    document.addEventListener('pointercancel', (e) => {
+        if (cardDrag && e.pointerId === cardDrag.id) endCardDrag(false);
     });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') endCardDrag(false);
