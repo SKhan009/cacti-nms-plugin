@@ -19,10 +19,17 @@
     <div class="page-controls">
         <label>
             <span class="sr-only">Syslog page</span>
-            <input type="number" name="syslog_page" class="history-page-number"
-                min="1" max="<?= $syslogPages ?>" value="<?= $syslogPage ?>" required>
+            <select name="syslog_page" aria-label="Syslog page">
+                <?php
+                // Keep the dropdown bounded for very large histories, while arrows reach every page.
+                $pageOptions = $syslogPages <= 1000 ? range(1, $syslogPages) :
+                    array_unique(array_merge([1], range(max(1, $syslogPage - 50), min($syslogPages, $syslogPage + 50)), [$syslogPages]));
+                foreach ($pageOptions as $number): ?>
+                    <option value="<?= $number ?>" <?= $number === $syslogPage ? 'selected' : '' ?>><?= $number ?></option>
+                <?php endforeach; ?>
+            </select>
         </label>
-        <span>of <?= $syslogPages ?> pages</span>
+        <span>of <?= $syslogPages ?> <?= $syslogPages === 1 ? 'page' : 'pages' ?></span>
         <?php foreach ([-1 => ['Previous', 'M15 5 7 12 15 19Z'], 1 => ['Next', 'M9 5 17 12 9 19Z']] as $step => [$direction, $path]): ?>
             <button class="pagination-control" type="submit" name="syslog_target" value="<?= $syslogPage + $step ?>"
                 aria-label="<?= $direction ?> page" <?= $syslogPage + $step < 1 || $syslogPage + $step > $syslogPages ? 'disabled' : '' ?>>

@@ -22,7 +22,7 @@ function icct_nms_syslog_csv_rows(int $host, array $filters, string $tab): Gener
     [$filter, $params] = icct_nms_syslog_report_filter($filters);
     $query = "SELECT e.id,e.event_time,e.last_seen,e.event_origin,e.source_ip,e.transport,e.facility_code,
         e.severity_code,e.repeat_count,e.message,e.raw_message,e.timestamp_kind
-        FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND e.event_origin IN ('syslog','availability') AND ($filter)";
+        FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND e.event_origin IN ('syslog','availability','syslog_drop') AND ($filter)";
     $cursor = [];
     do {
         $boundary = $cursor ? ' AND (e.event_time<? OR (e.event_time=? AND e.id<?))' : '';
@@ -42,7 +42,8 @@ function icct_nms_syslog_csv_rows(int $host, array $filters, string $tab): Gener
 
 function icct_nms_syslog_export_history(int $id, array $input): void
 {
-    [$filters, $tab] = icct_nms_syslog_history_request($id, $input);
+    [$filters] = icct_nms_syslog_history_request($id, $input);
+    $tab = 'all';
     $rows = icct_nms_syslog_csv_rows($id, $filters, $tab);
     $rows->rewind();
     $severities = icct_backend_syslog_severity_labels();
@@ -79,7 +80,7 @@ function icct_nms_syslog_export_history(int $id, array $input): void
             'Facility',
             'Occurrences',
             'Timestamp source',
-            'Original message',
+            'Message or rejection reason',
             'Raw Syslog',
         ],
     };

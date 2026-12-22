@@ -9,7 +9,7 @@ class Element {
     focus(){}
     closest(){return null;}
 }
-const form=new Element('form'), panel=new Element(), ids=['oid-scope','category','search','read','clear','status','rows','page-size','prev','next','more','count'];
+const form=new Element('form'), panel=new Element(), ids=['oid-scope','category','search','read','clear','status','rows','page-size','prev','next','more','count','page','page-count'];
 const els=Object.fromEntries(ids.map(id=>[id,new Element()]));
 els['oid-scope'].value='all';els['page-size'].value='50';
 panel.querySelector=s=>s==='#device-direct-filters'?form:els[s.replace('#direct-','')];panel.dataset.url='device.php?id=3';panel.dataset.pollerSeconds='60';
@@ -34,6 +34,12 @@ const flush=()=>new Promise(r=>setImmediate(r));
     assert.deepEqual(els.category.children.map(c=>c.value),['','Fan','Temperature']);
     els.category.value='Fan';els.category.events.change();assert.equal(els.rows.children.length,5);
     els.clear.events.click();assert.equal(els.rows.children.length,10);
+    els['page-size'].value='4';els['page-size'].events.change();
+    assert.equal(els['page-count'].textContent,'of 3 pages');
+    assert.equal(els.prev.disabled,true);assert.equal(els.next.disabled,false);
+    els.page.value='3';els.page.events.change();assert.equal(els.rows.children.length,2);
+    assert.equal(els.next.disabled,true);els.prev.events.click();assert.equal(els.page.value,'2');
+    els['page-size'].value='50';els['page-size'].events.change();
     now+=60000;timer();await flush();
     assert.equal(calls,2,'Continues the actual OID cursor at the next poll');
     assert.equal(els.rows.children.length,10);assert.equal(els.more.hidden,true);

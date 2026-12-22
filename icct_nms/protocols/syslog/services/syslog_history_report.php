@@ -213,7 +213,7 @@ function icct_nms_syslog_history_groups(int $host, array $filters): array
         ELSE e.fingerprint END";
     $groups = "SELECT $eventKey AS event_key, MIN(e.event_time) AS first_time, MAX(e.event_time) AS last_time,
         SUM(e.repeat_count) AS occurrences, MAX(e.id) AS latest_id
-        FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND e.event_origin IN ('syslog','availability')
+        FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND e.event_origin IN ('syslog','availability','syslog_drop')
         AND ($filter) GROUP BY event_key";
     return [$groups, [$host, ...$params]];
 }
@@ -294,4 +294,18 @@ function icct_nms_syslog_duration(int $seconds): string
         }
     }
     return $parts ? implode(' ', $parts) : '0s';
+}
+
+/** Counts distinguish receiver acceptance, observed rejection and local Cacti events. */
+function icct_nms_syslog_capture_totals(int $host, array $filters): array
+{
+    [$filter, $params] = icct_nms_syslog_report_filter($filters);
+    return db_fetch_row_prepared(
+        "SELECT COALESCE(SUM(CASE WHEN e.event_origin='syslog' THEN e.repeat_count ELSE 0 END),0) AS captured,
+            COALESCE(SUM(CASE WHEN e.event_origin='syslog_drop' THEN e.repeat_count ELSE 0 END),0) AS rejected,
+            COALESCE(SUM(CASE WHEN e.event_origin='availability' THEN e.repeat_count ELSE 0 END),0) AS local_events
+        FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND
+            e.event_origin IN ('syslog','availability','syslog_drop') AND ($filter)",
+        [$host, ...$params],
+    ) ?: [];
 }

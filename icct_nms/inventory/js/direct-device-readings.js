@@ -7,6 +7,7 @@
     const scope = get('oid-scope'), category = get('category'), search = get('search');
     const read = get('read'), clear = get('clear'), status = get('status'), body = get('rows');
     const size = get('page-size'), prev = get('prev'), next = get('next'), more = get('more'), count = get('count');
+    const pageSelect = get('page'), pageCount = get('page-count');
     const records = new Map();
     let cursor = '', complete = false, currentScope = '', busy = false, page = 0, started = false, issue = '';
     let interval = Number(panel.dataset.pollerSeconds) * 1000;
@@ -90,7 +91,12 @@
         const shown = all.filter(row=>(!category.value || row.category===category.value) &&
             (!phrase || [friendly(row),row.name,row.oid,row.index,row.value,row.interpreted,row.enum_label,row.instance,row.category,row.mib].join(' ').toLowerCase().includes(phrase)));
         const limit = Number(size.value) || 50;
-        page = Math.max(0,Math.min(page,Math.ceil(shown.length/limit)-1));
+        const pages = Math.max(1, Math.ceil(shown.length/limit));
+        page = Math.max(0,Math.min(page,pages-1));
+        pageSelect.replaceChildren(...Array.from({length:pages}, (_, i)=>new Option(String(i+1),String(i+1))));
+        pageSelect.value = String(page+1);
+        pageSelect.disabled = pages===1;
+        pageCount.textContent = 'of '+pages+(pages===1?' page':' pages');
         const fragment = document.createDocumentFragment();
         for (const row of shown.slice(page*limit,(page+1)*limit)) {
             const tr = document.createElement('tr'), label = node('td',friendly(row));
@@ -149,6 +155,7 @@
     scope.addEventListener('change',()=>{records.clear();cursor='';complete=false;started=false;issue='';page=0;category.value='';render();due=0;tick();});
     for (const el of [category,search,size]) el.addEventListener(el===search?'input':'change',()=>{page=0;render();});
     clear.addEventListener('click',()=>{category.value=search.value='';page=0;render();search.focus();});
+    pageSelect.addEventListener('change',()=>{page=Number(pageSelect.value)-1;render();});
     prev.addEventListener('click',()=>{page--;render();}); next.addEventListener('click',()=>{page++;render();});
     render();
     // The outer device tab can be hidden before the Cacti tab controller finishes initializing.

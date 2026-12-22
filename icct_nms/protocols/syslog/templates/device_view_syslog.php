@@ -3,7 +3,8 @@ require_once __DIR__ . '/../../shared/services/protocol_preset_service.php';
 require_once __DIR__ . '/../services/syslog_sessions.php';
 require_once __DIR__ . '/../services/syslog_systemd.php';
 require_once __DIR__ . '/../services/syslog_history_report.php';
-[$syslogFiltersView, $syslogTab] = icct_nms_syslog_history_request((int) $id, $_GET);
+require_once dirname(__DIR__, 3) . '/shared/services/polling_cadence.php';
+[$syslogFiltersView] = icct_nms_syslog_history_request((int) $id, $_GET);
 $syslogSearch = $syslogFiltersView['search'];
 $syslogSeverityFilter = $syslogFiltersView['severity_codes'] ?? [];
 $syslogFacility = (string) ($syslogFiltersView['facility_codes'][0] ?? '');
@@ -14,10 +15,8 @@ $syslogPageSize = is_scalar($syslogSize) && in_array((string) $syslogSize, array
     : 10;
 $syslogRequestedPage = $_GET['syslog_target'] ?? $_GET['syslog_page'] ?? 1;
 $syslogPage = is_scalar($syslogRequestedPage) ? max(1, min(1000000, (int) $syslogRequestedPage)) : 1;
-$syslogRequestedPage = $syslogPage;
-[$syslogSummary, $syslogReportRows, $syslogTotal, $syslogPage] = icct_nms_syslog_history_report(
-    (int) $id, $syslogFiltersView, $syslogTab, $syslogPageSize, $syslogPage,
-);
+$syslogCapture = icct_nms_syslog_capture_totals((int) $id, $syslogFiltersView);
+$syslogTotal = 0;
 $readEvents = static function ($page) use ($id, $syslogFiltersView, $syslogPageSize, &$syslogTotal) {
     return icct_backend_syslog_events(
         [(int) $id],
@@ -26,17 +25,14 @@ $readEvents = static function ($page) use ($id, $syslogFiltersView, $syslogPageS
         ($page - 1) * $syslogPageSize,
         $syslogTotal,
         include_alarm_details: false,
+        include_capture_rejections: true,
     );
 };
-$syslogEvents = [];
-if ($syslogTab === 'all') {
-    $syslogPage = $syslogRequestedPage;
+$syslogEvents = $readEvents($syslogPage);
+$syslogPages = max(1, (int) ceil($syslogTotal / $syslogPageSize));
+if ($syslogPage > $syslogPages) {
+    $syslogPage = $syslogPages;
     $syslogEvents = $readEvents($syslogPage);
-    $syslogPages = max(1, (int) ceil($syslogTotal / $syslogPageSize));
-    if ($syslogPage > $syslogPages) {
-        $syslogPage = $syslogPages;
-        $syslogEvents = $readEvents($syslogPage);
-    }
 }
 $syslogOccurrences = icct_nms_syslog_history_occurrences((int) $id, $syslogFiltersView, $syslogEvents);
 $syslogContext = [];
@@ -88,7 +84,7 @@ $syslogFilterParams = array_filter([
 ], static fn ($value) => $value !== '' && $value !== []);
 $syslogUrl = static fn ($params = []) => 'inventory/controllers/device.php?' .
     http_build_query(['id' => (int) $id, 'view' => 1] + $params) . '#view-syslog';
-$syslogTabParams = $syslogTab === 'all' ? [] : ['syslog_tab' => $syslogTab];
+$syslogTabParams = [];
 $syslogSizeParams = $syslogPageSize === 10 ? [] : ['syslog_size' => $syslogPageSize];
 $syslogSeverityNames = icct_backend_syslog_severity_labels();
 $syslogFacilityNames = icct_backend_syslog_facility_labels();
@@ -101,16 +97,16 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
     id="view-syslog"
     data-device-view-panel="syslog"
     data-syslog-live="<?= $syslogLive ? '1' : '0' ?>"
-    data-refresh-seconds="<?= icct_nms_syslog_refresh_seconds(icct_nms_protocol_presets()['syslog'] ?? []) ?>"
+    data-refresh-seconds="<?= (int) icct_nms_poller_seconds() ?>"
     data-syslog-page="<?= (int) $syslogPage ?>"
     hidden>
     <div class="device-history-heading">
-        <h2 data-field-help="Messages received from this device and availability events recorded by Cacti. Expand a row to see its details.">Syslog Event History</h2>
+        <h2 data-field-help="Received messages, observed capture rejections and Cacti availability events. Messages that never reach the receiver cannot be counted. Expand a row to see details.">Syslog Event History</h2>
         <div class="syslog-history-heading-actions">
             <a
                 class="button"
                 aria-label="Download Syslog CSV"
-                title="Download CSV for the selected tab and applied filters"
+                title="Download CSV for the applied filters"
                 href="inventory/controllers/export.php?<?= icct_nms_h(http_build_query(['id' => (int) $id, 'syslog' => 1] + $syslogTabParams + $syslogFilterParams)) ?>">
                 <svg
                     width="20"
@@ -129,17 +125,15 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
         </div>
     </div>
     <p id="syslog-live-status" role="status"><?= $syslogLive
-        ? 'Checking for readings every 30 seconds on page 1 · ' . icct_nms_h($syslogPoller ?: 'Assigned poller')
+        ? 'Checking for readings every ' . (int) icct_nms_poller_seconds() . ' seconds on page ' . $syslogPage . ' · ' . icct_nms_h($syslogPoller ?: 'Assigned poller')
         : 'Enable Syslog in Protocol Config to receive live messages.' ?></p>
     <div
         class="netflow-summary syslog-summary"
         aria-label="Syslog history totals">
         <?php foreach ([
-            'Total messages' => number_format((int) $syslogSummary['messages']),
-            'Event types' => number_format((int) $syslogSummary['event_types']),
-            'Link-down incidents' => number_format($syslogSummary['incidents']),
-            'Recorded link downtime' => icct_nms_syslog_duration((int) $syslogSummary['downtime']),
-            'Open incidents' => number_format($syslogSummary['open']),
+            'Captured messages' => number_format((int) ($syslogCapture['captured'] ?? 0)),
+            'Rejected captures' => number_format((int) ($syslogCapture['rejected'] ?? 0)),
+            'Cacti events' => number_format((int) ($syslogCapture['local_events'] ?? 0)),
         ] as $label => $value): ?>
             <div><span><?= icct_nms_h($label) ?></span><strong><?= icct_nms_h($value) ?></strong></div>
         <?php endforeach; ?>
@@ -158,9 +152,6 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
             value="1">
         <?php if ($syslogSizeParams): ?>
             <input type="hidden" name="syslog_size" value="<?= $syslogPageSize ?>">
-        <?php endif; ?>
-        <?php if ($syslogTabParams): ?>
-            <input type="hidden" name="syslog_tab" value="<?= icct_nms_h($syslogTab) ?>">
         <?php endif; ?>
         <div class="field">
             <span
@@ -236,20 +227,11 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
         </div>
     </form>
     <div id="syslog-history-results">
-    <nav
-        class="device-view-tabs"
-        aria-label="Syslog history views">
-        <?php foreach (['all' => 'All logs', 'repeated' => 'Repeated events', 'incidents' => 'Incidents'] as $syslogTabKey => $syslogTabLabel): ?>
-            <a href="<?= icct_nms_h($syslogUrl($syslogFilterParams + $syslogSizeParams + ($syslogTabKey === 'all' ? [] : ['syslog_tab' => $syslogTabKey]))) ?>"
-                <?= $syslogTabKey === $syslogTab ? 'class="current" aria-current="page"' : '' ?>>
-                <?= icct_nms_h($syslogTabLabel) ?> (<?= number_format((int) ($syslogTabKey === 'all' ? $syslogSummary['messages'] : $syslogSummary[$syslogTabKey])) ?>)
-            </a>
-        <?php endforeach; ?>
-    </nav>
-    <?php if ($syslogTab === 'all'): ?>
     <div class="device-record-list syslog-event-history" aria-label="Syslog and availability events for this device">
         <?php foreach ($syslogEvents as $event):
             $availability = ($event['event_origin'] ?? '') === 'availability';
+            $rejected = ($event['event_origin'] ?? '') === 'syslog_drop';
+            $captureStatus = $availability ? 'Cacti event (not remote Syslog)' : ($rejected ? 'Not captured' : 'Captured');
             $program = $event['program'];
             $message = $event['message'];
             $occurrences = (int) ($syslogOccurrences[icct_nms_syslog_history_key($event)] ?? $event['repeat_count']);
@@ -328,7 +310,7 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
             <details class="device-record-item" name="syslog-event-records">
                 <summary>
                     <span><small>Event time</small><?= icct_nms_time_cell($event['event_time']) ?></span>
-                    <span><small>Event</small><strong><?= icct_nms_h($title) ?></strong></span>
+                    <span><small>Event</small><strong><?= icct_nms_h($title) ?></strong><small><?= icct_nms_h($captureStatus) ?></small></span>
                     <span>
                         <small>Severity</small>
                         <span class="device-syslog-severity severity-<?= icct_nms_h(icct_backend_syslog_nms_severity($event['severity_code'])) ?>"><?= icct_nms_h($syslogSeverityNames[(int) $event['severity_code']] ?? 'Unknown') ?></span>
@@ -381,7 +363,7 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
                                     <?php endif; ?>
                                 </div>
                             <?php endif; ?>
-                            <?php if (!$availability): ?>
+                            <?php if (!$availability && !$rejected): ?>
                                 <div class="syslog-original-message">
                                     <h5>Original message</h5>
                                     <p class="syslog-event-text"><?= icct_nms_h($message) ?></p>
@@ -433,12 +415,9 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
             </details>
         <?php endforeach; ?>
         <?php if (!$syslogEvents): ?>
-            <p class="device-record-empty">No Syslog or availability events<?= $syslogFilterParams ? ' match the current filters' : ' for this device' ?>.</p>
+            <p class="device-record-empty">No Syslog, capture rejection or availability events<?= $syslogFilterParams ? ' match the current filters' : ' for this device' ?>.</p>
         <?php endif; ?>
     </div>
-    <?php else: ?>
-        <?php require __DIR__ . '/syslog_history_report.php'; ?>
-    <?php endif; ?>
     <?php require __DIR__ . '/syslog_history_pager.php'; ?>
     </div>
 </section>

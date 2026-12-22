@@ -282,16 +282,16 @@ function icct_backend_syslog_ingest(array $record, &$reason = null)
     }
 
     $reason = icct_backend_syslog_filter_reason($assignment, $normalized);
-    if ($reason !== '') {
-        return 'dropped';
-    }
+    $rejected = $reason !== '';
     $severity_code = $normalized['severity_code'];
     $facility_code = $normalized['facility_code'];
     $transport = $normalized['transport'];
     $facility = icct_backend_syslog_facility_labels()[$facility_code];
     $severity = icct_backend_syslog_severity_labels()[$severity_code];
-    $program = $normalized['program'];
-    $message = $normalized['message'];
+    // Keep rejection metadata, not the rejected payload. This is capture history,
+    // not a device alarm, and only applies to an matched inventory binding.
+    $program = $rejected ? '' : $normalized['program'];
+    $message = $rejected ? 'Capture rejected: ' . $reason : $normalized['message'];
     $event_time = $normalized['event_time'];
     $now = date('Y-m-d H:i:s');
     $nms_severity = icct_backend_syslog_nms_severity($severity_code);
@@ -304,13 +304,15 @@ function icct_backend_syslog_ingest(array $record, &$reason = null)
             $severity_code,
             strtolower($program),
             $message,
+            ...($rejected ? ['syslog_drop', $transport] : []),
         ]),
     );
 
-    return icct_backend_store_received_event(
+    $storageReason = '';
+    $result = icct_backend_store_received_event(
         [
             (int) $assignment['host_id'],
-            'syslog',
+            $rejected ? 'syslog_drop' : 'syslog',
             $event_time,
             $now,
             $now,
@@ -327,10 +329,15 @@ function icct_backend_syslog_ingest(array $record, &$reason = null)
             $fingerprint,
             $normalized['timestamp_kind'],
             $normalized['receiver_time'],
-            $normalized['raw_message'],
+            $rejected ? '' : $normalized['raw_message'],
         ],
-        $reason,
+        $storageReason,
     );
+    if ($rejected) {
+        return 'dropped';
+    }
+    $reason = $storageReason;
+    return $result;
 }
 
 /** Shared durable storage for notifications from either authenticated receiver. */
@@ -771,6 +778,7 @@ function icct_backend_syslog_events(
     &$total,
     bool $include_alarm_details = true,
     bool $console = false,
+    bool $include_capture_rejections = false,
 ) {
     $allowed_host_ids = array_values(array_unique(array_map('intval', $allowed_host_ids)));
     if (!$allowed_host_ids) {
@@ -811,7 +819,9 @@ function icct_backend_syslog_events(
         $where[] = 'e.event_origin=?';
         $params[] = (string) $filters['origin'];
     } else {
-        $where[] = "e.event_origin IN ('syslog','availability')";
+        $where[] = $include_capture_rejections
+            ? "e.event_origin IN ('syslog','availability','syslog_drop')"
+            : "e.event_origin IN ('syslog','availability')";
     }
     if ($include_alarm_details && isset($filters['alarm_key'])) {
         $where[] = 'e.alarm_key=?';

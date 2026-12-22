@@ -48,6 +48,9 @@ $events = [
 ];
 function db_fetch_row_prepared($sql, $args)
 {
+    if (str_contains($sql, 'AS captured')) {
+        return ['captured' => 2, 'rejected' => 0, 'local_events' => 0];
+    }
     if (str_contains($sql, 'AS event_types')) {
         return [
             'event_types' => count($GLOBALS['events']),
@@ -83,6 +86,7 @@ function icct_backend_protocol_enabled($id, $protocol)
 {
     return true;
 }
+function read_config_option($name, $uncached = false) { return 60; }
 function icct_nms_h($value)
 {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
@@ -185,9 +189,10 @@ syslog_view_check(
         str_contains($html, 'Syslog Event History') &&
         str_contains($html, 'What happened') &&
         str_contains($html, '>Occurrences</small>27') &&
-        str_contains($html, 'All logs (2)') &&
-        str_contains($html, 'Repeated events (0)') &&
-        str_contains($html, 'Incidents (0)') &&
+        !str_contains($html, 'aria-label="Syslog history views"') &&
+        str_contains($html, 'Captured messages') &&
+        str_contains($html, 'Rejected captures') &&
+        str_contains($html, '<select name="syslog_page"') &&
         str_contains($html, 'aria-label="Download Syslog CSV"') &&
         str_contains($html, 'syslog=1&amp;syslog_search=link+down') &&
         str_contains($html, 'class="inventory-pagination"') &&
@@ -217,7 +222,7 @@ syslog_view_check(
         !str_contains($html, 'Alarm status') &&
         str_contains($html, 'view=linked-alarm">View linked alarm') &&
         str_contains($html, 'data-syslog-live="1"') &&
-        str_contains($html, 'Checking for readings every 30 seconds on page 1 · Lab poller') &&
+        str_contains($html, 'Checking for readings every 60 seconds on page 1 · Lab poller') &&
         !str_contains($html, 'syslog_ack') &&
         !str_contains($html, 'event_alarm'),
     'History shows the assigned poller and links to a matched alarm without adding alarm controls',
@@ -240,6 +245,20 @@ foreach ($queries as [$sql, $args]) {
         'Event queries keep device scope and return alarm links without joining the alarm log',
     );
 }
+// An observed rejection must appear in the same history without a fake original message.
+$events = [array_replace($events[1], [
+    'event_origin' => 'syslog_drop', 'program' => '', 'message' => 'Capture rejected: severity-filtered',
+    'raw_message' => '', 'fingerprint' => 'reject-fingerprint',
+])];
+$_GET = ['syslog_tab' => 'incidents'];
+ob_start();
+require __DIR__ . '/../../protocols/syslog/templates/device_view_syslog.php';
+$html = ob_get_clean();
+syslog_view_check(
+    str_contains($html, 'Not captured') && str_contains($html, 'Capture rejected: severity-filtered') &&
+    !str_contains($html, 'Original message') && !str_contains($html, 'name="syslog_tab"'),
+    'Legacy tab URLs show the combined history including actual rejected captures without rejected payloads',
+);
 $binding = [];
 $events = [];
 $_GET = ['syslog_search' => ['invalid']];
@@ -247,7 +266,7 @@ ob_start();
 require __DIR__ . '/../../protocols/syslog/templates/device_view_syslog.php';
 $html = ob_get_clean();
 syslog_view_check(
-    str_contains($html, 'No Syslog or availability events'),
+    str_contains($html, 'No Syslog, capture rejection or availability events'),
     'Unconfigured devices and malformed searches render safely',
 );
 echo "Syslog preset, device setup and read-only view rendering passed.\n";

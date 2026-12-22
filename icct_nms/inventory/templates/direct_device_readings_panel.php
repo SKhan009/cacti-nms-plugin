@@ -13,6 +13,7 @@
             <input id="direct-search" type="search" placeholder="Parameter, OID, index or reading">
         </label>
         <button type="submit" class="button primary" id="direct-read">Read device</button>
+        <button type="button" class="button" id="direct-more" hidden>Read more OIDs</button>
         <button type="button" class="button" id="direct-clear" disabled>Clear filters</button>
     </form>
     <p class="device-alarm-refresh-status" id="direct-status" role="status">Reads automatically while this tab is open, every <?= (int)icct_nms_poller_seconds() ?> seconds (Cacti poller). No graphs are required.</p>
@@ -24,9 +25,10 @@
         <label>Items per page: <select id="direct-page-size"><option>25</option><option selected>50</option><option>100</option></select></label>
         <span id="direct-count" aria-live="polite"></span>
         <div class="page-controls">
-            <button type="button" id="direct-prev" class="button" disabled>Previous</button>
-            <button type="button" id="direct-next" class="button" disabled>Next</button>
-            <button type="button" id="direct-more" class="button" hidden>Read more OIDs</button>
+            <label><span class="sr-only">Page</span><select id="direct-page" aria-label="Page"><option value="1">1</option></select></label>
+            <span id="direct-page-count">of 1 page</span>
+            <button type="button" id="direct-prev" class="pagination-control" aria-label="Previous page" disabled><svg class="pagination-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5 7 12 15 19Z"/></svg></button>
+            <button type="button" id="direct-next" class="pagination-control" aria-label="Next page" disabled><svg class="pagination-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5 17 12 9 19Z"/></svg></button>
         </div>
     </div>
     <noscript>Enable JavaScript to request live SNMP readings.</noscript>

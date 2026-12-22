@@ -31,7 +31,7 @@ function db_fetch_assoc_prepared($sql, $args)
                     'source_address' => '192.0.2.99', // Legacy sender must not override the device IP.
                     'hostname' => '192.0.2.10',
                     'max_severity' => 7,
-                    'transport' => 'both',
+                    'transport' => $GLOBALS['test_transport'] ?? 'both',
                     'severity_codes' => '[0,1,2,3,4,5,6,7]',
                     'facility_codes' =>
                         '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]',
@@ -81,6 +81,7 @@ function db_execute_prepared($sql, $args)
             'host_id' => $args[0],
             'origin' => $args[1],
             'message' => $args[14],
+            'raw_message' => $args[18],
             'fingerprint' => $args[15],
             'repeat_count' => 1,
         ];
@@ -175,6 +176,18 @@ sp_check(
     'Truncated/replaced spool was not read from start.',
 );
 unlink($f);
+$GLOBALS['test_transport'] = 'tcp';
+$rejectedRecord = array_merge($base, ['source_ip' => '192.0.2.10', 'message' => 'Do not store rejected payload']);
+$rejectionReason = null;
+sp_check(icct_backend_syslog_ingest($rejectedRecord, $rejectionReason) === 'dropped' &&
+    $rejectionReason === 'transport-filtered', 'Observed rejection retains actual worker result.');
+$last = end($GLOBALS['events']);
+sp_check($last['origin'] === 'syslog_drop' && $last['host_id'] === 7 &&
+    $last['message'] === 'Capture rejected: transport-filtered' && $last['raw_message'] === '',
+    'Device history stores only observed rejection metadata.');
+sp_check(icct_backend_syslog_ingest($rejectedRecord, $rejectionReason) === 'dropped' &&
+    end($GLOBALS['events'])['repeat_count'] === 2, 'Repeated rejected captures remain rejected and are counted.');
+unset($GLOBALS['test_transport']);
 echo "Syslog NDJSON spool -> mapping -> filter -> dedupe -> storage cursor -> rotation pipeline tests passed.\n";
 
 $diagnostics = icct_backend_syslog_worker_diagnostics([], [

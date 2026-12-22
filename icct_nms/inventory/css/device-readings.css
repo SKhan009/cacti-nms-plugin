@@ -25,6 +25,3 @@
 #device-direct-readings td small { display:block; margin-top:5px; color:var(--text-secondary,#525252); }
 #device-direct-readings td code { white-space:normal; overflow-wrap:anywhere; }
 #device-direct-readings [hidden] { display:none; }
-
-#device-direct-readings .page-controls { display:flex; align-items:center; gap:8px; width:auto; flex-wrap:wrap; }
-#device-direct-readings .page-controls .button { width:auto; min-width:88px; padding:0 12px; white-space:nowrap; }
