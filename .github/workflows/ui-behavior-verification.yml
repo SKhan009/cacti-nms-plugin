@@ -6,6 +6,7 @@ on:
       - 'icct_nms/presets/**'
       - 'icct_nms/dashboard/**'
       - 'icct_nms/inventory/**'
+      - 'icct_nms/protocols/shared/templates/protocol.php'
       - 'icct_nms/shared/css/inventory.css'
       - 'icct_nms/shared/tests/device_alarm*'
       - 'icct_nms/shared/tests/configured_readings_ui_test.js'
@@ -27,6 +28,7 @@ jobs:
             icct_nms/presets
             icct_nms/dashboard
             icct_nms/inventory
+            icct_nms/protocols/shared/templates
             icct_nms/shared/js
             icct_nms/shared/tests
       - name: Check JavaScript and PHP syntax

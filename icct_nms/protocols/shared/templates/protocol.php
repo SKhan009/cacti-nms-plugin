@@ -192,16 +192,6 @@ foreach (['cdp', 'lldp', 'snmp', 'snmp_notifications', 'ssh', 'serial', 'syslog'
                 <p class="network-protocol-summary" role="status">Some preset settings could not be applied: <?= icct_nms_h(implode(', ', array_map(static fn($key) => $pickerChoices[$key] ?? ucfirst($key), $onboardingStatus['errors']))) ?>. Review these settings and save.</p>
             <?php endif;
         endif; ?>
-        <?php if (!empty($networkProtocolChoices)): ?>
-            <div class="network-protocol-summary" aria-label="Network protocol defaults">
-                <?php foreach ($networkProtocolChoices as $key):
-                    $fromType = in_array($key, $networkDeviceType['protocols'] ?? [], true); ?>
-                    <span class="protocol-origin <?= $fromType ? 'from-type' : 'from-network' ?>">
-                        <?= icct_nms_h($pickerChoices[$key] ?? $key) ?> · <?= $fromType ? 'Device type' : 'Network extra' ?>
-                    </span>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
         <button
             class="add-protocol"
             id="add-protocol"

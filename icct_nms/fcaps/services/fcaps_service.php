@@ -367,7 +367,7 @@ function icct_nms_fault_query_graph_ids($id, bool $createdOnly = false): array
     if ($createdOnly) {
         return array_map('intval', array_column(db_fetch_assoc_prepared(
             'SELECT DISTINCT gl.graph_template_id FROM graph_local gl WHERE gl.host_id=? AND gl.snmp_query_id>0
-             AND EXISTS(SELECT 1 FROM graph_templates_graph gtg WHERE gtg.local_graph_id=gl.id)',
+             AND EXISTS(SELECT 1 FROM graph_templates_graph gtg WHERE gtg.local_graph_id=gl.id) ORDER BY gl.graph_template_id',
             [$id]), 'graph_template_id'));
     }
     return array_map('intval', array_column(db_fetch_assoc_prepared(
@@ -467,10 +467,10 @@ function icct_nms_fault_presets($id, bool $allTemplates = false, bool $queryOpti
 {
     $query = "SELECT DISTINCT gt.id AS template_id,m.meta_value FROM graph_templates gt JOIN plugin_icct_nms_meta m
         ON m.meta_key=CONCAT('graph_fault_presets_',gt.id)";
-    $rows = $allTemplates ? db_fetch_assoc($query) : db_fetch_assoc_prepared($query .
+    $rows = $allTemplates ? db_fetch_assoc($query . ' ORDER BY gt.id') : db_fetch_assoc_prepared($query .
         ' WHERE EXISTS(SELECT 1 FROM host_graph hg WHERE hg.graph_template_id=gt.id AND hg.host_id=?)
           OR EXISTS(SELECT 1 FROM graph_local gl WHERE gl.graph_template_id=gt.id AND gl.host_id=?)' .
-        ($queryOptions ? ' OR EXISTS(SELECT 1 FROM host_snmp_query hsq JOIN snmp_query_graph sqg ON sqg.snmp_query_id=hsq.snmp_query_id WHERE hsq.host_id=? AND sqg.graph_template_id=gt.id)' : ''),
+        ($queryOptions ? ' OR EXISTS(SELECT 1 FROM host_snmp_query hsq JOIN snmp_query_graph sqg ON sqg.snmp_query_id=hsq.snmp_query_id WHERE hsq.host_id=? AND sqg.graph_template_id=gt.id)' : '') . ' ORDER BY gt.id',
         $queryOptions ? [$id, $id, $id] : [$id, $id]);
     $unique = [];
     foreach ($rows as $row) {
@@ -1034,93 +1034,81 @@ function icct_backend_collect_faults()
     );
     foreach ($hosts as $host) {
         $id = (int) $host['id'];
-        $limits = [];
-        $rules = icct_nms_fault_rules($id,$host,$limits);
-        $results = [];
-        $cache = [];
-        $snmpCache = [];
-        $snmpDeadline = microtime(true) + min(60, max(10, $baseInterval / 3));
-        foreach ($rules as $number => $rule) {
-            // NTP uses its fresh saved observation directly, after the local NTP collector runs.
-            if (in_array($rule['source'] ?? 'rrd', ['ntp', 'iperf3_udp'], true)) {
-                continue;
-            }
-            if (($rule['source'] ?? 'rrd') === 'snmp') {
-                $value = null;
-                if (
-                    $rule['enabled'] &&
-                    (int) $host['snmp_version'] > 0 &&
-                    microtime(true) < $snmpDeadline &&
-                    icct_backend_protocol_enabled($id, 'snmp')
-                ) {
-                    try {
-                        $oid = icct_nms_fault_oid($rule['oid']);
-                        if (!array_key_exists($oid, $snmpCache)) {
-                            $snmpCache[$oid] = icct_nms_fault_snmp_read($host, $oid);
-                        }
-                        $raw = $snmpCache[$oid];
-                        if ($raw !== null && is_finite($raw * (float) $rule['scale'])) {
-                            $value = $raw * (float) $rule['scale'];
-                        }
-                    } catch (Throwable $failure) {
-                        $value = null;
-                    }
+        $now = time();
+        try {
+            $limits = [];
+            $rules = icct_nms_fault_rules($id,$host,$limits);
+            $results = [];
+            $cache = [];
+            $snmpCache = [];
+            $snmpDeadline = microtime(true) + min(60, max(10, $baseInterval / 3));
+            foreach ($rules as $number => $rule) {
+                // NTP uses its fresh saved observation directly, after the local NTP collector runs.
+                if (in_array($rule['source'] ?? 'rrd', ['ntp', 'iperf3_udp'], true)) {
+                    continue;
                 }
-                $results[] = [
-                    'rule' => $number,
-                    'graph_id' => 0,
-                    'graph' => $rule['parameter'],
-                    'value' => $value,
-                    'sample_time' => $value !== null ? (int) (icct_nms_snmp_known($host, icct_nms_snmp_oid($rule['oid']))['time'] ?? $now) : 0,
-                    'state' => icct_nms_fault_state($rule, $value),
-                ];
-                continue;
-            }
-            // Bind the chosen template source to actual graphs on this host; never poll another host's data.
-            $sources = icct_nms_fault_graph_sources($id, $rule);
-            if (!$sources) {
-                $results[] = [
-                    'rule' => $number,
-                    'graph_id' => 0,
-                    'graph' => 'No graph instance yet',
-                    'value' => null,
-                    'sample_time' => 0,
-                    'state' => $rule['enabled'] ? 'Unknown' : 'Disabled',
-                ];
-            }
-            foreach ($sources as $source) {
-                $key = (int) $source['local_data_id'];
-                $interval = icct_nms_rrd_cadence($key, $baseInterval);
-                $value = null;
-                $sample = 0;
-                if ($source['active'] === 'on') {
-                    $reading = icct_nms_rrd_current_sample($key, $source['data_source_name'], $now, $interval, $cache);
-                    $sample = $reading['sample_time'];
-                    if ($reading['value'] !== null && icct_core_valid_sample($source['template_hash'], $reading['value'])) {
-                        $value = $reading['value'];
+                if (($rule['source'] ?? 'rrd') === 'snmp') {
+                    $value = null;
+                    if (
+                        $rule['enabled'] &&
+                        (int) $host['snmp_version'] > 0 &&
+                        microtime(true) < $snmpDeadline &&
+                        icct_backend_protocol_enabled($id, 'snmp')
+                    ) {
+                        try {
+                            $oid = icct_nms_fault_oid($rule['oid']);
+                            if (!array_key_exists($oid, $snmpCache)) {
+                                $snmpCache[$oid] = icct_nms_fault_snmp_read($host, $oid);
+                            }
+                            $raw = $snmpCache[$oid];
+                            if ($raw !== null && is_finite($raw * (float) $rule['scale'])) {
+                                $value = $raw * (float) $rule['scale'];
+                            }
+                        } catch (Throwable $failure) {
+                            $value = null;
+                        }
                     }
+                    $results[] = [
+                        'rule' => $number,
+                        'graph_id' => 0,
+                        'graph' => $rule['parameter'],
+                        'value' => $value,
+                        'sample_time' => $value !== null ? (int) (icct_nms_snmp_known($host, icct_nms_snmp_oid($rule['oid']))['time'] ?? $now) : 0,
+                        'state' => icct_nms_fault_state($rule, $value),
+                    ];
+                    continue;
                 }
-                $results[] = [
-                    'rule' => $number,
-                    'graph_id' => (int) $source['graph_id'],
-                    'graph' => $source['title_cache'],
-                    'value' => $value,
-                    'sample_time' => $sample,
-                    'state' => icct_nms_fault_state($rule, $value),
-                ];
+                // Bind the chosen template source to actual graphs on this host; never poll another host's data.
+                $sources = icct_nms_fault_graph_sources($id, $rule);
+                if (!$sources) {
+                    $results[] = [
+                        'rule' => $number,
+                        'graph_id' => 0,
+                        'graph' => 'No graph instance yet',
+                        'value' => null,
+                        'sample_time' => 0,
+                        'state' => $rule['enabled'] ? 'Unknown' : 'Disabled',
+                    ];
+                }
+                foreach ($sources as $source) {
+                    $results[] = icct_nms_fault_graph_observation($rule, $number, $source, $baseInterval, $cache);
+                }
             }
+            $snapshot = [
+                'time' => time(),
+                'rules_hash' => hash('sha256', json_encode($rules, JSON_THROW_ON_ERROR)),
+                'rule_hashes' => array_map('icct_nms_fault_rule_hash', $rules),
+                'results' => $results,
+                'limits' => $limits,
+            ];
+            icct_backend_category_execute(
+                'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON ' .
+                    'DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
+                ['fault_status_' . $id, json_encode($snapshot, JSON_THROW_ON_ERROR)],
+            );
+        } catch (Throwable $error) {
+            cacti_log('ICCT NMS fault collection (host ' . $id . '): ' . $error->getMessage(), false, 'ICCT NMS');
         }
-        $snapshot = [
-            'time' => $now,
-            'rules_hash' => hash('sha256', json_encode($rules, JSON_THROW_ON_ERROR)),
-            'results' => $results,
-            'limits' => $limits,
-        ];
-        icct_backend_category_execute(
-            'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON ' .
-                'DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
-            ['fault_status_' . $id, json_encode($snapshot, JSON_THROW_ON_ERROR)],
-        );
     }
 }
 /** Preview the selected native source independently of whether an alarm rule is enabled. */
@@ -1191,13 +1179,39 @@ function icct_nms_fault_rrd_read($host, $templateId, $metricId, int $graphId = 0
         ];
 }
 
-function icct_nms_fault_observations($host, $collector = false)
+/** Remap only exactly unchanged rules; a changed threshold needs its own new poll.
+ * A rule reorder or unrelated sensor limit must not suppress valid interface observations. */
+function icct_nms_fault_rule_hash(array $rule): string
+{
+    ksort($rule);
+    return hash('sha256', json_encode($rule, JSON_THROW_ON_ERROR));
+}
+
+function icct_nms_fault_snapshot_results(array $snapshot, array $rules): array
+{
+    if (($snapshot['rules_hash'] ?? '') === hash('sha256', json_encode($rules, JSON_THROW_ON_ERROR))) {
+        return $snapshot['results'] ?? [];
+    }
+    if (empty($snapshot['rule_hashes'])) return [];
+    $current = [];
+    foreach ($rules as $number=>$rule) $current[icct_nms_fault_rule_hash($rule)] = $number;
+    $out = [];
+    foreach ($snapshot['results'] ?? [] as $row) {
+        $hash = $snapshot['rule_hashes'][$row['rule']] ?? '';
+        if (!isset($current[$hash])) continue;
+        $row['rule'] = $current[$hash];
+        $out[] = $row;
+    }
+    return $out;
+}
+
+function icct_nms_fault_observations($host, $collector = false, ?array $rules = null)
 {
     if ($collector && (int) $host['poller_id'] !== icct_backend_inventory_collector_id()) {
         throw new RuntimeException('Device belongs to another collector.');
     }
     $id = (int) $host['id'];
-    $rules = icct_nms_fault_rules($id);
+    $rules ??= icct_nms_fault_rules($id);
     $data = json_decode(
         (string) db_fetch_cell_prepared(
             'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
@@ -1211,8 +1225,7 @@ function icct_nms_fault_observations($host, $collector = false)
     if (
         $host['disabled'] !== '' ||
         $age < 0 ||
-        $age > 2 * icct_nms_poller_seconds() ||
-        ($data['rules_hash'] ?? '') !== hash('sha256', json_encode($rules, JSON_THROW_ON_ERROR))
+        $age > 2 * icct_nms_poller_seconds()
     ) {
         return array_merge(icct_nms_port_faults($host, $collector), $ntp, $udp);
     }
@@ -1228,7 +1241,7 @@ function icct_nms_fault_observations($host, $collector = false)
     return array_merge(
         array_values(
             array_filter(
-                $data['results'] ?? [],
+                icct_nms_fault_snapshot_results($data ?: [], $rules),
                 static fn($row) => !(int) $row['graph_id'] ||
                     in_array((int) $row['graph_id'], $allowed, true),
             ),

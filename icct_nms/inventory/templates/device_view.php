@@ -395,11 +395,18 @@ if (!$viewGraphs): ?>
         <?php
         $faultTab = $_GET['fault_tab'] ?? 'settings';
         if (!in_array($faultTab, ['settings', 'triggered', 'readings', 'live'], true)) $faultTab = 'settings';
-        $viewRules = $passiveViewRules = [];
+        $viewRules = $passiveViewRules = $netflowViewRules = [];
         if ($faultTab === 'settings') {
             require_once __DIR__ . '/../services/device_alarm_settings.php';
             $viewRules = icct_nms_enabled_alarm_settings(icct_nms_fault_rules($id));
             $passiveViewRules = icct_nms_enabled_alarm_settings(icct_nms_passive_fault_rules($id));
+            // Legacy flow rules remain active only before migration to graph-backed alarms.
+            if (icct_nms_netflow_assignment($id) && db_fetch_cell_prepared(
+                'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['netflow_graph_alarm_cutover_' . $id]
+            ) !== '1') {
+                require_once __DIR__ . '/../../protocols/netflow/services/netflow_rules.php';
+                $netflowViewRules = icct_nms_enabled_alarm_settings(icct_nms_netflow_rules($id));
+            }
         }
         $graphUnits = [];
         // Alarm Settings only displays configuration. Read unit labels without fetching any samples.
@@ -523,14 +530,7 @@ if (!$viewGraphs): ?>
                         <tr data-alarm-severity="<?= icct_nms_h($rule['severity']) ?>" data-alarm-enabled="1">
                             <td><?= $display($rule['name']) ?></td>
                             <td><span class="device-status" data-log-status="<?= icct_nms_h($rule['severity']) ?>"><?= $display($rule['severity']) ?></span></td>
-                            <td>
-                                <?php if ($rule['source'] === 'trap'): ?>
-                                    <a class="fault-alarm-link" href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1#view-traps">SNMP Trap History</a>
-                                    <br><code><?= icct_nms_h($rule['oid']) ?></code>
-                                <?php else: ?>
-                                    Syslog
-                                <?php endif; ?>
-                            </td>
+                            <td><?= $display(icct_nms_passive_alarm_condition($rule)) ?></td>
                             <td><?= $display('') ?></td>
                             <td><?= $display('') ?></td>
                             <td><?php if (!empty($rule['group'])): ?>Incident group: <?= $display($rule['group']) ?><?php else: ?><?= $display('') ?><?php endif; ?></td>
@@ -538,7 +538,25 @@ if (!$viewGraphs): ?>
                             <td>Yes</td>
                         </tr>
                     <?php endforeach; ?>
-                    <tr id="device-alarm-empty" data-no-matches="No active configured alarms match these filters." <?= ($viewRules || $portAlarmRules || $passiveViewRules) ? 'hidden' : '' ?>>
+                    <?php foreach ($netflowViewRules as $rule):
+                        $metric = icct_nms_netflow_rule_metrics()[$rule['metric']] ?? null;
+                        if (!$metric) continue;
+                        $filters = [];
+                        foreach (['src_addr'=>'Source','dst_addr'=>'Destination','dst_port'=>'Destination port'] as $key=>$label) {
+                            if (!empty($rule[$key])) $filters[] = $label . ': ' . $rule[$key];
+                        }
+                    ?>
+                        <tr data-alarm-severity="<?= icct_nms_h($rule['severity']) ?>" data-alarm-enabled="1">
+                            <td><?= $display($rule['name']) ?></td>
+                            <td><span class="device-status" data-log-status="<?= icct_nms_h($rule['severity']) ?>"><?= $display($rule['severity']) ?></span></td>
+                            <td><?= $display('NetFlow · ' . $metric[0] . ' · Above') ?></td>
+                            <td><?= $display($rule['threshold']) ?></td>
+                            <td><?= $display($metric[1]) ?></td>
+                            <td><?= $display(implode(' · ', $filters)) ?></td>
+                            <td><?= $display('') ?></td><td>Yes</td>
+                        </tr>
+                    <?php endforeach; ?>
+                    <tr id="device-alarm-empty" data-no-matches="No active configured alarms match these filters." <?= ($viewRules || $portAlarmRules || $passiveViewRules || $netflowViewRules) ? 'hidden' : '' ?>>
                         <td colspan="8">No enabled alarm rules configured.</td>
                     </tr>
                 </tbody>

@@ -278,109 +278,113 @@ function icct_nms_collect_alarms()
         ])
         as $host
     ) {
-        $rules = icct_nms_fault_rules((int) $host['id']);
-        $keys = [];
-        $stamp = strtotime((string) ($host['last_updated'] ?? ''));
-        $fresh =
-            $stamp &&
-            time() - $stamp >= 0 &&
-            time() - $stamp <= 2 * icct_nms_poller_seconds();
-        $reachability = [
-            'rule' => 'availability',
-            'graph_id' => 0,
-            'graph' => 'Host Unreachable / Poller Timeout',
-            'sample_time' => $fresh ? $stamp : 0,
-            'state' =>
-                $host['disabled'] !== ''
-                    ? 'Disabled'
-                    : ($fresh
-                        ? [1 => 'Major', 2 => 'Normal'][(int) $host['status']] ?? 'Unknown'
-                        : 'Unknown'),
-        ];
-        $reachRule = [
-            'source' => 'availability',
-            'name' => 'Host Unreachable / Poller Timeout',
-            'description' =>
-                'Cacti reports this device as unreachable during its configured availability checks.',
-            'corrective_action' =>
-                'Check host reachability, saved availability settings, credentials, and poller timeout/retry settings.',
-        ];
-        $keys[] = icct_nms_alarm_key($host, $reachRule, $reachability);
-        icct_nms_alarm_record($host, $reachRule, $reachability);
-        foreach (icct_nms_fault_observations($host, true) as $observation) {
-            $rule = $rules[$observation['rule']] ?? [];
-            if (str_starts_with((string) $observation['rule'], 'port:')) {
-                $context = $observation['port_context'] ?? [];
-                $rule = [
-                    'name' => $observation['graph'],
-                    'source' => 'port',
-                    'description' => $context['issue'] ?? '',
-                    'corrective_action' => $context['recovery'] ?? '',
-                ];
+        try {
+            $rules = icct_nms_fault_rules((int) $host['id']);
+            $keys = [];
+            $stamp = strtotime((string) ($host['last_updated'] ?? ''));
+            $fresh =
+                $stamp &&
+                time() - $stamp >= 0 &&
+                time() - $stamp <= 2 * icct_nms_poller_seconds();
+            $reachability = [
+                'rule' => 'availability',
+                'graph_id' => 0,
+                'graph' => 'Host Unreachable / Poller Timeout',
+                'sample_time' => $fresh ? $stamp : 0,
+                'state' =>
+                    $host['disabled'] !== ''
+                        ? 'Disabled'
+                        : ($fresh
+                            ? [1 => 'Major', 2 => 'Normal'][(int) $host['status']] ?? 'Unknown'
+                            : 'Unknown'),
+            ];
+            $reachRule = [
+                'source' => 'availability',
+                'name' => 'Host Unreachable / Poller Timeout',
+                'description' =>
+                    'Cacti reports this device as unreachable during its configured availability checks.',
+                'corrective_action' =>
+                    'Check host reachability, saved availability settings, credentials, and poller timeout/retry settings.',
+            ];
+            $keys[] = icct_nms_alarm_key($host, $reachRule, $reachability);
+            icct_nms_alarm_record($host, $reachRule, $reachability);
+            foreach (icct_nms_fault_observations($host, true, $rules) as $observation) {
+                $rule = $rules[$observation['rule']] ?? [];
+                if (str_starts_with((string) $observation['rule'], 'port:')) {
+                    $context = $observation['port_context'] ?? [];
+                    $rule = [
+                        'name' => $observation['graph'],
+                        'source' => 'port',
+                        'description' => $context['issue'] ?? '',
+                        'corrective_action' => $context['recovery'] ?? '',
+                    ];
+                }
+                $keys[] = icct_nms_alarm_key($host, $rule, $observation);
+                $recorded = icct_nms_alarm_record($host, $rule, $observation);
+                if (
+                    $recorded &&
+                    ($rule['source'] ?? '') === 'port' &&
+                    !empty($observation['port_context']['incident_key'])
+                ) {
+                    $key = icct_nms_alarm_key($host, $rule, $observation);
+                    $occurrence = db_fetch_cell_prepared(
+                        'SELECT occurrences FROM plugin_icct_nms_alarms WHERE alarm_key=?',
+                        [$key],
+                    );
+                    if ($occurrence) {
+                        icct_backend_category_execute(
+                            'UPDATE plugin_icct_nms_port_alarm_events SET alarm_key=?,alarm_occurrence=? WHERE host_id=? AND incident_key=? AND alarm_key IS NULL',
+                            [
+                                $key,
+                                (int) $occurrence,
+                                (int) $host['id'],
+                                $observation['port_context']['incident_key'],
+                            ],
+                        );
+                    }
+                }
             }
-            $keys[] = icct_nms_alarm_key($host, $rule, $observation);
-            $recorded = icct_nms_alarm_record($host, $rule, $observation);
-            if (
-                $recorded &&
-                ($rule['source'] ?? '') === 'port' &&
-                !empty($observation['port_context']['incident_key'])
-            ) {
-                $key = icct_nms_alarm_key($host, $rule, $observation);
-                $occurrence = db_fetch_cell_prepared(
-                    'SELECT occurrences FROM plugin_icct_nms_alarms WHERE alarm_key=?',
-                    [$key],
-                );
-                if ($occurrence) {
+            $snapshot = json_decode(
+                (string) db_fetch_cell_prepared(
+                    'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
+                    ['fault_status_' . $host['id']],
+                ),
+                true,
+            );
+            $current =
+                !$rules ||
+                (($snapshot['rules_hash'] ?? '') ===
+                    hash('sha256', json_encode($rules, JSON_THROW_ON_ERROR)) &&
+                    time() - (int) ($snapshot['time'] ?? 0) >= 0 &&
+                    time() - (int) ($snapshot['time'] ?? 0) <=
+                        2 * icct_nms_poller_seconds());
+            // Port rules are evaluated independently of graph snapshot readiness.
+            {
+                foreach (
+                    db_fetch_assoc_prepared(
+                        "SELECT * FROM plugin_icct_nms_alarms WHERE host_id=? AND source NOT IN ('Syslog','SNMP Traps','Passive events') AND (source<>'NetFlow' OR graph_id>0) AND state IN ('Active','Closed')",
+                        [(int) $host['id']],
+                    )
+                    as $saved
+                ) {
+                    if (!$current && $host['disabled'] === '' && $saved['source'] !== 'Port') continue;
+                    if (in_array($saved['alarm_key'], $keys, true) && $host['disabled'] === '') {
+                        continue;
+                    }
                     icct_backend_category_execute(
-                        'UPDATE plugin_icct_nms_port_alarm_events SET alarm_key=?,alarm_occurrence=? WHERE host_id=? AND incident_key=? AND alarm_key IS NULL',
-                        [
-                            $key,
-                            (int) $occurrence,
-                            (int) $host['id'],
-                            $observation['port_context']['incident_key'],
-                        ],
+                        "UPDATE plugin_icct_nms_alarms SET state='Disabled',revision=revision+1 WHERE alarm_key=? AND state IN ('Active','Closed')",
+                        [$saved['alarm_key']],
+                    );
+                    icct_nms_alarm_history_write(
+                        $saved['alarm_key'],
+                        'Disabled',
+                        0,
+                        'Device disabled or rule removed/changed.',
                     );
                 }
             }
-        }
-        $snapshot = json_decode(
-            (string) db_fetch_cell_prepared(
-                'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
-                ['fault_status_' . $host['id']],
-            ),
-            true,
-        );
-        $current =
-            !$rules ||
-            (($snapshot['rules_hash'] ?? '') ===
-                hash('sha256', json_encode($rules, JSON_THROW_ON_ERROR)) &&
-                time() - (int) ($snapshot['time'] ?? 0) >= 0 &&
-                time() - (int) ($snapshot['time'] ?? 0) <=
-                    2 * icct_nms_poller_seconds());
-        // Port rules are evaluated independently of graph snapshot readiness.
-        {
-            foreach (
-                db_fetch_assoc_prepared(
-                    "SELECT * FROM plugin_icct_nms_alarms WHERE host_id=? AND source NOT IN ('Syslog','SNMP Traps','Passive events') AND (source<>'NetFlow' OR graph_id>0) AND state IN ('Active','Closed')",
-                    [(int) $host['id']],
-                )
-                as $saved
-            ) {
-                if (!$current && $host['disabled'] === '' && $saved['source'] !== 'Port') continue;
-                if (in_array($saved['alarm_key'], $keys, true) && $host['disabled'] === '') {
-                    continue;
-                }
-                icct_backend_category_execute(
-                    "UPDATE plugin_icct_nms_alarms SET state='Disabled',revision=revision+1 WHERE alarm_key=? AND state IN ('Active','Closed')",
-                    [$saved['alarm_key']],
-                );
-                icct_nms_alarm_history_write(
-                    $saved['alarm_key'],
-                    'Disabled',
-                    0,
-                    'Device disabled or rule removed/changed.',
-                );
-            }
+        } catch (Throwable $error) {
+            cacti_log('ICCT NMS alarm journal (host ' . (int)$host['id'] . '): ' . $error->getMessage(), false, 'ICCT NMS');
         }
     }
 }
@@ -447,6 +451,16 @@ function icct_nms_device_alarm_rows(int $id): array
 {
     if ($id <= 0) return [];
     $rows = icct_nms_alarm_rows($id);
+    $graphIds = array_values(array_unique(array_filter(array_map('intval', array_column($rows, 'graph_id')))));
+    if ($graphIds) {
+        $titles = array_column(db_fetch_assoc_prepared(
+            'SELECT gl.id,gg.title_cache FROM graph_local gl JOIN graph_templates_graph gg ON gg.local_graph_id=gl.id
+             WHERE gl.host_id=? AND gl.id IN (' . implode(',', array_fill(0, count($graphIds), '?')) . ')',
+            array_merge([$id], $graphIds)
+        ) ?: [], 'title_cache', 'id');
+        foreach ($rows as &$row) $row['graph_name'] = $titles[$row['graph_id']] ?? '';
+        unset($row);
+    }
     usort($rows, static fn($a, $b) =>
         (($b['state'] === 'Active') <=> ($a['state'] === 'Active')) ?:
         ((int)$b['observed_epoch'] <=> (int)$a['observed_epoch']) ?:

@@ -60,7 +60,7 @@ assert(full.includes('setInterval(refresh, interval)'));
 assert(template.includes('icct_nms_enabled_port_alarm_settings($portAlarmSettings)'));
 assert(template.includes('icct_nms_enabled_alarm_settings(icct_nms_fault_rules($id))'));
 assert(template.includes('icct_nms_enabled_alarm_settings(icct_nms_passive_fault_rules($id))'));
-assert(template.includes('($viewRules || $portAlarmRules || $passiveViewRules)'));
+assert(template.includes('($viewRules || $portAlarmRules || $passiveViewRules || $netflowViewRules)'));
 assert(!template.includes('<h3>Received event rules</h3>'));
 assert(!template.includes('id="device-alarm-enabled"'));
 const configuredMarkup = template.slice(template.indexOf('<?php if ($configuredAlarmList): ?>'), template.indexOf('device-triggered-alarms.css'));
@@ -103,3 +103,6 @@ async function testRefresh() {
     assert.match(controls['refresh-status'].textContent,/last loaded list/);
 }
 testRefresh().then(()=>console.log('PASS: full list by default, pagination, severity, source, status, single enabled-only settings list, search, clear filters and poller-paced refresh.')).catch(error=>{console.error(error);process.exitCode=1;});
+
+assert(configuredMarkup.includes('foreach ($netflowViewRules as $rule)'));
+assert(!fs.readFileSync(path.join(root,'protocols/shared/templates/protocol.php'),'utf8').includes('aria-label="Network protocol defaults"'));

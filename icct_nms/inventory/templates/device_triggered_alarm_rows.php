@@ -4,7 +4,7 @@ $displayAlarm = static fn($value) => icct_nms_h(trim((string)$value) !== '' ? $v
             <?php foreach ($deviceAlarms as $alarm): ?>
                 <tr data-alarm-severity="<?= icct_nms_h($alarm['severity']) ?>"
                     data-alarm-status="<?= icct_nms_h($alarm['state']) ?>" data-alarm-source="<?= icct_nms_h($alarm['source']) ?>">
-                    <td><a class="fault-alarm-link" href="alarms/controllers/alarms.php?view=<?= icct_nms_h($alarm['alarm_key']) ?>"><?= $displayAlarm($alarm['name']) ?></a></td>
+                    <td><a class="fault-alarm-link" href="alarms/controllers/alarms.php?view=<?= icct_nms_h($alarm['alarm_key']) ?>"><?= $displayAlarm($alarm['name']) ?></a><?php if (!empty($alarm['graph_name'])): ?><br><small><?= $displayAlarm($alarm['graph_name']) ?></small><?php endif; ?></td>
                     <td><span class="device-status" data-log-status="<?= icct_nms_h($alarm['severity']) ?>"><?= $displayAlarm($alarm['severity']) ?></span></td>
                     <td><?= $displayAlarm($alarm['source']) ?></td>
                     <td><span class="device-alarm-state" data-state="<?= icct_nms_h($alarm['state']) ?>"><?= $displayAlarm($alarm['state']) ?></span></td>

@@ -29,3 +29,8 @@ $settings['enabled'] = false;
 check(icct_nms_enabled_port_alarm_settings($settings) === [], 'Disabled global port alarms');
 echo "Enabled alarm settings regression passed
 ";
+
+check(icct_nms_passive_alarm_condition(['source'=>'syslog','severity_code'=>0,'facility_code'=>null,'program'=>'','message'=>'link down']) ===
+    'Syslog · Severity code: 0 · Message contains: link down', 'Show actual configured Syslog predicates, including zero');
+check(icct_nms_passive_alarm_condition(['source'=>'trap','oid'=>'1.3.6.1.6.3.1.1.5.3','varbind'=>'1.3.6.1.2.1.2.2.1.1.2','value'=>'2']) ===
+    'SNMP Trap: 1.3.6.1.6.3.1.1.5.3 · 1.3.6.1.2.1.2.2.1.1.2 = 2', 'Show actual trap predicate');

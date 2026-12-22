@@ -1,0 +1,36 @@
+name: Verify indexed device alarm journal
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'icct_nms/fcaps/**'
+      - 'icct_nms/alarms/**'
+      - 'icct_nms/shared/tests/indexed_alarm_journal_test.php'
+      - '.github/workflows/indexed-alarm-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          sparse-checkout: |
+            icct_nms/fcaps
+            icct_nms/alarms
+            icct_nms/ports
+            icct_nms/inventory
+            icct_nms/protocols
+            icct_nms/shared
+      - name: Check syntax and native alarm journal
+        run: |
+          php -l icct_nms/fcaps/services/fcaps_service.php
+          php -l icct_nms/fcaps/services/graph_alarm_binding.php
+          php -l icct_nms/alarms/services/alarm_service.php
+          php -l icct_nms/protocols/shared/templates/protocol.php
+          php -l icct_nms/inventory/templates/device_triggered_alarm_rows.php
+          php icct_nms/shared/tests/indexed_alarm_journal_test.php
+          php icct_nms/shared/tests/alarm_protocol_test.php
+          php icct_nms/shared/tests/current_rrd_sample_test.php
