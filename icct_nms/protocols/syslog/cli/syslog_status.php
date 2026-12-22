@@ -6,12 +6,19 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 require __DIR__ . '/../../../../../include/cli_check.php';
+require_once __DIR__ . '/../services/backend/syslog.php';
 try {
+    $expectedPid = (int) (getopt('', ['pid:'])['pid'] ?? 0);
+    $pluginStatus = db_fetch_cell_prepared('SELECT status FROM plugin_config WHERE directory=?', ['icct_nms']);
+    echo 'Cacti plugin status: ' . ($pluginStatus === false ? 'unavailable' : $pluginStatus) . PHP_EOL;
     $heartbeat = db_fetch_row_prepared(
-        'SELECT meta_value,updated_at FROM plugin_icct_nms_meta WHERE meta_key=?',
+        'SELECT meta_value,updated_at,TIMESTAMPDIFF(SECOND,updated_at,NOW()) AS age_seconds FROM plugin_icct_nms_meta WHERE meta_key=?',
         ['syslog_worker_status'],
     );
     echo 'Worker heartbeat: ' . json_encode($heartbeat ?: null, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) . PHP_EOL;
+    $health = icct_backend_syslog_health($heartbeat, $expectedPid);
+    echo 'Worker health: ' . $health['state'] . ' | age (seconds): ' . ($health['age_seconds'] ?? 'unknown') .
+        ' | PID: ' . ($health['data']['pid'] ?? 'unknown') . ' | expected PID: ' . ($expectedPid ?: 'not supplied') . PHP_EOL;
     echo 'Cacti poller interval (seconds): ' . (int)read_config_option('poller_interval', true) . PHP_EOL;
     $rows = db_fetch_assoc_prepared(
         "SELECT h.id,h.description,h.hostname,h.poller_id,h.disabled,
@@ -40,17 +47,21 @@ try {
     if ($rows === false) throw new RuntimeException('Could not read Syslog device bindings.');
     if (!$rows) echo "No configured Cacti devices.\n";
     foreach ($rows as $row) {
+        // The matcher uses the current Cacti IP, not an obsolete saved binding address.
+        $row['expected_sender_ip'] = $row['binding_enabled'] === null ? null : icct_backend_syslog_generated_source($row);
         // A quiet device is not a failure. Only actual saved messages prove reception.
         $row['reception'] = match (true) {
             $row['disabled'] !== '' || (string)$row['protocol_disabled'] === '1' => 'Disabled',
             $row['binding_enabled'] === null => 'No receiver binding',
             (int)$row['binding_enabled'] !== 1 => 'Binding disabled',
+            $row['expected_sender_ip'] === '' => 'Numeric Cacti device IP required for receiver mapping',
             (int)$row['received_records'] === 0 && (int)$row['rejected_records'] > 0 => 'Observed capture rejections; no accepted Syslog records',
             (int)$row['received_records'] === 0 => 'No received Syslog records',
             default => 'Received Syslog records',
         };
         echo json_encode($row, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) . PHP_EOL;
     }
+    if ((int) $pluginStatus !== 1 || $health['state'] !== 'running') exit(2);
 
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage() . PHP_EOL);

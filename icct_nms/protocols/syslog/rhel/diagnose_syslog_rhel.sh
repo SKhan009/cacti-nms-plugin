@@ -43,7 +43,8 @@ fi
 
 echo
 printf '%s\n' '--- Actual device bindings, received record counts and worker heartbeat ---'
-php "$PLUGIN/protocols/syslog/cli/syslog_status.php" || fail 'Database status unavailable'
+worker_pid=$(systemctl show icct-nms-syslog-worker -p MainPID --value)
+runuser -u apache -- php "$PLUGIN/protocols/syslog/cli/syslog_status.php" --pid="${worker_pid:-0}" || fail 'Worker health or database status check failed'
 echo 'No diagnostic Syslog messages were generated. Check real device traffic and compare sender IP with the saved device address.'
 
 echo

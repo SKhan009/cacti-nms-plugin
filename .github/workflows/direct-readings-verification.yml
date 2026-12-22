@@ -6,6 +6,7 @@ on:
       - 'icct_nms/inventory/services/direct_device_readings.php'
       - 'icct_nms/inventory/templates/direct_device_readings_panel.php'
       - 'icct_nms/inventory/js/direct-device-readings.js'
+      - 'icct_nms/inventory/css/device-readings.css'
       - 'icct_nms/inventory/controllers/device.php'
       - 'icct_nms/shared/tests/direct_device_readings*'
       - 'icct_nms/shared/services/polling_cadence.php'

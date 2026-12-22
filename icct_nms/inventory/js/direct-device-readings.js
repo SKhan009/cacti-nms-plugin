@@ -114,12 +114,16 @@
         pageCount.textContent = 'of '+pages+(pages===1?' page':' pages');
         const fragment = document.createDocumentFragment();
         for (const row of shown.slice(page*limit,(page+1)*limit)) {
-            const tr = document.createElement('tr'), label = node('td',friendly(row));
+            const tr = document.createElement('tr'), label = document.createElement('td');
+            label.append(node('div', friendly(row)));
             const priority = row.priority || (row.name ? 'info' : 'mib');
             const tag = node('span',priorityNames[priority] || priorityNames.info);
             tag.className = 'direct-monitor-priority';
             tag.dataset.priority = priorityNames[priority] ? priority : 'info';
-            label.append(tag);
+            const tagLine = document.createElement('div');
+            tagLine.className = 'direct-monitor-priority-line';
+            tagLine.append(tag);
+            label.append(tagLine);
             if (row.name && friendly(row)!==row.name) label.append(node('small',row.name));
             if (row.instance) label.append(node('small',row.instance));
             const oid = document.createElement('td'); oid.append(node('code',row.oid));

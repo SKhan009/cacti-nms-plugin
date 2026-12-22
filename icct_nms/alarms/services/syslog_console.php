@@ -65,19 +65,21 @@ function icct_nms_alarm_syslog_console(array $input)
     // Only show worker-wide health to managers; never expose other devices' raw records.
     if ($ids && function_exists('is_realm_allowed') && is_realm_allowed(3)) {
         $heartbeat = db_fetch_row_prepared(
-            'SELECT meta_value,UNIX_TIMESTAMP(updated_at) AS updated_epoch FROM plugin_icct_nms_meta WHERE meta_key=?',
+            'SELECT meta_value,TIMESTAMPDIFF(SECOND,updated_at,NOW()) AS age_seconds FROM plugin_icct_nms_meta WHERE meta_key=?',
             ['syslog_worker_status'],
         );
-        $health = json_decode((string) ($heartbeat['meta_value'] ?? ''), true);
-        if (!$heartbeat || time() - (int) ($heartbeat['updated_epoch'] ?? 0) > 60) {
-            $notice = 'Syslog worker heartbeat is missing or stale. Check the Syslog worker service.';
-        } elseif (($health['status'] ?? '') === 'waiting-for-spool') {
-            $notice = 'Syslog worker is waiting for the receiver spool.';
-        } elseif (($health['status'] ?? '') === 'retrying') {
-            $notice = 'Syslog worker is retrying ingestion or alarm synchronization.';
-        } elseif (!$events && !empty($health['last_drop_reasons'])) {
-            $notice = 'The worker has reported rejected records. Check device Syslog settings and worker diagnostics.';
-        }
+        $health = icct_backend_syslog_health($heartbeat);
+        $notice = match ($health['state']) {
+            'stale' => 'Syslog worker heartbeat is missing or stale. Check the Syslog worker service.',
+            'paused' => 'Syslog worker is paused while ICCT NMS is disabled.',
+            'starting' => 'Syslog worker is starting.',
+            'waiting-for-spool' => 'Syslog worker is waiting for the receiver spool.',
+            'retrying' => 'Syslog worker is retrying ingestion or alarm synchronization.',
+            'running' => $notice,
+            default => 'Syslog worker state is unavailable. Check worker diagnostics.',
+        };
+        // Historical/global drops (including unknown senders) do not imply rejection
+        // by the selected devices. Actual mapped capture rejections are already rows.
     }
     return compact('devices', 'events', 'params', 'size', 'page', 'pages', 'total', 'notice');
 }

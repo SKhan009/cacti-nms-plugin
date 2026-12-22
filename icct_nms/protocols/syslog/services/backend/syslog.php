@@ -607,6 +607,55 @@ function icct_backend_syslog_worker_diagnostics(array $previous, ?array $result)
     ];
 }
 
+/** Report the real process and persisted counters, even when the receiver is quiet. */
+function icct_backend_syslog_heartbeat_payload($file, $pid, $status, array $state, array $diagnostics,
+    ?array $result = null, int $faults = 0): array
+{
+    clearstatcache(true, $file);
+    return [
+        'pid' => (int) $pid,
+        'file' => $file,
+        'status' => $status,
+        'spool_readable' => is_file($file) && is_readable($file),
+        'offset' => (int) ($state['source_offset'] ?? 0),
+        'ingested' => (int) ($state['records_ingested'] ?? 0),
+        'dropped' => (int) ($state['records_dropped'] ?? 0),
+        'errors' => (int) ($state['errors'] ?? 0),
+        'faults_normalized' => $faults,
+        'last_record_at' => $state['last_record_at'] ?? null,
+        'drop_reasons' => $result['drop_reasons'] ?? [],
+    ] + $diagnostics;
+}
+
+/** A disabled plugin remains disabled; its daemon may still report that it is paused. */
+function icct_backend_syslog_paused_heartbeat($file, $pid): void
+{
+    $previous = json_decode((string) db_fetch_cell_prepared(
+        'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['syslog_worker_status'],
+    ), true);
+    $previous = is_array($previous) && ($previous['file'] ?? '') === $file ? $previous : [];
+    $payload = [
+        'pid' => (int) $pid, 'file' => $file, 'status' => 'paused',
+        'drop_reasons' => [], 'faults_normalized' => 0,
+    ] + $previous;
+    icct_backend_syslog_heartbeat($payload);
+}
+
+/** Evaluate database-clock age independently of message receipt and historical drops. */
+function icct_backend_syslog_health($heartbeat, int $expectedPid = 0): array
+{
+    $data = json_decode((string) ($heartbeat['meta_value'] ?? ''), true);
+    $data = is_array($data) ? $data : [];
+    $age = isset($heartbeat['age_seconds']) ? (int) $heartbeat['age_seconds'] : null;
+    $state = match (true) {
+        !$data || $age === null || $age < 0 || $age > 60 => 'stale',
+        (int) ($data['pid'] ?? 0) <= 0 => 'stale',
+        $expectedPid > 0 && (int) $data['pid'] !== $expectedPid => 'pid-mismatch',
+        default => (string) ($data['status'] ?? 'unknown'),
+    };
+    return ['state' => $state, 'age_seconds' => $age, 'data' => $data];
+}
+
 function icct_backend_syslog_heartbeat($payload, $key = 'syslog_worker_status')
 {
     icct_backend_syslog_execute(

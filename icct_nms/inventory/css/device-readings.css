@@ -26,7 +26,8 @@
 #device-direct-readings td code { white-space:normal; overflow-wrap:anywhere; }
 #device-direct-readings [hidden] { display:none; }
 
-#device-direct-readings .direct-monitor-priority { display:table; margin-top:6px; padding:3px 8px; border-radius:12px; font-size:12px; line-height:1.35; font-weight:500; }
+#device-direct-readings .direct-monitor-priority-line { display:flex; align-items:center; margin:6px 0 0; }
+#device-direct-readings td .direct-monitor-priority { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:24px; max-width:100%; padding:2px 8px; border-radius:999px; font-size:12px; line-height:16px; font-weight:400; white-space:normal; text-align:center; }
 #device-direct-readings .direct-monitor-priority[data-priority="high"] { background:#d0e2ff; color:#0043ce; }
 #device-direct-readings .direct-monitor-priority[data-priority="monitor"] { background:#9ef0f0; color:#005d5d; }
 #device-direct-readings .direct-monitor-priority[data-priority="info"] { background:#e0e0e0; color:#393939; }

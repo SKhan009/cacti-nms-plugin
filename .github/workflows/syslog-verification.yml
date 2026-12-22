@@ -32,6 +32,7 @@ jobs:
         run: |
           bash -n icct_nms/protocols/syslog/rhel/diagnose_syslog_rhel.sh
           php -l icct_nms/protocols/syslog/cli/syslog_status.php
+          php -l icct_nms/protocols/syslog/cli/syslog_worker.php
           php -l icct_nms/protocols/syslog/services/syslog_service.php
           php -l icct_nms/protocols/shared/services/protocol_service.php
           php -l icct_nms/inventory/services/device_service.php
