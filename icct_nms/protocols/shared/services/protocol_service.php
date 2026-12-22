@@ -291,6 +291,13 @@ function icct_nms_toggle_protocol($id, $host, $input)
         throw new InvalidArgumentException('Invalid protocol state.');
     }
     $enabled = $input['enabled'] === '1';
+    // Reconcile Syslog on every explicit selection, including an already-enabled flag.
+    // A prior selection can be missing its receiver binding or have a stale enabled bit.
+    if ($protocol === 'syslog') {
+        icct_nms_syslog_toggle($id, $enabled, $host);
+        icct_backend_protocol_state_write($id, $protocol, $enabled);
+        return;
+    }
     if (icct_backend_protocol_enabled($id, $protocol) === $enabled) {
         return;
     }
@@ -346,9 +353,6 @@ function icct_nms_toggle_protocol($id, $host, $input)
             'UPDATE plugin_icct_nms_netflow_devices SET enabled=?,updated_at=NOW() WHERE host_id=?',
             [$enabled ? 1 : 0, (int) $id],
         );
-    }
-    if ($protocol === 'syslog') {
-        icct_nms_syslog_toggle($id, $enabled);
     }
     icct_backend_protocol_state_write($id, $protocol, $enabled);
 }

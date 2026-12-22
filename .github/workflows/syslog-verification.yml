@@ -1,0 +1,36 @@
+name: Verify Syslog reception
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'icct_nms/protocols/syslog/**'
+      - 'icct_nms/protocols/shared/services/protocol_service.php'
+      - 'icct_nms/inventory/services/device_service.php'
+      - 'icct_nms/shared/tests/syslog*'
+      - '.github/workflows/syslog-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          sparse-checkout: |
+            icct_nms/protocols/syslog
+            icct_nms/protocols/shared
+            icct_nms/protocols/ntp
+            icct_nms/shared/services
+            icct_nms/shared/tests
+            icct_nms/inventory/services
+      - name: Syntax and regression checks
+        run: |
+          bash -n icct_nms/protocols/syslog/rhel/diagnose_syslog_rhel.sh
+          php -l icct_nms/protocols/syslog/cli/syslog_status.php
+          php -l icct_nms/protocols/syslog/services/syslog_service.php
+          php -l icct_nms/protocols/shared/services/protocol_service.php
+          php -l icct_nms/inventory/services/device_service.php
+          php icct_nms/shared/tests/syslog_activation_test.php
+          php icct_nms/shared/tests/syslog_pipeline_test.php

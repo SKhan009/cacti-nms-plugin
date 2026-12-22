@@ -199,6 +199,10 @@ function icct_nms_save_device($id, $old, $input)
                 );
             }
         }
+        if (!$id && $selected !== null && in_array('syslog', $selected, true)) {
+            // The explicit wizard selection is authoritative even without a device type.
+            icct_nms_toggle_protocol($saved, $values, ['protocol' => 'syslog', 'enabled' => '1']);
+        }
         if (!empty($diagnostics['tools'])) {
             $diagnostics['diagnostic_tools'] = icct_backend_diag_tools($diagnostics['tools']);
             icct_nms_save_diagnostics($saved, $diagnostics);

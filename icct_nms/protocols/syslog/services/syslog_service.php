@@ -7,7 +7,7 @@ function icct_nms_syslog_assignment($id)
     return icct_backend_syslog_assignment((int) $id);
 }
 
-function icct_nms_save_syslog($id, $host, $input)
+function icct_nms_save_syslog($id, $host, $input, ?bool $enable = null)
 {
     icct_backend_require_management(3);
     icct_backend_require_device_access($id);
@@ -26,7 +26,7 @@ function icct_nms_save_syslog($id, $host, $input)
     if ($max_severity === false) {
         throw new InvalidArgumentException('Select a valid Syslog severity threshold.');
     }
-    $enabled = icct_backend_protocol_enabled($id, 'syslog') ? 1 : 0;
+    $enabled = ($enable ?? icct_backend_protocol_enabled($id, 'syslog')) ? 1 : 0;
     icct_nms_syslog_source_write($id, $source, static function () use (
         $id,
         $enabled,
@@ -82,7 +82,7 @@ function icct_nms_syslog_source_write($id, $source, callable $write)
     }
 }
 
-function icct_nms_syslog_toggle($id, $enabled)
+function icct_nms_syslog_toggle($id, $enabled, array $host)
 {
     icct_backend_require_management(3);
     icct_backend_require_device_access($id);
@@ -93,8 +93,19 @@ function icct_nms_syslog_toggle($id, $enabled)
         );
     };
     $binding = icct_nms_syslog_assignment($id);
-    if ($enabled && $binding) {
-        icct_nms_syslog_source_write($id, icct_nms_syslog_ip($binding['hostname']), $write);
+    if ($enabled) {
+        $source = icct_nms_syslog_ip($host['hostname'] ?? '');
+        if (!$binding) {
+            // A selected protocol must have a real receiver binding, not just a UI flag.
+            require_once __DIR__ . '/../../shared/services/protocol_preset_service.php';
+            $settings = icct_nms_device_protocol_preset((int) $id, 'syslog');
+            if (!$settings) {
+                throw new RuntimeException('Save Syslog protocol settings before enabling Syslog.');
+            }
+            icct_nms_save_syslog($id, $host, $settings, true);
+            return;
+        }
+        icct_nms_syslog_source_write($id, $source, $write);
     } else {
         $write();
     }
