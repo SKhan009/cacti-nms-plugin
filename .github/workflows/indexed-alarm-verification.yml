@@ -19,6 +19,7 @@ jobs:
         with:
           sparse-checkout: |
             icct_nms/fcaps
+            icct_nms/graphs
             icct_nms/alarms
             icct_nms/ports
             icct_nms/inventory
