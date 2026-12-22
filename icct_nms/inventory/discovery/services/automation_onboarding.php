@@ -8,6 +8,18 @@ require_once __DIR__ . '/../../../protocols/syslog/services/syslog_service.php';
 require_once __DIR__ . '/../../../protocols/netflow/services/netflow_service.php';
 require_once __DIR__ . '/../../../protocols/ntp/services/ntp_service.php';
 
+/** Apply only an explicit subset of the preset. Legacy network extras remain neighbour-only. */
+function icct_nms_automation_selection(array $type, array $network): array
+{
+    if ($type && is_array($network['onboard_selection'] ?? null)) {
+        $enabled = $type['protocols'] ?? [];
+        $type['configured_protocols'] ??= $enabled;
+        $type['protocols'] = array_values(array_intersect($enabled, $network['onboard_selection']));
+    }
+    $extras = array_intersect($network['onboard_protocols'] ?? [], ['cdp', 'lldp']);
+    return [$type, array_values(array_unique(array_merge($type['protocols'] ?? [], $extras)))];
+}
+
 /** The native collector owns the host, its verified SNMP settings and its matched template. */
 function icct_nms_automation_defaults(int $networkId): array
 {
@@ -15,10 +27,7 @@ function icct_nms_automation_defaults(int $networkId): array
         'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['discovery_network_' . $networkId]
     ), true) : [];
     $type = !empty($network['onboard_type']) ? (icct_nms_device_types()[$network['onboard_type']] ?? []) : [];
-    // Only neighbour discovery is independently configured by the network.
-    // Ignore legacy device-protocol extras so they cannot override the preset.
-    $extras = array_values(array_intersect($network['onboard_protocols'] ?? [], ['cdp', 'lldp']));
-    return [$type, array_values(array_unique(array_merge($type['protocols'] ?? [], $extras)))];
+    return icct_nms_automation_selection($type, $network ?: []);
 }
 
 function icct_nms_link_automation_network(int $id, int $networkId): void
@@ -32,7 +41,7 @@ function icct_nms_link_automation_network(int $id, int $networkId): void
     }
 }
 
-function icct_nms_automation_host_created(array $host, int $networkId, ?array $chosenType = null): void
+function icct_nms_automation_host_created(array $host, int $networkId, ?array $chosenType = null, ?array $wizardSelection = null): void
 {
     $id = (int) $host['id'];
     $lock = 'icct_onboarding_' . $id;
@@ -40,13 +49,13 @@ function icct_nms_automation_host_created(array $host, int $networkId, ?array $c
         throw new RuntimeException('Device onboarding is busy. Retry shortly.');
     }
     try {
-        icct_nms_automation_apply_defaults($host, $networkId, $chosenType);
+        icct_nms_automation_apply_defaults($host, $networkId, $chosenType, $wizardSelection);
     } finally {
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
     }
 }
 
-function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array $chosenType): void
+function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array $chosenType, ?array $wizardSelection = null): void
 {
     $id = (int) $host['id'];
     $snapshot = icct_nms_onboarding_snapshot($id);
@@ -68,8 +77,12 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
             $type = $chosenType;
             $network = json_decode((string) db_fetch_cell_prepared(
                 'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['discovery_network_' . $networkId]), true) ?: [];
-            $selected = array_values(array_unique(array_merge($type['protocols'] ?? [],
-                array_values(array_intersect($network['onboard_protocols'] ?? [], ['cdp', 'lldp'])))));
+            if ($wizardSelection !== null) {
+                // The wizard saves additional protocols separately, with their own credentials.
+                $network['onboard_selection'] = $wizardSelection;
+                $network['onboard_protocols'] = array_intersect($network['onboard_protocols'] ?? [], $wizardSelection);
+            }
+            [$type, $selected] = icct_nms_automation_selection($type, $network);
         }
         // A network can request neighbour collection without assigning a Device Type.
         if (!$type && !$selected) return;

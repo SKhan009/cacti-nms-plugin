@@ -8,6 +8,18 @@ function icct_nms_network_device_protocols(): array
     return array_diff_key(icct_nms_protocol_choices(), ['tacacs' => true]);
 }
 
+/** An unrestricted network follows future preset changes. Never enable a disabled protocol. */
+function icct_nms_network_selection(array $type, $selection): ?array
+{
+    $allowed = array_values(array_intersect($type['protocols'] ?? [],
+        array_diff(array_keys(icct_nms_network_device_protocols()), ['cdp', 'lldp'])));
+    if (!is_array($selection) || count(array_filter($selection, 'is_string')) !== count($selection)
+        || array_diff($selection, $allowed) || ($allowed && !$selection)) {
+        throw new InvalidArgumentException('Choose one or more enabled protocols from the device type.');
+    }
+    return array_diff($allowed, $selection) ? array_values(array_intersect($allowed, $selection)) : null;
+}
+
 /** Plugin editor for Cacti's native automation network records. */
 function icct_nms_network_options()
 {
@@ -305,13 +317,18 @@ function icct_nms_network_save($input)
     }
     $type = $existing['onboard_type'] ?? '';
     $protocols = $existing['onboard_protocols'] ?? [];
+    $selection = $existing['onboard_selection'] ?? null;
     $types = icct_nms_device_types();
     if (isset($input['onboard_present'])) {
         $type = $input['onboard_type'] ?? '';
         if (!is_string($type) || ($type !== '' && !isset($types[$type]))) {
             throw new InvalidArgumentException('Choose a saved device type.');
         }
-        // Device protocols belong to the preset; network-level overrides are not accepted.
+        if (isset($input['onboard_selection_present'])) {
+            $selection = icct_nms_network_selection($types[$type] ?? [], $input['onboard_selection'] ?? []);
+        } elseif ($type !== ($existing['onboard_type'] ?? '')) {
+            $selection = null;
+        }
         $protocols = [];
     }
     // Discovery credentials belong to the network, independently of the onboarding preset.
@@ -359,6 +376,7 @@ function icct_nms_network_save($input)
                     [
                         'onboard_type' => $type,
                         'onboard_protocols' => $protocols,
+                        'onboard_selection' => $selection,
                         'scan_methods' => $extended['methods'],
                         'scan_ports' => implode(',', $extended['ports']),
                         'scan_timeout' => $extended['timeout_ms'],

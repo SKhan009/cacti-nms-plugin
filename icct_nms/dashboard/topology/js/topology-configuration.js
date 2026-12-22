@@ -279,18 +279,26 @@
             notify = document.querySelector('#network_notification_enabled');
         const type = editor.querySelector('#network-onboard-type');
         const choices = editor.querySelectorAll('input[data-type-protocol]');
+        // Keep user choices across background refreshes, but reset them on a type change.
+        const excluded = new Set([...choices].filter(c => !c.disabled && !c.checked).map(c => c.value));
+        for (const choice of choices) {
+            choice.addEventListener('change', () => {
+                if (choice.checked) excluded.delete(choice.value);
+                else excluded.add(choice.value);
+            });
+        }
         function selectTypeProtocols() {
             const inherited = new Set(JSON.parse(type.selectedOptions[0]?.dataset.protocols || '[]'));
             const configured = new Set(JSON.parse(type.selectedOptions[0]?.dataset.configuredProtocols || '[]'));
             for (const choice of choices) {
-                choice.disabled = true;
-                choice.checked = inherited.has(choice.value);
+                choice.disabled = !inherited.has(choice.value);
+                choice.checked = !choice.disabled && !excluded.has(choice.value);
                 const row = choice.closest('label');
-                row.hidden = !configured.has(choice.value) && !choice.checked;
+                row.hidden = !configured.has(choice.value) && choice.disabled;
                 const origin = row.querySelector('.from-type');
-                origin.textContent = choice.checked ? 'Device type' : 'Disabled in device type';
+                origin.textContent = !choice.disabled ? 'Device type' : 'Disabled in device type';
                 origin.style.display = 'inline-block';
-                choice.setAttribute('aria-description', choice.checked
+                choice.setAttribute('aria-description', !choice.disabled
                     ? 'Enabled by the selected device type.'
                     : 'Disabled in the selected device type.');
             }
@@ -330,7 +338,7 @@
                 refreshingTypeStates = false;
             }
         }
-        type.addEventListener('change', () => { selectTypeProtocols(); refreshTypeProtocols(); });
+        type.addEventListener('change', () => { excluded.clear(); selectTypeProtocols(); refreshTypeProtocols(); });
         window.addEventListener('focus', refreshTypeProtocols);
         window.addEventListener('pageshow', refreshTypeProtocols);
         document.addEventListener('visibilitychange', refreshTypeProtocols);

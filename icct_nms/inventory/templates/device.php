@@ -151,6 +151,11 @@ if ($onboardingType) {
 }
 $removedProtocols = icct_nms_removed_protocols((int) $id);
 foreach ($typeProfiles as &$profile) {
+    if (!$id && isset($prefill['onboard_protocols']) && $profile['name'] === $values['device_type']
+        && (int) $profile['category_id'] === (int) $values['category_id']) {
+        // The network may select a subset of the type's enabled protocols.
+        $profile['protocols'] = array_values(array_intersect($profile['protocols'] ?? [], $prefill['onboard_protocols']));
+    }
     $profile['protocols'] = array_values(array_diff($profile['protocols'] ?? (!empty($profile['snmp_id']) ? ['snmp'] : []), $removedProtocols));
     $profile['configured_protocols'] = array_values(array_diff($profile['configured_protocols'] ?? $profile['protocols'], $removedProtocols));
 }

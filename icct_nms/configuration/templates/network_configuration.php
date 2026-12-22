@@ -207,9 +207,10 @@ $networkField('scan_timeout', 'Probe Timeout (ms)', 'number', '100–10000 ms pe
     </div>
     <h3>Add Device Defaults</h3>
     <input type="hidden" name="onboard_present" value="1">
+    <input type="hidden" name="onboard_selection_present" value="1">
     <div class="form-grid">
         <div class="field">
-            <label for="network-onboard-type" data-field-help="Devices added from this network inherit the selected device type’s protocol settings. Change protocols in the device type preset.">Device type preset</label>
+            <label for="network-onboard-type" data-field-help="Devices added from this network inherit the selected device type’s protocol settings. Select one or more enabled protocols for new devices. Select all to follow the preset.">Device type preset</label>
             <span class="select-wrap">
             <select id="network-onboard-type" name="onboard_type" data-searchable-template="Device type preset">
                 <option value="">Unassigned</option>
@@ -233,8 +234,9 @@ $networkField('scan_timeout', 'Probe Timeout (ms)', 'number', '100–10000 ms pe
             $fromType = in_array($key, $inherited, true);
             $isConfigured = in_array($key, $configured, true) || $fromType; ?>
             <label class="network-check" <?= $isConfigured ? '' : 'hidden' ?>>
-                <input type="checkbox" data-type-protocol value="<?= icct_nms_h($key) ?>"
-                    <?= $fromType ? 'checked' : '' ?> disabled>
+                <input type="checkbox" name="onboard_selection[]" data-type-protocol value="<?= icct_nms_h($key) ?>"
+                    <?= $fromType && in_array($key, (array) ($networkEdit['onboard_selection'] ?? $inherited), true) ? 'checked' : '' ?>
+                    <?= $fromType ? '' : 'disabled' ?>>
                 <?= icct_nms_h($label) ?>
                 <span class="protocol-origin from-type"><?= $fromType ? 'Device type' : 'Disabled in device type' ?></span>
             </label>

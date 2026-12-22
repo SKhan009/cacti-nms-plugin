@@ -14,7 +14,7 @@ require_once __DIR__ . '/../../configuration/services/configuration_history.php'
 /**
  * Validate submitted Basic Information before saving core data and related metadata.
  */
-function icct_nms_save_device($id, $old, $input)
+function icct_nms_save_device($id, $old, $input, ?array $networkProtocols = null)
 {
     global $fields_host_edit;
     foreach (
@@ -45,11 +45,18 @@ function icct_nms_save_device($id, $old, $input)
         'notes',
     ]);
     $values['disabled'] = isset($input['enabled']) ? '' : 'on';
-    $selected = null;
+    $selected = $configured = null;
     if (!$id && isset($input['new_device_protocols'])) {
         $selected = is_string($input['new_device_protocols']) ? json_decode($input['new_device_protocols'], true, 16, JSON_THROW_ON_ERROR) : null;
         if (!is_array($selected) || count($selected) > 20 || array_filter($selected, static fn($p) => !is_string($p))) {
             throw new InvalidArgumentException('Invalid new-device protocol selection.');
+        }
+        if (isset($input['new_device_configured'])) {
+            $configured = json_decode((string) $input['new_device_configured'], true, 16, JSON_THROW_ON_ERROR);
+            if (!is_array($configured) || count(array_filter($configured, 'is_string')) !== count($configured)
+                || array_diff($configured, array_keys(icct_nms_protocol_choices())) || array_diff($selected, $configured)) {
+                throw new InvalidArgumentException('Invalid configured protocols.');
+            }
         }
         if (in_array('snmp_notifications', $selected, true) && !filter_var(trim($values['hostname']), FILTER_VALIDATE_IP)) {
             throw new InvalidArgumentException('SNMP Traps requires a numeric device IP address.');
@@ -58,7 +65,7 @@ function icct_nms_save_device($id, $old, $input)
             // Reject an unusable sender before the wizard creates the Cacti host.
             icct_nms_syslog_ip(trim($values['hostname']));
         }
-        if (array_intersect(['ntp', 'netflow', 'syslog', 'snmp_notifications', 'cdp', 'lldp'], $selected) && !in_array('snmp', $selected, true)) {
+        if (!in_array('snmp', $selected, true)) {
             // Do not start native SNMP polling when it was excluded from the new device.
             $values['snmp_version'] = 0;
             $values['availability_method'] = 0;
@@ -187,8 +194,15 @@ function icct_nms_save_device($id, $old, $input)
             $classification['device_role'] ?? '',
         );
         if (!$id && $profile) {
+            if ($configured !== null) {
+                // A panel removed before creation has no later remove_protocol request.
+                $removed = array_values(array_diff($profile['configured_protocols'] ?? $profile['protocols'] ?? [], $configured));
+                if ($removed) {
+                    icct_nms_onboarding_insert_meta('device_removed_protocols_' . $saved, json_encode($removed, JSON_THROW_ON_ERROR));
+                }
+            }
             foreach ($typedProtocols as $protocol) {
-                icct_backend_protocol_state_write($saved, $protocol, in_array($protocol, $selected ?? $profile['protocols'] ?? [], true));
+                icct_backend_protocol_state_write($saved, $protocol, in_array($protocol, $selected ?? $networkProtocols ?? $profile['protocols'] ?? [], true));
             }
             // Match automation: freeze the chosen type's alarm defaults on creation.
             // Later per-device edits and intentionally empty rule lists stay independent.

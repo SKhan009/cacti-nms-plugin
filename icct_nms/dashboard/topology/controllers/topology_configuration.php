@@ -215,6 +215,7 @@ try {
                 'id' => $_POST['network_id'] ?? 0,
                 'scan_methods' => $_POST['scan_methods'] ?? [],
                 'onboard_protocols' => $_POST['onboard_protocols'] ?? [],
+                'onboard_selection' => $_POST['onboard_selection'] ?? [],
             ]);
             foreach (
                 [

@@ -167,4 +167,17 @@ verifyOnboarding($templateWrites===[[8,23]] && array_slice($ruleMatchArgs,0,2)==
 $identity['host_template_id']=23;
 icct_nms_automation_template_defaults($host,['automation_rule_ids'=>[14,15]]);
 verifyOnboarding(count($templateWrites)===1,'Matching native template does not need reassociation');
+foreach ([['ssh'], ['ntp','ssh']] as $subset) {
+    $meta = ['discovery_network_4'=>json_encode(['onboard_type'=>'switch','onboard_selection'=>$subset])];
+    $assign = $sshGraphCalls = [];
+    icct_nms_automation_host_created($host, 4);
+    verifyOnboarding(icct_nms_onboarding_snapshot(8)['protocols'] === $subset, 'Freeze only selected network protocols');
+    verifyOnboarding(count($sshGraphCalls) === 1 && isset($assign['ntp']) === in_array('ntp', $subset, true)
+        && !isset($assign['netflow']) && !isset($assign['syslog']), 'Only selected collectors are provisioned');
+}
+$meta = ['discovery_network_4'=>json_encode(['onboard_type'=>'switch','onboard_selection'=>['ntp']])];
+$assign = $sshGraphCalls = [];
+icct_nms_automation_host_created($host, 4, $type, ['ssh']);
+verifyOnboarding(icct_nms_onboarding_snapshot(8)['protocols'] === ['ssh'] && !isset($assign['ntp']),
+    'An explicit wizard selection takes precedence over the network default');
 echo "PASS: multi-protocol onboarding, snapshots, native graph matching, exact alarms, retries and device overrides.\n";

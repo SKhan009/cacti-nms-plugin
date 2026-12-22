@@ -520,7 +520,14 @@ function icct_nms_scan_wizard_save($input)
         } else {
             $old = icct_nms_scan_wizard_host($resultId);
         }
-        $saved = icct_nms_save_device($id, $old, $input);
+        $wizardSelection = isset($input['new_device_protocols'])
+            ? json_decode((string) $input['new_device_protocols'], true, 16, JSON_THROW_ON_ERROR) : null;
+        if ($wizardSelection !== null && (!is_array($wizardSelection)
+            || count(array_filter($wizardSelection, 'is_string')) !== count($wizardSelection))) {
+            throw new InvalidArgumentException('Invalid device protocols.');
+        }
+        // Bulk adds have no wizard POST. Seed protocol state from the same network selection.
+        $saved = icct_nms_save_device($id, $old, $input, $prefill['onboard_protocols'] ?? null);
         icct_nms_link_automation_network($saved, (int) $job['network_id']);
         if (empty($e['onboarding_complete'])) {
             $type = [];
@@ -532,7 +539,7 @@ function icct_nms_scan_wizard_save($input)
                 }
             }
             // Use the same onboarding service as native Cacti automation, not a Syslog-only path.
-            icct_nms_automation_host_created(icct_nms_device($saved), (int) $job['network_id'], $type);
+            icct_nms_automation_host_created(icct_nms_device($saved), (int) $job['network_id'], $type, $wizardSelection);
         }
         icct_backend_category_execute(
             'UPDATE plugin_icct_nms_scan_results SET host_id=? WHERE id=?',

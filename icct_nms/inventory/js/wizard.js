@@ -909,11 +909,11 @@
                 const data = new FormData(basic);
                 data.set('action', 'basic');
                 if (!id) {
-                    data.set('new_device_protocols', JSON.stringify(
-                        [...panels.querySelectorAll('.protocol-item')]
-                            .filter(panel => !panel.hidden && panel.querySelector('.protocol-enable input')?.checked)
-                            .map(panel => panel.id.replace('protocol-', '')),
-                    ));
+                    const visible = [...panels.querySelectorAll('.protocol-item')].filter(panel => !panel.hidden);
+                    const key = panel => panel.id.replace('protocol-', '');
+                    data.set('new_device_configured', JSON.stringify(visible.map(key)));
+                    data.set('new_device_protocols', JSON.stringify(visible
+                        .filter(panel => panel.querySelector('.protocol-enable input')?.checked).map(key)));
                 }
                 await post(data);
                 baseline.set(basic, snapshot(basic));
