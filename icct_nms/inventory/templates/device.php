@@ -245,24 +245,6 @@ icct_nms_select('Rack Name', 'rack_id', $racks, $values['rack_id']); ?>
                     (empty($meta['mac_address']) && !empty($observedIdentity['mac_address']) ? '1' : '0') .
                     '"',
             );
-icct_nms_input(
-    'Serial Number',
-    'serial_number',
-    $values['serial_number'],
-    'text',
-    'data-identity-auto="' .
-        (empty($meta['serial_number']) && !empty($observedIdentity['serial_number']) ? '1' : '0') .
-        '"',
-);
-icct_nms_input(
-    'Chassis ID',
-    'chassis_id',
-    $values['chassis_id'],
-    'text',
-    'data-identity-auto="' .
-        (empty($meta['chassis_id']) && !empty($observedIdentity['chassis_id']) ? '1' : '0') .
-        '"',
-);
 icct_nms_core_select('Device Template', 'host_template_id', $values['host_template_id']);
 icct_nms_core_select('Poller Association', 'poller_id', $values['poller_id']);
 icct_nms_core_select('No. of Collection Threads', 'device_threads', $values['device_threads']);

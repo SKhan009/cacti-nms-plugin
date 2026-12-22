@@ -20,9 +20,7 @@ function icct_nms_save_device($id, $old, $input, ?array $networkProtocols = null
     foreach (
         [
             'short_name',
-            'serial_number',
             'mac_address',
-            'chassis_id',
             'category_id',
             'device_type',
             'rack_id',
@@ -83,23 +81,17 @@ function icct_nms_save_device($id, $old, $input, ?array $networkProtocols = null
     $observed = $id ? icct_backend_identity_observed($old) : [];
     $manual = $id
         ? db_fetch_row_prepared(
-            'SELECT serial_number,mac_address,chassis_id FROM plugin_icct_nms_device_metadata WHERE host_id=?',
+            'SELECT mac_address FROM plugin_icct_nms_device_metadata WHERE host_id=?',
             [$id],
         )
         : [];
-    foreach (['serial_number', 'mac_address', 'chassis_id'] as $field) {
-        if (
-            empty($manual[$field]) &&
-            isset($observed[$field]) &&
-            ($input[$field] ?? '') === $observed[$field]
-        ) {
-            $input[$field] = '';
-        }
+    if (empty($manual['mac_address']) && isset($observed['mac_address']) &&
+        $input['mac_address'] === $observed['mac_address']) {
+        $input['mac_address'] = '';
     }
-    $serial = icct_backend_manual_serial_validate($input['serial_number'] ?? '');
+    // Only write the identity field still editable in Basic Information.
     $identity = icct_backend_identity_manual_validate([
-        'manual_mac_address' => $input['mac_address'] ?? '',
-        'manual_chassis_id' => $input['chassis_id'] ?? '',
+        'manual_mac_address' => $input['mac_address'],
     ]);
     $category = icct_backend_topology_integer(
         $input['category_id'] ?? '',
@@ -222,7 +214,6 @@ function icct_nms_save_device($id, $old, $input, ?array $networkProtocols = null
             icct_nms_save_diagnostics($saved, $diagnostics);
         }
         icct_backend_short_name_save($saved, $short);
-        icct_backend_manual_serial_save($saved, $serial);
         icct_backend_identity_manual_save($saved, $identity);
         icct_backend_category_execute(
             'INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON ' .
