@@ -92,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'direc
         $scope = $_POST['scope'] ?? 'all';
         $cursor = $_POST['cursor'] ?? '';
         if (!is_string($scope) || !is_string($cursor)) throw new InvalidArgumentException('Invalid read request.');
-        echo json_encode(icct_nms_direct_read_device($host, $scope, $cursor), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        echo json_encode(icct_nms_direct_read_device($host, $scope, $cursor) + ['poller_seconds' => icct_nms_poller_seconds()], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     } catch (Throwable $error) {
         http_response_code(400);
         echo json_encode(['error' => $error->getMessage()], JSON_INVALID_UTF8_SUBSTITUTE);

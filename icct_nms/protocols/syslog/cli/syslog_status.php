@@ -12,22 +12,41 @@ try {
         ['syslog_worker_status'],
     );
     echo 'Worker heartbeat: ' . json_encode($heartbeat ?: null, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) . PHP_EOL;
+    echo 'Cacti poller interval (seconds): ' . (int)read_config_option('poller_interval', true) . PHP_EOL;
     $rows = db_fetch_assoc_prepared(
         "SELECT h.id,h.description,h.hostname,h.poller_id,h.disabled,
-          d.enabled AS binding_enabled,d.transport,d.severity_codes,d.facility_codes,d.match_strings,
+          d.enabled AS binding_enabled,d.source_address,d.transport,d.severity_codes,d.facility_codes,d.match_strings,
           m.meta_value AS protocol_disabled,
-          (SELECT COUNT(*) FROM plugin_icct_nms_syslog_events e WHERE e.host_id=h.id AND e.event_origin='syslog') AS received_records,
-          (SELECT MAX(e.last_seen) FROM plugin_icct_nms_syslog_events e WHERE e.host_id=h.id AND e.event_origin='syslog') AS last_received
+          COALESCE(e.received_records,0) AS received_records,COALESCE(e.received_messages,0) AS received_messages,
+          e.last_received,COALESCE(e.matched_alarms,0) AS matched_alarms,
+          COALESCE(e.pending_messages,0) AS pending_messages
          FROM host h
          LEFT JOIN plugin_icct_nms_syslog_devices d ON d.host_id=h.id
          LEFT JOIN plugin_icct_nms_meta m ON m.meta_key=CONCAT('protocol_disabled_syslog_',h.id)
-         WHERE h.deleted='' AND (d.host_id IS NOT NULL OR m.meta_key IS NOT NULL)
+         LEFT JOIN (
+           SELECT host_id,COUNT(*) AS received_records,SUM(repeat_count) AS received_messages,
+             MAX(last_seen) AS last_received,COUNT(DISTINCT alarm_key) AS matched_alarms,
+             SUM(GREATEST(repeat_count-synced_count,0)) AS pending_messages
+           FROM plugin_icct_nms_syslog_events WHERE event_origin='syslog' GROUP BY host_id
+         ) e ON e.host_id=h.id
+         WHERE h.deleted=''
          ORDER BY h.id",
         [],
     );
     if ($rows === false) throw new RuntimeException('Could not read Syslog device bindings.');
-    if (!$rows) echo "No stored Syslog bindings or explicit protocol states.\n";
-    foreach ($rows as $row) echo json_encode($row, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) . PHP_EOL;
+    if (!$rows) echo "No configured Cacti devices.\n";
+    foreach ($rows as $row) {
+        // A quiet device is not a failure. Only actual saved messages prove reception.
+        $row['reception'] = match (true) {
+            $row['disabled'] !== '' || (string)$row['protocol_disabled'] === '1' => 'Disabled',
+            $row['binding_enabled'] === null => 'No receiver binding',
+            (int)$row['binding_enabled'] !== 1 => 'Binding disabled',
+            (int)$row['received_records'] === 0 => 'No received Syslog records',
+            default => 'Received Syslog records',
+        };
+        echo json_encode($row, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) . PHP_EOL;
+    }
+
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage() . PHP_EOL);
     exit(1);

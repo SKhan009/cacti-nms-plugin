@@ -10,7 +10,7 @@ class DirectFixture {
         foreach ($this->rows as $oid=>$value) {
             if (icct_backend_nd_oid_compare($oid,$cursor)>0) return ['.'.$oid=>(object)$value];
         }
-        return ['.'.$cursor.'.1'=>(object)['type'=>130,'value'=>'']];
+        return ['.'.$cursor=>(object)['type'=>130,'value'=>'']];
     }
 }
 $defs=icct_nms_direct_standard_definitions();

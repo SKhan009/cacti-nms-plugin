@@ -133,13 +133,14 @@ function icct_nms_direct_walk_page($session, string $scope, string $cursor, arra
             break;
         }
         if (!is_array($response) || count($response)!==1) { $error='Unexpected SNMP response.'; break; }
+        $raw = current($response);
+        // End-of-MIB may repeat the requested OID: detect the actual SNMP marker first.
+        if (is_object($raw) && isset($raw->type) && (int)$raw->type===130) { $complete=true; break; }
         $oid = ltrim((string)array_key_first($response),'.');
         if (!preg_match('/^[0-2](?:\.(?:0|[1-9][0-9]{0,9}))+$/D',$oid) || icct_backend_nd_oid_compare($oid,$cursor)<=0) {
             $error='Device returned a non-increasing or invalid OID.'; break;
         }
         if ($scope !== 'all' && !str_starts_with($oid,$root.'.')) { $complete=true; break; }
-        $raw = current($response);
-        if (is_object($raw) && isset($raw->type) && (int)$raw->type===130) { $complete=true; break; }
         try { $wire=icct_backend_nd_snmp_value($raw,$oid); }
         catch (RuntimeException $e) { $error='Device returned an unreadable OID.'; break; }
         $rows[] = icct_nms_direct_row($oid,$wire,$definitions,time());
@@ -160,7 +161,10 @@ function icct_nms_direct_read_device(array $host, string $scope, string $cursor)
     try {
         [$definitions,$warnings]=icct_nms_direct_definitions();
         $session=icct_backend_nd_discovery_session($host);
-        try { return icct_nms_direct_walk_page($session,$scope,$cursor,$definitions)+['warnings'=>$warnings]; }
+        try {
+            $session->oid_output_format = SNMP_OID_OUTPUT_NUMERIC;
+            return icct_nms_direct_walk_page($session,$scope,$cursor,$definitions)+['warnings'=>$warnings];
+        }
         finally { $session->close(); }
     } finally { db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)',[$lock]); }
 }

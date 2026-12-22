@@ -8,6 +8,9 @@ on:
       - 'icct_nms/inventory/js/direct-device-readings.js'
       - 'icct_nms/inventory/controllers/device.php'
       - 'icct_nms/shared/tests/direct_device_readings*'
+      - 'icct_nms/shared/services/polling_cadence.php'
+      - 'icct_nms/shared/tests/protocol_polling_cadence_test.php'
+      - 'icct_nms/protocols/syslog/cli/syslog_status.php'
       - '.github/workflows/direct-readings-verification.yml'
   workflow_dispatch:
 permissions:
@@ -21,8 +24,13 @@ jobs:
         with:
           sparse-checkout: |
             icct_nms/inventory
-            icct_nms/protocols/snmp
-            icct_nms/shared/tests
+            icct_nms/protocols
+            icct_nms/shared
+            icct_nms/configuration
+            icct_nms/dashboard
+            icct_nms/fcaps
+            icct_nms/graphs
+            icct_nms/ports
       - name: Syntax and direct SNMP response regression
         run: |
           php -l icct_nms/inventory/services/direct_device_readings.php
@@ -32,3 +40,5 @@ jobs:
           node --check icct_nms/inventory/js/direct-device-readings.js
           php icct_nms/shared/tests/direct_device_readings_test.php
           node icct_nms/shared/tests/direct_device_readings_ui_test.js
+          php -l icct_nms/protocols/syslog/cli/syslog_status.php
+          php icct_nms/shared/tests/protocol_polling_cadence_test.php

@@ -9,6 +9,24 @@
     const size = get('page-size'), prev = get('prev'), next = get('next'), more = get('more'), count = get('count');
     const records = new Map();
     let cursor = '', complete = false, currentScope = '', busy = false, page = 0, started = false, issue = '';
+    let interval = Number(panel.dataset.pollerSeconds) * 1000;
+    let due = 0, timer;
+    const visible = () => !document.hidden && !panel.closest('[hidden]');
+    // This is an interactive read, not another background device poller.
+    // Use the Cacti cadence returned by the authorized endpoint, even after it changes.
+    function schedule() {
+        clearTimeout(timer);
+        if (Number.isFinite(interval) && interval > 0 && visible()) {
+            timer = setTimeout(tick, Math.max(0, due - Date.now()));
+        }
+    }
+    function tick() {
+        if (!visible() || busy) return;
+        if (Date.now() < due) { schedule(); return; }
+        // Continue large SNMP trees instead of repeatedly reading their first 200 objects.
+        // After a completed walk, start a fresh sweep at the next poller interval.
+        collect(started && !complete && !!cursor && currentScope === scope.value, true);
+    }
     const node = (tag, text) => { const el = document.createElement(tag); el.textContent = text; return el; };
     const value = x => x === null || x === undefined || x === '' ? '—' : String(x);
     // Use the returned sensor type and index, not assumed sensor counts or model names.
@@ -88,7 +106,7 @@
         }
         if (!shown.length) {
             const tr = document.createElement('tr'),td = node('td',all.length ? 'No readings match these filters.' :
-                issue || (started ? 'No accessible readings returned.' : 'Select Read device to retrieve live SNMP readings.'));
+                issue || (busy ? 'Reading device…' : started ? 'No accessible readings returned.' : 'Waiting for device readings…'));
             td.colSpan = 10; tr.append(td); fragment.append(tr);
         }
         body.replaceChildren(fragment);
@@ -99,32 +117,45 @@
         more.disabled = busy || scope.value!==currentScope;
         read.disabled = busy; scope.disabled = busy;
     }
-    async function collect(append) {
+    async function collect(append, automatic = false) {
         if (busy || (append && (!cursor || scope.value!==currentScope))) return;
+        const readStarted = Date.now();
+        const selectedCategory = category.value;
         if (!append) {
             records.clear(); cursor=''; complete=false; page=0; currentScope=scope.value; issue='';
-            category.value=''; search.value='';
+            if (!automatic) { category.value=''; search.value=''; }
         }
         started=true; busy=true; status.textContent='Reading device through SNMP…'; render();
         try {
             const data = new FormData(form);
             data.set('action','direct_device_readings'); data.set('scope',currentScope); data.set('cursor',cursor);
             const response = await fetch(panel.dataset.url,{method:'POST',body:data,credentials:'same-origin',cache:'no-store'});
-            const result = await response.json();
-            if (!response.ok) throw Error(result.error || 'Device read failed.');
+            let result;
+            try { result = await response.json(); }
+            catch (_) { throw Error('Device read did not return JSON. Reload the page and check Cacti/PHP logs.'); }
+            if (Number.isFinite(Number(result.poller_seconds)) && Number(result.poller_seconds)>0) interval=Number(result.poller_seconds)*1000;
+            if (!response.ok || !Array.isArray(result.rows)) throw Error(result.error || 'Device read failed.');
             for (const row of result.rows) records.set(row.oid,row);
             cursor=result.next || ''; complete=result.complete; issue=result.error || '';
-            status.textContent=records.size+' actual OID readings. '+(issue || (complete ? 'Read complete.' : 'More OIDs may be available; select Read more OIDs.'))+
+            status.textContent=records.size+' actual OID readings. '+(issue || (complete ? 'Read complete.' : 'Partial walk; continues on the next poller interval. Read more OIDs to continue now.'))+
+                (Number.isFinite(interval) && interval>0 ? ' Cacti poller: '+interval/1000+' sec.' : '')+
                 (result.warnings?.length ? ' '+result.warnings.join(' ') : '');
         } catch (error) {
             issue=error.message; status.textContent=issue+(records.size ? ' Earlier readings remain visible with their original read times.' : '');
-        } finally { busy=false; render(); }
+        } finally { busy=false; due=Math.max(Date.now(),readStarted+interval); if (automatic && !append && selectedCategory) { render(); category.value=selectedCategory; } render(); schedule(); }
     }
     form.addEventListener('submit',event=>{event.preventDefault();collect(false);});
     more.addEventListener('click',()=>collect(true));
-    scope.addEventListener('change',()=>{records.clear();cursor='';complete=false;started=false;issue='';page=0;status.textContent='Select Read device to read the selected OID scope.';render();});
+    scope.addEventListener('change',()=>{records.clear();cursor='';complete=false;started=false;issue='';page=0;category.value='';render();due=0;tick();});
     for (const el of [category,search,size]) el.addEventListener(el===search?'input':'change',()=>{page=0;render();});
     clear.addEventListener('click',()=>{category.value=search.value='';page=0;render();search.focus();});
     prev.addEventListener('click',()=>{page--;render();}); next.addEventListener('click',()=>{page++;render();});
     render();
+    // The outer device tab can be hidden before the Cacti tab controller finishes initializing.
+    document.addEventListener('visibilitychange', () => { if (visible()) tick(); else clearTimeout(timer); });
+    window.addEventListener('hashchange', () => { if (visible()) tick(); });
+    const outer = document.querySelector('#view-fcaps');
+    if (outer) new MutationObserver(() => { if (visible()) tick(); else clearTimeout(timer); })
+        .observe(outer, {attributes:true, attributeFilter:['hidden']});
+    tick();
 })();
