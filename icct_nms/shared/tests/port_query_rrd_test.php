@@ -26,7 +26,8 @@ assertQueryPort(icct_nms_port_graph_metrics([['if_name'=>'other','if_descr'=>'ot
 $port = ['index'=>2,'name'=>'Gi0/2','oper'=>1,'admin'=>1,'last_reported'=>['admin'=>1,'oper'=>1]];
 $rule = ['oper_severity'=>'Major','admin_severity'=>'Minor','alarm'=>true,'name'=>'Gi0/2'];
 foreach ([[1,1,900,'Normal','Up'],[1,2,900,'Major','Down'],[2,2,900,'Minor','Disabled'],
-    [2,1,900,'Unknown','Unknown'],[1,null,null,'Unknown','Unknown'],[1,2,600,'Unknown','Unknown']] as [$admin,$oper,$time,$severity,$link]) {
+    // Administrative DOWN raises the configured alarm. Conflicting link evidence stays unknown in topology.
+    [2,1,900,'Minor','Unknown'],[1,null,null,'Unknown','Unknown'],[1,2,600,'Unknown','Unknown']] as [$admin,$oper,$time,$severity,$link]) {
     $metrics = ['ifAdminStatus'=>['value'=>$admin,'time'=>900], 'ifOperStatus'=>['value'=>$oper,'time'=>$time]];
     $p = icct_nms_apply_port_graphs($port,$metrics,true,930);
     assertQueryPort(icct_nms_port_fault_state($p,$rule,$p['fresh']) === $severity,'Graph alarm state');

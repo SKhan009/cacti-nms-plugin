@@ -270,7 +270,12 @@ foreach (['data-ntp-preset-picker', 'name="maximum_offset_ms"', 'name="maximum_d
 }
 checkNtp(str_contains($deviceHtml, 'name="ntp_method" value="udp"'), 'Saved collection method must be retained.');
 checkNtp(str_contains($renderSettings(false, false), 'name="ntp_method" value="udp"'), 'New device must use the explicit preset method.');
-checkNtp(str_contains($deviceHtml, 'name="timeout"') && str_contains($deviceHtml, 'name="ntp_graph_selection" value="all"'), 'Automatic values must be preserved.');
+// Submit the actual hidden field through the same options parser as the device save.
+checkNtp(str_contains($deviceHtml, 'name="timeout" value="5"'), 'Saved timeout must be preserved.');
+checkNtp(preg_match('/type="hidden" name="graphs" value="([^"]+)"/', $deviceHtml, $graphField) === 1,
+    'Device must submit the selected graph groups.');
+$submitted = icct_nms_ntp_options(['graphs' => html_entity_decode($graphField[1], ENT_QUOTES, 'UTF-8')]);
+checkNtp($submitted['graphs'] === array_keys(icct_nms_ntp_graph_groups()), 'Automatic selection must include every graph group.');
 echo "PASS: Automatic device NTP controls preserve presets and delegate alarms to Alarms.\n";
 
 foreach ([$presetHtml,$deviceHtml,$renderSettings(false,false)] as $html) {

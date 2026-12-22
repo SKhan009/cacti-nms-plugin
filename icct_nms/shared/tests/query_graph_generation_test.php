@@ -36,7 +36,7 @@ function db_fetch_cell_prepared($sql, $args) {
 function db_execute_prepared($sql,$args) { $GLOBALS['presetInsert'] = $args; return true; }
 function get_best_data_query_index_type($id, $qid) { return 'ifIndex'; }
 function test_data_sources($tpl, $host, $query, $index) {
-    check(in_array($GLOBALS['fakeRoot'].'/lib/api_automation_tools.php', get_included_files(), true), 'Native helper library loaded before source validation');
+    check(in_array(realpath($GLOBALS['fakeRoot'].'/lib/api_automation_tools.php'), get_included_files(), true), 'Native helper library loaded before source validation');
     return $GLOBALS['dataValid'];
 }
 function create_complete_graph_from_template($tpl, $host, $query, &$suggested) {

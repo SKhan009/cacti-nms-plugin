@@ -65,8 +65,10 @@ function observePort($admin, $oper, $fresh = true) {
 // A legacy one-letter ifName must match the physically reported name at the same index.
 $aliasPort = icct_backend_ports_normalize_name(['index'=>2,'name'=>'a','description'=>'GigabitEthernet1/0/2','admin'=>1,'oper'=>2]);
 checkPortAlarm($aliasPort['name'] === 'GigabitEthernet1/0/2' && $aliasPort['reported_name'] === 'a', 'SNMP one-letter alias masks physical name');
-$aliasSettings = icct_nms_port_correct_rule_names(['enabled'=>true,'ports'=>[2=>array_replace($rule,['name'=>'a'])]], [$aliasPort]);
-checkPortAlarm($aliasSettings['ports'][2]['name'] === 'GigabitEthernet1/0/2', 'Existing configured alarm lost its interface identity');
+checkPortAlarm(icct_nms_port_rule_name_matches($aliasPort, 'a'), 'Legacy alias lost its interface identity');
+checkPortAlarm(icct_nms_port_rule_name_matches($aliasPort, 'GigabitEthernet1/0/2'), 'Physical name must still match');
+checkPortAlarm(!icct_nms_port_rule_name_matches($aliasPort, 'GigabitEthernet1/0/3'), 'Unrelated interface inherited an alarm');
+checkPortAlarm(!icct_nms_port_rule_name_matches(['hardware'=>true] + $aliasPort, 'a'), 'Hardware must match its canonical name');
 observePort(1, 1);
 $down = observePort(1, 2);
 checkPortAlarm($down['active'] === 'Major' && str_contains($down['details']['issue'], 'operational link DOWN'), 'Unplugged link must raise operational severity');

@@ -1,0 +1,12 @@
+{
+  "name": "nms-regression-tests",
+  "private": true,
+  "scripts": {
+    "test": "python3 run_regressions.py",
+    "test:browser": "node graph_add_button_test.js && node graph_draft_ui_test.js",
+    "install:browser": "playwright install chromium --only-shell"
+  },
+  "devDependencies": {
+    "playwright": "1.58.2"
+  }
+}
