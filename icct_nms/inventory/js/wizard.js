@@ -970,6 +970,21 @@
                     data.set('discovery_timing_source', form === discoverySource ? '1' : '0');
                 }
                 const result = await post(data);
+                if (result.ssh_verification) {
+                    const {endpoint, fingerprint, revision} = result.ssh_verification;
+                    const accepted = await icctShowMessage({
+                        title: 'Verify SSH host key',
+                        text: 'Compare the fingerprint for ' + endpoint + ' with a trusted record before approving. ' + fingerprint,
+                        confirm: true, accept: 'Approve host key',
+                    });
+                    if (!accepted) throw new Error('SSH settings saved. Connection pending host key approval.');
+                    const approval = new FormData();
+                    approval.set('action', 'confirm_ssh_host');
+                    approval.set('endpoint', endpoint);
+                    approval.set('fingerprint', fingerprint);
+                    approval.set('revision', String(revision));
+                    await post(approval);
+                }
                 if (result.netflow_role_revision && form.elements.netflow_role_revision) {
                     form.elements.netflow_role_revision.value = result.netflow_role_revision;
                 }

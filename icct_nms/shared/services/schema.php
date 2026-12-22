@@ -102,6 +102,18 @@ function icct_nms_schema_install()
             );
         }
     }
+    // Avoid locking the full event history on every passive-fault worker cycle.
+    if (!db_fetch_cell("SHOW COLUMNS FROM plugin_icct_nms_syslog_events LIKE 'fault_pending'")) {
+        icct_nms_schema_execute('ALTER TABLE plugin_icct_nms_syslog_events ADD COLUMN fault_pending TINYINT AS (synced_count < repeat_count) VIRTUAL');
+    }
+    foreach (['fault_pending_id' => 'fault_pending,id',
+              'occurrence_lookup' => 'host_id,fingerprint,event_origin,transport,repeat_count',
+              'restart_lookup' => 'host_id,message(96)',
+              'capture_history' => 'host_id,event_time,id,event_origin,transport,repeat_count'] as $index => $fields) {
+        if (!db_fetch_cell("SHOW INDEX FROM plugin_icct_nms_syslog_events WHERE Key_name='$index'")) {
+            icct_nms_schema_execute("ALTER TABLE plugin_icct_nms_syslog_events ADD INDEX $index ($fields)");
+        }
+    }
     $eventAlarmIndex = db_fetch_row(
         "SHOW INDEX FROM plugin_icct_nms_syslog_events WHERE Key_name='fault_key'",
     );
@@ -207,6 +219,8 @@ function icct_nms_schema_install()
     icct_nms_ntp_direct_migrate();
     require_once __DIR__ . '/../../protocols/netflow/services/netflow_native.php';
     icct_nms_netflow_native_migrate();
+    require_once __DIR__ . '/../../installation/services/ssh_install.php';
+    icct_nms_ssh_install_templates();
     icct_nms_schema_execute(
         "INSERT IGNORE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES('ssh_schema_version','1',NOW())",
     );

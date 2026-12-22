@@ -292,6 +292,8 @@ function icct_nms_protocol_preset_validate($protocol, $input, array $previous = 
             }
         }
         $out['monitoring'] = !empty($input['monitoring']) ? '1' : '0';
+        $links = $previous['template_links'] ?? icct_nms_protocol_presets()['ssh']['template_links'] ?? null;
+        if ($links !== null) $out['template_links'] = $links;
     } elseif ($protocol === 'ntp') {
         require_once __DIR__ . '/../../ntp/services/ntp_presets.php';
         $out = icct_nms_ntp_validate($out + array_intersect_key($input, array_flip(icct_nms_ntp_optional_fields())));

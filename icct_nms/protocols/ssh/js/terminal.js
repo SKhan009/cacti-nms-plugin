@@ -11,7 +11,7 @@
     const audit = document.getElementById('ssh-change-audit');
     const auditForm = document.getElementById('ssh-change-form');
     const auditStatus = document.getElementById('ssh-change-status');
-    const token = document.querySelector('#ssh-terminal-token input[name="__csrf_magic"]').value;
+    let token = document.querySelector('#ssh-terminal-token input[name="__csrf_magic"]').value;
     const endpoint = new URL(root.dataset.apiUrl, document.baseURI);
     let active = null;
 
@@ -27,9 +27,27 @@
             ...values,
         });
     }
+    // Cacti expires form tokens even in an idle, authenticated tab. Read a fresh
+    // form before a new connection. Never follow redirects or replay a console POST.
+    async function refreshToken() {
+        const page = await fetch(window.location.href, {
+            method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
+        });
+        const expired = 'Cacti session expired. Reload this page and sign in again.';
+        if (!page.ok || !page.headers.get('content-type')?.includes('text/html')) {
+            throw new Error(expired);
+        }
+        const doc = new DOMParser().parseFromString(await page.text(), 'text/html');
+        const fresh = doc.querySelector('#ssh-terminal-token input[name="__csrf_magic"]')?.value;
+        if (!fresh || doc.getElementById('ssh-terminal')?.dataset.hostId !== root.dataset.hostId) {
+            throw new Error(expired);
+        }
+        token = fresh;
+    }
     async function request(action, values = {}) {
         const response = await fetch(endpoint, {
             method: 'POST',
+            redirect: 'manual',
             credentials: 'same-origin',
             cache: 'no-store',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -64,7 +82,9 @@
             connect.disabled = false;
             test.disabled = false;
             disconnect.disabled = true;
-            message(error ? error.message : 'Disconnected', Boolean(error));
+            const expired = error?.message === 'SSH console expired or its settings changed.';
+            message(expired ? 'SSH session ended. Select Connect to start a new session.' :
+                (error ? error.message : 'Disconnected'), Boolean(error));
         }
     }
     function encode(raw) {
@@ -132,6 +152,8 @@
                     width: Math.max(100, Math.min(4096, screen.clientWidth)),
                     height: Math.max(100, Math.min(2160, screen.clientHeight)),
                 };
+                await refreshToken();
+                if (context.closed || active !== context) return;
                 const result = await request('open', size);
                 if (typeof result.id !== 'string' || !/^[a-f0-9]{64}$/.test(result.id))
                     throw new Error('Invalid console session response.');
@@ -158,8 +180,10 @@
                 stop(context, new Error('Terminal input queue exceeded its limit.'));
                 return;
             }
-            if (context.flushTimer) return;
-            context.flushTimer = setTimeout(() => {
+            // Guacamole needs sync acknowledgements even when background timers are throttled.
+            if (context.flushTimer && parts[0] !== 'sync') return;
+            if (context.flushTimer) clearTimeout(context.flushTimer);
+            const flush = () => {
                 context.flushTimer = null;
                 const raw = context.queue;
                 context.queue = '';
@@ -175,7 +199,9 @@
                     .catch((error) => {
                         if (!context.closed) stop(context, error);
                     });
-            }, 10);
+            };
+            if (parts[0] === 'sync') flush();
+            else context.flushTimer = setTimeout(flush, 10);
         };
         const client = new Guacamole.Client(tunnel);
         context.client = client;
@@ -240,6 +266,7 @@
         connect.disabled = true;
         message('Testing saved credential…');
         try {
+            await refreshToken();
             const result = await request('test');
             message(result.message);
         } catch (error) {

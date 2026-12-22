@@ -1130,6 +1130,13 @@
         if (templateLinks) {
             const id = selectedAlarmTemplate();
             const allowed = new Set((templateLinks.graphs[id] || []).filter(template => !protocolGraphIds.has(template)));
+            const ssh = typeProtocolPanel?.querySelector('#protocol-ssh:not([hidden])');
+            const health = catalogue.filter(item => item.ssh_health).map(item => Number(item.template_id));
+            if (!ssh || ssh.dataset.enabled === 'false') {
+                for (const template of health) allowed.delete(template);
+            } else if (!health.some(template => allowed.has(template))) {
+                for (const template of health) allowed.add(template);
+            }
             for (const protocol of ['ntp', 'netflow']) {
                 const editor = typeProtocolPanel?.querySelector('#protocol-' + protocol + ':not([hidden]) [data-netflow-template-editor]');
                 if (!editor) continue;

@@ -194,17 +194,47 @@ function icct_nms_syslog_history_occurrences(int $host, array $filters, array $e
     if (!$keys) {
         return [];
     }
-    [$groups, $params] = icct_nms_syslog_history_groups($host, $filters);
+    // Ordinary fingerprints already include the complete message. Count only
+    // visible fingerprints via the covering index, without scanning every message.
+    $ordinary = array_values(array_filter($keys, static fn($key) => !str_starts_with($key, 'restart:')));
+    $counts = [];
+    if ($ordinary) {
+        [$filter, $params] = icct_nms_syslog_report_filter($filters);
+        $marks = implode(',', array_fill(0, count($ordinary), '?'));
+        $rows = db_fetch_assoc_prepared(
+            "SELECT e.fingerprint AS event_key, SUM(e.repeat_count) AS occurrences
+             FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND " . icct_backend_syslog_capture_predicate() .
+             " AND ($filter) AND e.fingerprint IN ($marks) GROUP BY e.fingerprint",
+            [$host, ...$params, ...$ordinary]
+        );
+        $counts = array_column($rows ?: [], 'occurrences', 'event_key');
+    }
+    $restarts = array_values(array_diff($keys, $ordinary));
+    if (!$restarts) return $counts;
+
+    // Restart counters change the fingerprint. Narrow by unit prefix first,
+    // then apply the same exact grouping and sender boundaries as the CSV.
+    $units = [];
+    foreach ($events as $event) {
+        if (!in_array(icct_nms_syslog_history_key($event), $restarts, true)) continue;
+        $unit = icct_nms_syslog_restart($event['message'])['unit'];
+        $units[$unit] = $unit . ': Scheduled restart job, restart counter is at %';
+    }
+    [$groups, $params] = icct_nms_syslog_history_groups($host, $filters, array_values($units));
     $rows = db_fetch_assoc_prepared(
-        $groups . ' HAVING event_key IN (' . implode(',', array_fill(0, count($keys), '?')) . ')',
-        [...$params, ...$keys],
+        $groups . ' HAVING event_key IN (' . implode(',', array_fill(0, count($restarts), '?')) . ')',
+        [...$params, ...$restarts],
     );
-    return array_column($rows ?: [], 'occurrences', 'event_key');
+    return $counts + array_column($rows ?: [], 'occurrences', 'event_key');
 }
 
-function icct_nms_syslog_history_groups(int $host, array $filters): array
+function icct_nms_syslog_history_groups(int $host, array $filters, array $restartPrefixes = []): array
 {
     [$filter, $params] = icct_nms_syslog_report_filter($filters);
+    if ($restartPrefixes) {
+        $filter .= ' AND (' . implode(' OR ', array_fill(0, count($restartPrefixes), 'e.message LIKE ?')) . ')';
+        array_push($params, ...$restartPrefixes);
+    }
     $pattern = ICCT_NMS_SYSLOG_RESTART_PATTERN;
     $eventKey = "CASE WHEN e.event_origin='syslog' AND BINARY e.program='systemd'
         AND BINARY e.message REGEXP '$pattern'

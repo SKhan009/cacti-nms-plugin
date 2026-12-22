@@ -134,11 +134,13 @@ const associationStart = source.indexOf('    function selectedAlarmTemplate()');
 const associationEnd = source.indexOf('    const parameters =', associationStart);
 const selectedGraphs = {ntp:['offset','jitter'],netflow:['bandwidth']};
 const typeContext = {
+    catalogue: [],
     templateLinks:{graphs:{4:[1,2,5]},saved:4},
     protocolGraphIds:new Map([[2,'ntp'],[3,'ntp'],[4,'netflow'],[5,'netflow']]),
     protocolGraphHashes:new Map([['ntp|offset',2],['ntp|jitter',3],['netflow|bandwidth',4]]),
     document:{querySelector:()=>null},
     typeProtocolPanel:{querySelector(selector) {
+        if (selector.includes('#protocol-ssh')) return selectedGraphs.ssh && {dataset:{enabled:'true'}};
         const protocol = selector.includes('#protocol-ntp') ? 'ntp' : 'netflow';
         return selectedGraphs[protocol] && {
             querySelector:()=>({value:JSON.stringify({graphs:selectedGraphs[protocol]})}),
@@ -153,7 +155,14 @@ assert.deepEqual([...typeContext.associated()],[1,2,4],'Removing jitter drops it
 delete selectedGraphs.ntp;
 assert.deepEqual([...typeContext.associated()],[1,4],'Removing NTP excludes its graph alarms even if its graph appeared in the Device Rule');
 console.log('PASS: Device Type alarms follow the selected NTP and NetFlow graph templates.');
-const deviceContext={templateLinks:null, basicGraphIds:null, queryGraphIds:[12,20,21], document:{querySelectorAll(selector){
+typeContext.catalogue.push({template_id:17,ssh_health:true},{template_id:18,ssh_health:true});
+selectedGraphs.ssh=true;
+assert.deepEqual([...typeContext.associated()],[1,17,18,4]);
+typeContext.templateLinks.graphs[4].push(17);
+assert.deepEqual([...typeContext.associated()],[1,17,4]);
+delete selectedGraphs.ssh;
+assert.deepEqual([...typeContext.associated()],[1,4]);
+const deviceContext={catalogue:[11,12,20,21].map(template_id=>({template_id})),templateLinks:null, basicGraphIds:null, queryGraphIds:[12,20,21], document:{querySelectorAll(selector){
     assert.ok(!selector.includes(':not([hidden])'),'Pagination and search visibility must not filter associated graphs');
     assert.ok(selector.includes(':not([data-graph-removed])'),'Explicit removals must be excluded');
     return [{dataset:{graphTemplateId:'11'},hidden:true},{dataset:{graphTemplateId:'12'},hidden:false}];
@@ -222,8 +231,8 @@ context.queryGraphIds=[1];
 allowedIds=new Set([1,2]);
 trapPanel.hidden=true;
 sourcePicker.value='rrd:query';context.choices();
-assert.equal(sourcePicker.options.some(o=>o.value==='rrd:query'),false,'No separate data-query alarm route in device wizard');
-assert.equal(sourcePicker.value,'rrd','Stale query route falls back to graph alarms');
+assert.equal(sourcePicker.options.some(o=>o.value==='rrd:query'),true,'Associated query graphs are also available as a filtered subset');
+assert.equal(sourcePicker.value,'rrd:query');
 protocolPicker.value='snmp';
 assert.equal(context.match(row('rrd',1,11)),true,'Indexed SNMP data sources are ordinary graph alarms');
 protocolPicker.value='';
@@ -236,7 +245,9 @@ vm.runInContext(`this.totals={rrd:0,'rrd:query':0,'rrd:snmp':0,'rrd:ntp':0};
     countAlarmSource(totals,catalogue[1]);
     countAlarmSource(totals,catalogue[2]);`,context);
 assert.equal(context.totals.rrd,3);
-assert.equal(context.totals['rrd:query'],0);
+assert.equal(context.totals['rrd:query'],2);
+context.queryGraphIds=[];context.choices();
+assert.equal(sourcePicker.value,'rrd','Stale query route falls back to graph alarms');
 assert.equal(context.totals['rrd:snmp'],1);
 assert.equal(context.totals['rrd:ntp'],1);
 allowedIds=new Set([1]);sourcePicker.value='rrd';context.choices();

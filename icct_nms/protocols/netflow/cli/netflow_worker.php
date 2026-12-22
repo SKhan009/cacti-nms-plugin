@@ -212,7 +212,6 @@ try {
                     'flows' => 'received_at',
                     'files' => 'imported_at',
                     'buckets' => 'bucket_start',
-                    'metrics' => 'bucket_start',
                     'events' => 'updated_at',
                 ]
                 as $table => $column

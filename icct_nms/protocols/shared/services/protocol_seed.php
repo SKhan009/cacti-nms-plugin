@@ -111,6 +111,7 @@ function icct_nms_seed_protocol_presets()
         foreach ($starters as $protocol => $starter) {
             // Presets use stored field names, which can differ from the form inputs.
             $extra = match ($protocol) {
+                'ssh' => ['template_links'],
                 'ntp' => [...icct_nms_ntp_setting_fields(), 'template_links', 'alarm_rules', 'migrated_alarm_rules'],
                 'netflow' => ['template_links', 'automatic', 'transport', 'expected_version', 'destination_mode'],
                 default => [],
@@ -141,7 +142,7 @@ function icct_nms_seed_protocol_presets()
                     $base,
                     array_intersect_key(
                         $existing,
-                        array_flip(icct_nms_protocol_preset_fields($protocol)),
+                        array_flip(array_merge(icct_nms_protocol_preset_fields($protocol), $protocol === 'ssh' ? ['template_links'] : [])),
                     ),
                     [$variant['field'] => (string) $value],
                 );

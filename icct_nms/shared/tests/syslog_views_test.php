@@ -73,7 +73,7 @@ function db_fetch_cell_prepared($sql, $args)
 }
 function db_fetch_assoc_prepared($sql, $args)
 {
-    if (str_contains($sql, 'HAVING event_key IN')) {
+    if (str_contains($sql, 'HAVING event_key IN') || str_contains($sql, 'GROUP BY e.fingerprint')) {
         return [['event_key' => end($args), 'occurrences' => 27]];
     }
     if (str_contains($sql, 'AS matches_filter')) {

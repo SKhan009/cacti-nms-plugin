@@ -158,6 +158,7 @@
     if (!panel) return;
     const status = panel.querySelector('#syslog-live-status');
     let busy = false;
+    let seconds = Number(panel.dataset.refreshSeconds);
     const visible = () => !panel.hidden && !document.hidden;
     const reviewingHistory = () => {
         const results = panel.querySelector('#syslog-history-results');
@@ -180,6 +181,14 @@
                 .querySelector('#view-syslog');
             if (!next) throw new Error('Syslog history is missing from the response.');
             if (!visible()) return;
+            const nextSeconds = Number(next.dataset.refreshSeconds);
+            if (!Number.isSafeInteger(nextSeconds) || nextSeconds <= 0) throw new Error('Invalid refresh interval.');
+            if (nextSeconds !== seconds) {
+                seconds = nextSeconds;
+                panel.dataset.refreshSeconds = String(seconds);
+                clearInterval(timer);
+                timer = setInterval(refresh, seconds * 1000);
+            }
             const reviewing = reviewingHistory();
             panel.dataset.syslogLive = next.dataset.syslogLive;
             for (const selector of ['.syslog-summary', '#syslog-history-results']) {
@@ -209,5 +218,8 @@
     window.addEventListener('hashchange', refresh);
     window.addEventListener('pageshow', refresh);
     document.addEventListener('visibilitychange', refresh);
-    setInterval(refresh, Number(panel.dataset.refreshSeconds) * 1000);
+    let timer = setInterval(refresh, seconds * 1000);
+    // The device tab handler can reveal this panel after the hashchange event.
+    new MutationObserver(() => { if (visible()) refresh(); })
+        .observe(panel, {attributes: true, attributeFilter: ['hidden']});
 })();

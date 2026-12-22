@@ -40,6 +40,10 @@ function icct_nms_fault_catalogue()
     );
     foreach ($rows as &$row) {
         $row['protocol'] = icct_nms_fault_input_protocol($row);
+        if ($row['protocol'] === 'ssh' && isset($row['template_hash'])) {
+            require_once __DIR__ . '/../../inventory/discovery/services/ssh_graph_sync.php';
+            $row['ssh_health'] = in_array($row['template_hash'], icct_nms_ssh_graph_hashes(), true);
+        }
         unset($row['input_string'], $row['input_type']);
     }
     unset($row);

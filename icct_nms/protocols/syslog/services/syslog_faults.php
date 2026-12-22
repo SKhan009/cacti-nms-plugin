@@ -12,11 +12,15 @@ function icct_backend_syslog_sync_faults($limit = 200)
         return 0;
     }
     try {
+        // Older deployments may still be waiting for the lifecycle migration.
+        static $pending;
+        $pending ??= db_fetch_cell("SHOW INDEX FROM plugin_icct_nms_syslog_events WHERE Key_name='fault_pending_id'")
+            ? 'e.fault_pending=1' : 'e.synced_count<e.repeat_count';
         icct_backend_syslog_execute('START TRANSACTION', []);
         $rows = db_fetch_assoc_prepared(
             'SELECT e.*, h.hostname FROM plugin_icct_nms_syslog_events e JOIN host h ON h.id=e.host_id ' .
                 "WHERE e.event_origin IN ('syslog','trap') AND h.deleted='' AND h.poller_id=? " .
-                'AND e.synced_count<e.repeat_count ORDER BY e.id LIMIT ' .
+                "AND $pending ORDER BY e.id LIMIT " .
                 max(1, min(1000, (int) $limit)) .
                 ' FOR UPDATE',
             [icct_backend_inventory_collector_id()],

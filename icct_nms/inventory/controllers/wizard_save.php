@@ -76,7 +76,12 @@ try {
                 }
                 break;
             case 'ssh':
-                icct_nms_save_ssh($id, $_POST);
+                $verification = icct_nms_save_ssh($id, $_POST, true);
+                if (!$verification) icct_nms_onboarding_stage_saved((int)$id, 'ssh', []);
+                break;
+            case 'confirm_ssh_host':
+                icct_nms_confirm_ssh_host((int)$id, $_POST);
+                icct_nms_onboarding_stage_saved((int)$id, 'ssh', []);
                 break;
             case 'serial':
                 icct_nms_save_serial($id, $_POST);
@@ -145,7 +150,7 @@ try {
     if (in_array($action, ['syslog', 'trap_sender'], true) ||
         ($action === 'discovery' && isset($_POST['discovery_protocol'])) ||
         (in_array($action, ['toggle_protocol', 'remove_protocol'], true)
-            && in_array($_POST['protocol'] ?? '', ['syslog', 'snmp_notifications', 'cdp', 'lldp'], true))) {
+            && in_array($_POST['protocol'] ?? '', ['ssh', 'syslog', 'snmp_notifications', 'cdp', 'lldp'], true))) {
         icct_nms_onboarding_stage_saved((int) $id, $action, $_POST);
     }
     icct_nms_protocol_record_overrides($id, $action, $_POST);
@@ -157,6 +162,7 @@ try {
             'ok' => true,
             'id' => $id,
             'message' => $message ?? 'Changes saved.',
+            'ssh_verification' => $verification ?? null,
             'queries' => $queryHtml ?? null,
             'graph_summary' => $graphSummary ?? null,
             'netflow_role_revision' => ($_POST['action'] ?? '') === 'netflow' ? icct_nms_netflow_role_revision(icct_nms_netflow_saved_roles((int) $id)) : null,

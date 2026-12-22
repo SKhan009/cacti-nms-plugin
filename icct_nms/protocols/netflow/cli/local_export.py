@@ -64,11 +64,21 @@ def main():
     parser.add_argument('--port', type=int, required=True)
     parser.add_argument('capture')
     args = parser.parse_args()
-    interface = json.loads(subprocess.check_output(['/usr/sbin/ip','-j','address','show','dev',args.interface]))[0]
+    # Avoid spawning ip under NoNewPrivileges when psutil is available.
+    # Keep the original lookup for offline installations without psutil.
     index = socket.if_nametoindex(args.interface)
-    if index != interface['ifindex']:
+    try:
+        import psutil
+    except ImportError:
+        interface = json.loads(subprocess.check_output(['/usr/sbin/ip','-j','address','show','dev',args.interface]))[0]
+        current_index = interface['ifindex']
+        addresses = {a['local'] for a in interface['addr_info']}
+    else:
+        addresses = {a.address.split('%', 1)[0] for a in psutil.net_if_addrs()[args.interface]
+                     if a.family in (socket.AF_INET, socket.AF_INET6)}
+        current_index = socket.if_nametoindex(args.interface)
+    if index != current_index:
         raise RuntimeError('Interface identity changed')
-    addresses = {a['local'] for a in interface['addr_info']}
     decoded = subprocess.check_output(['/usr/bin/nfdump','-r',args.capture,'-o','json'], env={'TZ':'UTC','PATH':'/usr/bin:/usr/sbin:/bin'})
     if b'No matching flows' in decoded:
         return

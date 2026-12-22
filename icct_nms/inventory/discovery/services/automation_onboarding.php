@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/onboarding_snapshot.php';
+require_once __DIR__ . '/ssh_graph_sync.php';
 require_once __DIR__ . '/../../../presets/services/device_type_service.php';
 require_once __DIR__ . '/../../../protocols/shared/services/protocol_preset_service.php';
 require_once __DIR__ . '/../../../protocols/syslog/services/syslog_service.php';
@@ -140,7 +141,7 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
         }
     }
     foreach ($selected as $protocol) {
-        if (!empty($done[$protocol]) || (isset($errors['template']) && in_array($protocol, ['ntp', 'netflow'], true))) continue;
+        if (!empty($done[$protocol]) || (isset($errors['template']) && in_array($protocol, ['ntp', 'netflow', 'ssh'], true))) continue;
         $settings = $type['protocol_settings'][$protocol] ?? [];
         try {
             if (!icct_backend_protocol_enabled($id, $protocol)) {
@@ -158,7 +159,17 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
                 $settings['method'] = icct_nms_ntp_effective_method($settings);
                 icct_nms_ntp_store_assignment($id, $settings + ['timeout' => 3],
                     !array_key_exists('fault_rules', $type['alarms'] ?? []));
-            } elseif (in_array($protocol, ['ssh', 'serial'], true)) {
+            } elseif ($protocol === 'ssh') {
+                // Attach local graph definitions without initiating network access.
+                // No credential or host key is ever copied from a different device.
+                icct_nms_sync_ssh_graphs($id, $type);
+                if (!db_fetch_cell_prepared(
+                    "SELECT d.preset_id FROM plugin_icct_nms_ssh_devices d
+                     JOIN plugin_icct_nms_ssh_presets p ON p.id=d.preset_id
+                     JOIN host h ON h.id=d.host_id WHERE d.host_id=? AND d.monitoring=1 AND p.enabled=1
+                     AND d.host_key<>'' AND d.verified_endpoint=CONCAT(LOWER(h.hostname),':',p.port)", [$id]
+                )) $pending['ssh'] = 'connection';
+            } elseif ($protocol === 'serial') {
                 // Presets deliberately contain no passwords, host-key approval or serial bus binding.
                 $pending[$protocol] = 'connection';
             }

@@ -34,19 +34,16 @@ Open **Open SSH Terminal (HTTPS)** from the existing device view or its SSH sett
 
 Each console requires the native Inventory/protocol and device permissions plus management access. HTTPS, native CSRF tokens, one-use connection tickets, browser-session binding, live permission/revision checks and bounded authorization leases protect every operation. Browser certificate warnings must be reviewed by the user; the plugin does not bypass them or substitute an HTTP terminal.
 
-## Cacti graphs and ICCT NMS alarms
+## Cacti graphs and alarms
 
-Import [icct_nms_ssh_health_templates.xml](cacti/icct_nms_ssh_health_templates.xml) into Cacti 1.2.31. The XML contains one shared Script/Command Data Input Method, three data templates, and three graph templates. It uses the metric script already installed with the plugin and needs no Internet access.
+Installing or upgrading to 1.4.109 registers **SSH - NMS Health Reading** once. Its arguments are the Cacti host ID and a metric. Reuse that input for future device templates. The installer prefers compatible installed inputs and graph dependencies. The bundled [XML](cacti/icct_nms_ssh_health_templates.xml) supplies missing definitions offline.
 
-1. In **Console → Import/Export → Import Templates**, select the XML and preview the import. Choose the Data Source Profile that matches your Cacti poller interval. Import with **Remove Orphans** unchecked.
-2. If the site enforces a Cacti Data Input whitelist, review and approve the new **ICCT NMS - SSH Health Reading** method according to the site's whitelist procedure before creating graphs.
-3. Enable SSH monitoring for the Linux device in ICCT NMS and confirm that collection succeeds. In Cacti, open that device, choose **Create Graphs for this Device**, and add the **ICCT NMS - SSH CPU Usage**, **ICCT NMS - SSH Memory Usage**, or **ICCT NMS - SSH Uptime** templates. Cacti supplies the selected device's numeric ID.
-4. Once Cacti has polled the resulting graphs, edit the device in ICCT NMS. Under **FCAPS → Fault**, select **Cacti Data Source**, add a rule, then choose the imported graph template and data source. Set the condition, threshold, and severity, enable the rule, and save. Check **Current Readings** and **Triggered Alarms** after another poll.
+The **SSH - NMS Device** template includes the **SSH - NMS Health Metrics** data query and three graphs. Use a Cacti data source profile matching the poller interval. Sites using a data input whitelist must approve the script through their normal review process. Existing hosts keep their device templates. Automation uses the selected device and graph rules, and each device still needs its own credential and verified host key.
 
-| Graph | Data source | Units | Example alarm condition |
-|---|---|---|---|
-| SSH CPU Usage | `cpu_percent` | Percent | Above 90 |
-| SSH Memory Usage | `memory_percent` | Percent | Above 90 |
-| SSH Uptime | `uptime_seconds` | Seconds | Below 300 |
+| Graph | Metric | Disabled starter alarm |
+|---|---|---|
+| SSH - NMS CPU Usage | `cpu_percent` | Above 90% |
+| SSH - NMS Memory Usage | `memory_percent` | Above 90% |
+| SSH - NMS Uptime | `uptime_seconds` | Below 600 seconds |
 
-The input method reads the collector's cached sample. If the graph or alarm shows an unknown reading, check the device's SSH collection status and the Cacti poller log. The XML provides data sources for rules that you configure per device.
+Choose a severity and enable the desired rules in FCAPS. The query and input read the same cached Linux health sample. Stale or unsupported readings return `U`. Devices with different command sets require a compatible collection profile.

@@ -852,6 +852,54 @@ input[type='radio'] {
 #protocol-ssh .ssh-private-key {
     grid-column: 1 / -1;
 }
+/* Device setup only needs connection inputs. Keep the saved execution and
+   monitoring controls in the form so the wizard still submits their values. */
+#device-wizard #protocol-ssh .ssh-common-settings,
+#device-wizard #protocol-ssh form > .check-row:has([name="monitoring"]),
+#device-wizard #protocol-ssh .ssh-key-upload > :is(h3, p),
+#device-wizard #protocol-ssh form > .protocol-actions {
+    display: none;
+}
+#device-wizard #protocol-ssh .ssh-private-key {
+    grid-column: auto;
+    min-width: 0;
+}
+/* Let the upload control share the passphrase row and keep filenames below. */
+#device-wizard #protocol-ssh form:has(.ssh-private-key:not([hidden])) {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) max-content;
+    align-items: end;
+    gap: 16px 24px;
+    padding: 12px 0 20px;
+}
+#device-wizard #protocol-ssh form:has(.ssh-private-key:not([hidden])) > :is(.protocol-grid.cols-5, .ssh-key-upload):not([hidden]) {
+    display: contents;
+}
+#device-wizard #protocol-ssh .upload-zone {
+    height: 40px;
+    align-self: end;
+    justify-self: start;
+}
+#device-wizard #protocol-ssh :is(.selected-file, .inline-feedback) {
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+    margin: 0;
+}
+@media (max-width: 1200px) {
+    #device-wizard #protocol-ssh form:has(.ssh-private-key:not([hidden])) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+@media (max-width: 800px) {
+    #device-wizard #protocol-ssh form:has(.ssh-private-key:not([hidden])) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 600px) {
+    #device-wizard #protocol-ssh form:has(.ssh-private-key:not([hidden])) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
 #protocol-ssh .ssh-key-fields {
     margin: 0;
     align-items: start;

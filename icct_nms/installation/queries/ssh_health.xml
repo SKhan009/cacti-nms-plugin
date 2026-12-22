@@ -1,0 +1,21 @@
+<interface>
+  <name>SSH - NMS Health Metrics</name>
+  <description>Read device SSH metrics from the local collector cache.</description>
+  <script_path>|path_php_binary| -q |path_cacti|/plugins/icct_nms/installation/queries/ssh_health.php</script_path>
+  <arg_prepend>|host_id|</arg_prepend>
+  <arg_index>index</arg_index>
+  <arg_query>query</arg_query>
+  <arg_get>get</arg_get>
+  <arg_num_indexes>num_indexes</arg_num_indexes>
+  <output_delimiter>:</output_delimiter>
+  <index_order>deviceIndex</index_order>
+  <index_order_type>numeric</index_order_type>
+  <index_title_format>|chosen_order_field|</index_title_format>
+  <fields>
+    <deviceIndex><name>Device ID</name><direction>input</direction><query_name>index</query_name></deviceIndex>
+    <deviceDescription><name>Description</name><direction>input</direction><query_name>description</query_name></deviceDescription>
+    <cpu_percent><name>CPU Usage</name><direction>output</direction><query_name>cpu_percent</query_name></cpu_percent>
+    <memory_percent><name>Memory Usage</name><direction>output</direction><query_name>memory_percent</query_name></memory_percent>
+    <uptime_seconds><name>Uptime</name><direction>output</direction><query_name>uptime_seconds</query_name></uptime_seconds>
+  </fields>
+</interface>

@@ -595,6 +595,8 @@ if (auth) {
     const update = () => {
         const isKey = auth.value === 'key';
         key.hidden = !isKey;
+        const upload = form.querySelector('.ssh-key-upload');
+        if (upload) upload.hidden = !isKey;
         secret.closest('.field').hidden = isKey;
         // Execution settings apply equally to password and private-key authentication.
         form.querySelector('.ssh-common-settings').hidden = false;

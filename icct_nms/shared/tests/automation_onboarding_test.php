@@ -57,6 +57,7 @@ function icct_nms_store_diagnostic_profile($id,$s) { $GLOBALS['assign']['diagnos
 function cacti_log($m,...$a) { $GLOBALS['logs'][]=$m; }
 function get_matching_hosts($rule,$type,$where) { return $rule['id']===3 ? [] : [['id'=>8]]; }
 function api_device_dq_add($id,$query,$method) { $GLOBALS['queries'][$query]=$method; }
+function icct_nms_sync_ssh_graphs($id,$type) { $GLOBALS['sshGraphCalls'][]=[$id,$type['graph_rule_ids'] ?? []]; }
 function create_dq_graphs($id,$query,$rule) { $GLOBALS['graphs'][]=$rule['id']; }
 function verifyOnboarding($ok,$message) { if (!$ok) throw new RuntimeException($message); }
 $type=['category_id'=>1,'name'=>'Switch','physical_ports'=>12,'protocols'=>['snmp','snmp_notifications','syslog','ntp','netflow','ssh','serial','lldp'],
@@ -83,6 +84,7 @@ $before=$host;
 icct_nms_automation_host_created($host,4);
 $snapshot=icct_nms_onboarding_snapshot(8);
 verifyOnboarding(($meta['trap_sender_8'] ?? '') === $host['hostname'], 'Automation binds SNMP Traps to the discovered IP');
+verifyOnboarding($sshGraphCalls===[[8,[1,2,3]]],'SSH receives the selected native graph rules before credential approval');
 verifyOnboarding($host===$before,'Verified SNMP identity and native device template must survive');
 verifyOnboarding($assign['syslog']['transport']==='udp' && $assign['ntp']['timeout']===7,'All automatic protocols saved with type precedence');
 verifyOnboarding($assign['netflow']===array_replace($global['netflow'],$type['protocol_settings']['netflow']) &&

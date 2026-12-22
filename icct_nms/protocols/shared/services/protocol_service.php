@@ -135,7 +135,7 @@ function icct_nms_store_diagnostic_profile($id, $input)
 /**
  * Store credentials through the encrypted service and assign a private SSH preset.
  */
-function icct_nms_save_ssh($id, $input)
+function icct_nms_save_ssh($id, $input, bool $wizard = false)
 {
     icct_backend_ssh_https();
     icct_backend_ssh_manage();
@@ -144,6 +144,16 @@ function icct_nms_save_ssh($id, $input)
         'SELECT p.* FROM plugin_icct_nms_ssh_devices d JOIN plugin_icct_nms_ssh_presets p ON p.id=d.preset_id WHERE d.host_id=?',
         [$id],
     );
+    // These fields are hidden in the device wizard. Never replace device tuning
+    // with browser defaults. Use the frozen device type before the global preset.
+    if ($wizard) {
+        require_once __DIR__ . '/protocol_preset_service.php';
+        $settings = ($old ?: []) + icct_nms_device_protocol_preset((int)$id, 'ssh');
+        foreach (['command_timeout','retries','keepalive'] as $field) {
+            if (isset($settings[$field])) $input[$field] = $settings[$field];
+        }
+        $input['monitoring'] = '1';
+    }
     $values = icct_backend_ssh_preset_values(
         $input + [
             'name' => 'ICCT ' . $id . ' ' . bin2hex(random_bytes(6)),
@@ -220,6 +230,53 @@ function icct_nms_save_ssh($id, $input)
             'preset_id=VALUES(preset_id),monitoring=VALUES(monitoring),revision=revision+1,updated_by=VALUES(updated_by),updated_at=NOW()',
         [$id, $preset, isset($input['monitoring']) ? 1 : 0, icct_backend_current_user_id()],
     );
+    if ($wizard) {
+        $device = icct_backend_ssh_device($id);
+        if (!$device['host_key'] || $device['verified_endpoint'] !== $device['endpoint']) {
+            // The broker observes only the public key. It sends no saved credential.
+            $observation = icct_backend_ssh_rpc(icct_backend_ssh_ticket('observe', $id));
+            return $observation + ['revision'=>(int)$device['device_revision']];
+        }
+    }
+    if (isset($input['monitoring'])) icct_nms_ssh_assignment_graphs((int)$id);
+    return null;
+}
+
+/** A separate, explicit confirmation must still match the exact endpoint and device revision. */
+function icct_nms_confirm_ssh_host(int $id, array $input): void
+{
+    icct_backend_ssh_https();
+    icct_backend_ssh_manage();
+    icct_backend_require_device_access($id);
+    $device = icct_backend_ssh_device($id);
+    $key = db_fetch_cell_prepared(
+        'SELECT observed_key FROM plugin_icct_nms_ssh_devices WHERE host_id=? AND observed_endpoint=? AND revision=?',
+        [$id, $device['endpoint'], $device['device_revision']]
+    );
+    if (!$key || ($device['host_key'] && $device['verified_endpoint'] === $device['endpoint']) ||
+        ($input['endpoint'] ?? '') !== $device['endpoint'] ||
+        ($input['revision'] ?? '') !== (string)$device['device_revision'] ||
+        !hash_equals(icct_backend_ssh_fingerprint($key), (string)($input['fingerprint'] ?? ''))) {
+        throw new RuntimeException('The SSH verification details changed. Reload the device and verify again.');
+    }
+    icct_backend_category_execute(
+        'UPDATE plugin_icct_nms_ssh_devices SET host_key=observed_key,verified_endpoint=observed_endpoint,
+         verified_at=NOW(),verified_by=?,revision=revision+1
+         WHERE host_id=? AND revision=? AND BINARY observed_key=? AND observed_endpoint=?',
+        [icct_backend_current_user_id(), $id, $device['device_revision'], $key, $device['endpoint']]
+    );
+    $current = icct_backend_ssh_device($id);
+    if ($current['host_key'] !== $key || $current['verified_endpoint'] !== $current['endpoint']) {
+        throw new RuntimeException('SSH verification changed. Reload and verify again.');
+    }
+    icct_nms_ssh_assignment_graphs($id);
+}
+
+function icct_nms_ssh_assignment_graphs(int $id): void
+{
+    require_once __DIR__ . '/protocol_preset_service.php';
+    require_once __DIR__ . '/../../../inventory/discovery/services/ssh_graph_sync.php';
+    icct_nms_sync_ssh_graphs($id, icct_nms_device_type_preset($id));
 }
 
 /** Detach only this device's assignment; shared definitions and secrets remain intact. */
@@ -298,6 +355,19 @@ function icct_nms_toggle_protocol($id, $host, $input)
         icct_backend_protocol_state_write($id, $protocol, $enabled);
         return;
     }
+    if ($protocol === 'ssh') {
+        // The wizard switch is the single monitoring control. Repair stale off bits
+        // without invalidating live sessions on a no-op toggle.
+        icct_backend_category_execute(
+            'UPDATE plugin_icct_nms_ssh_devices SET monitoring=?,revision=revision+1 WHERE host_id=? AND monitoring<>?',
+            [(int)$enabled, $id, (int)$enabled]
+        );
+        icct_backend_protocol_state_write($id, $protocol, $enabled);
+        if ($enabled && db_fetch_cell_prepared('SELECT preset_id FROM plugin_icct_nms_ssh_devices WHERE host_id=?', [$id])) {
+            icct_nms_ssh_assignment_graphs((int)$id);
+        }
+        return;
+    }
     if (icct_backend_protocol_enabled($id, $protocol) === $enabled) {
         return;
     }
@@ -322,31 +392,6 @@ function icct_nms_toggle_protocol($id, $host, $input)
         // Preserve unused native fields exactly, including blank legacy algorithms.
         $values = array_replace($host, ['snmp_version' => $version]);
         icct_backend_device_save($id, $values);
-    }
-    if ($protocol === 'ssh') {
-        $key = 'protocol_ssh_monitoring_' . (int) $id;
-        if (!$enabled) {
-            $monitoring = db_fetch_cell_prepared(
-                'SELECT monitoring FROM plugin_icct_nms_ssh_devices WHERE host_id=?',
-                [$id],
-            );
-            if (icct_backend_protocol_enabled($id, 'ssh')) {
-                icct_backend_category_execute(
-                    'REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',
-                    [$key, (string) $monitoring],
-                );
-            }
-        }
-        $monitoring = $enabled
-            ? (int) db_fetch_cell_prepared(
-                'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
-                [$key],
-            )
-            : 0;
-        icct_backend_category_execute(
-            'UPDATE plugin_icct_nms_ssh_devices SET monitoring=?,revision=revision+1 WHERE host_id=?',
-            [$monitoring, $id],
-        );
     }
     if ($protocol === 'netflow') {
         icct_backend_category_execute(
