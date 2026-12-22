@@ -78,7 +78,7 @@ try {
         $alarmSyslog = true;
         require_once dirname(__DIR__) . '/services/syslog_console.php';
         $syslogConsole = icct_nms_alarm_syslog_console($_GET);
-        $syslogRefreshSeconds = icct_nms_syslog_refresh_seconds(icct_nms_protocol_presets()['syslog'] ?? []);
+        $syslogRefreshSeconds = icct_nms_poller_seconds();
         if ($syslogResultsOnly) {
             header('Content-Type: text/html; charset=utf-8');
             header('Cache-Control: no-store');

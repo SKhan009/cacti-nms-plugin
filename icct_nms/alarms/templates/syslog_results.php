@@ -50,7 +50,7 @@ $oldest = ($syslogParams['sort'] ?? '') === 'oldest';
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$syslogConsole['events']): ?>
-                    <tr><td colspan="7">No Syslog or internal availability events match the current filters.</td></tr>
+                    <tr><td colspan="7">No Syslog messages or recorded capture rejections match the current filters.</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>

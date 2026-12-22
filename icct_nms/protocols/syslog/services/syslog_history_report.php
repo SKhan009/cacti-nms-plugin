@@ -213,7 +213,7 @@ function icct_nms_syslog_history_groups(int $host, array $filters): array
         ELSE e.fingerprint END";
     $groups = "SELECT $eventKey AS event_key, MIN(e.event_time) AS first_time, MAX(e.event_time) AS last_time,
         SUM(e.repeat_count) AS occurrences, MAX(e.id) AS latest_id
-        FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND e.event_origin IN ('syslog','availability','syslog_drop')
+        FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND " . icct_backend_syslog_capture_predicate() . "
         AND ($filter) GROUP BY event_key";
     return [$groups, [$host, ...$params]];
 }
@@ -238,7 +238,7 @@ function icct_nms_syslog_incident_rows(int $host, array $filters): array
     [$filter, $params] = icct_nms_syslog_report_filter($filters);
     $candidateSql = "SELECT e.id,e.source_ip,e.event_time,e.message,e.repeat_count,e.severity_code,e.facility_code,
         CASE WHEN ($filter) THEN 1 ELSE 0 END AS matches_filter
-        FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND e.event_origin='syslog'
+        FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND e.event_origin='syslog' AND e.transport IN ('udp','tcp')
         AND (e.message LIKE '%link%up%' OR e.message LIKE '%link%down%'
             OR e.message LIKE '%changed state to up%' OR e.message LIKE '%changed state to down%')";
     $candidateParams = [...$params, $host];
@@ -303,9 +303,9 @@ function icct_nms_syslog_capture_totals(int $host, array $filters): array
     return db_fetch_row_prepared(
         "SELECT COALESCE(SUM(CASE WHEN e.event_origin='syslog' THEN e.repeat_count ELSE 0 END),0) AS captured,
             COALESCE(SUM(CASE WHEN e.event_origin='syslog_drop' THEN e.repeat_count ELSE 0 END),0) AS rejected,
-            COALESCE(SUM(CASE WHEN e.event_origin='availability' THEN e.repeat_count ELSE 0 END),0) AS local_events
+            COALESCE(SUM(e.repeat_count),0) AS attempts
         FROM plugin_icct_nms_syslog_events e WHERE e.host_id=? AND
-            e.event_origin IN ('syslog','availability','syslog_drop') AND ($filter)",
+            " . icct_backend_syslog_capture_predicate() . " AND ($filter)",
         [$host, ...$params],
     ) ?: [];
 }

@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'icct_nms/protocols/syslog/**'
+      - 'icct_nms/alarms/**'
+      - 'icct_nms/shared/services/polling.php'
       - 'icct_nms/protocols/shared/services/protocol_service.php'
       - 'icct_nms/inventory/services/device_service.php'
       - 'icct_nms/shared/tests/syslog*'
@@ -19,6 +21,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           sparse-checkout: |
+            icct_nms/alarms
             icct_nms/protocols/syslog
             icct_nms/protocols/shared
             icct_nms/protocols/ntp
@@ -34,3 +37,6 @@ jobs:
           php -l icct_nms/inventory/services/device_service.php
           php icct_nms/shared/tests/syslog_activation_test.php
           php icct_nms/shared/tests/syslog_pipeline_test.php
+          php icct_nms/shared/tests/syslog_separation_test.php
+          php -l icct_nms/protocols/syslog/templates/device_view_syslog.php
+          php -l icct_nms/protocols/syslog/services/syslog_history_export.php

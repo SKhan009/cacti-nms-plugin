@@ -49,7 +49,7 @@ $events = [
 function db_fetch_row_prepared($sql, $args)
 {
     if (str_contains($sql, 'AS captured')) {
-        return ['captured' => 2, 'rejected' => 0, 'local_events' => 0];
+        return ['captured' => 2, 'rejected' => 0, 'attempts' => 2];
     }
     if (str_contains($sql, 'AS event_types')) {
         return [
@@ -266,7 +266,7 @@ ob_start();
 require __DIR__ . '/../../protocols/syslog/templates/device_view_syslog.php';
 $html = ob_get_clean();
 syslog_view_check(
-    str_contains($html, 'No Syslog, capture rejection or availability events'),
+    str_contains($html, 'No Syslog messages or recorded capture rejections'),
     'Unconfigured devices and malformed searches render safely',
 );
 echo "Syslog preset, device setup and read-only view rendering passed.\n";

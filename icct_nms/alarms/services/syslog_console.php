@@ -23,7 +23,7 @@ function icct_nms_alarm_syslog_console(array $input)
     }
     [$filters] = icct_nms_syslog_history_request(0, $params);
     unset($filters['host_id']);
-    // Match device history: received Syslog and separately labeled internal availability events.
+    // Match device history: real received Syslog and observed capture rejections.
     $ids = array_keys($devices);
     if (($input['device'] ?? '') !== '') {
         $device = icct_nms_id($input['device']);
@@ -39,7 +39,7 @@ function icct_nms_alarm_syslog_console(array $input)
     $page = is_scalar($input['page'] ?? '') ? max(1, min(1000000, (int) ($input['page'] ?? 1))) : 1;
     $total = 0;
     $read = static function ($page) use ($ids, $filters, $size, &$total) {
-        $events = icct_backend_syslog_events($ids, $filters, $size, ($page - 1) * $size, $total, false, true);
+        $events = icct_backend_syslog_events($ids, $filters, $size, ($page - 1) * $size, $total, false, true, true);
         if ($events === false) {
             throw new RuntimeException('Unable to load Syslog readings.');
         }
@@ -54,12 +54,12 @@ function icct_nms_alarm_syslog_console(array $input)
     $notice = '';
     if ($ids && !array_filter($events, static fn($event) => $event['event_origin'] === 'syslog')) {
         $received = db_fetch_cell_prepared(
-            "SELECT 1 FROM plugin_icct_nms_syslog_events WHERE event_origin='syslog' AND host_id IN (" .
+            "SELECT 1 FROM plugin_icct_nms_syslog_events WHERE event_origin='syslog' AND transport IN ('udp','tcp') AND host_id IN (" .
             implode(',', array_fill(0, count($ids), '?')) . ') LIMIT 1',
             $ids,
         );
         if (!$received) {
-            $notice = 'No received Syslog messages for the selected devices. Cacti availability events are internal.';
+            $notice = 'No received Syslog messages for the selected devices.';
         }
     }
     // Only show worker-wide health to managers; never expose other devices' raw records.
@@ -82,10 +82,9 @@ function icct_nms_alarm_syslog_console(array $input)
     return compact('devices', 'events', 'params', 'size', 'page', 'pages', 'total', 'notice');
 }
 
-/** Distinguish internal Cacti events from packets actually received by Syslog. */
+/** Display capture result without adding new columns or inventing device events. */
 function icct_nms_alarm_syslog_transport_label(array $event): string
 {
-    return ($event['event_origin'] ?? '') === 'availability'
-        ? 'Cacti availability (internal)'
-        : strtoupper((string) ($event['transport'] ?? ''));
+    $transport = strtoupper((string) ($event['transport'] ?? ''));
+    return $transport . ' · ' . (($event['event_origin'] ?? '') === 'syslog_drop' ? 'Not captured' : 'Captured');
 }

@@ -101,7 +101,7 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
     data-syslog-page="<?= (int) $syslogPage ?>"
     hidden>
     <div class="device-history-heading">
-        <h2 data-field-help="Received messages, observed capture rejections and Cacti availability events. Messages that never reach the receiver cannot be counted. Expand a row to see details.">Syslog Event History</h2>
+        <h2 data-field-help="Received device Syslog messages and observed capture rejections. Messages that never reach the receiver cannot be counted. Expand a row to see details.">Syslog Event History</h2>
         <div class="syslog-history-heading-actions">
             <a
                 class="button"
@@ -133,7 +133,7 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
         <?php foreach ([
             'Captured messages' => number_format((int) ($syslogCapture['captured'] ?? 0)),
             'Rejected captures' => number_format((int) ($syslogCapture['rejected'] ?? 0)),
-            'Cacti events' => number_format((int) ($syslogCapture['local_events'] ?? 0)),
+            'Total capture attempts' => number_format((int) ($syslogCapture['attempts'] ?? 0)),
         ] as $label => $value): ?>
             <div><span><?= icct_nms_h($label) ?></span><strong><?= icct_nms_h($value) ?></strong></div>
         <?php endforeach; ?>
@@ -227,26 +227,23 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
         </div>
     </form>
     <div id="syslog-history-results">
-    <div class="device-record-list syslog-event-history" aria-label="Syslog and availability events for this device">
+    <div class="device-record-list syslog-event-history" aria-label="Syslog messages and capture rejections for this device">
         <?php foreach ($syslogEvents as $event):
-            $availability = ($event['event_origin'] ?? '') === 'availability';
             $rejected = ($event['event_origin'] ?? '') === 'syslog_drop';
-            $captureStatus = $availability ? 'Cacti event (not remote Syslog)' : ($rejected ? 'Not captured' : 'Captured');
+            $captureStatus = $rejected ? 'Not captured' : 'Captured';
             $program = $event['program'];
             $message = $event['message'];
             $occurrences = (int) ($syslogOccurrences[icct_nms_syslog_history_key($event)] ?? $event['repeat_count']);
             $firstLine = strtok(trim($message), "\r\n") ?: '';
-            $title = $availability ? 'Device availability changed' : mb_strimwidth($firstLine, 0, 130, '…');
+            $title = mb_strimwidth($firstLine, 0, 130, '…');
             $title = $title !== '' ? $title : 'Device Syslog message';
-            $explanation = $availability
-                ? $message
-                : ($message === '' ? 'The device reported a Syslog event.' : $message);
+            $explanation = $message === '' ? 'The device reported a Syslog event.' : $message;
 
-            if (!$availability && $program === 'systemd' && ($systemdEvent = icct_nms_syslog_systemd_event($message))) {
+            if (!$rejected && $program === 'systemd' && ($systemdEvent = icct_nms_syslog_systemd_event($message))) {
                 [$title, $explanation] = $systemdEvent;
             }
             // Explain explicit session events. Keep the sender's original wording as evidence.
-            if (!$availability && preg_match('/^pam_unix\((sshd|sudo):session\): session (opened|closed) for user ([^\s(]+)/', $message, $session)) {
+            if (!$rejected && preg_match('/^pam_unix\((sshd|sudo):session\): session (opened|closed) for user ([^\s(]+)/', $message, $session)) {
                 $service = $session[1] === 'sshd' ? 'SSH' : 'sudo';
                 $title = $service . ' session ' . $session[2];
                 $explanation = 'The ' . $service . ' service recorded a session ' .
@@ -283,7 +280,7 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
                     $explanation .= ' The account could not be verified from the stored session records.';
                 }
             }
-            $timeSource = $availability ? 'Recorded by Cacti' : match ($event['timestamp_kind'] ?? null) {
+            $timeSource = match ($event['timestamp_kind'] ?? null) {
                 'device' => 'Reported by the device',
                 'receiver' => 'Recorded by the Syslog receiver',
                 default => 'Time saved in the event record',
@@ -334,7 +331,7 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
                             <dl class="syslog-event-evidence">
                                 <?php foreach ([
                                     'Event time' => icct_nms_display_time($event['event_time']) . ' (' . $timeSource . ')',
-                                    $availability ? 'Last recorded' : 'Last received' => icct_nms_display_time($event['last_seen']),
+                                    $rejected ? 'Last rejected' : 'Last received' => icct_nms_display_time($event['last_seen']),
                                     'Source IP' => $event['source_ip'],
                                     'Received via' => $syslogTransportLabels[$event['transport'] ?? ''] ?? null,
                                     'Times recorded' => (int) $event['repeat_count'],
@@ -363,7 +360,7 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
                                     <?php endif; ?>
                                 </div>
                             <?php endif; ?>
-                            <?php if (!$availability && !$rejected): ?>
+                            <?php if (!$rejected): ?>
                                 <div class="syslog-original-message">
                                     <h5>Original message</h5>
                                     <p class="syslog-event-text"><?= icct_nms_h($message) ?></p>
@@ -376,7 +373,7 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
                                 </details>
                             <?php endif; ?>
                         </section>
-                        <?php if (!$availability && $hasRecoveryDetails): ?>
+                        <?php if (!$rejected && $hasRecoveryDetails): ?>
                             <section class="syslog-detail-panel syslog-verification-panel">
                                 <h4><?= $verificationTrap ? 'What changed and how it was checked' : 'Fix or recovery status' ?></h4>
                                 <?php if ($hasFollowUp): ?>
@@ -415,7 +412,7 @@ $syslogPoller = db_fetch_cell_prepared('SELECT name FROM poller WHERE id=?', [(i
             </details>
         <?php endforeach; ?>
         <?php if (!$syslogEvents): ?>
-            <p class="device-record-empty">No Syslog, capture rejection or availability events<?= $syslogFilterParams ? ' match the current filters' : ' for this device' ?>.</p>
+            <p class="device-record-empty">No Syslog messages or recorded capture rejections<?= $syslogFilterParams ? ' match the current filters' : ' for this device' ?>.</p>
         <?php endif; ?>
     </div>
     <?php require __DIR__ . '/syslog_history_pager.php'; ?>

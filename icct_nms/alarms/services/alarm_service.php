@@ -270,6 +270,49 @@ function icct_nms_alarm_record($host, $rule, $observation, $transaction = true)
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
     }
 }
+/** Cacti is authoritative for availability. No SNMP/Syslog event or graph is needed. */
+function icct_nms_availability_alarm(array $host): array
+{
+    $stamp = strtotime((string) ($host['last_updated'] ?? ''));
+    $fresh = $stamp && time() - $stamp >= 0 && time() - $stamp <= 2 * icct_nms_poller_seconds();
+    $status = icct_backend_device_status_name($host);
+    $state = $status === 'Disabled' ? 'Disabled' : ($fresh ? match ($status) {
+        'Down', 'Error' => 'Major',
+        'Recovering' => 'Warning',
+        'Up' => 'Normal',
+        default => 'Unknown',
+    } : 'Unknown');
+    $rule = [
+        'source' => 'availability',
+        // Preserve the established alarm identity and its existing workflow history.
+        'name' => 'Host Unreachable / Poller Timeout',
+        'description' => 'Cacti availability: ' . ($state === 'Unknown' && !$fresh ? 'No fresh poller observation' : $status) . '.',
+        'corrective_action' => 'Check host reachability, saved availability settings, credentials, and poller timeout/retry settings.',
+    ];
+    $observation = [
+        'rule' => 'availability',
+        'graph_id' => 0,
+        'graph' => $rule['name'],
+        'sample_time' => $fresh ? $stamp : 0,
+        'state' => $state,
+    ];
+    return [$rule, $observation];
+}
+
+/** Compatibility entry point for the former availability-only CLI. */
+function icct_nms_collect_availability_alarms(): array
+{
+    $summary = ['checked' => 0, 'recorded' => 0];
+    foreach (db_fetch_assoc_prepared("SELECT * FROM host WHERE deleted='' AND poller_id=?", [
+        icct_backend_inventory_collector_id(),
+    ]) ?: [] as $host) {
+        $summary['checked']++;
+        [$rule,$observation] = icct_nms_availability_alarm($host);
+        if (icct_nms_alarm_record($host,$rule,$observation)) $summary['recorded']++;
+    }
+    return $summary;
+}
+
 function icct_nms_collect_alarms()
 {
     foreach (
@@ -279,35 +322,10 @@ function icct_nms_collect_alarms()
         as $host
     ) {
         try {
-            $rules = icct_nms_fault_rules((int) $host['id']);
-            $keys = [];
-            $stamp = strtotime((string) ($host['last_updated'] ?? ''));
-            $fresh =
-                $stamp &&
-                time() - $stamp >= 0 &&
-                time() - $stamp <= 2 * icct_nms_poller_seconds();
-            $reachability = [
-                'rule' => 'availability',
-                'graph_id' => 0,
-                'graph' => 'Host Unreachable / Poller Timeout',
-                'sample_time' => $fresh ? $stamp : 0,
-                'state' =>
-                    $host['disabled'] !== ''
-                        ? 'Disabled'
-                        : ($fresh
-                            ? [1 => 'Major', 2 => 'Normal'][(int) $host['status']] ?? 'Unknown'
-                            : 'Unknown'),
-            ];
-            $reachRule = [
-                'source' => 'availability',
-                'name' => 'Host Unreachable / Poller Timeout',
-                'description' =>
-                    'Cacti reports this device as unreachable during its configured availability checks.',
-                'corrective_action' =>
-                    'Check host reachability, saved availability settings, credentials, and poller timeout/retry settings.',
-            ];
-            $keys[] = icct_nms_alarm_key($host, $reachRule, $reachability);
+            [$reachRule, $reachability] = icct_nms_availability_alarm($host);
+            $keys = [icct_nms_alarm_key($host, $reachRule, $reachability)];
             icct_nms_alarm_record($host, $reachRule, $reachability);
+            $rules = icct_nms_fault_rules((int) $host['id']);
             foreach (icct_nms_fault_observations($host, true, $rules) as $observation) {
                 $rule = $rules[$observation['rule']] ?? [];
                 if (str_starts_with((string) $observation['rule'], 'port:')) {

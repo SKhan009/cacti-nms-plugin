@@ -18,7 +18,7 @@ try {
           d.enabled AS binding_enabled,d.source_address,d.transport,d.severity_codes,d.facility_codes,d.match_strings,
           m.meta_value AS protocol_disabled,
           COALESCE(e.received_records,0) AS received_records,COALESCE(e.received_messages,0) AS received_messages,
-          e.last_received,COALESCE(e.matched_alarms,0) AS matched_alarms,
+          e.last_received,COALESCE(r.rejected_records,0) AS rejected_records,COALESCE(r.rejected_messages,0) AS rejected_messages,r.last_rejected,COALESCE(e.matched_alarms,0) AS matched_alarms,
           COALESCE(e.pending_messages,0) AS pending_messages
          FROM host h
          LEFT JOIN plugin_icct_nms_syslog_devices d ON d.host_id=h.id
@@ -27,8 +27,12 @@ try {
            SELECT host_id,COUNT(*) AS received_records,SUM(repeat_count) AS received_messages,
              MAX(last_seen) AS last_received,COUNT(DISTINCT alarm_key) AS matched_alarms,
              SUM(GREATEST(repeat_count-synced_count,0)) AS pending_messages
-           FROM plugin_icct_nms_syslog_events WHERE event_origin='syslog' GROUP BY host_id
+           FROM plugin_icct_nms_syslog_events WHERE event_origin='syslog' AND transport IN ('udp','tcp') GROUP BY host_id
          ) e ON e.host_id=h.id
+         LEFT JOIN (
+           SELECT host_id,COUNT(*) AS rejected_records,SUM(repeat_count) AS rejected_messages,MAX(last_seen) AS last_rejected
+           FROM plugin_icct_nms_syslog_events WHERE event_origin='syslog_drop' GROUP BY host_id
+         ) r ON r.host_id=h.id
          WHERE h.deleted=''
          ORDER BY h.id",
         [],
@@ -41,6 +45,7 @@ try {
             $row['disabled'] !== '' || (string)$row['protocol_disabled'] === '1' => 'Disabled',
             $row['binding_enabled'] === null => 'No receiver binding',
             (int)$row['binding_enabled'] !== 1 => 'Binding disabled',
+            (int)$row['received_records'] === 0 && (int)$row['rejected_records'] > 0 => 'Observed capture rejections; no accepted Syslog records',
             (int)$row['received_records'] === 0 => 'No received Syslog records',
             default => 'Received Syslog records',
         };

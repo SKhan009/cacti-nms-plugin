@@ -140,13 +140,19 @@ icct_backend_category_execute('UPDATE host SET hostname=? WHERE id=?', [$newIp, 
 checkSyslog(icct_backend_syslog_ingest($udp, $reason) === 'dropped' &&
     icct_backend_syslog_ingest(['source_ip'=>$newIp] + $udp, $reason) === 'inserted' &&
     icct_nms_syslog_assignment($manual)['source_address'] === $newIp, 'Native address changes move the sender mapping');
+// Availability uses the native alarm journal, independent of the Syslog binding.
+icct_backend_category_execute("UPDATE host SET status=?,last_updated=NOW() WHERE id=?", [HOST_DOWN,$manual]);
 icct_backend_syslog_collect_availability_events();
+checkSyslog((string) db_fetch_cell_prepared("SELECT state FROM plugin_icct_nms_alarms WHERE host_id=? AND source='Availability' ORDER BY first_seen DESC LIMIT 1",[$manual]) === 'Active',
+    'Cacti down status creates a native availability alarm');
+icct_backend_category_execute("UPDATE host SET status=?,last_updated=NOW() WHERE id=?", [HOST_UP,$manual]);
+icct_backend_syslog_collect_availability_events();
+checkSyslog((string) db_fetch_cell_prepared("SELECT state FROM plugin_icct_nms_alarms WHERE host_id=? AND source='Availability' ORDER BY first_seen DESC LIMIT 1",[$manual]) === 'Resolved',
+    'Cacti up status clears the availability alarm');
 icct_backend_category_execute("UPDATE host SET disabled='on' WHERE id=?", [$manual]);
-icct_backend_syslog_collect_availability_events();
 $events = icct_backend_syslog_events([$manual], ['origin'=>'availability'], 10, 0, $total, false);
-checkSyslog($total === 1 && $events[0]['source_ip'] === $newIp &&
-    icct_backend_syslog_ingest(['source_ip'=>$newIp] + $udp, $reason) === 'dropped',
-    'Availability follows the current IP and a disabled device stops receiving');
+checkSyslog($total === 0 && icct_backend_syslog_ingest(['source_ip'=>$newIp] + $udp, $reason) === 'dropped',
+    'No new internal availability records are stored as Syslog, and a disabled device stops receiving');
 
 require_once $plugin . '/inventory/discovery/services/discovery_workflow.php';
 require_once $plugin . '/inventory/discovery/services/discovery_selection.php';
