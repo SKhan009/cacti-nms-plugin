@@ -1,0 +1,35 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+class Element {
+    constructor(tag='div'){this.tagName=tag;this.children=[];this.events={};this.value='';this.dataset={};this.text='';}
+    set textContent(v){this.text=String(v);this.children=[];}
+    get textContent(){return this.text+this.children.map(c=>c.textContent).join(' ');}
+    append(...children){this.children.push(...children);}
+    replaceChildren(...children){this.text='';this.children=[];for(const c of children)this.append(...(c.tagName==='fragment'?c.children:[c]));}
+    addEventListener(k,fn){this.events[k]=fn;}
+    focus(){}
+}
+const form=new Element('form'), panel=new Element(), ids=['oid-scope','category','search','read','clear','status','rows','page-size','prev','next','more','count'];
+const els=Object.fromEntries(ids.map(id=>[id,new Element()]));
+els['oid-scope'].value='all';els['page-size'].value='50';
+panel.querySelector=s=>s==='#device-direct-filters'?form:els[s.replace('#direct-','')];panel.dataset.url='device.php?id=3';
+const row=(name,index,value,oid,opts={})=>({name,index,value,oid,type:'Integer',category:'Hardware sensors',oid_type:'Standard / other',mib:'ENTITY-SENSOR-MIB',units:'',read_at:1700000000,...opts});
+const meta=(col,name,index,value,opts)=>row('entPhySensor'+name,index,value,'1.3.6.1.2.1.99.1.1.1.'+col+'.'+index,opts);
+const batch=[meta(1,'Type','7','8',{enum_label:'celsius'}),meta(2,'Scale','7','9'),meta(3,'Precision','7','1'),meta(4,'Value','7','421'),meta(5,'OperStatus','7','1'),
+meta(1,'Type','8','10',{enum_label:'rpm'}),meta(2,'Scale','8','9'),meta(3,'Precision','8','0'),meta(4,'Value','8','3300'),meta(5,'OperStatus','8','1')];
+let calls=0;
+const ctx={document:{querySelector:()=>panel,createElement:t=>new Element(t),createDocumentFragment:()=>new Element('fragment')},
+    Option:function(t,v){return Object.assign(new Element('option'),{textContent:t,value:v});},
+    FormData:function(){this.set=()=>{};},fetch:async()=>({ok:true,json:async()=>{calls++;return {rows:batch,next:calls===1?batch.at(-1).oid:null,complete:calls>1,error:''};}})};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../inventory/js/direct-device-readings.js'),'utf8'),ctx);
+(async()=>{
+    await form.events.submit({preventDefault(){}});
+    await new Promise(r=>setImmediate(r));
+    assert.match(els.rows.textContent,/42\.1/);assert.match(els.rows.textContent,/Raw: 421/);assert.match(els.rows.textContent,/°C/);
+    assert.match(els.rows.textContent,/3300/);assert.match(els.rows.textContent,/RPM/);
+    assert.deepEqual(els.category.children.map(c=>c.value),['','Fan','Temperature']);
+    els.category.value='Fan';els.category.events.change();assert.equal(els.rows.children.length,5);
+    els.clear.events.click();assert.equal(els.rows.children.length,10);
+    await els.more.events.click();await new Promise(r=>setImmediate(r));
+    assert.equal(els.rows.children.length,10);assert.equal(els.more.hidden,true);
+    console.log('Direct readings UI: actual sensor metadata, raw readings, filters and deduplication passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});

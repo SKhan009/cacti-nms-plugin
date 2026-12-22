@@ -394,7 +394,7 @@ if (!$viewGraphs): ?>
         </h2>
         <?php
         $faultTab = $_GET['fault_tab'] ?? 'settings';
-        if (!in_array($faultTab, ['settings', 'triggered', 'readings'], true)) $faultTab = 'settings';
+        if (!in_array($faultTab, ['settings', 'triggered', 'readings', 'live'], true)) $faultTab = 'settings';
         $viewRules = $passiveViewRules = [];
         if ($faultTab === 'settings') {
             require_once __DIR__ . '/../services/device_alarm_settings.php';
@@ -416,7 +416,7 @@ if (!$viewGraphs): ?>
         }
         ?>
         <nav class="device-view-tabs" aria-label="Alarm sections">
-            <?php foreach (['settings' => 'Alarm Settings', 'triggered' => 'Triggered Alarms', 'readings' => 'Current Readings'] as $key => $label): ?>
+            <?php foreach (['settings' => 'Alarm Settings', 'triggered' => 'Triggered Alarms', 'readings' => 'Current Readings', 'live' => 'Live Device Readings'] as $key => $label): ?>
                 <a href="inventory/controllers/device.php?id=<?= (int) $id ?>&amp;view=1&amp;fault_tab=<?= $key ?>#view-fcaps" class="<?= $faultTab === $key ? 'current' : '' ?>" <?= $faultTab === $key ? 'aria-current="page"' : '' ?>><?= $label ?></a>
             <?php endforeach; ?>
         </nav>
@@ -591,6 +591,8 @@ if (!$viewGraphs): ?>
                 </button>
             </div>
         </div>
+        <?php elseif ($faultTab === 'live'): ?>
+        <?php require __DIR__ . '/direct_device_readings_panel.php'; ?>
         <?php else: ?>
         <?php require_once __DIR__ . '/device_readings_panel.php'; ?>
         <?php endif; ?>

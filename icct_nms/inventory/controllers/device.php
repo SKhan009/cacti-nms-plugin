@@ -4,7 +4,7 @@
  * Basic Information controller: load saved values and handle native device creation or editing.
  */
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'fault_parameter_read') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['fault_parameter_read', 'direct_device_readings'], true)) {
     $auth_json = true;
 }
 require dirname(__DIR__, 2) . '/shared/services/auth.php';
@@ -77,6 +77,25 @@ if (($_GET['fragment'] ?? '') === 'live_readings' && $_SERVER['REQUEST_METHOD'] 
     } catch (Throwable $error) {
         http_response_code(400);
         echo json_encode(['error' => $error->getMessage()]);
+    }
+    exit();
+}
+// Interactive, read-only access with the saved Cacti SNMP profile.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'direct_device_readings') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    try {
+        icct_nms_backend();
+        if (!csrf_check_tokens($_POST['__csrf_magic'] ?? '')) throw new RuntimeException('Invalid request token. Reload the page.');
+        $host = icct_nms_device(icct_nms_id($_GET['id'] ?? 0));
+        require_once dirname(__DIR__, 2) . '/inventory/services/direct_device_readings.php';
+        $scope = $_POST['scope'] ?? 'all';
+        $cursor = $_POST['cursor'] ?? '';
+        if (!is_string($scope) || !is_string($cursor)) throw new InvalidArgumentException('Invalid read request.');
+        echo json_encode(icct_nms_direct_read_device($host, $scope, $cursor), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+    } catch (Throwable $error) {
+        http_response_code(400);
+        echo json_encode(['error' => $error->getMessage()], JSON_INVALID_UTF8_SUBSTITUTE);
     }
     exit();
 }

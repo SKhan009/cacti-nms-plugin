@@ -17,3 +17,11 @@
 #device-readings-panel .reading-rules .reading-rule-matched { color:#a2191f; font-weight:600; opacity:1; }
 #device-readings-panel td .reading-rule-count { margin-top:0; }
 #device-readings-panel th:last-child { width:24%; }
+
+#device-direct-readings .reading-table { overflow-x:auto; }
+#device-direct-readings table { table-layout:auto; width:100%; }
+#device-direct-readings :is(th, td) { vertical-align:top; padding:12px 14px; overflow-wrap:anywhere; }
+#device-direct-readings td:nth-child(2) { min-width:170px; }
+#device-direct-readings td small { display:block; margin-top:5px; color:var(--text-secondary,#525252); }
+#device-direct-readings td code { white-space:normal; overflow-wrap:anywhere; }
+#device-direct-readings [hidden] { display:none; }

@@ -1,0 +1,34 @@
+name: Verify live device readings
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'icct_nms/inventory/services/direct_device_readings.php'
+      - 'icct_nms/inventory/templates/direct_device_readings_panel.php'
+      - 'icct_nms/inventory/js/direct-device-readings.js'
+      - 'icct_nms/inventory/controllers/device.php'
+      - 'icct_nms/shared/tests/direct_device_readings*'
+      - '.github/workflows/direct-readings-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          sparse-checkout: |
+            icct_nms/inventory
+            icct_nms/protocols/snmp
+            icct_nms/shared/tests
+      - name: Syntax and direct SNMP response regression
+        run: |
+          php -l icct_nms/inventory/services/direct_device_readings.php
+          php -l icct_nms/inventory/controllers/device.php
+          php -l icct_nms/inventory/templates/device_view.php
+          php -l icct_nms/inventory/templates/direct_device_readings_panel.php
+          node --check icct_nms/inventory/js/direct-device-readings.js
+          php icct_nms/shared/tests/direct_device_readings_test.php
+          node icct_nms/shared/tests/direct_device_readings_ui_test.js
