@@ -10,6 +10,12 @@
     const test = document.getElementById('ssh-test');
     let token = document.querySelector('#ssh-terminal-token input[name="__csrf_magic"]').value;
     const endpoint = new URL(root.dataset.apiUrl, document.baseURI);
+    // Keep Cacti's installation path and the current browser scheme, host and port.
+    if (endpoint.origin !== window.location.origin) {
+        status.textContent = 'Open the terminal from your Cacti address.';
+        status.dataset.error = 'true';
+        return;
+    }
     let active = null;
 
     function message(text, error = false) {

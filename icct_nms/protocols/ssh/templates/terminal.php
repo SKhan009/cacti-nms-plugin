@@ -35,12 +35,11 @@
                     role="status"
                     aria-live="polite">Disconnected</p>
             </div>
-            <?php require __DIR__ . '/browser_choice.php'; ?>
             <div class="ssh-terminal-actions">
                 <button
                     type="button"
                     class="button"
-                    id="ssh-test">Test saved credential</button>
+                    id="ssh-test" title="Test saved credential">Test</button>
                 <button
                     type="button"
                     class="button primary"

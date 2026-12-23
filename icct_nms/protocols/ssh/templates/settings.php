@@ -1,4 +1,5 @@
 <!-- SSH settings expose the local bridge status and the configured connection parameters. -->
+<link rel="stylesheet" href="protocols/ssh/css/settings.css?v=<?= substr(hash_file('sha256', __DIR__ . '/../css/settings.css'), 0, 12) ?>">
 <details
     class="protocol-item"
     id="protocol-ssh"
@@ -23,7 +24,6 @@
         </button>
     </summary>
     <div class="protocol-content">
-        <?php require __DIR__ . '/browser_choice.php'; ?>
         <form
             method="post"
             enctype="multipart/form-data">
@@ -40,7 +40,7 @@
                     name="preset_protocol"
                     value="<?= 'ssh' ?>" />
             <?php endif; ?>
-            <div class="protocol-grid cols-5">
+            <div class="protocol-grid cols-4">
                 <?php icct_nms_input('Port Number', 'port', $ssh['port'] ?? '', 'number', 'required min="1" max="65535"');
     icct_nms_input(
         'Timeout (Sec)',
@@ -49,6 +49,21 @@
         'number',
         'required min="1" max="120"',
     );
+                ?>
+                <?php
+                require_once __DIR__ . '/../session_timeout.php';
+                $sessionTimeout = !$presetMode && !empty($ssh['id'])
+                    ? icct_nms_ssh_saved_timeout((int) $ssh['id'])
+                    : ($ssh['session_timeout'] ?? ICCT_SSH_SESSION_DEFAULT);
+                icct_nms_select('Session Timeout', 'session_timeout', icct_nms_ssh_session_choices(),
+                    $sessionTimeout, 'required title="Disconnect the SSH terminal after this much inactivity"');
+                ?>
+                <div class="ssh-common-settings">
+                    <?php icct_nms_input('Retries', 'retries', $ssh['retries'] ?? '', 'number', 'required min="0" max="2"'); ?>
+                </div>
+            </div>
+            <div class="protocol-grid cols-3">
+                <?php
     icct_nms_select(
         'Authentication Method',
         'auth_method',
@@ -66,7 +81,7 @@
         $presetMode ? 'text' : 'password',
         $presetMode
             ? 'disabled placeholder="Set on each device"'
-            : 'autocomplete="new-password" placeholder="Blank retains saved credential"',
+            : 'autocomplete="new-password" placeholder="Blank keeps saved password"',
     ); ?>
                 <div class="ssh-private-key">
                     <?php icct_nms_input(
@@ -76,19 +91,6 @@
                         'password',
                         'autocomplete="new-password"',
                     ); ?>
-                </div>
-            </div>
-            <div class="protocol-grid cols-2">
-                <?php
-                require_once __DIR__ . '/../session_timeout.php';
-                $sessionTimeout = !$presetMode && !empty($ssh['id'])
-                    ? icct_nms_ssh_saved_timeout((int) $ssh['id'])
-                    : ($ssh['session_timeout'] ?? ICCT_SSH_SESSION_DEFAULT);
-                icct_nms_select('Session Timeout', 'session_timeout', icct_nms_ssh_session_choices(),
-                    $sessionTimeout, 'required title="Disconnect the SSH terminal after this much inactivity"');
-                ?>
-                <div class="ssh-common-settings">
-                    <?php icct_nms_input('Retries', 'retries', $ssh['retries'] ?? '', 'number', 'required min="0" max="2"'); ?>
                 </div>
             </div>
             <label class="check-row">

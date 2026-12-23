@@ -30,7 +30,7 @@ Installation Checks verifies the strict native file hashes and the broker socket
 
 ## Plugin terminal
 
-Open **Open SSH Terminal (HTTPS)** from the existing device view or its SSH settings. **Test saved credential** performs actual host-key verification and authentication through the broker. **Connect** starts the bundled Guacamole display; **Disconnect** revokes its browser-bound authorization. No password or private key is returned to the browser. Terminal operations retain the device's monitoring switch and never create devices or replace host-key approvals.
+Open **Open SSH Terminal (HTTPS)** from the existing device view or its SSH settings. **Test** performs actual host-key verification and authentication through the broker. **Connect** starts the bundled Guacamole display; **Disconnect** revokes its browser-bound authorization. No password or private key is returned to the browser. Terminal operations retain the device's monitoring switch and never create devices or replace host-key approvals.
 
 Each console requires the native Inventory/protocol and device permissions plus management access. HTTPS by default, native CSRF tokens, one-use connection tickets, browser-session binding, live permission/revision checks and bounded authorization leases protect every operation. Browser certificate warnings must be reviewed by the user; the plugin does not bypass them or substitute an HTTP terminal.
 
@@ -101,8 +101,8 @@ Run `sudo python3 protocols/ssh/http_test.py disable` to end access early. The t
 checked on each request. Switch to HTTPS before expiry to avoid interrupting a terminal.
 
 For an isolated test network, `sudo python3 protocols/ssh/http_test.py enable --persistent`
-keeps the HTTP option until disabled. The browser connection radios on the SSH form and
-terminal navigate between administrator-approved origins. Switch before editing.
+keeps HTTP access enabled until disabled. SSH settings and the terminal automatically use
+the current Cacti origin. The server still checks the approved scheme, host and port.
 Idle session timeout and Cacti polling remain independent.
 
 For same-machine SSH logs on RHEL, run

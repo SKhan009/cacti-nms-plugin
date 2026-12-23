@@ -24,21 +24,22 @@
     margin-bottom: 16px;
 }
 .ssh-terminal-details {
-    flex: 1 1 24rem;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
     min-width: 0;
     overflow-wrap: anywhere;
 }
 .ssh-terminal-details p {
     margin: 0;
 }
-.ssh-terminal-details p + p {
-    margin-top: 6px;
-}
 .ssh-terminal-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 12px;
+    align-items: center;
+    gap: 8px;
     margin-inline-start: auto;
 }
 .ssh-terminal-actions .button {
@@ -46,7 +47,7 @@
 }
 #ssh-terminal-status {
     display: inline-block;
-    margin-inline-start: 10px;
+    margin: 0;
     padding: 4px 12px;
     border-radius: 1rem;
     background: #e0e0e0;
@@ -68,4 +69,15 @@
 #ssh-terminal-status[data-error='true'] {
     color: #750e13;
     background: #ffd7d9;
+}
+
+@media (max-width: 600px) {
+    .ssh-terminal-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+    .ssh-terminal-actions .button {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
 }

@@ -1,0 +1,32 @@
+/* Keep authentication changes within the credentials row. */
+#device-wizard #protocol-ssh form:has(.ssh-private-key:not([hidden])) {
+    display: block;
+    padding: 0;
+}
+#device-wizard #protocol-ssh form:has(.ssh-private-key:not([hidden])) > .ssh-key-upload:not([hidden]) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+#device-wizard #protocol-ssh form .ssh-common-settings:not([hidden]) {
+    display: block;
+}
+#protocol-ssh form .protocol-grid {
+    align-items: start;
+    row-gap: 16px;
+}
+#protocol-ssh form .ssh-private-key {
+    grid-column: auto;
+    min-width: 0;
+}
+@media (min-width: 601px) and (max-width: 1000px) {
+    #protocol-ssh form .protocol-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 600px) {
+    #protocol-ssh form .protocol-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
