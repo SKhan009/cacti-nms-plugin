@@ -9,7 +9,7 @@ if (!empty($id) && empty($presetMode) && icct_backend_protocol_enabled($id, 'ssh
         <a class="button device-tool"
             href="<?= icct_nms_h($terminalUrl) ?>"
             aria-label="Open SSH terminal"
-            data-tooltip="Open SSH terminal (HTTPS)">
+            data-tooltip="Open SSH terminal">
             <svg
                 viewBox="0 0 24 24"
                 aria-hidden="true"

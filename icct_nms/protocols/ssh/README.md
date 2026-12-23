@@ -87,3 +87,15 @@ exception so a shared directory such as /var/log is never made writable as a who
 The installer checks the broker socket and the Guacamole SSH protocol response as the
 configured web user. These checks do not log in to a device. Verify a monitored device
 by checking that its last_success advances after a Cacti poll.
+
+## Temporary HTTP access for isolated Linux tests
+
+HTTPS is the default. HTTP exposes the Cacti session, passwords, key uploads and terminal
+traffic to interception or modification. Only use expendable test accounts on an isolated
+network. From the plugin directory, run `sudo python3 protocols/ssh/http_test.py enable --minutes 60`.
+The helper takes the host from ssh.config.local.json. Use --port for a custom HTTP port
+and --config for a nonstandard SSH configuration file. This does not change Apache, Cacti
+cookie settings or redirects. Browser POST requests require the exact enabled origin.
+
+Run `sudo python3 protocols/ssh/http_test.py disable` to end access early. The time limit is
+checked on each request. Switch to HTTPS before expiry to avoid interrupting a terminal.

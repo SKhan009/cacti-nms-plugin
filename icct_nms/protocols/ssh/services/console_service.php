@@ -14,7 +14,13 @@ function icct_nms_ssh_terminal_url($id)
 {
     global $config;
     $service = icct_backend_ssh_config();
-    return $service['origin'] .
+    try {
+        $origin = icct_nms_ssh_browser_origin($service['origin'], $_SERVER, icct_nms_ssh_http_test(), time());
+    } catch (RuntimeException $error) {
+        // Outside the test window, retain the configured HTTPS terminal link.
+        $origin = $service['origin'];
+    }
+    return $origin .
         $config['url_path'] .
         'plugins/icct_nms/protocols/ssh/controllers/ssh_terminal.php?host_id=' .
         (int) $id;

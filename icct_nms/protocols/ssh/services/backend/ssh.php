@@ -154,16 +154,12 @@ function icct_backend_ssh_device($id, $require_enabled = true)
     return $row;
 }
 
-function icct_backend_ssh_https()
+require_once __DIR__ . '/../../browser_origin.php';
+
+function icct_backend_ssh_https(): string
 {
     $c = icct_backend_ssh_config();
-    if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off') {
-        throw new RuntimeException('SSH credentials and consoles require HTTPS.');
-    }
-    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-    if ($origin !== '' && !hash_equals($c['origin'], $origin)) {
-        throw new RuntimeException('SSH request origin rejected.');
-    }
+    return icct_nms_ssh_browser_origin($c['origin'], $_SERVER, icct_nms_ssh_http_test(), time());
 }
 
 function icct_backend_ssh_manage()
