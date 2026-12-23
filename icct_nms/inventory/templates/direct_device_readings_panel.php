@@ -9,6 +9,9 @@
         <label class="field"><span class="field-label">Category</span>
             <select id="direct-category"><option value="">All categories</option></select>
         </label>
+        <label class="field"><span class="field-label">Priority</span>
+            <select id="direct-priority"><option value="">All priorities</option></select>
+        </label>
         <label class="field device-alarm-search-field"><span class="field-label">Search</span>
             <input id="direct-search" type="search" placeholder="Parameter, OID, index or reading">
         </label>

@@ -4,7 +4,7 @@
     if (!panel) return;
     const get = id => panel.querySelector('#direct-' + id);
     const form = panel.querySelector('#device-direct-filters');
-    const scope = get('oid-scope'), category = get('category'), search = get('search');
+    const scope = get('oid-scope'), category = get('category'), priorityFilter = get('priority'), search = get('search');
     const read = get('read'), clear = get('clear'), status = get('status'), body = get('rows');
     const size = get('page-size'), prev = get('prev'), next = get('next'), more = get('more'), count = get('count');
     const pageSelect = get('page'), pageCount = get('page-count');
@@ -31,6 +31,12 @@
     const node = (tag, text) => { const el = document.createElement(tag); el.textContent = text; return el; };
     const value = x => x === null || x === undefined || x === '' ? '—' : String(x);
     const priorityNames = {high:'High priority',monitor:'Monitor',info:'Information',mib:'MIB required'};
+    const priorityOf = row => {
+        const key = row.priority || (row.name ? 'info' : 'mib');
+        return Object.prototype.hasOwnProperty.call(priorityNames, key) ? key : 'info';
+    };
+    priorityFilter.replaceChildren(new Option('All priorities',''),
+        ...Object.entries(priorityNames).map(([key,label])=>new Option(label,key)));
     // Use the returned sensor type and index, not assumed sensor counts or model names.
     function enrich() {
         const sensors = new Map(), sensorMeta = new Map(), entities = new Map(), entityClasses = new Map(), interfaces = new Map();
@@ -103,7 +109,8 @@
         category.replaceChildren(new Option('All categories',''), ...groups.map(group=>new Option(group,group)));
         category.value = groups.includes(selected) ? selected : '';
         const phrase = search.value.trim().toLowerCase();
-        const shown = all.filter(row=>(!category.value || row.category===category.value) &&
+        const shown = all.filter(row=>(!priorityFilter.value || priorityOf(row)===priorityFilter.value) &&
+            (!category.value || row.category===category.value) &&
             (!phrase || [friendly(row),row.name,row.oid,row.index,row.value,row.interpreted,row.enum_label,row.instance,row.category,row.mib].join(' ').toLowerCase().includes(phrase)));
         const limit = Number(size.value) || 50;
         const pages = Math.max(1, Math.ceil(shown.length/limit));
@@ -116,10 +123,10 @@
         for (const row of shown.slice(page*limit,(page+1)*limit)) {
             const tr = document.createElement('tr'), label = document.createElement('td');
             label.append(node('div', friendly(row)));
-            const priority = row.priority || (row.name ? 'info' : 'mib');
-            const tag = node('span',priorityNames[priority] || priorityNames.info);
+            const priority = priorityOf(row);
+            const tag = node('span',priorityNames[priority]);
             tag.className = 'direct-monitor-priority';
-            tag.dataset.priority = priorityNames[priority] ? priority : 'info';
+            tag.dataset.priority = priority;
             const tagLine = document.createElement('div');
             tagLine.className = 'direct-monitor-priority-line';
             tagLine.append(tag);
@@ -142,7 +149,7 @@
         body.replaceChildren(fragment);
         count.textContent = shown.length ? (page*limit+1)+'–'+Math.min((page+1)*limit,shown.length)+' of '+shown.length+' items' : '0 items';
         prev.disabled = page===0; next.disabled = (page+1)*limit>=shown.length;
-        clear.disabled = !(category.value || phrase);
+        clear.disabled = !(category.value || priorityFilter.value || phrase);
         more.hidden = !started || complete || !cursor;
         more.disabled = busy || scope.value!==currentScope;
         read.disabled = busy; scope.disabled = busy;
@@ -176,8 +183,8 @@
     form.addEventListener('submit',event=>{event.preventDefault();collect(false);});
     more.addEventListener('click',()=>collect(true));
     scope.addEventListener('change',()=>{records.clear();cursor='';complete=false;started=false;issue='';page=0;category.value='';render();due=0;tick();});
-    for (const el of [category,search,size]) el.addEventListener(el===search?'input':'change',()=>{page=0;render();});
-    clear.addEventListener('click',()=>{category.value=search.value='';page=0;render();search.focus();});
+    for (const el of [category,priorityFilter,search,size]) el.addEventListener(el===search?'input':'change',()=>{page=0;render();});
+    clear.addEventListener('click',()=>{category.value=priorityFilter.value=search.value='';page=0;render();search.focus();});
     pageSelect.addEventListener('change',()=>{page=Number(pageSelect.value)-1;render();});
     prev.addEventListener('click',()=>{page--;render();}); next.addEventListener('click',()=>{page++;render();});
     render();

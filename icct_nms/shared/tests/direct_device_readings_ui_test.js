@@ -9,14 +9,14 @@ class Element {
     focus(){}
     closest(){return null;}
 }
-const form=new Element('form'), panel=new Element(), ids=['oid-scope','category','search','read','clear','status','rows','page-size','prev','next','more','count','page','page-count'];
+const form=new Element('form'), panel=new Element(), ids=['oid-scope','category','priority','search','read','clear','status','rows','page-size','prev','next','more','count','page','page-count'];
 const els=Object.fromEntries(ids.map(id=>[id,new Element()]));
 els['oid-scope'].value='all';els['page-size'].value='50';
 panel.querySelector=s=>s==='#device-direct-filters'?form:els[s.replace('#direct-','')];panel.dataset.url='device.php?id=3';panel.dataset.pollerSeconds='60';
 const row=(name,index,value,oid,opts={})=>({name,index,value,oid,type:'Integer',category:'Hardware sensors',oid_type:'Standard / other',mib:'ENTITY-SENSOR-MIB',units:'',read_at:1700000000,...opts});
 const meta=(col,name,index,value,opts)=>row('entPhySensor'+name,index,value,'1.3.6.1.2.1.99.1.1.1.'+col+'.'+index,opts);
 const batch=[meta(1,'Type','7','8',{enum_label:'celsius'}),meta(2,'Scale','7','9'),meta(3,'Precision','7','1'),meta(4,'Value','7','421'),meta(5,'OperStatus','7','1'),
-meta(1,'Type','8','10',{enum_label:'rpm'}),meta(2,'Scale','8','9'),meta(3,'Precision','8','0'),meta(4,'Value','8','3300'),meta(5,'OperStatus','8','1')];
+meta(1,'Type','8','10',{enum_label:'rpm',priority:'monitor'}),meta(2,'Scale','8','9'),meta(3,'Precision','8','0'),meta(4,'Value','8','3300'),meta(5,'OperStatus','8','1')];
 let calls=0, now=1000, timer=null, delay=0, docEvents={};
 const ctx={document:{hidden:false,querySelector:s=>s==='#device-direct-readings'?panel:null,createElement:t=>new Element(t),createDocumentFragment:()=>new Element('fragment'),addEventListener:(k,fn)=>docEvents[k]=fn},
     window:{addEventListener(){}},Date:class extends Date {static now(){return now;}},
@@ -39,6 +39,17 @@ const flush=()=>new Promise(r=>setImmediate(r));
     assert.equal(priorityTag.className,'direct-monitor-priority');
     assert.match(fs.readFileSync(path.join(__dirname,'../../inventory/css/device-readings.css'),'utf8'), /inline-flex; align-items:center; justify-content:center/);
     assert.equal(priorityTag.dataset.priority,'high');
+    assert.deepEqual(els.priority.children.map(c=>c.value),['','high','monitor','info','mib']);
+    els.priority.value='high';els.priority.events.change();
+    assert.match(els.rows.textContent,/High priority/);
+    assert.doesNotMatch(els.rows.textContent,/Information|Monitor/);
+    assert.equal(els.clear.disabled,false);
+    els.priority.value='monitor';els.priority.events.change();
+    assert.equal(els.rows.children.length,1);
+    assert.match(els.rows.textContent,/Monitor/);
+    els.category.value='Temperature';els.category.events.change();
+    assert.match(els.rows.textContent,/No readings match/);
+    els.clear.events.click();assert.equal(els.priority.value,'');
     els.category.value='Fan';els.category.events.change();assert.equal(els.rows.children.length,5);
     els.clear.events.click();assert.equal(els.rows.children.length,10);
     els['page-size'].value='4';els['page-size'].events.change();
