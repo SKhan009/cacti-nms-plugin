@@ -70,6 +70,37 @@ def verified_guacd(plugin, bundle):
     return prefix, data
 
 
+def install_native_input(plugin, php, poller, service, group):
+    """Permit exactly one PHP script with fixed arguments under the existing non-root account."""
+    script = plugin / "protocols/ssh/native_poll.php"
+    php = str(pathlib.Path(php).resolve())
+    if not all(re.fullmatch(r"[a-z_][a-z0-9_-]*", name) for name in (poller, service, group)):
+        raise ValueError("Invalid SSH input account")
+    if pwd.getpwnam(service).pw_uid == 0 or service == poller or grp.getgrnam(group).gr_gid == 0:
+        raise ValueError("Use separate non-root SSH and poller accounts")
+    for path in (pathlib.Path(php), script):
+        if not re.fullmatch(r"/[A-Za-z0-9_./-]+", str(path)) or not path.is_file():
+            raise ValueError("Invalid native poll path")
+        for part in (path, *path.parents):
+            if part.is_symlink() or part.stat().st_uid or part.stat().st_mode & 0o022:
+                raise ValueError("Require root-controlled SSH input path: " + str(part))
+    visudo = shutil.which("visudo")
+    if not visudo or not all(os.access(path, os.X_OK) for path in ("/usr/bin/sudo", "/usr/bin/timeout")):
+        raise ValueError("Native SSH polling requires sudo, visudo and timeout")
+    target = pathlib.Path("/etc/sudoers.d/icct-nms-ssh-input")
+    rule = f"{poller} ALL=({service}:{group}) NOPASSWD: NOSETENV: {php} -q {script}\n"
+    if target.is_symlink() or (target.exists() and target.read_text() != rule):
+        raise ValueError("Existing SSH input policy differs")
+    if not target.exists():
+        with tempfile.NamedTemporaryFile(mode="w", dir=target.parent, prefix=".nms-") as tmp:
+            tmp.write(rule)
+            tmp.flush()
+            os.fchmod(tmp.fileno(), 0o440)
+            subprocess.run([visudo, "-cf", tmp.name], check=True, stdout=subprocess.DEVNULL)
+            os.link(tmp.name, target)
+    return {"php": php, "user": service, "group": group}
+
+
 def write_managed(path, content):
     """Retain a changed unit before atomic replacement; repeated setup is idempotent."""
     path = pathlib.Path(path)
@@ -258,7 +289,7 @@ def main():
     code = (
         'require $argv[1]."/include/cli_check.php"; if (!db_fetch_cell_prepared("SELECT id '
         'FROM poller WHERE id=?",array((int)$argv[2]))) exit(3); echo '
-        'json_encode(array("url_path"=>$config["url_path"],"log_path"=>read_config_option("path_cactilog")));'
+        'json_encode(array("ssh_config"=>$config["icct_backend_ssh_config"]??null,"url_path"=>$config["url_path"],"log_path"=>read_config_option("path_cactilog")));'
     )
     result = json.loads(
         subprocess.check_output([php, "-r", code, str(base), str(a.poller_id)], text=True)
@@ -274,15 +305,26 @@ def main():
         "poller_id": a.poller_id,
     }
     config_file = plugin / "ssh.config.local.json"
+    # Existing collectors may keep their active settings outside the web root.
+    # Never redirect an installer write to an arbitrary path from Cacti.
+    if result.get("ssh_config") and result["ssh_config"] != str(config_file):
+        external = pathlib.Path(result["ssh_config"])
+        if (external != pathlib.Path("/etc/icct-nms/ssh.config.local.json")
+                or not external.is_file() or external.parent.is_symlink()
+                or any(item.stat().st_uid or item.stat().st_mode & 0o022
+                       for item in (external, external.parent))):
+            p.error("Review the administrator-managed external SSH configuration before enabling native input.")
+        config_file = external
     for checked in [
         str(state),
         str(state / "secrets"),
         str(state / "master.key"),
-        str(plugin / "ssh.config.local.json"),
+        str(config_file),
     ]:
         if pathlib.Path(checked).is_symlink():
             p.error("Refusing symlink in service configuration: " + checked)
-    if config_file.exists() and json.loads(config_file.read_text()) != config:
+    native = {"php": str(pathlib.Path(php).resolve()), "user": a.service_user, "group": a.web_group}
+    if config_file.exists() and json.loads(config_file.read_text()) not in (config, dict(config, native_input=native)):
         p.error(
             "Existing SSH configuration differs. Review and retain it; installer will not overwrite it."
         )
@@ -327,6 +369,7 @@ def main():
         p.error("Existing SSH key has invalid ownership, length or permissions.")
     os.chown(key, user.pw_uid, group.gr_gid)
     key.chmod(0o600)
+    config["native_input"] = install_native_input(plugin, php, a.web_user, a.service_user, a.web_group)
     write_managed(config_file, json.dumps(config, indent=2) + "\n")
     os.chown(config_file, 0, group.gr_gid)
     config_file.chmod(0o640)

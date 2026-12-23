@@ -15,20 +15,25 @@ try {
         exit(2);
     }
     $collector = (int) $config['poller_id'];
-    $published = json_decode((string) db_fetch_cell_prepared(
-        'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['poll_cycle_' . $collector]
-    ), true);
-    $taken = db_fetch_cell_prepared(
-        'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['poll_taken_' . $collector]
-    );
-    $seconds = icct_nms_poller_seconds();
-    $state = 'awaiting_cacti';
-    if (isset($published['start'], $published['seconds'], $published['expires'])) {
-        $state = $taken === $published['seconds'] . ':' . $published['start'] ? 'claimed' : 'pending';
-        if ($published['expires'] < time() || $published['seconds'] !== $seconds) $state = 'expired';
+    if (!empty(icct_backend_ssh_config()['native_input'])) {
+        fwrite(STDERR, sprintf("Cacti poller %d | interval %ds | native Script/Command input\n",
+            $collector, icct_nms_poller_seconds()));
+    } else {
+        $published = json_decode((string) db_fetch_cell_prepared(
+            'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['poll_cycle_' . $collector]
+        ), true);
+        $taken = db_fetch_cell_prepared(
+            'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['poll_taken_' . $collector]
+        );
+        $seconds = icct_nms_poller_seconds();
+        $state = 'awaiting_cacti';
+        if (isset($published['start'], $published['seconds'], $published['expires'])) {
+            $state = $taken === $published['seconds'] . ':' . $published['start'] ? 'claimed' : 'pending';
+            if ($published['expires'] < time() || $published['seconds'] !== $seconds) $state = 'expired';
+        }
+        fwrite(STDERR, sprintf("Cacti poller %d | interval %ds | cycle %s | started %s\n",
+            $collector, $seconds, $state, isset($published['start']) ? date('c', $published['start']) : '-'));
     }
-    fwrite(STDERR, sprintf("Cacti poller %d | interval %ds | cycle %s | started %s\n",
-        $collector, $seconds, $state, isset($published['start']) ? date('c', $published['start']) : '-'));
     $rows = db_fetch_assoc("SELECT d.host_id, s.status, s.last_attempt, s.last_success
         FROM plugin_icct_nms_ssh_devices d JOIN host h ON h.id=d.host_id
         LEFT JOIN plugin_icct_nms_ssh_state s ON s.host_id=d.host_id

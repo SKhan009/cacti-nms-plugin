@@ -3,7 +3,7 @@
 /**
  * Cacti calls this shared input once per data source as metrics.php <host_id> <metric>.
  * For example, a CPU data template requests cpu_percent and a load template requests load_1m.
- * Only the background worker contacts the device, so extra graphs reuse one poll.
+ * The first input collects the device. Other graphs reuse that slot's validated sample.
  * Keep stdout to a single numeric reading or U, which RRDtool records as unknown.
  */
 if (PHP_SAPI !== 'cli') {
@@ -26,6 +26,11 @@ try {
     }
     if (!icct_backend_database_ready()) {
         throw new RuntimeException('Schema unavailable.');
+    }
+    $native = icct_backend_ssh_config()['native_input'] ?? null;
+    if ($native) {
+        require_once __DIR__ . '/native_input.php';
+        nms_ssh_refresh_input($id, $native);
     }
     // This lookup checks monitoring, host key, endpoint, freshness and the template revision.
     $sample = icct_backend_ssh_current_sample($id);

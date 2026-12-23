@@ -56,26 +56,33 @@ Exit 1 indicates no assignments or a monitoring issue. Exit 2 indicates a setup 
 A disabled assignment or one with monitoring off is informational.
 
 Enable SSH monitoring for a Linux device and verify the server fingerprint independently before approval.
-The broker uses the assigned Cacti poller and interval. During refresh, only a matching successful
+Monitoring uses the assigned Cacti poller and interval. During refresh, only a matching successful
 sample within two intervals is eligible. A failed refresh invalidates it.
 To reproduce a graph read, run `php -q protocols/ssh/metrics.php HOST_ID cpu_percent`
 with the numeric Cacti host ID. The other fields are memory_percent and uptime_seconds.
 The Script/Command input is SSH - NMS Health Reading. Unknown values return U.
 
-## Cacti monitoring cycles (1.4.111)
+## Native Cacti monitoring on Linux
 
-The existing Cacti poller_bottom hook publishes one request for the local poller.
-The diagnostics listener consumes that request, forwards its nonce to the SSH broker and
-processes configuration fields once per cycle. Both services must be running on the collector.
-The broker checks the request against Cacti, selects enabled, verified assignments and
-starts at most four concurrent health workers. Worker completion drains the remaining queue.
-Unstarted work expires after one polling interval. Console lease checks and session cleanup
-continue without triggering device reads. No additional cron entry is needed.
+Spine or cmd.php runs the existing SSH - NMS Health Reading Script/Command input.
+Each monitored host needs an active Cacti data source using metrics.php. Hosts with
+no such source receive no SSH health refresh. Interface and topology data refresh
+alongside the health sample. Use status.php for read-only checks. Invoking metrics.php
+manually can start a real connection.
 
-The graph inputs read the last validated sample. Collection is asynchronous after polling,
-so a new installation may need the next graph cycle to display its first sample.
-The status command reports the last cycle on stderr. Claimed means the listener took
-the request. Check each host's last_success to verify successful SSH collection.
+The Linux adapter installs a single fixed sudoers command for the poller account
+and sets native_input in the active SSH configuration. The poller and web user must
+match on this installation. The command runs native_poll.php as the credential owner
+with the web group and accepts a numeric host ID on stdin. The account never needs
+a root login. Keep the Cacti installation and configuration under administrative control.
+The script timeout must allow for authentication, commands and a two-second margin.
+Missing or failed input returns U. Check last_success to verify collection.
+
+The diagnostics listener and terminal gateway skip SSH scheduling in native mode.
+Installations without native_input retain legacy background collection until upgraded.
+The terminal still requires the broker and guacd. NTP and diagnostics keep their
+existing services.
+
 
 ## Linux SSH startup checks
 
@@ -165,7 +172,7 @@ SSH exec and prints "Temperature 32.5 C" for the command below, use this mapping
 }
 ```
 
-The worker runs up to eight commands sequentially within a shared command timeout.
+The collector runs up to eight commands sequentially within a shared command timeout.
 Each response is limited to 64 KiB. Use unique lowercase metric names beginning with
 a letter, followed by letters, digits or underscores (64 characters total). The first
 PCRE capture must be numeric. Optional scale multiplies it before min and max checks.
@@ -176,10 +183,10 @@ non-Linux devices.
 
 ### Trace a reading
 
-The gateway accepts the current Cacti cycle and queues eligible hosts. The worker
-checks the collector assignment. In runtime.php the collection lock prevents two
-workers polling a device concurrently. metric_profile.php validates the template
-and extracts numeric fields. The worker stores them under _metrics in sample_json
+In native mode metrics.php groups reads by the configured poller interval.
+The first call starts native_poll.php, which checks the collector assignment. In runtime.php the collection lock prevents two
+requests polling a device concurrently. metric_profile.php validates the template
+and extracts numeric fields. The collector stores them under _metrics in sample_json
 with a revision derived from the template hash and file contents. The broker
 validates freshness and revisions before merging fields for metrics.php.
 An edited extension cannot publish an old custom reading under a new definition.

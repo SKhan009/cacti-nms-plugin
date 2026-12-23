@@ -233,6 +233,8 @@ try {
         /** Accept only the current Cacti request for this broker. No host IDs come from the client. */
         public function acceptCycle(int $collector, string $nonce): int
         {
+            // Native script inputs own SSH refreshes. Keep the broker for terminals and NTP.
+            if (!empty($this->config['native_input'])) return 0;
             if ($collector < 1 || $collector !== (int) $this->config['poller_id'] ||
                 !icct_backend_ssh_enabled() || read_config_option('poller_enabled', true) !== 'on') {
                 throw new RuntimeException('Inactive collector.');

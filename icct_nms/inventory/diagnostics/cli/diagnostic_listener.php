@@ -53,7 +53,9 @@ try {
                 if ($cycle) {
                     $monitorCycle = $cycle;
                     $seenFields = [];
-                    if (icct_backend_ssh_due_devices($collector, $cycle['start'])) {
+                    // Native SSH inputs run inside Spine. Only legacy installations need cycle dispatch.
+                    if (icct_backend_ssh_due_devices($collector, $cycle['start']) &&
+                        empty(icct_backend_ssh_config()['native_input'])) {
                         icct_backend_ssh_rpc(['poll_cycle' => $collector, 'nonce' => $cycle['nonce']], 4);
                     }
                 }
