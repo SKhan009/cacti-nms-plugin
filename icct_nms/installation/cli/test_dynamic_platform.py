@@ -46,10 +46,17 @@ class DynamicPlatform(unittest.TestCase):
             self.assertEqual(launcher.matching_media(root, self.target()), root / 'rhel-9.4-x86_64')
 
     def test_native_windows_is_detected_without_posix_or_package_operations(self):
+        read_text = Path.read_text
+
+        def read_manifest(path, *args, **kwargs):
+            if str(path) == '/etc/os-release':
+                raise AssertionError('no Linux release file')
+            return read_text(path, *args, **kwargs)
+
         with patch.object(host_platform.platform, 'system', return_value='Windows'), patch.object(
                 host_platform.platform, 'machine', return_value='AMD64'), patch.object(
                 host_platform.platform, 'version', return_value='10.0.22631'), patch.object(
-                Path, 'read_text', side_effect=AssertionError('no Linux release file')):
+                Path, 'read_text', new=read_manifest):
             target = host_platform.detect()
             self.assertEqual(target, dict(family='windows', id='windows', version='10.0.22631', arch='x86_64'))
             with self.assertRaisesRegex(ValueError, 'Native Windows collector installation is not implemented'):

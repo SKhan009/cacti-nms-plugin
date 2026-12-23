@@ -55,8 +55,36 @@ class OfflineTransactions(unittest.TestCase):
     def test_runtime_does_not_require_exact_policy_build_tools(self):
         with patch.object(setup, 'component_packages', return_value=['iperf3', 'selinux-policy-devel']):
             self.assertEqual(setup.runtime_packages(TARGET), ['iperf3'])
-            self.assertEqual(setup.runtime_packages(TARGET, ssh_policy=True),
+            self.assertEqual(setup.runtime_packages(TARGET, ssh_policy=True), ['iperf3'])
+            self.assertEqual(setup.runtime_packages(dict(TARGET, version='9.8', arch='aarch64'), ssh_policy=True),
                              ['iperf3', 'selinux-policy-devel'])
+
+    def test_offline_ssh_requires_explicit_https_origin(self):
+        with patch.object(sys, 'argv', ['install.py', '--offline', '--ssh-origin', '']), \
+                patch.object(deploy, 'verify_release') as verify, self.assertRaises(SystemExit):
+            deploy.main()
+        verify.assert_not_called()
+        with self.assertRaisesRegex(ValueError, 'HTTPS origin'):
+            setup.validate_ssh_settings('http://nms.example.org', 'icct-nms-ssh', '/var/lib/icct-nms-ssh', 4823)
+
+    def test_bundled_ssh_policy_offline(self):
+        adapter = setup.ssh_adapter()
+        policy = adapter.verified_policy(setup.PLUGIN)
+        with patch.object(adapter.shutil, "which", side_effect=lambda tool: None if tool == "make" else tool), \
+                patch.object(adapter.subprocess, "check_output", side_effect=["Enforcing", ""]), \
+                patch.object(adapter.subprocess, "run") as run:
+            adapter.configure_selinux(setup.PLUGIN, True)
+        self.assertEqual(run.call_args_list[0].args[0], ["semodule", "-i", str(policy)])
+        self.assertEqual(run.call_args_list[1].args[0][:2], ["semanage", "fcontext"])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / "protocols/ssh"
+            folder.mkdir(parents=True)
+            source = policy.with_name("icct_nms_ssh.te")
+            (folder / source.name).write_bytes(source.read_bytes())
+            (folder / policy.name).write_bytes(policy.read_bytes() + b"edited")
+            with self.assertRaisesRegex(ValueError, "changed SSH SELinux policy"):
+                adapter.verified_policy(root)
 
     def test_repeated_install_reuses_all_installed_packages(self):
         self.base.sack.query.return_value.installed.return_value.append(rpm('iperf3'))

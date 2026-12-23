@@ -16,8 +16,12 @@ The launcher discovers matching manifests in platform-specific catalog directori
 `python3 install.py --platform-info` reports the observed host and available media;
 on native Windows use `py -3 install.py --platform-info` (inventory only, not a
 native Windows installation). See the repository `INSTALL.md` for
-build prerequisites and release acceptance. The current checked-in media remains
-RHEL 9.8 aarch64; the source changes do not supply the missing x86_64 RPMs.
+build prerequisites and release acceptance. The full GitHub archive includes RHEL 9.8 aarch64 media and an EL 9.4 x86_64 compatibility bundle.
+For the latter, use the exact configured Cacti HTTPS origin in place of the example.
+
+```sh
+sudo /usr/bin/python3 install.py --cacti-root /usr/share/cacti --offline --ssh-origin https://nms.example.org
+```
 
 Install Cacti itself first, then copy the complete `icct_nms` directory into its `plugins` directory. All application pages, PHP vendor libraries, browser scripts, fonts and standard MIB files are shipped locally. No npm/composer/CDN download runs during page use.
 
@@ -261,8 +265,7 @@ those dependencies. Pathchar uses the ICCT Pathchar RPM. Syslog uses rsyslog and
 logrotate. NetFlow/IPFIX uses nfdump and nfcapd. Serial/GNSS collection uses Python
 and the bundled collectors.
 
-The local media prepared for this workspace is RHEL 9.8 aarch64. For a different
-RHEL release or CPU, build matching media using the bundle instructions above.
+Check available targets with `python3 install.py --platform-info`. Build matching media for any additional targets.
 Transfer complete bundles including their manifests and dependencies. The
 installer displays the measured collector platform and rejects incompatible
 media. Build complete distributable archives with:
@@ -385,14 +388,13 @@ Regression checks: `php shared/tests/topology_interfaces_test.php` and
 
 The `main` branch includes `installation/bundles/media/packages`, `components` and `native`,
 with their verified manifests and package payloads. GitHub's Download ZIP includes these files
-as ordinary Git content; Git LFS is not required. The included media targets **RHEL 9.8 aarch64**.
-It does not support RHEL 9.4 x86_64 or other releases/architectures.
+as ordinary Git content; Git LFS is not required. The separate `rhel-9.4-x86_64` directory contains public AlmaLinux/EPEL compatibility media. Live RHEL validation is pending.
 
 From the extracted repository root, generate the complete offline installer without downloading
 packages again:
 
 ```sh
-python3 icct_nms/installation/cli/package.py --output icct-nms-complete-offline.zip --media icct_nms/installation/bundles/media
+python3 icct_nms/installation/cli/package.py --output icct-nms-complete-offline.zip --media icct_nms/installation/bundles/media/rhel-9.4-x86_64
 ```
 
 Extract the generated ZIP and follow its `INSTALL.txt`. Source-only builds remain available by

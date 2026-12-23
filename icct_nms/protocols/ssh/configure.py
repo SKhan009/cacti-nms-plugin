@@ -108,7 +108,20 @@ def protect_http_configuration(plugin, family):
         raise ValueError("No supported Apache adapter for the SSH configuration guard.")
 
 
-def configure_selinux(plugin):
+def verified_policy(plugin):
+    """EL 9.4 targeted policy generated from the existing module with checkmodule -M -m -C."""
+    source = plugin / "protocols/ssh/icct_nms_ssh.te"
+    compiled = source.with_name("icct_backend_ssh.cil")
+    for path, digest in (
+        (source, "9d8963af1d82a0ac7ffb70985324780dc6e186b42549a5acdbc5f0687f2a8fc3"),
+        (compiled, "c8687f870741909710b3f4a8168f77242baca2fe1c77d0dca9537f29b3a2aa4e"),
+    ):
+        if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError("Missing or changed SSH SELinux policy: " + str(path))
+    return compiled
+
+
+def configure_selinux(plugin, use_bundled_policy=False):
     """Permit only the broker socket; retain enforcement and existing HTTP network policy."""
     getenforce = shutil.which("getenforce")
     if not getenforce or subprocess.check_output([getenforce], text=True).strip() not in (
@@ -117,22 +130,22 @@ def configure_selinux(plugin):
     ):
         return
     makefile = pathlib.Path("/usr/share/selinux/devel/Makefile")
-    for utility in ["make", "semodule", "semanage", "restorecon"]:
+    for utility in ["semodule", "semanage", "restorecon"]:
         if not shutil.which(utility):
-            raise ValueError("Provision SELinux build tools from the offline bundle: " + utility)
-    if not makefile.is_file():
-        raise ValueError("Provision selinux-policy-devel from the offline bundle.")
-    with tempfile.TemporaryDirectory(prefix="icct-ssh-policy-") as directory:
-        policy = pathlib.Path(directory) / "icct_backend_ssh.te"
-        shutil.copyfile(plugin / "protocols/ssh/icct_nms_ssh.te", policy)
-        subprocess.run(
-            ["make", "-f", str(makefile), "icct_backend_ssh.pp"],
-            cwd=directory,
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        subprocess.run(["semodule", "-i", str(policy.with_suffix(".pp"))], check=True)
+            raise ValueError("Missing SELinux utility: " + utility)
+    if use_bundled_policy:
+        subprocess.run(["semodule", "-i", str(verified_policy(plugin))], check=True)
+    else:
+        if not makefile.is_file() or not shutil.which("make"):
+            raise ValueError("Provision make and selinux-policy-devel from the offline bundle.")
+        with tempfile.TemporaryDirectory(prefix="icct-ssh-policy-") as directory:
+            policy = pathlib.Path(directory) / "icct_backend_ssh.te"
+            shutil.copyfile(plugin / "protocols/ssh/icct_nms_ssh.te", policy)
+            subprocess.run(
+                ["make", "-f", str(makefile), "icct_backend_ssh.pp"],
+                cwd=directory, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            subprocess.run(["semodule", "-i", str(policy.with_suffix(".pp"))], check=True)
     # RHEL maps /run to /var/run in the SELinux file-context equivalence table.
     pattern = "/var/run/icct-nms-ssh(/.*)?"
     rules = subprocess.check_output(["semanage", "fcontext", "-l", "-C"], text=True)
@@ -361,7 +374,8 @@ def main():
         "@GUACD_PORT@", str(a.guacd_port)
     )
     protect_http_configuration(plugin, native_manifest["target"]["family"])
-    configure_selinux(plugin)
+    target = native_manifest["target"]
+    configure_selinux(plugin, (target["id"], target["version"], target["arch"]) == ("rhel", "9.4", "x86_64"))
     write_managed("/etc/systemd/system/icct-nms-guacd.service", guacd_unit)
     write_managed("/etc/systemd/system/icct-nms-ssh.service", unit)
     # This proof contains hashes only. Never copy credentials into an installer receipt.

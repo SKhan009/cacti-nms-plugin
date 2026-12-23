@@ -260,15 +260,14 @@ def missing_packages(target, packages):
     return missing
 
 
-def runtime_packages(target, component=None, ssh_policy=False):
-    """Keep build-time policy tools out of ordinary provisioning.
+def bundled_ssh_policy(target):
+    return (target.get("id"), target.get("version"), target.get("arch")) == ("rhel", "9.4", "x86_64")
 
-    The bundled selinux-policy-devel is tied to the exact distro policy EVR.
-    It is only required when compiling the strict SSH policy for an explicit
-    HTTPS origin. Keep the verified media manifest unchanged.
-    """
+
+def runtime_packages(target, component=None, ssh_policy=False):
+    """Avoid installing policy headers tied to a different SELinux policy update."""
     names = component_packages(target, component)
-    if target["family"] == "rhel" and not ssh_policy:
+    if target["family"] == "rhel" and (not ssh_policy or bundled_ssh_policy(target)):
         return [name for name in names if name != "selinux-policy-devel"]
     return names
 
@@ -682,13 +681,17 @@ def validate_trap_settings(authorization, listener, target):
     return path
 
 
-def validate_ssh_settings(origin, service_user, state_directory, guacd_port):
+def ssh_adapter():
     spec = importlib.util.spec_from_file_location(
         "icct_ssh_configuration", PLUGIN / "protocols/ssh/configure.py"
     )
     adapter = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(adapter)
-    adapter.validate_settings(origin, service_user, state_directory, guacd_port)
+    return adapter
+
+
+def validate_ssh_settings(origin, service_user, state_directory, guacd_port):
+    ssh_adapter().validate_settings(origin, service_user, state_directory, guacd_port)
 
 
 def ssh_bundle(bundles):
@@ -933,6 +936,8 @@ def main():
     check_cacti_lifecycle(root)
     if not args.application_only and not args.no_packages:
         if args.ssh_origin:
+            if bundled_ssh_policy(target):
+                ssh_adapter().verified_policy(PLUGIN)
             install_packages(target, args.bundle, args.online, ssh_policy=True)
         else:
             if target["family"] == "rhel":

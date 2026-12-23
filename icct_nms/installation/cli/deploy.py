@@ -215,6 +215,8 @@ def main():
         help="Apply the history-preserving NetFlow migration during a prepared Cacti maintenance window.",
     )
     args = parser.parse_args()
+    if args.ssh_origin is not None and not args.ssh_origin.strip():
+        parser.error("Supply your Cacti HTTPS origin for SSH.")
     if args.offline and (args.online or args.no_packages or args.application_only):
         parser.error('--offline cannot be combined with online or source-only installation.')
     if args.application_only and (
@@ -339,6 +341,8 @@ def main():
             args.ssh_state_directory,
             args.ssh_guacd_port,
         )
+    if args.ssh_origin and setup.bundled_ssh_policy(target):
+        setup.ssh_adapter().verified_policy(directory / "icct_nms")
     if args.ssh_origin and "guacamole-strict" not in manifest.get("native_components", []):
         raise ValueError(
             "SSH setup requires a release containing the strict Guacamole native bundle."

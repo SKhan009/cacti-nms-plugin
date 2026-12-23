@@ -4,7 +4,19 @@ The GitHub main ZIP contains the plugin, installer entry points at `install.py` 
 
 The launcher detects the destination Linux distribution, release and CPU architecture using the existing installer detection. It searches bundled media manifests for an exact match, including media trees in subdirectories. Folder names do not determine compatibility. When no matching offline bundle exists, installation stops before deployment. Repository installation requires explicit `--online`. It reuses installed dependencies and Cacti's existing installation and lifecycle APIs. It does not add another Cacti instance or poller.
 
-The currently supplied RPMs and native binaries target **RHEL 9.8 aarch64 (ARM64)**. **RHEL 9.4 x86_64 media has not been supplied or runtime-validated in this checkout.** Other supported RHEL-family and Debian-family Linux systems require matching offline media or explicit `--online` with their configured repositories. Wrong-OS or wrong-CPU bundles are never installed. Windows, macOS and unrecognized Linux families are rejected; automatic selection does not create missing native builds or enable unsupported integrations. The plan lists `repository_components` and `native_components_not_bundled`. Existing verified native runtimes can still be reused; strict-auth Guacamole and Pathchar need matching builds when they are absent.
+## RHEL 9.4 x86_64 with SSH and Guacamole
+
+Extract the full main ZIP outside the web root. On a configured Cacti server, run this from the extracted directory. Replace the example HTTPS origin with the exact browser scheme, host and optional port. Omit the Cacti path and trailing slash.
+
+```sh
+sudo /usr/bin/python3 install.py --cacti-root /usr/share/cacti --offline --ssh-origin https://nms.example.org
+```
+
+Cacti, its database, an HTTPS virtual host and certificate, and the system Python with DNF bindings must already work. Use an approved, trusted copy of the full archive. Append `--plan` for a read-only release validation. This checks media and architecture. Dependency resolution and service startup occur during installation. Check both services afterwards with `systemctl is-active icct-nms-guacd icct-nms-ssh`.
+
+The installer selects `icct_nms/installation/bundles/media/rhel-9.4-x86_64` for this target. Its audit records 401 distinct RPMs across eight profiles from public AlmaLinux 9.4 and EPEL plus local ICCT native builds. This compatibility bundle has not been runtime-validated on RHEL. It retains installed system packages and stops on incompatible dependencies. The original RHEL 9.8 aarch64 media is separate.
+
+The x86_64 SSH installation uses the bundled strict Guacamole 1.6.0 runtime and a verified SELinux module. The module was generated from `icct_nms_ssh.te` with the bundled EL 9.4 targeted policy headers and `checkmodule -M -m -C`. It avoids installing version-locked development headers on the collector. If the source policy changes, rebuild the CIL and update both digests in `protocols/ssh/configure.py`.
 
 ## Standalone package installation (application integration deferred)
 
@@ -39,8 +51,7 @@ python3 icct_nms/installation/cli/package.py --packages-only \
 
 Use `--source-only` instead of `--media` to distribute the standalone tools while media
 preparation is on hold. That archive contains **no RPMs** and cannot provision an offline
-server until matching media is supplied. RHEL 9.4 x86_64 packages remain pending; the
-existing RHEL 9.8 ARM64 media is not compatible with that target.
+server until matching media is supplied. Use the matching catalog directory for the intended release and CPU.
 
 ## One installation per new collector (1.4.29)
 
