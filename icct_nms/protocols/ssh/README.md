@@ -111,3 +111,18 @@ address if there are several. This enables the standard local journal forwarder 
 Only loopback TCP sshd events use the local address for matching. The original source
 stays in history. Enable Syslog TCP or Both and allow auth/authpriv and informational
 messages. Remove /etc/icct-nms-local-sshd.ip to remove the binding.
+
+## Interface discovery and terminal records
+
+The SSH device template also uses SSH - Interface Statistics. Cacti's indexed script
+input reads the existing collector snapshot. It does not open a second SSH connection.
+After an upgrade, run `php installation/queries/install_ssh_interfaces.php` from the
+plugin root with permission to install Cacti XML. Review the association under Data
+Query and the matching names and indexes under Port Config. New or renamed interfaces
+can take another Cacti cycle to appear. Missing counters are unknown. The query does
+not add per-interface RRD graph templates. Hardware such as USB remains separate.
+
+Management users can review browser terminal opens, credential tests, attempts and
+confirmed connections under device Logs. Session end times come from the broker
+session history while retained. Shell text, credentials and raw session IDs are
+excluded. Direct operating-system logins remain in Syslog.

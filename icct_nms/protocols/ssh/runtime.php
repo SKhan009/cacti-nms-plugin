@@ -324,7 +324,7 @@ function icct_backend_ssh_collect($host_id)
         $portSample = null;
         try {
             $portOutput = '';
-            $ssh->exec('LC_ALL=C ip -j -d link show', function ($chunk) use (&$portOutput) {
+            $ssh->exec('LC_ALL=C ip -j -s -d link show', function ($chunk) use (&$portOutput) {
                 $portOutput .= $chunk;
                 if (strlen($portOutput) > 1048576) {
                     throw new RuntimeException('Interface response exceeded limit.');

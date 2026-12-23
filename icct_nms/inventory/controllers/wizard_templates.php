@@ -21,8 +21,10 @@ try {
         require_once $config['base_path'] . '/lib/data_query.php';
         $xml = get_data_query_array($queryId);
         $values = $fields = $columns = $existing = $incomplete = $graphStates = [];
+        require_once dirname(__DIR__, 2).'/installation/services/ssh_interfaces.php';
+        $sshInterfaces = (int)$queryId === icct_nms_ssh_interface_query();
         foreach (db_fetch_assoc_prepared(
-            'SELECT snmp_index,field_name,field_value FROM host_snmp_cache WHERE host_id=? AND snmp_query_id=?',
+            'SELECT snmp_index,field_name,field_value FROM host_snmp_cache WHERE host_id=? AND snmp_query_id=?' . ($sshInterfaces ? ' AND present=1' : ''),
             [$id, $queryId]
         ) as $cell) {
             $values[$cell['snmp_index']][$cell['field_name']] = $cell['field_value'];
@@ -51,6 +53,25 @@ try {
                 $existing[$graph['snmp_index']][] = (int) $graph['snmp_query_graph_id'];
             } else {
                 $incomplete[$graph['snmp_index']][] = (int) $graph['snmp_query_graph_id'];
+            }
+        }
+        // Add live SSH readings only to the matching native Cacti query.
+        if ($sshInterfaces) {
+            try {
+                $live = icct_nms_ssh_interface_rows((int)$host['id']);
+            } catch (Throwable $error) {
+                $live = [];
+            }
+            $options['indexes'] = array_values(array_filter($options['indexes'], static fn($item) =>
+                isset($values[$item['snmp_index']]['ifIndex'])));
+            foreach ($xml['fields'] ?? [] as $field=>$definition) {
+                if (($definition['direction'] ?? '') !== 'output') continue;
+                $columns[$field] = $definition['name'];
+                foreach ($options['indexes'] as $item) {
+                    $key = $item['snmp_index'];
+                    $values[$key][$field] = isset($live[$key]) && $live[$key]['ifName'] === ($values[$key]['ifName'] ?? null)
+                        ? ($live[$key][$field] ?? null) : null;
+                }
             }
         }
         ob_start();

@@ -8,12 +8,14 @@ function icct_nms_poller_bottom()
     try {
         icct_nms_backend();
         require_once __DIR__ . '/poll_cycle.php';
+        require_once __DIR__ . '/../../installation/services/ssh_interfaces.php';
         icct_nms_snmp_reuse_reset();
         icct_nms_poller_collectors([
             'Cacti monitoring cycle'=>'icct_nms_publish_cycle',
             'diagnostics'=>'icct_backend_diag_dispatch',
             'inventory'=>'icct_backend_collect_inventory_values',
             'identity'=>'icct_backend_collect_identity',
+            'SSH interface query'=>'icct_nms_ssh_reindex_interfaces',
             'ports'=>'icct_backend_collect_ports',
             'port alarms'=>'icct_backend_collect_port_alarms',
             'faults'=>'icct_backend_collect_faults',

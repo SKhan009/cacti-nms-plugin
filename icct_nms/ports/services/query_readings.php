@@ -147,6 +147,28 @@ function icct_nms_query_ports_view(array $host, bool $rates = false): array
         $host = db_fetch_row_prepared("SELECT * FROM host WHERE id=? AND deleted=''", [(int)$host['id']]) ?: $host;
     }
     $view = icct_backend_ports_view($host);
+    if ($view['source'] === 'SSH Linux interfaces') {
+        require_once __DIR__.'/../../installation/services/ssh_interfaces.php';
+        $query = icct_nms_ssh_interface_query();
+        if (!$query || !$view['ports'] || !db_fetch_cell_prepared(
+            'SELECT COUNT(*) FROM host_snmp_query WHERE host_id=? AND snmp_query_id=?',
+            [(int)$host['id'],$query])) return $view;
+        // Match both index and name. Never attach a predecessor's readings to a reused index.
+        $names = db_fetch_assoc_prepared("SELECT n.snmp_index,n.field_value FROM host_snmp_cache n
+            JOIN host_snmp_query q ON q.host_id=n.host_id AND q.snmp_query_id=n.snmp_query_id
+            JOIN host_snmp_cache i ON i.host_id=n.host_id AND i.snmp_query_id=n.snmp_query_id
+                AND i.snmp_index=n.snmp_index AND i.field_name='ifIndex' AND i.present=1 AND i.field_value=i.snmp_index
+            WHERE n.host_id=? AND n.snmp_query_id=? AND n.present=1 AND n.field_name='ifName'",
+            [(int)$host['id'],$query]);
+        $byIndex = array_column($names ?: [], 'field_value', 'snmp_index');
+        $view['ports'] = array_values(array_filter($view['ports'], static fn($port) =>
+            ($byIndex[$port['index']] ?? null) === $port['name']));
+        if (!$view['ports']) {
+            $view['fresh'] = false;
+            $view['message'] = 'Waiting for Cacti SSH interface discovery.';
+        }
+        return $view;
+    }
     if (!empty($view['profile_changed']) || !empty($host['disabled']) || empty($host['snmp_version']) ||
         !icct_backend_protocol_enabled($host['id'], 'snmp') || $view['source'] !== 'SNMP IF-MIB / IF-X-MIB') return $view;
     $groups = [];
@@ -163,7 +185,9 @@ function icct_nms_query_ports_view(array $host, bool $rates = false): array
                 MAX(CASE WHEN c.field_name='ifDescr' THEN c.field_value END) AS if_descr
          FROM host_snmp_cache c
          JOIN host_snmp_query h ON h.host_id=c.host_id AND h.snmp_query_id=c.snmp_query_id
-         WHERE c.host_id=? AND c.present=1 AND c.field_name IN ('ifName','ifDescr','ifIndex')
+         JOIN snmp_query sq ON sq.id=c.snmp_query_id
+         WHERE sq.xml_path<>'<path_cacti>/resource/script_queries/icct_nms/ssh_interfaces.xml'
+         AND c.host_id=? AND c.present=1 AND c.field_name IN ('ifName','ifDescr','ifIndex')
          GROUP BY c.snmp_query_id,c.snmp_index
          HAVING MAX(CASE WHEN c.field_name='ifIndex' THEN c.field_value END)=c.snmp_index",
         [(int)$host['id']]) ?: [];

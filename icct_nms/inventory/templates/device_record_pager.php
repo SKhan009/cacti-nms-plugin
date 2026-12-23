@@ -15,6 +15,7 @@ $recordPager = static function (
         $params = [
             'id' => $id,
             'view' => 1,
+            'terminal_page' => max(1, (int) ($_GET['terminal_page'] ?? 1)),
             'changes_page' => max(1, (int) ($_GET['changes_page'] ?? 1)),
             'ssh_changes_page' => max(1, (int) ($_GET['ssh_changes_page'] ?? 1)),
             'diagnostics_page' => max(1, (int) ($_GET['diagnostics_page'] ?? 1)),

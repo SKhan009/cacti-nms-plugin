@@ -1,0 +1,30 @@
+<interface>
+  <name>SSH - Interface Statistics</name>
+  <description>Read SSH interface statistics from the local collector cache.</description>
+  <script_path>|path_php_binary| -q |path_cacti|/plugins/icct_nms/installation/queries/ssh_interfaces.php</script_path>
+  <arg_prepend>|host_id|</arg_prepend>
+  <arg_index>index</arg_index>
+  <arg_query>query</arg_query>
+  <arg_get>get</arg_get>
+  <arg_num_indexes>num_indexes</arg_num_indexes>
+  <output_delimiter>:</output_delimiter>
+  <index_order>ifIndex</index_order>
+  <index_order_type>numeric</index_order_type>
+  <index_title_format>|query_ifName|</index_title_format>
+  <fields>
+    <ifIndex><name>ifIndex</name><direction>input</direction><query_name>ifIndex</query_name></ifIndex>
+    <ifName><name>ifName</name><direction>input</direction><query_name>ifName</query_name></ifName>
+    <ifDescr><name>ifDescr</name><direction>input</direction><query_name>ifDescr</query_name></ifDescr>
+    <ifAlias><name>ifAlias</name><direction>input</direction><query_name>ifAlias</query_name></ifAlias>
+    <ifPhysAddress><name>ifPhysAddress</name><direction>input</direction><query_name>ifPhysAddress</query_name></ifPhysAddress>
+    <ifMtu><name>ifMtu</name><direction>input</direction><query_name>ifMtu</query_name></ifMtu>
+    <ifAdminStatus><name>ifAdminStatus</name><direction>output</direction><query_name>ifAdminStatus</query_name></ifAdminStatus>
+    <ifOperStatus><name>ifOperStatus</name><direction>output</direction><query_name>ifOperStatus</query_name></ifOperStatus>
+    <ifHCInOctets><name>ifHCInOctets</name><direction>output</direction><query_name>ifHCInOctets</query_name></ifHCInOctets>
+    <ifHCOutOctets><name>ifHCOutOctets</name><direction>output</direction><query_name>ifHCOutOctets</query_name></ifHCOutOctets>
+    <ifInErrors><name>ifInErrors</name><direction>output</direction><query_name>ifInErrors</query_name></ifInErrors>
+    <ifOutErrors><name>ifOutErrors</name><direction>output</direction><query_name>ifOutErrors</query_name></ifOutErrors>
+    <ifInDiscards><name>ifInDiscards</name><direction>output</direction><query_name>ifInDiscards</query_name></ifInDiscards>
+    <ifOutDiscards><name>ifOutDiscards</name><direction>output</direction><query_name>ifOutDiscards</query_name></ifOutDiscards>
+  </fields>
+</interface>

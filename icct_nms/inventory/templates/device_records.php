@@ -10,6 +10,7 @@ require __DIR__ . '/device_record_pager.php'; ?>
     <?php if (!is_realm_allowed(3)): ?>
         <p>Device management permission is required to read configuration records.</p>
     <?php else:
+        require __DIR__ . '/terminal_records.php';
         $prefix = 'configuration_history_' . (int) $id . '_';
         $changeFilter =
             'LEFT(meta_key,?)=? AND CASE WHEN JSON_VALID(meta_value) THEN ' .

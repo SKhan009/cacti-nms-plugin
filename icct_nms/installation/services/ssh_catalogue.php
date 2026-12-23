@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/ssh_interfaces.php';
 /** A single parameterized Cacti script input serves all SSH device templates. */
 function icct_nms_ssh_health_metrics(): array
 {
@@ -27,6 +28,11 @@ function icct_nms_ssh_bind_query(int $host): void
     if (!$query) return;
     icct_backend_category_execute(
         'INSERT IGNORE INTO host_snmp_query(host_id,snmp_query_id,reindex_method) VALUES(?,?,2)', [$host,$query]);
+    $interfaces = icct_nms_ssh_interface_query();
+    if ($interfaces) {
+        icct_backend_category_execute(
+            'INSERT IGNORE INTO host_snmp_query(host_id,snmp_query_id,reindex_method) VALUES(?,?,2)', [$host,$interfaces]);
+    }
     global $config;
     if (!db_fetch_cell_prepared('SELECT COUNT(*) FROM host_snmp_cache WHERE host_id=? AND snmp_query_id=?',[$host,$query])) {
         require_once $config['base_path'].'/lib/data_query.php';

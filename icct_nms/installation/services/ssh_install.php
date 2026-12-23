@@ -150,16 +150,23 @@ function icct_nms_ssh_install_defaults(array $graphs): void
     if (!$template || !$query) throw new RuntimeException('SSH device defaults unavailable.');
     foreach ($ids as $graph) icct_backend_category_execute('INSERT IGNORE INTO host_template_graph(host_template_id,graph_template_id) VALUES(?,?)',[$template,$graph]);
     icct_backend_category_execute('INSERT IGNORE INTO host_template_snmp_query(host_template_id,snmp_query_id) VALUES(?,?)',[$template,$query]);
+    $interfaces = icct_nms_install_ssh_interfaces($template, $query);
     $links = [
         'devices'=>[db_fetch_cell_prepared('SELECT hash FROM host_template WHERE id=?',[$template])],
         'data'=>$data, 'graphs'=>array_values($graphs),
-        'queries'=>[db_fetch_cell_prepared('SELECT hash FROM snmp_query WHERE id=?',[$query])],
+        'queries'=>[db_fetch_cell_prepared('SELECT hash FROM snmp_query WHERE id=?',[$query]),
+            db_fetch_cell_prepared('SELECT hash FROM snmp_query WHERE id=?',[$interfaces])],
     ];
     icct_backend_category_execute('INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
         ['ssh_health_templates',json_encode($links,JSON_THROW_ON_ERROR)]);
     // Preserve explicit selections and both password/key profiles across upgrades.
     foreach (['protocol_defaults'=>['ssh'], 'protocol_versions'=>['ssh.password','ssh.key']] as $key=>$paths) {
         foreach ($paths as $path) {
+            $queryPath = '$.' . $path . '.template_links.queries';
+            icct_backend_category_execute(
+                'UPDATE plugin_icct_nms_meta SET meta_value=JSON_ARRAY_APPEND(meta_value,?,?),updated_at=NOW()
+                 WHERE meta_key=? AND JSON_EXTRACT(meta_value,?)=JSON_ARRAY(?)',
+                [$queryPath,$links['queries'][1],$key,$queryPath,$links['queries'][0]]);
             icct_backend_category_execute(
                 'UPDATE plugin_icct_nms_meta SET meta_value=JSON_INSERT(meta_value,?,JSON_EXTRACT(?,?) ),updated_at=NOW()
                  WHERE meta_key=? AND JSON_TYPE(JSON_EXTRACT(meta_value,?))=? AND JSON_EXTRACT(meta_value,?) IS NULL',
@@ -169,4 +176,28 @@ function icct_nms_ssh_install_defaults(array $graphs): void
     foreach (db_fetch_assoc('SELECT d.host_id FROM plugin_icct_nms_ssh_devices d JOIN host h ON h.id=d.host_id WHERE d.monitoring=1') as $device) {
         if (icct_backend_protocol_enabled($device['host_id'],'ssh')) icct_nms_ssh_bind_query((int)$device['host_id']);
     }
+}
+
+function icct_nms_install_ssh_interfaces(int $template, int $health): int
+{
+    global $config;
+    $resource = '<path_cacti>/resource/script_queries/icct_nms/ssh_interfaces.xml';
+    $path = $config['base_path'].'/resource/script_queries/icct_nms/ssh_interfaces.xml';
+    $xml = file_get_contents(__DIR__.'/../queries/ssh_interfaces.xml');
+    if (!$xml || is_link($path) || is_link(dirname($path))) throw new RuntimeException('Invalid SSH interface query path.');
+    if (!is_file($path) || file_get_contents($path) !== $xml) {
+        if (file_put_contents($path,$xml,LOCK_EX) !== strlen($xml)) throw new RuntimeException('Could not install SSH interface XML.');
+    }
+    $query = icct_nms_ssh_interface_query();
+    if (!$query) {
+        $input = db_fetch_cell_prepared('SELECT q.data_input_id FROM snmp_query q JOIN data_input i ON i.id=q.data_input_id WHERE q.id=? AND i.type_id=?',
+            [$health, DATA_INPUT_TYPE_SCRIPT_QUERY]);
+        if (!$input) throw new RuntimeException('Cacti indexed script input missing.');
+        icct_backend_category_execute('INSERT INTO snmp_query(hash,name,description,xml_path,data_input_id) VALUES(?,?,?,?,?)',
+            [icct_nms_ssh_catalogue_id('interfaces'),'SSH - Interface Statistics','Linux interfaces from the current SSH poll.', $resource,$input]);
+        $query = icct_nms_ssh_interface_query();
+    }
+    if (!$query) throw new RuntimeException('SSH interface query unavailable.');
+    icct_backend_category_execute('INSERT IGNORE INTO host_template_snmp_query(host_template_id,snmp_query_id) VALUES(?,?)',[$template,$query]);
+    return $query;
 }

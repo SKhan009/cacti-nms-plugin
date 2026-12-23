@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/terminal_history.php';
 
 /** Browser consoles reuse native Cacti identity, device ACLs and the existing SSH broker. */
 function icct_nms_ssh_console_device($id)
@@ -82,7 +83,14 @@ function icct_nms_ssh_console_operation($hostId, $input)
     ];
     if ($action === 'test') {
         $ticket = icct_backend_ssh_ticket('test', $hostId);
-        return icct_nms_ssh_ticket_request($ticket);
+        try {
+            $result = icct_nms_ssh_ticket_request($ticket);
+        } catch (Throwable $error) {
+            icct_nms_terminal_event($hostId, 'Credential test failed');
+            throw $error;
+        }
+        icct_nms_terminal_event($hostId, 'Credential test succeeded');
+        return $result;
     }
     if ($action === 'open') {
         $size = [];
@@ -96,13 +104,24 @@ function icct_nms_ssh_console_operation($hostId, $input)
         if (!$device['host_key'] || $device['verified_endpoint'] !== $device['endpoint']) {
             throw new RuntimeException('Approve the device host key before opening its terminal.');
         }
-        $ticket = icct_backend_ssh_ticket('console', $hostId);
-        // The worker receives only this session cookie, never unrelated browser cookies or credentials.
-        $cookie = session_name() . '=' . rawurlencode(session_id());
-        return icct_nms_ssh_ticket_request(
-            $ticket,
-            $identity + $size + ['console_action' => 'open', 'cookie' => $cookie],
-        );
+        icct_nms_terminal_event($hostId, 'Connection requested');
+        try {
+            $ticket = icct_backend_ssh_ticket('console', $hostId);
+            $cookie = session_name() . '=' . rawurlencode(session_id());
+            $result = icct_nms_ssh_ticket_request(
+                $ticket, $identity + $size + ['console_action' => 'open', 'cookie' => $cookie],
+            );
+        } catch (Throwable $error) {
+            icct_nms_terminal_event($hostId, 'Connection failed');
+            throw $error;
+        }
+        try {
+            icct_nms_terminal_event($hostId, 'Connected', $ticket['id']);
+        } catch (Throwable $error) {
+            icct_backend_ssh_close_session($ticket['id'], 'Could not record connection');
+            throw $error;
+        }
+        return $result;
     }
     $id = $input['session_id'] ?? '';
     icct_nms_ssh_console_session($id, $hostId, $device, $action === 'close');

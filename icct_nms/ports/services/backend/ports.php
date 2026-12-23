@@ -248,6 +248,9 @@ function icct_backend_ports_linux_parse($json)
             'interface_type' => $label,
             'interface_kind' => $loopback || $kind !== '' ? 'Software' : (($row['link_type'] ?? '') === 'ether' ? 'Physical' : 'Unclassified'),
             'index' => $row['ifindex'],
+            'mtu' => $row['mtu'] ?? null,
+            'mac' => $row['address'] ?? null,
+            'stats' => $row['stats64'] ?? $row['stats'] ?? [],
             'name' => $row['ifname'],
             'description' => $row['ifname'],
             'alias' => $row['ifalias'] ?? '',
@@ -705,6 +708,7 @@ function icct_backend_ports_view($host)
         true,
     );
     if (
+        ($snapshot['source'] ?? '') === 'Local Linux interfaces' ||
         empty($snapshot['ports']) ||
         ($snapshot['signature'] ?? '') !== icct_backend_ports_signature($host) ||
         (($snapshot['source'] ?? 'SNMP IF-MIB / IF-X-MIB') === 'SNMP IF-MIB / IF-X-MIB' &&
@@ -721,6 +725,9 @@ function icct_backend_ports_view($host)
         if (!empty($ssh['ports']) && ($ssh['signature'] ?? '') === icct_backend_ports_signature($host) &&
             icct_nms_ssh_ports_permitted($host, $ssh)
         ) {
+            require_once __DIR__ . '/../../../installation/services/ssh_interfaces.php';
+            $indexed = icct_nms_ssh_interface_index($ssh['ports']);
+            $ssh['ports'] = array_values($indexed);
             $snapshot = $ssh;
         }
     }
@@ -732,6 +739,11 @@ function icct_backend_ports_view($host)
     }
     if ($source === 'SSH Linux interfaces') {
         $permitted = icct_nms_ssh_ports_permitted($host, $snapshot);
+        try {
+            icct_backend_ssh_current_sample((int)$host['id']);
+        } catch (Throwable $error) {
+            $snapshot['error'] = 'SSH sample unavailable.';
+        }
     }
     $statusTime = (int) ($snapshot['status_time'] ?? $snapshot['time'] ?? 0);
     $age = time() - $statusTime;

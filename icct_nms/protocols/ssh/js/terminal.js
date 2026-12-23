@@ -29,7 +29,7 @@
     // form before a new connection. Never follow redirects or replay a console POST.
     async function refreshToken() {
         const page = await fetch(window.location.href, {
-            method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
+            method: 'GET', headers: { 'X-ICCT-Token-Refresh': '1' }, credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
         });
         const expired = 'Cacti session expired. Reload this page and sign in again.';
         if (!page.ok || !page.headers.get('content-type')?.includes('text/html')) {

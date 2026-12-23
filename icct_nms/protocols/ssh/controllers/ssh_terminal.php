@@ -12,6 +12,9 @@ try {
     if (!$device['host_key'] || $device['verified_endpoint'] !== $device['endpoint']) {
         throw new RuntimeException('Approve the device host key before opening its terminal.');
     }
+    if (($_SERVER['HTTP_X_ICCT_TOKEN_REFRESH'] ?? '') !== '1') {
+        icct_nms_terminal_event($id, 'Terminal opened');
+    }
     $title = 'SSH Terminal';
     header('Cache-Control: no-store');
     require dirname(__DIR__, 3) . '/shared/templates/header.php';
