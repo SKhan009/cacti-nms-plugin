@@ -42,6 +42,7 @@ function icct_nms_protocol_preset_fields($protocol)
                 'connect_timeout',
                 'auth_method',
                 'username',
+                'session_timeout',
                 'command_timeout',
                 'retries',
                 'keepalive',
@@ -143,6 +144,12 @@ function icct_nms_protocol_profiles()
     if (!is_array($profiles)) {
         throw new RuntimeException('Invalid protocol version presets.');
     }
+    if (isset($profiles['ssh'])) {
+        require_once __DIR__ . '/../../ssh/session_timeout.php';
+        foreach ($profiles['ssh'] as $method => $profile) {
+            $profiles['ssh'][$method]['session_timeout'] ??= ICCT_SSH_SESSION_DEFAULT;
+        }
+    }
     return $profiles;
 }
 /** Original preset values let untracked devices keep any settings that already differed. */
@@ -216,6 +223,16 @@ function icct_nms_protocol_preset_validate($protocol, $input, array $previous = 
             throw new InvalidArgumentException('Choose Active or Inactive.');
         }
     }
+    if ($protocol === 'ssh') {
+        require_once __DIR__ . '/../../ssh/session_timeout.php';
+        $method = is_string($input['auth_method'] ?? null) ? $input['auth_method'] : '';
+        $tuning = $previous + (icct_nms_protocol_profiles()['ssh'][$method] ?? [])
+            + (icct_nms_protocol_presets()['ssh'] ?? []);
+        foreach (['command_timeout', 'keepalive'] as $field) {
+            if (isset($tuning[$field])) $input[$field] = $tuning[$field];
+        }
+        $input['session_timeout'] ??= $tuning['session_timeout'] ?? ICCT_SSH_SESSION_DEFAULT;
+    }
     $out = [];
     foreach (icct_nms_protocol_preset_fields($protocol) as $field) {
         if (!isset($input[$field]) && $field !== 'monitoring') {
@@ -287,7 +304,9 @@ function icct_nms_protocol_preset_validate($protocol, $input, array $previous = 
             $out + ['name' => 'Protocol defaults', 'description' => '', 'enabled' => 1],
         );
         foreach ($out as $field => $value) {
-            if ($field !== 'monitoring') {
+            if ($field === 'session_timeout') {
+                $out[$field] = icct_nms_ssh_session_seconds($value);
+            } elseif ($field !== 'monitoring') {
                 $out[$field] = $validated[$field];
             }
         }
@@ -490,6 +509,10 @@ function icct_nms_protocol_record_overrides($id, $action, $input)
     }
     if (!$defaults) {
         return;
+    }
+    if ($protocol === 'ssh') {
+        require_once __DIR__ . '/../../ssh/session_timeout.php';
+        $defaults['session_timeout'] ??= ICCT_SSH_SESSION_DEFAULT;
     }
     $overrides = icct_nms_protocol_device_overrides($id)[$protocol] ?? [];
     foreach ($defaults as $field => $value) {

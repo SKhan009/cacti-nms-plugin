@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/protocol.php';
+require_once __DIR__ . '/../session_timeout.php';
 /** Only the backend can decrypt credentials or select a guacd destination. */
 function icct_backend_guac_console($session, $request)
 {
@@ -13,6 +14,7 @@ function icct_backend_guac_console($session, $request)
     if (!$d['host_key'] || $d['verified_endpoint'] !== $d['endpoint']) {
         throw new RuntimeException('Verify this device host key before connecting.');
     }
+    $idleSeconds = icct_nms_ssh_saved_timeout((int) $d['preset_id']);
     $cred = (new NmsSshStore($c))->get($d['credential_ref']);
     if ($cred['method'] !== $d['auth_method']) {
         throw new RuntimeException('Credential method mismatch.');
@@ -95,7 +97,7 @@ function icct_backend_guac_console($session, $request)
         stream_set_blocking($icct_backend_worker_channel, false);
         stream_set_blocking($guac, false);
         while (!feof($guac) && !feof($icct_backend_worker_channel)) {
-            if (time() - $lastInput >= 600) {
+            if ($ready && time() - $lastInput >= $idleSeconds) {
                 throw new RuntimeException('Console idle timeout.');
             }
             if (!$ready && time() - $started > 30) {
@@ -117,6 +119,7 @@ function icct_backend_guac_console($session, $request)
                     );
                 }
                 if ($op === 'ready') {
+                    if (!$ready) $lastInput = time();
                     $ready = true;
                     icct_backend_ssh_emit(['type' => 'connected']);
                     // Preserve the server's real ready instruction for the browser Guacamole client.

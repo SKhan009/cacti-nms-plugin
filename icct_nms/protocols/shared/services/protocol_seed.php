@@ -50,6 +50,7 @@ function icct_nms_protocol_starters()
         'ssh' => [
             'port' => 22,
             'connect_timeout' => 10,
+            'session_timeout' => 600,
             'command_timeout' => 30,
             'retries' => 1,
             'keepalive' => 30,

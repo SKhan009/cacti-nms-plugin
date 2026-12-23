@@ -144,14 +144,18 @@ function icct_nms_save_ssh($id, $input, bool $wizard = false)
         'SELECT p.* FROM plugin_icct_nms_ssh_devices d JOIN plugin_icct_nms_ssh_presets p ON p.id=d.preset_id WHERE d.host_id=?',
         [$id],
     );
-    // These fields are hidden in the device wizard. Never replace device tuning
-    // with browser defaults. Use the frozen device type before the global preset.
+    require_once __DIR__ . '/protocol_preset_service.php';
+    require_once __DIR__ . '/../../ssh/session_timeout.php';
+    $settings = ($old ?: []) + icct_nms_device_protocol_preset((int) $id, 'ssh');
+    // Command limits and transport keepalives are independent of interactive inactivity.
+    foreach (['command_timeout', 'keepalive'] as $field) {
+        if (isset($settings[$field])) $input[$field] = $settings[$field];
+    }
+    $sessionTimeout = icct_nms_ssh_session_seconds($input['session_timeout'] ??
+        (!empty($old['id']) ? icct_nms_ssh_saved_timeout((int) $old['id']) :
+            ($settings['session_timeout'] ?? ICCT_SSH_SESSION_DEFAULT)));
     if ($wizard) {
-        require_once __DIR__ . '/protocol_preset_service.php';
-        $settings = ($old ?: []) + icct_nms_device_protocol_preset((int)$id, 'ssh');
-        foreach (['command_timeout','retries','keepalive'] as $field) {
-            if (isset($settings[$field])) $input[$field] = $settings[$field];
-        }
+        if (isset($settings['retries'])) $input['retries'] = $settings['retries'];
         $input['monitoring'] = '1';
     }
     $values = icct_backend_ssh_preset_values(
@@ -222,6 +226,10 @@ function icct_nms_save_ssh($id, $input, bool $wizard = false)
     if (!$preset) {
         throw new RuntimeException('SSH preset was not saved.');
     }
+    icct_backend_category_execute(
+        'REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',
+        ['ssh_session_timeout_' . $preset, (string) $sessionTimeout]
+    );
     // Keep verification evidence. Existing NMS compares it against the current endpoint before use.
     icct_backend_category_execute(
         'INSERT INTO ' .

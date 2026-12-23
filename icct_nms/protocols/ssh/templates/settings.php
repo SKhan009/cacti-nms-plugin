@@ -77,23 +77,18 @@
                     ); ?>
                 </div>
             </div>
-            <div class="protocol-grid cols-3 ssh-common-settings">
+            <div class="protocol-grid cols-2">
                 <?php
-                icct_nms_input(
-                    'Command Timeout (Sec)',
-                    'command_timeout',
-                    $ssh['command_timeout'] ?? '',
-                    'number',
-                    'required min="1" max="300"',
-                );
-    icct_nms_input('Retries', 'retries', $ssh['retries'] ?? '', 'number', 'required min="0" max="2"');
-    icct_nms_input(
-        'Keepalive (Sec)',
-        'keepalive',
-        $ssh['keepalive'] ?? '',
-        'number',
-        'required min="0" max="300"',
-    ); ?>
+                require_once __DIR__ . '/../session_timeout.php';
+                $sessionTimeout = !$presetMode && !empty($ssh['id'])
+                    ? icct_nms_ssh_saved_timeout((int) $ssh['id'])
+                    : ($ssh['session_timeout'] ?? ICCT_SSH_SESSION_DEFAULT);
+                icct_nms_select('Session Timeout', 'session_timeout', icct_nms_ssh_session_choices(),
+                    $sessionTimeout, 'required title="Disconnect the SSH terminal after this much inactivity"');
+                ?>
+                <div class="ssh-common-settings">
+                    <?php icct_nms_input('Retries', 'retries', $ssh['retries'] ?? '', 'number', 'required min="0" max="2"'); ?>
+                </div>
             </div>
             <label class="check-row">
                 <input
