@@ -2,6 +2,8 @@
 
 [RHEL administrator commands for installation, protocols and diagnostics](../READ.md).
 
+The combined main ZIP supports RHEL 9.8 aarch64 and RHEL 9.4 x86_64. Each component manifest lists every required RPM. If the component copy is absent, the installer checks the same target’s base catalog for an identical filename and SHA-256, then verifies the file. Distribute each target’s base and component directories together.
+
 For a complete target-specific release, extract outside the web root and run
 `sudo /usr/bin/python3 install.py --offline` once. Standard Cacti paths are detected;
 custom installations add `--cacti-root`. Version 1.4.29 installs only missing RHEL

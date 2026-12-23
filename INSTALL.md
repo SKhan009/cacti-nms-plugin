@@ -4,7 +4,9 @@ The GitHub main ZIP contains the plugin, installer entry points at `install.py` 
 
 The launcher detects the destination Linux distribution, release and CPU architecture using the existing installer detection. It searches bundled media manifests for an exact match, including media trees in subdirectories. Folder names do not determine compatibility. When no matching offline bundle exists, installation stops before deployment. Repository installation requires explicit `--online`. It reuses installed dependencies and Cacti's existing installation and lifecycle APIs. It does not add another Cacti instance or poller.
 
-## RHEL 9.4 x86_64 with SSH and Guacamole
+## RHEL 9.4 x86_64 and RHEL 9.8 ARM64 with SSH and Guacamole
+
+The ZIP contains both targets. The ARM64 (aarch64) profiles are directly under `media/` and x86_64 profiles are under `media/rhel-9.4-x86_64/`. Each target stores shared RPMs once in its own `packages/` folder. Keep this folder with `components/` and `native/`. Extract into an empty directory to avoid stale RPM copies.
 
 Extract the full main ZIP outside the web root. On a configured Cacti server, run this from the extracted directory. Replace the example HTTPS origin with the exact browser scheme, host and optional port. Omit the Cacti path and trailing slash.
 
@@ -14,7 +16,7 @@ sudo /usr/bin/python3 install.py --cacti-root /usr/share/cacti --offline --ssh-o
 
 Cacti, its database, an HTTPS virtual host and certificate, and the system Python with DNF bindings must already work. Use an approved, trusted copy of the full archive. Append `--plan` for a read-only release validation. This checks media and architecture. Dependency resolution and service startup occur during installation. Check both services afterwards with `systemctl is-active icct-nms-guacd icct-nms-ssh`.
 
-The installer selects `icct_nms/installation/bundles/media/rhel-9.4-x86_64` for this target. Its audit records 401 distinct RPMs across eight profiles from public AlmaLinux 9.4 and EPEL plus local ICCT native builds. This compatibility bundle has not been runtime-validated on RHEL. It retains installed system packages and stops on incompatible dependencies. The original RHEL 9.8 aarch64 media is separate.
+The installer selects `icct_nms/installation/bundles/media/rhel-9.4-x86_64` for RHEL 9.4 x86_64. Its audit records 401 distinct RPMs across eight profiles from public AlmaLinux 9.4 and EPEL plus local ICCT native builds. This compatibility bundle has not been runtime-validated on RHEL. It retains installed system packages and stops on incompatible dependencies. The original RHEL 9.8 aarch64 media is separate.
 
 The x86_64 SSH installation uses the bundled strict Guacamole 1.6.0 runtime and a verified SELinux module. The module was generated from `icct_nms_ssh.te` with the bundled EL 9.4 targeted policy headers and `checkmodule -M -m -C`. It avoids installing version-locked development headers on the collector. If the source policy changes, rebuild the CIL and update both digests in `protocols/ssh/configure.py`.
 

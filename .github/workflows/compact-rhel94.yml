@@ -23,6 +23,25 @@ jobs:
       - name: Test offline transaction safeguards
         working-directory: icct_nms/installation/cli
         run: python3 -m unittest test_offline_release test_auto_install test_setup test_packages_only
+      - name: Verify both complete offline catalogs
+        working-directory: icct_nms/installation/cli
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          from pathlib import Path
+          import native, setup
+          media = Path('../bundles/media')
+          for root, version, arch in [(media, '9.8', 'aarch64'), (media / 'rhel-9.4-x86_64', '9.4', 'x86_64')]:
+              target = dict(family='rhel', id='rhel', version=version, arch=arch)
+              files = set(setup.verify_bundle(root / 'packages', target))
+              for name, spec in json.loads(Path('../dependencies.json').read_text())['optional_components'].items():
+                  if spec['packages']['rhel']:
+                      files.update(setup.verify_bundle(root / 'components' / name, target, name))
+              for name in ('guacamole-strict', 'pathchar'):
+                  directory = root / 'native' / name
+                  native.verify_payload_architecture(directory, native.verify_bundle(directory, target), target)
+              print(arch, len(files), 'verified RPMs')
+          PYTHON
       - name: Build and verify single-target offline archive
         run: |
           set -euo pipefail
@@ -31,15 +50,14 @@ jobs:
             --repo "$GITHUB_WORKSPACE" \
             --output "$RUNNER_TEMP/icct-compact/icct-nms-rhel-9.4-x86_64-offline.tar.gz"
       - name: Publish verified download
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="v1.4.102-rhel94-x86_64-selinux-fix"
+          tag="rhel94-x86_64-$(git rev-parse --short HEAD)"
           archive="$RUNNER_TEMP/icct-compact/icct-nms-rhel-9.4-x86_64-offline.tar.gz"
-          patch="$RUNNER_TEMP/icct-compact/ICCT_NMS_RHEL94_SELinux_Fix_Changes_Only.zip"
-          zip -q "$patch" icct_nms/installation/cli/{offline_rpm,rpm_backend,setup,activation}.py
-          gh release create "$tag" "$archive" "$archive.sha256" "$patch" \
+          gh release create "$tag" "$archive" "$archive.sha256" \
             --target "$(git rev-parse HEAD)" --latest=false \
-            --title "ICCT NMS 1.4.102 - compact RHEL 9.4 x86_64 offline installer (SELinux dependency fix)" \
-            --notes "Full plugin and all audited x86_64/noarch RPM profiles; no ARM media. Identical RPMs are stored once using tar hard links. Extract with GNU tar, verify the SHA-256 file, and run sudo /usr/bin/python3 install.py --cacti-root /usr/share/cacti --offline. Normal installation preserves installed SELinux policies and defers version-locked strict SSH policy build tools. Public AlmaLinux/EPEL-compatible candidate; live RHEL installation validation remains pending."
+            --title "ICCT NMS compact RHEL 9.4 x86_64 offline installer" \
+            --notes "Single-target AlmaLinux/EPEL-compatible media with shared RPMs. See INSTALL.md for prerequisites. Live RHEL installation validation remains pending."

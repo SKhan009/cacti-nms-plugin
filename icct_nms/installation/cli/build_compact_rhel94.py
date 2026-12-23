@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import tempfile
 
+import setup
+
 TARGET = {"family": "rhel", "id": "rhel", "version": "9.4", "arch": "x86_64"}
 MEDIA = Path("icct_nms/installation/bundles/media")
 SELECTED = MEDIA / "rhel-9.4-x86_64"
@@ -38,13 +40,9 @@ def verify_media(root):
         data = json.loads(path.read_text())
         if data["target"] != TARGET or len(data["files"]) != audit["profiles"][name]:
             raise ValueError("Invalid package profile: " + name)
-        for filename, sha in data["files"].items():
-            if Path(filename).name != filename or not filename.endswith(".rpm"):
-                raise ValueError("Invalid RPM name: " + filename)
-            rpm = path.parent / filename
-            if rpm.is_symlink() or digest(rpm) != sha:
-                raise ValueError("RPM checksum mismatch: " + str(rpm))
-            files[rpm] = sha
+        component = None if name == "base" else name
+        for rpm in setup.verify_bundle(path.parent, TARGET, component):
+            files[rpm] = data["files"][rpm.name]
     for component in ("guacamole-strict", "pathchar"):
         path = selected / "native" / component / "native.json"
         data = json.loads(path.read_text())

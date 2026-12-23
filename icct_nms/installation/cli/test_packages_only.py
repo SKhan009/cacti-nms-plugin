@@ -32,6 +32,39 @@ class StandalonePackages(unittest.TestCase):
                 packages=installer.setup.component_packages(self.target, component),
                 files={payload.name: hashlib.sha256(payload.read_bytes()).hexdigest()})))
 
+    def test_compact_archive_reuses_verified_base_without_duplicate_members(self):
+        for copy in (self.media / 'components').glob('*/fixture.rpm'):
+            copy.unlink()
+        files, _ = installer.verified_packages(self.media, self.target, installer.profiles())
+        self.assertEqual(files, [self.media / 'packages/fixture.rpm'])
+        output = self.media.parent / 'compact.zip'
+        package.build_dependencies_archive(package.ROOT, output, self.media)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(len([n for n in archive.namelist() if n.endswith('.rpm')]), 1)
+            archive.extractall(self.media.parent / 'expanded')
+        restored = self.media.parent / 'expanded' / package.MEDIA_PREFIX
+        self.assertEqual(len(installer.verified_packages(restored, self.target, installer.profiles())[0]), 1)
+
+    def test_compact_media_rejects_mismatched_or_unsafe_base(self):
+        component = self.media / 'components/transfer'
+        copy = component / 'fixture.rpm'
+        copy.unlink()
+        manifest = self.media / 'packages/bundle.json'
+        original = json.loads(manifest.read_text())
+        for edit in (dict(target=dict(self.target, arch='aarch64')), dict(files={}),
+                     dict(files={'fixture.rpm': '0' * 64})):
+            manifest.write_text(json.dumps(dict(original, **edit)))
+            with self.assertRaises(ValueError):
+                installer.setup.verify_bundle(component, self.target, 'transfer')
+        manifest.write_text(json.dumps(original))
+        copy.symlink_to(self.media / 'missing')
+        with self.assertRaises(ValueError):
+            installer.setup.verify_bundle(component, self.target, 'transfer')
+        copy.unlink()
+        (self.media / 'packages/fixture.rpm').write_bytes(b'corrupt')
+        with self.assertRaises(ValueError):
+            installer.setup.verify_bundle(component, self.target, 'transfer')
+
     def test_all_is_default_and_shared_packages_are_deduplicated(self):
         selected = installer.selected_profiles(None)
         self.assertEqual(selected, installer.profiles())

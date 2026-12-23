@@ -105,6 +105,8 @@ def build_dependencies_archive(root, output, media=None):
             directory = media / ('packages' if component is None else 'components/' + component)
             for path in setup.verify_bundle(directory, target, component) + [directory / 'bundle.json']:
                 files.append((path, MEDIA_PREFIX + path.relative_to(media).as_posix()))
+    # Multiple compact component profiles can refer to the same physical base RPM.
+    files = list(dict.fromkeys(files))
     manifest = {'format': 1, 'packages_only': True, 'target': target,
                 'complete_package_media': media is not None, 'files': {}}
     instructions = (

@@ -116,10 +116,29 @@ def verify_bundle(directory, target, component=None):
     ):
         raise ValueError("Bundle package list does not match this plugin release; rebuild it.")
     files = []
+    shared = None
     for name, expected in data.get("files", {}).items():
         if Path(name).name != name or not name.endswith((".rpm", ".deb")):
             raise ValueError("Invalid bundle package path.")
         path = directory / name
+        # Compact Git archives retain shared RPMs once, in this target's base profile.
+        # A present local copy (including a broken symlink) must pass its own checks.
+        if (component and directory.name == component and directory.parent.name == "components"
+                and name.endswith(".rpm") and not path.is_symlink() and not path.exists()):
+            base = directory.parent.parent / "packages"
+            if shared is None:
+                manifest = base / "bundle.json"
+                if base.is_symlink() or manifest.is_symlink() or not manifest.is_file():
+                    raise ValueError("Missing or unsafe shared RPM catalog.")
+                catalog = json.loads(manifest.read_text())
+                if (catalog.get("format") != 1 or catalog.get("target") != target
+                        or catalog.get("component") is not None
+                        or catalog.get("packages") != component_packages(target)):
+                    raise ValueError("Shared RPM catalog does not match this release.")
+                shared = catalog.get("files", {})
+            if name not in shared or shared[name] != expected:
+                raise ValueError("Missing or changed offline package: " + name)
+            path = base / name
         if (
             path.is_symlink()
             or not path.is_file()
