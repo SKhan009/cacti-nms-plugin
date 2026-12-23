@@ -105,16 +105,12 @@ final class NmsSshProcess
             }
         });
     }
-    /**
-     * Handles on.
-     */
+    /** Register callbacks so the gateway can consume worker events without blocking other devices. */
     public function on($event, $callback)
     {
         $this->listeners[$event][] = $callback;
     }
-    /**
-     * Handles write.
-     */
+    /** Forward a request to the worker channel. */
     public function write($data)
     {
         if ($this->ended) {
@@ -130,9 +126,7 @@ final class NmsSshProcess
             }
         }
     }
-    /**
-     * Handles receive.
-     */
+    /** Buffer partial reads until a complete worker message can be delivered. */
     private function receive($data)
     {
         $this->buffer .= $data;
@@ -177,9 +171,7 @@ final class NmsSshProcess
             }
         }
     }
-    /**
-     * Handles terminate.
-     */
+    /** Request worker shutdown when the caller disconnects or the operation expires. */
     public function terminate()
     {
         if ($this->ended) {
@@ -190,9 +182,7 @@ final class NmsSshProcess
         }
         $this->finish();
     }
-    /**
-     * Handles finish.
-     */
+    /** Release process resources and notify the gateway that this worker slot is available. */
     private function finish()
     {
         if ($this->ended) {
@@ -242,6 +232,7 @@ final class NmsSshProcessInput
     {
         $this->process = $p;
     }
+    /** Forward a request to the worker channel. */
     public function write($data)
     {
         $this->process->write($data);

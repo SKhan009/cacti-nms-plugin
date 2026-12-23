@@ -17,6 +17,7 @@ final class NmsSshWire
         $this->out = $worker ? 'worker' : 'gateway';
         $this->in = $worker ? 'gateway' : 'worker';
     }
+    /** Bind each outgoing frame to its direction and sequence to prevent replay. */
     public function encode($plain)
     {
         $iv = random_bytes(12);
@@ -36,6 +37,7 @@ final class NmsSshWire
         }
         return base64_encode($iv . $tag . $cipher);
     }
+    /** Validate direction, sequence and integrity before handing plaintext to the request handler. */
     public function decode($frame)
     {
         $data = base64_decode($frame, true);

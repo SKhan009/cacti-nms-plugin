@@ -1,8 +1,9 @@
 <?php
+require_once __DIR__ . '/../../metric_profile.php';
 
 /** Independent encrypted broker support; no legacy plugin services are loaded. */
 
-/** ICCT-owned SSH service: ssh current sample. */
+/** Read the last successful sample during refresh. Reject expired data and changed device bindings. */
 function icct_backend_ssh_current_sample($host_id)
 {
     $d = icct_backend_ssh_device($host_id);
@@ -26,10 +27,20 @@ function icct_backend_ssh_current_sample($host_id)
     ) {
         throw new RuntimeException('SSH reading is unknown or stale.');
     }
-    return json_decode($s['sample_json'], true, 16, JSON_THROW_ON_ERROR);
+    $sample = json_decode($s['sample_json'], true, 16, JSON_THROW_ON_ERROR);
+    $profile = nms_ssh_metric_profile((int)$host_id);
+    // A changed extension invalidates only its own fields. Core Linux graphs can keep
+    // using a fresh sample until the worker runs the new extension on the next cycle.
+    $current = ($sample['_profile'] ?? null) === ($profile['revision'] ?? null);
+    $extra = $current ? ($sample['_metrics'] ?? []) : [];
+    unset($sample['_profile'], $sample['_metrics']);
+    if (!$current && (!$sample || ($profile['mode'] ?? '') === 'replace')) {
+        throw new RuntimeException('SSH template changed since collection.');
+    }
+    return $sample + $extra;
 }
 
-/** ICCT-owned SSH service: ssh enabled. */
+/** Check the Cacti plugin status before serving cached data or scheduling new work. */
 function icct_backend_ssh_enabled()
 {
     return (int) db_fetch_cell_prepared(
@@ -40,7 +51,7 @@ function icct_backend_ssh_enabled()
     ) === 1;
 }
 
-/** ICCT-owned SSH service: ssh fingerprint. */
+/** Return the host key fingerprint for operator review before credentials are used. */
 function icct_backend_ssh_fingerprint($key)
 {
     $parts = explode(' ', trim($key));
@@ -50,7 +61,7 @@ function icct_backend_ssh_fingerprint($key)
     return 'SHA256:' . rtrim(base64_encode(hash('sha256', $raw, true)), '=');
 }
 
-/** ICCT-owned SSH service: ssh linux command. */
+/** Mark each Linux output section so one SSH request supplies all three default graphs. */
 function icct_backend_ssh_linux_command()
 {
     return 'LC_ALL=C; export LC_ALL; printf \'NMS_STAT_A\\n\'; head -n 1 /proc/stat; sleep 1; printf ' .
@@ -59,7 +70,7 @@ function icct_backend_ssh_linux_command()
         '-r; printf \'NMS_END\\n\'';
 }
 
-/** ICCT-owned SSH service: ssh linux parse. */
+/** Compute CPU from two aggregate counter snapshots and memory from available versus total RAM. */
 function icct_backend_ssh_linux_parse($output)
 {
     if (!is_string($output) || strlen($output) > 65536) {
@@ -89,6 +100,7 @@ function icct_backend_ssh_linux_parse($output)
     if ($total <= 0) {
         throw new RuntimeException('Linux CPU sample did not advance.');
     }
+    // Count I/O wait as idle. Busy / total measures all cores over the one-second window.
     $idle = (float) $b[3] - (float) $a[3] + (float) $b[4] - (float) $a[4];
     if (
         !preg_match('/^MemTotal:\s+(\d+) kB$/m', $output, $mt) ||
@@ -118,7 +130,7 @@ function icct_backend_ssh_linux_parse($output)
     ];
 }
 
-/** ICCT-owned SSH service: ssh private path. */
+/** Check filesystem protection before the service accesses private credential material. */
 function icct_backend_ssh_private_path($path, $config, $directory = false)
 {
     if (!file_exists($path) || is_link($path)) {

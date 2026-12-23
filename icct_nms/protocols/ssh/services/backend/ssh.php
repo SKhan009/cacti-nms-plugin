@@ -3,7 +3,10 @@
 /** ICCT-owned ssh services, derived from the existing ICCT NMS implementation. */
 require_once __DIR__ . '/../../../../shared/services/polling_cadence.php';
 
-/** Use current Cacti timing, not the legacy interval saved with the assignment. */
+/**
+ * Use current Cacti timing, not the legacy interval saved with the assignment.
+ * Select verified, enabled devices assigned to this poller that have not attempted this cycle.
+ */
 function icct_backend_ssh_due_devices(int $collector, int $start): array
 {
     return db_fetch_assoc_prepared(
@@ -20,6 +23,7 @@ function icct_backend_ssh_due_devices(int $collector, int $start): array
     );
 }
 
+/** Load and validate the shared service configuration for both web requests and background jobs. */
 function icct_backend_ssh_config()
 {
     global $config;
@@ -123,6 +127,7 @@ function icct_backend_ssh_config()
     return $c;
 }
 
+/** Resolve the current device, preset and endpoint together so workers can detect reassignment. */
 function icct_backend_ssh_device($id, $require_enabled = true)
 {
     $row = db_fetch_row_prepared(
@@ -156,12 +161,14 @@ function icct_backend_ssh_device($id, $require_enabled = true)
 
 require_once __DIR__ . '/../../browser_origin.php';
 
+/** Resolve the configured secure browser origin for the terminal. */
 function icct_backend_ssh_https(): string
 {
     $c = icct_backend_ssh_config();
     return icct_nms_ssh_browser_origin($c['origin'], $_SERVER, icct_nms_ssh_http_test(), time());
 }
 
+/** Check management access before privileged SSH operations. */
 function icct_backend_ssh_manage()
 {
     icct_backend_require_management(3);
@@ -170,6 +177,7 @@ function icct_backend_ssh_manage()
     }
 }
 
+/** Send a local broker request and enforce a response deadline so web callers cannot wait forever. */
 function icct_backend_ssh_rpc($request, int $responseTimeout = 45)
 {
     $c = icct_backend_ssh_config();
@@ -221,6 +229,7 @@ function icct_backend_ssh_rpc($request, int $responseTimeout = 45)
     }
 }
 
+/** Bind a short-lived operation to its requester and device for worker authorization. */
 function icct_backend_ssh_ticket($kind, $host_id = 0)
 {
     icct_backend_ssh_https();
@@ -297,9 +306,7 @@ function icct_backend_ssh_ticket($kind, $host_id = 0)
     return ['id' => $id, 'token' => $token];
 }
 
-/**
- * Handles ssh close session.
- */
+/** Record the final outcome so completed or failed requests do not remain active. */
 function icct_backend_ssh_close_session($id, $outcome)
 {
     if (

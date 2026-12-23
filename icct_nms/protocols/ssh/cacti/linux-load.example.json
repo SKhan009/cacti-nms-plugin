@@ -1,0 +1,12 @@
+{
+  "mode": "extend-linux",
+  "commands": [
+    {
+      "command": "cat /proc/loadavg",
+      "metrics": {
+        "load_1m": {"pattern": "~^([0-9.]+)~", "min": 0},
+        "load_5m": {"pattern": "~^[0-9.]+ +([0-9.]+)~", "min": 0}
+      }
+    }
+  ]
+}

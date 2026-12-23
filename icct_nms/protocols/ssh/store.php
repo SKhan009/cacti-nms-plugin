@@ -18,9 +18,7 @@ final class NmsSshStore
             throw new RuntimeException('Invalid SSH credential encryption key.');
         }
     }
-    /**
-     * Handles put.
-     */
+    /** Encrypt the credential and return a reference that can safely be stored with the preset. */
     public function put($method, $secret, $passphrase = '')
     {
         if (
@@ -81,9 +79,7 @@ final class NmsSshStore
         }
         return $ref;
     }
-    /**
-     * Handles get.
-     */
+    /** Resolve the saved reference and verify integrity before returning credentials to the worker. */
     public function get($ref)
     {
         if (!preg_match('/^[a-f0-9]{64}$/D', $ref)) {

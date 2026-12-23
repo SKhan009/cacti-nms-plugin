@@ -22,7 +22,7 @@
         <update_rra />
         <sequence>2</sequence>
         <type_code />
-        <regexp_match>^(cpu_percent|memory_percent|uptime_seconds)$</regexp_match>
+        <regexp_match>^[a-z][a-z0-9_]{0,63}$</regexp_match>
         <allow_nulls />
       </hash_07010319a139571320557c99d5dc1955962d3f>
       <hash_070103a1cf8926424153d8ad2effc2ff83645f>

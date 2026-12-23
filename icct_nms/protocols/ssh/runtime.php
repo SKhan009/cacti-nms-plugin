@@ -3,9 +3,7 @@
 require_once __DIR__ . '/store.php';
 require_once __DIR__ . '/strict_ssh.php';
 
-/**
- * Handles ssh consume.
- */
+/** Claim the ticket once and recheck its operation and device before using credentials. */
 function icct_backend_ssh_consume($request, $expected_kind = null)
 {
     $id = $request['id'] ?? '';
@@ -89,9 +87,7 @@ function icct_backend_ssh_consume($request, $expected_kind = null)
     }
 }
 
-/**
- * Handles ssh session live.
- */
+/** Recheck an open console against its expiry and saved settings so revoked access stops. */
 function icct_backend_ssh_session_live($id)
 {
     $s = db_fetch_row_prepared(
@@ -161,9 +157,7 @@ function icct_backend_ssh_deadline($seconds, $operation)
     }
 }
 
-/**
- * Handles ssh connect.
- */
+/** Observe the server key for approval or verify the pinned key before sending credentials. */
 function icct_backend_ssh_connect($device, $observe = false)
 {
     $c = icct_backend_ssh_config();
@@ -283,9 +277,7 @@ function icct_backend_ssh_connect($device, $observe = false)
     return $ssh;
 }
 
-/**
- * Handles ssh collect.
- */
+/** Lock one host per poll, collect once and publish only if the device and template still match. */
 function icct_backend_ssh_collect($host_id)
 {
     $lock = 'icct_backend_ssh_collect_' . (int) $host_id;
@@ -304,62 +296,30 @@ function icct_backend_ssh_collect($host_id)
                 'status=\'collecting\',last_attempt=NOW(),last_error=\'\'',
             [$host_id],
         );
-        // Profiles execute the fixed command shipped with this plugin, never database-supplied commands.
-        if ($d['profile_id'] !== 'linux-health-v1') {
+        $profile = nms_ssh_metric_profile((int)$host_id);
+        $linux = !$profile || $profile['mode'] === 'extend-linux';
+        if ($linux && $d['profile_id'] !== 'linux-health-v1') {
             throw new RuntimeException('Unsupported SSH command profile.');
         }
         $ssh = icct_backend_ssh_connect($d);
-        $output = '';
-        $ssh->exec(icct_backend_ssh_linux_command(), function ($chunk) use (&$output) {
-            $output .= $chunk;
-            if (strlen($output) > 65536) {
-                throw new RuntimeException('Linux health response exceeded limit.');
-            }
-        });
-        if ($ssh->isTimeout() || $ssh->getExitStatus() !== 0) {
-            throw new RuntimeException('Linux health command failed or timed out.');
+        $sample = $topology = [];
+        $portSample = $hardwareSample = null;
+        if ($linux) {
+            [$sample, $portSample, $hardwareSample, $topology] = nms_ssh_linux_samples($ssh);
         }
-        $sample = icct_backend_ssh_linux_parse($output);
-        // Interface discovery is a separate fixed, read-only command; health polling survives unsupported iproute2.
-        $portSample = null;
-        try {
-            $portOutput = '';
-            $ssh->exec('LC_ALL=C ip -j -s -d link show', function ($chunk) use (&$portOutput) {
-                $portOutput .= $chunk;
-                if (strlen($portOutput) > 1048576) {
-                    throw new RuntimeException('Interface response exceeded limit.');
-                }
-            });
-            if (!$ssh->isTimeout() && $ssh->getExitStatus() === 0) {
-                $portSample = icct_backend_ports_linux_parse($portOutput);
-            }
-        } catch (Throwable $portError) {
-            $portSample = null;
-        }
-
-        $hardwareSample = null;
-        try {
-            $hardwareOutput = '';
-            $ssh->exec(icct_nms_hardware_command(), function ($chunk) use (&$hardwareOutput) {
-                $hardwareOutput .= $chunk;
-                if (strlen($hardwareOutput) > 1048576) { throw new RuntimeException('Hardware response exceeded limit.'); }
-            });
-            if (!$ssh->isTimeout() && $ssh->getExitStatus() === 0) {
-                $hardwareSample = icct_nms_hardware_parse($hardwareOutput);
-            }
-        } catch (Throwable $e) { /* Hardware support must not interrupt health monitoring. */ }
-
-        $topology = [];
-        if ($portSample) {
+        if ($profile) {
             try {
-                require_once __DIR__.'/topology.php';
-                $topology = icct_nms_ssh_collect_topology($ssh, $portSample);
-            } catch (Throwable $error) {
-                // Health and interface updates remain independent of optional neighbour data.
+                $extra = nms_ssh_template_readings($ssh, $profile, (int)$d['command_timeout']);
+                if ($extra) $sample['_metrics'] = $extra;
+            } catch (Throwable $e) {
+                if (!$linux) throw new RuntimeException('SSH template command failed.');
             }
+            if (!$sample) throw new RuntimeException('No valid SSH template readings.');
+            $sample['_profile'] = $profile['revision'];
         }
         $now = icct_backend_ssh_device($host_id);
         if (
+            (nms_ssh_metric_profile((int)$host_id)['revision'] ?? null) !== ($profile['revision'] ?? null) ||
             $now['preset_revision'] !== $d['preset_revision'] ||
             $now['device_revision'] !== $d['device_revision'] ||
             $now['endpoint'] !== $d['endpoint']
@@ -413,4 +373,59 @@ function icct_backend_ssh_collect($host_id)
         }
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
     }
+}
+
+/** Read Linux health first. Keep optional interface, hardware and neighbour failures independent. */
+function nms_ssh_linux_samples($ssh): array
+{
+    $output = '';
+    $ssh->exec(icct_backend_ssh_linux_command(), function ($chunk) use (&$output) {
+        $output .= $chunk;
+        if (strlen($output) > 65536) {
+            throw new RuntimeException('Linux health response exceeded limit.');
+        }
+    });
+    if ($ssh->isTimeout() || $ssh->getExitStatus() !== 0) {
+        throw new RuntimeException('Linux health command failed or timed out.');
+    }
+    $sample = icct_backend_ssh_linux_parse($output);
+    // Interface discovery is a separate fixed, read-only command; health polling survives unsupported iproute2.
+    $portSample = null;
+    try {
+        $portOutput = '';
+        $ssh->exec('LC_ALL=C ip -j -s -d link show', function ($chunk) use (&$portOutput) {
+            $portOutput .= $chunk;
+            if (strlen($portOutput) > 1048576) {
+                throw new RuntimeException('Interface response exceeded limit.');
+            }
+        });
+        if (!$ssh->isTimeout() && $ssh->getExitStatus() === 0) {
+            $portSample = icct_backend_ports_linux_parse($portOutput);
+        }
+    } catch (Throwable $portError) {
+        $portSample = null;
+    }
+
+    $hardwareSample = null;
+    try {
+        $hardwareOutput = '';
+        $ssh->exec(icct_nms_hardware_command(), function ($chunk) use (&$hardwareOutput) {
+            $hardwareOutput .= $chunk;
+            if (strlen($hardwareOutput) > 1048576) { throw new RuntimeException('Hardware response exceeded limit.'); }
+        });
+        if (!$ssh->isTimeout() && $ssh->getExitStatus() === 0) {
+            $hardwareSample = icct_nms_hardware_parse($hardwareOutput);
+        }
+    } catch (Throwable $e) { /* Hardware support must not interrupt health monitoring. */ }
+
+    $topology = [];
+    if ($portSample) {
+        try {
+            require_once __DIR__.'/topology.php';
+            $topology = icct_nms_ssh_collect_topology($ssh, $portSample);
+        } catch (Throwable $error) {
+            // Health and interface updates remain independent of optional neighbour data.
+        }
+    }
+    return [$sample, $portSample, $hardwareSample, $topology];
 }

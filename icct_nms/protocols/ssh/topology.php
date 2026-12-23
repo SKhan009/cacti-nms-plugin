@@ -2,7 +2,10 @@
 require_once __DIR__.'/../../installation/services/ssh_interfaces.php';
 require_once __DIR__.'/../snmp/services/backend/discovery_routes.php';
 
-/** Convert Linux reports into the same interface and neighbour records as the SNMP collectors. */
+/**
+ * Convert Linux reports into the same interface and neighbour records as the SNMP collectors.
+ * Match network observations to collected interfaces so topology uses the correct ports.
+ */
 function icct_nms_ssh_topology(array $ports, array $routes, array $lldp): array
 {
     $interfaces = icct_nms_ssh_interface_index($ports);
@@ -38,7 +41,10 @@ function icct_nms_ssh_topology(array $ports, array $routes, array $lldp): array
     return ['routes'=>array_values($paths), 'lldp'=>$neighbors];
 }
 
-/** Optional read-only reports on the already authenticated, host-key-checked session. */
+/**
+ * Optional read-only reports on the already authenticated, host-key-checked session.
+ * Read optional routing and neighbour information after successful interface collection.
+ */
 function icct_nms_ssh_collect_topology($ssh, array $ports): array
 {
     $read = static function (string $command) use ($ssh): array {

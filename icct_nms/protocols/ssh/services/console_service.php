@@ -1,7 +1,10 @@
 <?php
 require_once __DIR__ . '/terminal_history.php';
 
-/** Browser consoles reuse native Cacti identity, device ACLs and the existing SSH broker. */
+/**
+ * Browser consoles reuse native Cacti identity, device ACLs and the existing SSH broker.
+ * Resolve the device for an interactive terminal request.
+ */
 function icct_nms_ssh_console_device($id)
 {
     if (!api_user_realm_auth('protocol.php')) {
@@ -11,6 +14,7 @@ function icct_nms_ssh_console_device($id)
     return icct_backend_ssh_device($id);
 }
 
+/** Build the terminal link for the selected device. */
 function icct_nms_ssh_terminal_url($id)
 {
     global $config;
@@ -27,7 +31,10 @@ function icct_nms_ssh_terminal_url($id)
         (int) $id;
 }
 
-/** A console ID alone grants nothing: every operation requires the same user, browser and device. */
+/**
+ * A console ID alone grants nothing: every operation requires the same user, browser and device.
+ * Check session ownership and device settings on subsequent browser requests.
+ */
 function icct_nms_ssh_console_session($id, $hostId, $device, $closing = false)
 {
     if (!is_string($id) || !preg_match('/^[a-f0-9]{64}$/D', $id)) {
@@ -57,7 +64,10 @@ function icct_nms_ssh_console_session($id, $hostId, $device, $closing = false)
     return $session;
 }
 
-/** Issue/consume through one path so failed workers cannot leave reusable console tickets. */
+/**
+ * Issue/consume through one path so failed workers cannot leave reusable console tickets.
+ * Combine the operation ticket and request data for the broker.
+ */
 function icct_nms_ssh_ticket_request($ticket, $request = [])
 {
     session_write_close();
@@ -69,6 +79,7 @@ function icct_nms_ssh_ticket_request($ticket, $request = [])
     }
 }
 
+/** Dispatch browser actions and keep terminal work separate from background collection. */
 function icct_nms_ssh_console_operation($hostId, $input)
 {
     icct_backend_ssh_https();
@@ -187,12 +198,16 @@ function icct_nms_ssh_console_operation($hostId, $input)
     return icct_backend_ssh_rpc($request);
 }
 
+/** Build a consistent device identifier for terminal audit records. */
 function icct_nms_ssh_audit_prefix($id)
 {
     return 'ssh-config-audit-' . (int) $id . '-';
 }
 
-/** A verified SSH assignment can open a terminal even when monitoring is off or stale. */
+/**
+ * A verified SSH assignment can open a terminal even when monitoring is off or stale.
+ * Build terminal actions for eligible inventory entries.
+ */
 function icct_nms_ssh_menu_links(array $devices): array
 {
     if (!$devices || !api_user_realm_auth('protocol.php')) return [];

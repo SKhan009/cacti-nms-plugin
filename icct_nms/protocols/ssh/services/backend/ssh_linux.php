@@ -2,6 +2,7 @@
 
 /** ICCT-owned ssh linux services, derived from the existing ICCT NMS implementation. */
 
+/** Check the uploaded key format before passing it to credential storage. */
 function icct_backend_ssh_key_envelope($key)
 {
     if (!is_string($key) || strlen($key) > 65536 || strpos($key, "\0") !== false) {
@@ -29,6 +30,7 @@ function icct_backend_ssh_key_envelope($key)
     );
 }
 
+/** Normalize shared connection settings so device assignments inherit consistent limits. */
 function icct_backend_ssh_preset_values($input)
 {
     $out = [];

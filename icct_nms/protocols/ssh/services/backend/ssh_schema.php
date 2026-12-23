@@ -2,6 +2,7 @@
 
 /** ICCT-owned ssh schema services, derived from the existing ICCT NMS implementation. */
 
+/** Verify the required tables before a worker accepts any device request. */
 function icct_backend_ssh_require_schema()
 {
     icct_backend_require_database();

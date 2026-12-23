@@ -33,6 +33,14 @@ function icct_nms_ssh_install_templates(): void
                     foreach ($node->fields->children() as $fieldTag=>$field) {
                         $fieldHash = db_fetch_cell_prepared('SELECT hash FROM data_input_fields WHERE data_input_id=? AND data_name=? AND input_output=?',[$input['id'],(string)$field->data_name,(string)$field->input_output]);
                         if (!$fieldHash) throw new RuntimeException('SSH input field is missing.');
+                        // Upgrade only the original metric validator. Reusing the input and field IDs
+                        // preserves existing template links, local data sources and RRD history.
+                        if ((string)$field->data_name === 'metric' && $fieldHash === substr($fieldTag,-32)) {
+                            if (!db_execute_prepared('UPDATE data_input_fields SET regexp_match=? WHERE data_input_id=? AND hash=? AND regexp_match=?',
+                                [(string)$field->regexp_match,$input['id'],$fieldHash,'^(cpu_percent|memory_percent|uptime_seconds)$'])) {
+                                throw new RuntimeException('SSH metric field upgrade failed.');
+                            }
+                        }
                         $replace[substr($fieldTag,-32)] = $fieldHash;
                     }
                 }

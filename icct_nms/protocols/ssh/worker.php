@@ -1,7 +1,8 @@
 <?php
 
-/** One process per operation. Console traffic and credential payloads use stdin, never argv. */
+/** One process per operation. The broker sends sensitive data through an authenticated local channel. */
 require_once __DIR__ . '/wire.php';
+/** Read one bounded broker frame. A closed pipe ends the request before JSON decoding. */
 function icct_backend_ssh_worker_line()
 {
     global $icct_backend_worker_channel, $icct_backend_worker_wire;
@@ -11,6 +12,7 @@ function icct_backend_ssh_worker_line()
     }
     return $icct_backend_worker_wire->decode(trim($line));
 }
+/** Encrypt and flush one reply immediately so the gateway can stream console events. */
 function icct_backend_ssh_emit($message)
 {
     global $icct_backend_worker_channel, $icct_backend_worker_wire;
@@ -60,6 +62,8 @@ try {
         throw new RuntimeException('Invalid SSH worker request.');
     }
     $r = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
+    // Background collection runs under the broker's collector role. Recheck assignment here
+    // because a device may have moved to another poller while waiting in the queue.
     if (in_array($r['kind'] ?? '', ['collect', 'ntp'], true)) {
         if (getenv('NMS_SSH_COLLECTOR') !== '1') {
             throw new RuntimeException('Collection requires the authorized broker.');
@@ -78,6 +82,7 @@ try {
         }
         exit();
     }
+    // Interactive actions need their own ticket. A scheduled poll cannot open a user terminal.
     $session = icct_backend_ssh_consume($r, $r['expected_kind'] ?? null);
     $kind = $session['kind'];
     if ($kind === 'console') {
@@ -92,6 +97,7 @@ try {
         icct_backend_ssh_emit(['ok' => true, 'data' => ['credential_ref' => $ref]]);
     } else {
         $d = icct_backend_ssh_device($session['host_id']);
+        // Observing records a candidate fingerprint. Approval is a separate management step.
         if ($kind === 'observe') {
             $key = icct_backend_ssh_connect($d, true);
             db_execute_prepared(
@@ -124,6 +130,7 @@ try {
         icct_backend_ssh_close_session($session['id'], 'Completed');
     }
 } catch (Throwable $e) {
+    // Finish the audit even if the browser has gone away. Keep internal errors off the wire.
     if (function_exists('pcntl_signal')) {
         pcntl_signal(SIGTERM, SIG_IGN);
     }
@@ -146,6 +153,7 @@ try {
                 : 'SSH operation failed. Check service dependencies and configuration.',
     ]);
 } finally {
+    // Ignore repeated termination signals while releasing the device and broker connections.
     if (function_exists('pcntl_signal')) {
         pcntl_signal(SIGTERM, SIG_IGN);
     }

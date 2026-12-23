@@ -79,9 +79,7 @@ function icct_backend_guac_parse(string &$buffer): ?array
         }
     }
 }
-/**
- * Handles guac validate input.
- */
+/** Allow only supported client instructions before forwarding input to guacd. */
 function icct_backend_guac_validate_input(string $data): bool
 {
     $input = false;

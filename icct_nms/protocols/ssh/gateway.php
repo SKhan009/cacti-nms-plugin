@@ -18,9 +18,7 @@ try {
         private $pending = [];
         private $cycleEnd = 0;
         private $lastCycle = '';
-        /**
-         * Handles construct.
-         */
+        /** Attach broker timers to the event loop for console cleanup and collection scheduling. */
         public function __construct($loop, $config)
         {
             $this->loop = $loop;
@@ -45,9 +43,7 @@ try {
                 }
             });
         }
-        /**
-         * Handles spawn.
-         */
+        /** Start one isolated worker and release its deadline and process slot when it exits. */
         public function spawn($request, $onData, $onExit, $collector = false)
         {
             if (count($this->children) >= 18) {
@@ -91,9 +87,7 @@ try {
             $process->stdin->write(json_encode($request, JSON_THROW_ON_ERROR) . "\n");
             return $process;
         }
-        /**
-         * Handles console.
-         */
+        /** Route console open, input and read requests to the worker that owns the session. */
         public function console($r, $respond)
         {
             $id = $r['id'] ?? '';
@@ -207,9 +201,7 @@ try {
                 throw new RuntimeException('Unsupported console operation.');
             }
         }
-        /**
-         * Handles flush.
-         */
+        /** Deliver queued terminal messages to the waiting browser request and reset its byte count. */
         private function flush($id, $empty = false)
         {
             if (!isset($this->consoles[$id])) {
@@ -253,6 +245,7 @@ try {
             return $count;
         }
 
+        /** Start pending devices only while the current Cacti cycle has capacity and time left. */
         private function drainCycle(): void
         {
             while ($this->pending && count($this->collecting) < 4 && count($this->children) < 18) {
@@ -276,9 +269,7 @@ try {
                 }
             }
         }
-        /**
-         * Handles stop.
-         */
+        /** Stop worker activity when the broker shuts down. */
         public function stop()
         {
             $this->pending = [];
@@ -311,9 +302,7 @@ try {
         $rpc = new React\Socket\SocketServer('unix://' . $c['control_socket'], [], $loop);
         chmod($c['control_socket'], 0660);
     }
-    /**
-     * Handles ssh rpc response.
-     */
+    /** Serialize the broker reply for the calling process. */
     function icct_backend_ssh_rpc_response($value, $context = '')
     {
         global $c;

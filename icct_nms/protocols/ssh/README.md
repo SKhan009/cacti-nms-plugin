@@ -126,3 +126,61 @@ Management users can review browser terminal opens, credential tests, attempts a
 confirmed connections under device Logs. Session end times come from the broker
 session history while retained. Shell text, credentials and raw session IDs are
 excluded. Direct operating-system logins remain in Syslog.
+
+## Use the shared Cacti input for a new metric
+
+1. Choose the Cacti device template and find its stable hash with
+   `SELECT name, hash FROM host_template ORDER BY name`. Check all devices using it.
+   Each monitored SSH device on that template will run the same commands.
+2. On the Linux collector install a reviewed JSON file at
+   `/etc/icct-nms-ssh-templates/<hash>.json`. Use root ownership, directory mode 0755
+   and file mode 0644. These files contain executable instructions. Keep secrets out
+   of them and use a read-only device account. Never accept commands from form fields.
+3. In Cacti create a data template using **SSH - NMS Health Reading**. Keep the Cacti
+   device ID binding, set the metric field to the JSON key, and use the output
+   `reading`. Select a matching poller profile and suitable RRD type and limits.
+   For load averages use GAUGE, minimum 0 and no fixed maximum. Link the data template
+   to a graph template and assign it through your device template or graph rules.
+   The existing indexed health query still lists only its three standard fields.
+4. After the next successful SSH collection check
+   `php protocols/ssh/metrics.php <host_id> load_1m` from the plugin directory.
+   Graphs can consume the previous fresh sample when Cacti reads before collection.
+   The input returns U for missing or expired values. It never starts a new session.
+
+The [Linux example](cacti/linux-load.example.json) adds two readings from one command.
+Without a file the existing Linux collector runs unchanged. Use `extend-linux` to keep
+Linux CPU, memory, uptime and optional interface and hardware discovery. Use `replace`
+to skip all Linux probes on other systems. For example, given a device that supports
+SSH exec and prints "Temperature 32.5 C" for the command below, use this mapping.
+
+```json
+{
+  "mode": "replace",
+  "commands": [{
+    "command": "show temperature",
+    "metrics": {
+      "temp_c": {"pattern": "~Temperature +(-?[0-9.]+) +C~", "min": -60, "max": 150}
+    }
+  }]
+}
+```
+
+The worker runs up to eight commands sequentially within a shared command timeout.
+Each response is limited to 64 KiB. Use unique lowercase metric names beginning with
+a letter, followed by letters, digits or underscores (64 characters total). The first
+PCRE capture must be numeric. Optional scale multiplies it before min and max checks.
+Use cpu_percent, memory_percent and uptime_seconds in replacement profiles to feed
+the original graphs in percent and seconds. Interactive prompts require a different
+collector. Removing a file restores Linux defaults, so disable monitoring first on
+non-Linux devices.
+
+### Trace a reading
+
+The gateway accepts the current Cacti cycle and queues eligible hosts. The worker
+checks the collector assignment. In runtime.php the collection lock prevents two
+workers polling a device concurrently. metric_profile.php validates the template
+and extracts numeric fields. The worker stores them under _metrics in sample_json
+with a revision derived from the template hash and file contents. The broker
+validates freshness and revisions before merging fields for metrics.php.
+An edited extension cannot publish an old custom reading under a new definition.
+The browser terminal uses a separate ticket and Guacamole session.
