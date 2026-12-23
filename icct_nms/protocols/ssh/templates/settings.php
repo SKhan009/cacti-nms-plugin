@@ -62,7 +62,7 @@
                     <?php icct_nms_input('Retries', 'retries', $ssh['retries'] ?? '', 'number', 'required min="0" max="2"'); ?>
                 </div>
             </div>
-            <div class="protocol-grid cols-3">
+            <div class="protocol-grid cols-4 ssh-auth-row">
                 <?php
     icct_nms_select(
         'Authentication Method',
@@ -81,7 +81,7 @@
         $presetMode ? 'text' : 'password',
         $presetMode
             ? 'disabled placeholder="Set on each device"'
-            : 'autocomplete="new-password" placeholder="Blank keeps saved password"',
+            : 'autocomplete="new-password" placeholder="Leave blank to keep current password"',
     ); ?>
                 <div class="ssh-private-key">
                     <?php icct_nms_input(

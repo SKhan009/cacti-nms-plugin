@@ -30,3 +30,32 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* Align both rows to the same tracks, including the nested retries and key fields. */
+#protocol-ssh > .protocol-content > form > .protocol-grid {
+    margin: 16px 0;
+    column-gap: 24px;
+}
+#protocol-ssh form .protocol-grid > *,
+#protocol-ssh form .protocol-grid .field {
+    min-width: 0;
+    margin-block: 0;
+}
+#protocol-ssh form .protocol-grid > [hidden] {
+    display: none;
+}
+#protocol-ssh form :is(.ssh-private-key, .ssh-common-settings) > .field {
+    width: 100%;
+}
+@media (min-width: 1001px) {
+    #protocol-ssh > .protocol-content > form > .protocol-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+@media (min-width: 601px) {
+    #protocol-ssh form .ssh-auth-row > .field:has([name="secret"]),
+    #device-wizard #protocol-ssh form .ssh-auth-row > .ssh-private-key,
+    #protocol-ssh form .ssh-auth-row > .ssh-private-key {
+        grid-column: span 2;
+    }
+}
