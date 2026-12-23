@@ -81,7 +81,7 @@
         $presetMode ? 'text' : 'password',
         $presetMode
             ? 'disabled placeholder="Set on each device"'
-            : 'autocomplete="new-password" placeholder="Leave blank to keep current password"',
+            : 'data-ssh-password autocomplete="new-password" spellcheck="false" autocapitalize="none" placeholder="Leave blank to keep current password"',
     ); ?>
                 <div class="ssh-private-key">
                     <?php icct_nms_input(

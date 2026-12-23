@@ -765,6 +765,7 @@ if (
 
 // Credential visibility is an explicit, local display choice.
 function attachCredentialToggle(input) {
+    if (input.closest('.password-wrap')) return;
     if (input.name === 'snmp_community' || input.closest('fieldset[disabled]')) return;
     const wrapper = document.createElement('span');
     wrapper.className = 'password-wrap';
@@ -778,6 +779,43 @@ function attachCredentialToggle(input) {
         '7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" ' +
         'd="m3 3 18 18"/></svg>';
     toggle.setAttribute('aria-pressed', 'false');
+    if (input.hasAttribute('data-ssh-password')) {
+        const setVisible = visible => {
+            input.type = visible ? 'text' : 'password';
+            const label = visible ? 'Hide password' : 'Show password';
+            toggle.setAttribute('aria-pressed', String(visible));
+            toggle.setAttribute('aria-label', label);
+            toggle.dataset.tooltip = label;
+        };
+        const hide = () => setVisible(false);
+        const panel = input.closest('#protocol-ssh');
+        const form = input.form;
+        const sync = () => {
+            toggle.disabled = !input.value || input.disabled;
+            if (toggle.disabled) hide();
+        };
+        toggle.addEventListener('click', event => {
+            event.preventDefault();
+            if (input.disabled || !input.value) return;
+            const start = input.selectionStart, end = input.selectionEnd;
+            setVisible(input.type === 'password');
+            input.setSelectionRange(start, end);
+        });
+        input.addEventListener('input', sync);
+        input.addEventListener('change', sync);
+        form?.elements.auth_method?.addEventListener('change', hide);
+        form?.addEventListener('submit', hide, true);
+        form?.addEventListener('reset', () => { hide(); queueMicrotask(sync); });
+        panel?.addEventListener('toggle', () => { if (!panel.open) hide(); });
+        window.addEventListener('hashchange', hide);
+        window.addEventListener('pagehide', hide);
+        window.addEventListener('pageshow', sync);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); });
+        hide();
+        sync();
+        wrapper.append(toggle);
+        return;
+    }
     const secretLabel = (input.dataset.coreSecret || input.name).replaceAll('_', ' ');
     toggle.setAttribute('aria-label', `Show ${secretLabel}`);
     toggle.addEventListener('click', async () => {
