@@ -286,6 +286,22 @@ $display = static function ($value) {
         require_once __DIR__ . '/../../protocols/ntp/services/ntp_graph_view.php';
         $allowedDeviceGraphs = icct_nms_device_graphs($id);
         $viewGraphs = icct_nms_ntp_filter_device_graphs((int) $id, $allowedDeviceGraphs);
+        // Only show alarms for graphs visible to this user on this device.
+        $visibleGraphIds = array_fill_keys(array_column($viewGraphs, 'local_graph_id'), true);
+        $activeGraphAlarms = [];
+        if ($visibleGraphIds) {
+            $activeRows = db_fetch_assoc_prepared(
+                "SELECT graph_id, severity, alarm_key FROM plugin_icct_nms_alarms
+                 WHERE host_id=? AND graph_id>0 AND state='Active' ORDER BY last_seen DESC, alarm_key",
+                [(int) $id]
+            );
+            foreach ($activeRows ?: [] as $activeRow) {
+                $activeGraphId = (int) $activeRow['graph_id'];
+                if (isset($visibleGraphIds[$activeGraphId])) {
+                    $activeGraphAlarms[$activeGraphId][] = $activeRow;
+                }
+            }
+        }
         if (array_filter(array_column($viewGraphs, 'ntp_graph'))):
             $graphNtp = icct_nms_ntp_latest($id);
             ?>
@@ -300,6 +316,11 @@ foreach ($viewGraphs as $graph):
     $graphId = (int) $graph['local_graph_id']; ?>
                 <figure<?= !empty($graph['ntp_graph']) ? ' data-ntp-graph' : '' ?>>
                     <figcaption><?= icct_nms_h($graph['title_cache']) ?></figcaption>
+                    <?php foreach ($activeGraphAlarms[$graphId] ?? [] as $graphAlarm): ?>
+                        <a class="fault-alarm-link" href="alarms/controllers/alarms.php?view=<?= icct_nms_h(rawurlencode($graphAlarm['alarm_key'])) ?>">
+                            <span class="device-status" data-log-status="<?= icct_nms_h($graphAlarm['severity']) ?>">Active · <?= icct_nms_h($graphAlarm['severity']) ?></span>
+                        </a>
+                    <?php endforeach; ?>
                     <div class="device-graph-body">
                         <a
                             class="device-graph-image"
@@ -368,7 +389,7 @@ if (!$viewGraphs): ?>
                 data-tooltip="Saved fault rules and current device observations.">ⓘ</span>
         </h2>
         <?php
-        $faultTab = $_GET['fault_tab'] ?? 'settings';
+        $faultTab = $_GET['fault_tab'] ?? ($activeGraphAlarms ? 'triggered' : 'settings');
         if (!in_array($faultTab, ['settings', 'triggered', 'readings', 'live'], true)) $faultTab = 'settings';
         $viewRules = $passiveViewRules = $netflowViewRules = [];
         if ($faultTab === 'settings') {
