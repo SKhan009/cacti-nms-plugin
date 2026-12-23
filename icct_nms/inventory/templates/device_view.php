@@ -137,7 +137,7 @@ $display = static function ($value) {
                 <?php require __DIR__ . '/../../protocols/ssh/templates/terminal_action.php'; ?>
             <?php endif; ?>
             <?php if (
-                is_realm_allowed(3)
+                is_realm_allowed(3) && icct_nms_can('devices', 'edit')
             ): ?>
                 <details class="row-menu device-view-menu">
                     <summary
@@ -163,33 +163,8 @@ $display = static function ($value) {
                             href="inventory/controllers/device.php?clone_id=<?= $id ?>"
                             data-clone-device
                             data-device-name="<?= icct_nms_h($values['description']) ?>">Clone Device</a>
-                        <?php foreach (
-                            [
-                                $old['disabled'] === 'on' ? 2 : 3 =>
-                                             $old['disabled'] === 'on' ? 'Enable Device' : 'Disable Device',
-                                1 => 'Delete Device',
-                            ] as $action => $label
-                        ): ?>
-                            <form
-                                method="post"
-                                action="<?= icct_nms_h($config['url_path']) ?>host.php"
-                                <?= $action === 1 ? 'class="danger-action"' : '' ?>>
-                                <?php icct_nms_token(); ?>
-                                <input
-                                    type="hidden"
-                                    name="action"
-                                    value="actions">
-                                <input
-                                    type="hidden"
-                                    name="drp_action"
-                                    value="<?= $action ?>">
-                                <input
-                                    type="hidden"
-                                    name="chk_<?= $id ?>"
-                                    value="on">
-                                <button type="submit"><?= $label ?></button>
-                            </form>
-                        <?php endforeach; ?>
+                        <?php $actionDevice = $old;
+                                        require __DIR__ . '/device_action_buttons.php'; ?>
                     </div>
                 </details>
             <?php endif; ?>
@@ -622,3 +597,4 @@ require __DIR__ . '/device_records.php'; ?>
     <?php endif; ?>
     <?php require __DIR__ . '/../../protocols/ntp/templates/device_view_ntp.php'; ?>
 </div>
+<?php require __DIR__ . '/device_action_dialog.php'; ?>

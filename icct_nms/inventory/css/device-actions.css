@@ -1,0 +1,24 @@
+#icct-device-action {
+    width: min(500px, calc(100vw - 32px));
+    box-sizing: border-box;
+    padding: 24px;
+    border: 0;
+    color: #262626;
+    background: #fff;
+    box-shadow: 0 12px 48px #0004;
+}
+#icct-device-action::backdrop { background: #0006; }
+#icct-device-action .message-heading button {
+    background: transparent;
+    border: 0;
+    font-size: 24px;
+    cursor: pointer;
+}
+#device-action-caption { overflow-wrap: anywhere; margin: 12px 0 20px; }
+#icct-device-action fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+#icct-device-action fieldset[hidden] { display: none; }
+#icct-device-action legend { font-weight: 600; margin-bottom: 8px; }
+#icct-device-action label { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+#icct-device-action input[type=radio] { flex: none; width: 16px; height: 16px; margin: 0; }
+#icct-device-action fieldset p { color: #a2191f; margin: 12px 0 0; }
+#icct-device-action .message-actions { margin-top: 24px; flex-wrap: wrap; }

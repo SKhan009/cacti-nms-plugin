@@ -9,6 +9,21 @@ require_once dirname(__DIR__, 2) . '/shared/services/bootstrap.php';
 require_once dirname(__DIR__, 2) . '/inventory/services/inventory.php';
 try {
     icct_nms_backend();
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+        icct_nms_post();
+        if (!icct_nms_can('devices', 'edit') || !api_user_realm_auth('host.php')) {
+            throw new RuntimeException('Device management permission required.');
+        }
+        require_once __DIR__ . '/../services/device_actions.php';
+        try {
+            $_SESSION['icct_nms_notice'] = icct_nms_inventory_action($_POST);
+        } catch (Throwable $error) {
+            cacti_log('ICCT NMS inventory action: ' . $error->getMessage(), false, 'ICCT NMS');
+            $_SESSION['icct_nms_notice'] = 'Could not confirm the device change. Check the current device status and permissions.';
+        }
+        icct_nms_redirect('inventory/controllers/inventory.php');
+        exit;
+    }
     $devices = icct_nms_inventory();
     if (($_GET['view'] ?? '') === 'tree' && $devices) {
         icct_nms_redirect(
