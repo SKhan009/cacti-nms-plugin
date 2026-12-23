@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned configuration service services, derived from the existing ICCT NMS implementation. */
+/**
+ * Coordinate serial connections and device assignments. Lock changes so concurrent edits
+ * cannot overwrite each other mid-operation.
+ */
 
 function icct_backend_serial_assign($host_id, array $input)
 {

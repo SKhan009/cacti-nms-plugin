@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned database services, derived from the existing ICCT NMS implementation. */
+/**
+ * Check the installed schema marker before using plugin tables. Stop requests during
+ * incomplete upgrades to prevent incompatible writes.
+ */
 
 function icct_backend_database_ready()
 {

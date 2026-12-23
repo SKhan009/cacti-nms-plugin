@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned ssh platform services, derived from the existing ICCT NMS implementation. */
+/**
+ * Resolve platform paths, check Windows service identity and protect messages exchanged with
+ * the local broker.
+ */
 
 function icct_backend_ssh_absolute_path($path, $family = null)
 {

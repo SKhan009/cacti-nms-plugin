@@ -2,7 +2,10 @@
 
 require_once __DIR__ . '/../../../snmp/services/discovery_version.php';
 
-/** ICCT-owned discovery services, derived from the existing ICCT NMS implementation. */
+/**
+ * Resolve each host’s discovery methods and decide when to poll. Saved assignments determine
+ * which observations to collect.
+ */
 
 function icct_backend_nd_assignment_write($host_id, $assignment)
 {

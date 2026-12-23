@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned ssh schema services, derived from the existing ICCT NMS implementation. */
+/**
+ * Check the required SSH tables before accepting work so workers can record results and audit
+ * session outcomes.
+ */
 
 /** Verify the required tables before a worker accepts any device request. */
 function icct_backend_ssh_require_schema()

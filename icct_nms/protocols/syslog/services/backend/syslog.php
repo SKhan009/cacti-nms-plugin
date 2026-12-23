@@ -179,6 +179,7 @@ function icct_backend_syslog_assignment($host_id)
 
 function icct_backend_syslog_match_device($source_ip, $source_host, ?array $record = null)
 {
+    // Normalize the sender before matching assignments so equivalent IP spellings reach the same device.
     $source_ip = icct_nms_syslog_ip($source_ip);
     // MariaDB stores IPv4 and its IPv4-mapped IPv6 spelling at different binary lengths.
     $mapped = str_contains($source_ip, ':') ? null : '::ffff:' . $source_ip;

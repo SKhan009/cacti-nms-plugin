@@ -19,6 +19,10 @@ function icct_nms_publish_cycle(): void
     );
 }
 
+/**
+ * Inspect the latest request without claiming it. The listener and SSH gateway
+ * both need to verify the same collector and expiry before work can start.
+ */
 function icct_nms_pending_cycle(int $collector): ?array
 {
     $raw = db_fetch_cell_prepared(

@@ -1,7 +1,10 @@
 <?php
 
 require_once __DIR__ . '/../../../../protocols/ping/services/command.php';
-/** ICCT-owned diagnostics services, derived from the existing ICCT NMS implementation. */
+/**
+ * Resolve local interfaces and device settings before a diagnostic runs. The interface
+ * determines which network the collector observes.
+ */
 
 /** Read interface names from the collector itself; no network discovery is needed. */
 function icct_backend_diag_local_interfaces($directory = '/sys/class/net')

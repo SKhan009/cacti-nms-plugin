@@ -2,7 +2,10 @@
 
 require_once __DIR__ . '/../polling_cadence.php';
 
-/** ICCT-owned functions services, derived from the existing ICCT NMS implementation. */
+/**
+ * Share device access checks, display names and status labels across pages. Use the poller
+ * interval to decide when readings have gone stale.
+ */
 
 function icct_backend_current_user_id()
 {

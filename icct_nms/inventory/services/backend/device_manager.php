@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned device manager services, derived from the existing ICCT NMS implementation. */
+/**
+ * Save devices through Cacti and prepare queries for reindexing. Activate imported templates
+ * so polling can use them.
+ */
 require_once __DIR__ . '/../../../graphs/services/indexed_graph_removal.php';
 
 /** Native association changes recache themselves; an unchanged empty query is loaded once per activation. */

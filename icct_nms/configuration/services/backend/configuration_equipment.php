@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned configuration equipment services, derived from the existing ICCT NMS implementation. */
+/**
+ * Map equipment fields to their configured values so jobs and monitoring use the same
+ * settings.
+ */
 
 function icct_backend_equipment_fields($json, $protocol)
 {

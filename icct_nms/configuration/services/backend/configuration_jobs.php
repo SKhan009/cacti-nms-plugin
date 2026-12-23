@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned configuration jobs services, derived from the existing ICCT NMS implementation. */
+/**
+ * Check job permissions and resolve the target device. A submitted device identifier alone
+ * grants no access.
+ */
 
 function icct_backend_config_job_authorize(array $job)
 {

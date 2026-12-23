@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned discovery identity services, derived from the existing ICCT NMS implementation. */
+/**
+ * Normalize addresses before comparing them with the device’s own addresses so equivalent
+ * spellings identify the same endpoint.
+ */
 
 function icct_backend_nd_address_key($address)
 {

@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned categories services, derived from the existing ICCT NMS implementation. */
+/**
+ * Resolve categories and device types before saving a device classification. Check references
+ * so assignments point to existing records.
+ */
 
 function icct_backend_category_execute($sql, $params = [])
 {

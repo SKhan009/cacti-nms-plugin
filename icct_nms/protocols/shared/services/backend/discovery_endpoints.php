@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned discovery endpoints services, derived from the existing ICCT NMS implementation. */
+/**
+ * Decode ARP and forwarding tables into MAC addresses and port references to associate
+ * endpoints with switch interfaces.
+ */
 
 function icct_backend_nd_mac($bytes)
 {

@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned device metadata services, derived from the existing ICCT NMS implementation. */
+/**
+ * Validate manually entered identifiers and save the short name used on maps. Generate a short
+ * name when a default is needed.
+ */
 
 function icct_backend_identity_manual_save($host_id, $values)
 {

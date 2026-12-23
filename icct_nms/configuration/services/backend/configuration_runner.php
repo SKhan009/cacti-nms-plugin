@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned configuration runner services, derived from the existing ICCT NMS implementation. */
+/**
+ * Run prepared jobs over serial or SNMP. Keep transport setup here so callers can use the same
+ * job workflow for either connection.
+ */
 
 function icct_backend_config_serial_execute(
     array $target,

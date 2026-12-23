@@ -48,6 +48,7 @@ function icct_nms_netflow_alarm_ranges(): array
     ];
 }
 
+/** Resolve flow interface indexes from Cacti’s saved interface names without polling the exporter again. */
 function icct_nms_netflow_cached_interfaces(int $id): array
 {
     if (!$id) {

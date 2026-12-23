@@ -1,6 +1,8 @@
 <?php
 
-/** ICCT-owned core form options services, derived from the existing ICCT NMS implementation. */
+/**
+ * Read Cacti field definitions so forms accept the choices available on this installation.
+ */
 
 function icct_backend_core_field_choices($field)
 {

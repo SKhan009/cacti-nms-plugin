@@ -1,7 +1,10 @@
 <?php
 
 require_once __DIR__ . '/../../../../presets/services/rack_reservation_service.php';
-/** ICCT-owned topology config services, derived from the existing ICCT NMS implementation. */
+/**
+ * Verify that a rack belongs to the selected site or is shared before editing it. This keeps
+ * rack changes within site boundaries.
+ */
 
 function icct_backend_topology_config_apply($action, $site_id, $input)
 {

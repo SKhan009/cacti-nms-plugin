@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned diagnostics queue services, derived from the existing ICCT NMS implementation. */
+/**
+ * Separate submission from execution so a check can outlive the web request. Check
+ * authorization and track results by job ID.
+ */
 
 // Jobs and results have one authoritative store: the Cacti database.
 

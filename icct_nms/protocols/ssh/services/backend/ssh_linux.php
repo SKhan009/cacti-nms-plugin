@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned ssh linux services, derived from the existing ICCT NMS implementation. */
+/**
+ * Check the private key envelope and normalize preset settings. A valid envelope alone cannot
+ * prove the device will accept the key.
+ */
 
 /** Check the uploaded key format before passing it to credential storage. */
 function icct_backend_ssh_key_envelope($key)

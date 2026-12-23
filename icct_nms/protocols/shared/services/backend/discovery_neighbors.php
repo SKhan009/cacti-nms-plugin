@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned discovery neighbors services, derived from the existing ICCT NMS implementation. */
+/**
+ * Join SNMP columns by index so names and ports describe the same neighbour. Keep observation
+ * history for comparisons across polls.
+ */
 
 function icct_backend_nd_column($values, $root, $column, $parts, $type)
 {

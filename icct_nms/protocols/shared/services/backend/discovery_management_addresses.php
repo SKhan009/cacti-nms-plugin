@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned discovery management addresses services, derived from the existing ICCT NMS implementation. */
+/**
+ * Extract management addresses so a neighbour can match inventory even when the advertised
+ * name differs.
+ */
 
 /**
  * Normalize supported collector records and string observations once for ports and topology.

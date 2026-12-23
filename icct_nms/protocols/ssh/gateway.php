@@ -43,7 +43,15 @@ try {
                 }
             });
         }
-        /** Start one isolated worker and release its deadline and process slot when it exits. */
+        /**
+         * Run one request in a separate PHP process so a slow SSH connection cannot
+         * block the gateway from serving other devices or browser terminals.
+         *
+         * The collector flag grants the worker permission to run scheduled jobs.
+         * Each complete JSON reply goes to $onData. A console can send many replies
+         * before the process exits. When it exits, free the slot before calling
+         * $onExit so a waiting poll can start even if this request failed.
+         */
         public function spawn($request, $onData, $onExit, $collector = false)
         {
             if (count($this->children) >= 18) {
@@ -54,6 +62,8 @@ try {
             $this->children[$key] = $process;
             $buffer = '';
             $process->stdout->on('data', function ($data) use (&$buffer, $onData, $process) {
+                // A pipe read can split a reply or contain several. Keep the unfinished
+                // line for the next read and stop a worker that fills the buffer.
                 $buffer .= $data;
                 if (strlen($buffer) > 262144) {
                     $process->terminate();
@@ -70,6 +80,8 @@ try {
             });
             // Do not forward PHP/transport diagnostics, credentials or terminal transcripts to logs.
             $process->stderr->on('data', function ($data) {});
+            // Console lifetime follows the session settings. Bound other requests
+            // so a stalled worker cannot hold one of the shared slots indefinitely.
             $deadline =
                 ($request['expected_kind'] ?? '') === 'console'
                     ? null

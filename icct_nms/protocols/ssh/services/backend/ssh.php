@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned ssh services, derived from the existing ICCT NMS implementation. */
+/**
+ * Resolve each device and preset for the assigned poller. Tickets let the web process request
+ * a session without reading the saved secret.
+ */
 require_once __DIR__ . '/../../../../shared/services/polling_cadence.php';
 
 /**

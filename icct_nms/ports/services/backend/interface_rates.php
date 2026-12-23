@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned interface rates services, derived from the existing ICCT NMS implementation. */
+/**
+ * Check interface identity before comparing counters. An index reused by another port could
+ * otherwise produce a false traffic spike.
+ */
 
 function icct_backend_interface_counter_delta($current, $previous)
 {

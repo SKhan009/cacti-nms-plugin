@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned configuration validation services, derived from the existing ICCT NMS implementation. */
+/**
+ * Check submitted choices, integer limits and serial addresses before sending configuration to
+ * equipment.
+ */
 
 function icct_backend_config_choice($value, $choices, $label)
 {

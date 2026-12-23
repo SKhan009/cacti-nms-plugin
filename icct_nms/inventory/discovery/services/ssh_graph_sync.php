@@ -62,6 +62,8 @@ function icct_nms_sync_ssh_graphs(int $id, array $type): void
     if (!icct_backend_protocol_enabled($id, 'ssh')) return;
     require_once __DIR__ . '/../../../installation/services/ssh_catalogue.php';
     $selection = $type['protocol_settings']['ssh']['template_links'] ?? null;
+    // Older presets have no explicit query selection. Keep their query available
+    // even when automation is off or the device fails the graph rule.
     $bind = $selection === null || !empty($selection['queries']);
     if (!read_config_option('automation_graphs_enabled') ||
         !icct_nms_ssh_graph_match($id, $type)) {

@@ -1,6 +1,9 @@
 <?php
 
-/** ICCT-owned diagnostic bandwidth services, derived from the existing ICCT NMS implementation. */
+/**
+ * Identify local targets before bandwidth tests. Loopback measures the collector itself and
+ * cannot establish throughput to another device.
+ */
 
 function icct_backend_diag_address_in_interfaces($target, array $interfaces)
 {

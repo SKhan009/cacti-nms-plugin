@@ -9,6 +9,8 @@ function icct_nms_poller_bottom()
         icct_nms_backend();
         require_once __DIR__ . '/poll_cycle.php';
         require_once __DIR__ . '/../../installation/services/ssh_interfaces.php';
+        // Clear the previous cycle before inventory and port checks share SNMP reads.
+        // Publish this cycle first so background workers can start while these checks run.
         icct_nms_snmp_reuse_reset();
         icct_nms_poller_collectors([
             'Cacti monitoring cycle'=>'icct_nms_publish_cycle',

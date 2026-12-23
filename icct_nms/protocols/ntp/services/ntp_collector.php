@@ -97,6 +97,7 @@ function icct_nms_ntp_parse($output)
 
 function icct_nms_ntp_evaluate($sample, $device)
 {
+    // A local reference can supply time even when the clock has lost its external source.
     if (!$sample['synchronized']) {
         return [
             $sample['local_reference'] ? 'Local reference' : 'Unsynchronized',

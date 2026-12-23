@@ -3,7 +3,10 @@
 require_once __DIR__ . '/../../../protocols/serial/services/serial_event_service.php';
 require_once __DIR__ . '/../../../shared/services/polling_cadence.php';
 
-/** ICCT-owned configuration monitoring services, derived from the existing ICCT NMS implementation. */
+/**
+ * Check connectivity and store equipment readings. Connection status helps distinguish a
+ * failed read from a valid zero.
+ */
 
 function icct_backend_config_connection_status($host_id)
 {
