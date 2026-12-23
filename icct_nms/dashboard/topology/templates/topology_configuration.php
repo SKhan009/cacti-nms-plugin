@@ -591,6 +591,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                 <select id="discoveredProtocol">
                     <option value="">All protocols</option>
                     <option value="SNMP">SNMP</option>
+                    <option value="SSH">SSH</option>
                     <option value="ICMP">ICMP</option>
                     <option value="TCP">TCP</option>
                     <option value="LLDP|CDP">LLDP / CDP</option>
@@ -654,7 +655,8 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             : ($protocols ? 'Configured: ' . implode(' / ', $protocols) : 'Unknown');
                         ?>
                         <tr
-                            data-protocols="<?= icct_nms_h(implode('|', $d['confirmed_protocols'])) ?>"
+                            data-protocols="<?= icct_nms_h(implode('|', array_unique(array_merge($d['confirmed_protocols'], array_intersect($d['configured_protocols'], ['SSH']))))) ?>"
+                            data-networks="<?= icct_nms_h(implode('|', $d['networks'])) ?>"
                             data-network="<?= (int) $d['network_id'] ?>">
                             <?php if ($management): ?>
                                 <td class="manual-device-choice">
@@ -673,7 +675,7 @@ $scanResultAction = static function ($d) use ($management, $rowIcon) {
                             <td><?= icct_nms_h($label) ?></td>
                             <td>-</td>
                             <td>
-                                <span class="device-status <?= $d['reachable'] ? 'online' : 'other' ?>"><?= $d['reachable'] ? 'Detected' : 'No response' ?></span>
+                                <span class="device-status <?= $d['reachable'] ? 'online' : 'other' ?>"><?= $d['reachable'] ? 'Detected' : (!empty($d['ssh_unconfirmed']) ? 'SSH unconfirmed' : 'No response') ?></span>
                             </td>
                             <td><?= icct_nms_h($discoveryValue(icct_nms_display_time($d['observed_at']))) ?></td>
                             <td><?= icct_nms_h($discoveryValue($d['detail'])) ?><div class="topology-row-actions">

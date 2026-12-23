@@ -8,7 +8,7 @@ $manualPollers = array_column(db_fetch_assoc("SELECT id,name FROM poller WHERE d
 $manualCredentials = array_column(db_fetch_assoc('SELECT id,name FROM automation_snmp ORDER BY name'), 'name', 'id');
 $canDiscover = is_realm_allowed(3) && icct_nms_can('discovered', 'edit');
 $manualUrl = 'dashboard/topology/controllers/topology_configuration.php?tab=manual-discovery';
-$manualForm = ['address'=>'', 'poller_id'=>(int) ($config['poller_id'] ?? 1), 'snmp_id'=>array_key_first($manualCredentials) ?? 0];
+$manualForm = ['timeout_ms'=>read_config_option('ping_timeout'), 'discovery_mode'=>$manualCredentials ? 'snmp' : 'ssh','ssh_port'=>icct_nms_protocol_presets()['ssh']['port'] ?? '', 'address'=>'', 'poller_id'=>(int) ($config['poller_id'] ?? array_key_first($manualPollers)), 'snmp_id'=>array_key_first($manualCredentials) ?? 0];
 $manualJob = $manualResult = $manualSettings = null;
 $manualMatches = [];
 $manualError = '';
@@ -29,7 +29,7 @@ try {
     if (isset($_GET['job'])) {
         [$manualJob, $manualResult, $manualSettings, $manualMatches] = icct_nms_manual_result(icct_nms_id($_GET['job']));
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            $manualForm = ['address'=>$manualResult['address'], 'poller_id'=>$manualJob['poller_id'], 'snmp_id'=>$manualSettings['snmp_id']];
+            $manualForm = ['timeout_ms'=>$manualSettings['timeout_ms'], 'discovery_mode'=>$manualSettings['discovery_mode'] ?? 'snmp', 'ssh_port'=>$manualSettings['ssh_port'] ?? null, 'address'=>$manualResult['address'], 'poller_id'=>$manualJob['poller_id'], 'snmp_id'=>$manualSettings['snmp_id']];
         }
     }
 } catch (Throwable $failure) {

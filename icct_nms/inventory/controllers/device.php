@@ -365,9 +365,17 @@ try {
         }
         $networkProtocolChoices = array_values(array_diff($networkProtocolChoices ?? ($prefill['onboard_protocols'] ?? []), $removedProtocols ?? []));
         $protocolDraft = array_values(array_diff($protocolDraft ?? [], $removedProtocols ?? []));
+        $discoveryDefaults = icct_nms_protocol_presets();
+        if (!empty($prefill['discovery_ssh_port']) && !empty($discoveryResult)) {
+            $discoveryDefaults['ssh']['port'] = (int)$prefill['discovery_ssh_port'];
+        }
+        if ($id && empty($ssh)) {
+            $observedPort = (int)icct_nms_meta('discovery_ssh_port_'.$id);
+            if ($observedPort > 0 && $observedPort <= 65535) $discoveryDefaults['ssh']['port'] = $observedPort;
+        }
         echo '<script type="application/json" id="protocol-default-values">' .
             json_encode(
-                icct_nms_protocol_presets(),
+                $discoveryDefaults,
                 JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR,
             ) .
             '</script>';

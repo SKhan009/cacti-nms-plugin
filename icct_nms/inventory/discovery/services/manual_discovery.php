@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/discovery_protocol.php';
 /** Single-address discovery uses the existing collector queue and Cacti credential sets. */
 function icct_nms_manual_input(array $input): array
 {
@@ -7,24 +8,14 @@ function icct_nms_manual_input(array $input): array
         throw new InvalidArgumentException('Enter exactly one IPv4 or IPv6 address (no range or CIDR).');
     }
     $ip = inet_ntop(inet_pton(trim($ip)));
-    $snmp = $input['snmp_id'] ?? '0';
-    if (!is_scalar($snmp) || !ctype_digit((string) $snmp)) {
-        throw new InvalidArgumentException('Choose a Cacti SNMP credential set.');
-    }
-    $methods = ['icmp', 'ports'];
-    if ((int) $snmp > 0) {
-        $methods = array_merge($methods, ['snmp', 'cdp', 'lldp', 'arp', 'fdb', 'routes']);
-    }
-    return [
+    $plan = icct_nms_discovery_plan($input, true);
+    return $plan + [
         'name' => 'Manual discovery: ' . $ip,
         'ranges' => $ip,
         'manual_single' => true,
-        'methods' => $methods,
-        'ports' => '22,80,443',
         'poller_id' => $input['poller_id'] ?? '',
         'site_id' => 0,
-        'snmp_id' => $snmp,
-        'timeout_ms' => 1000,
+        'timeout_ms' => $input['timeout_ms'] ?? '',
         'run_limit' => 300,
     ];
 }
@@ -61,6 +52,9 @@ function icct_nms_manual_outcome(array $job, array $result): array
     if (in_array($job['state'], ['queued','running'], true)) return ['In progress', 'is-info'];
     if ($result['state'] !== 'observed') return ['Incomplete / failed', ''];
     if (!empty($result['evidence']['reachable'])) return ['Discovered', 'is-good'];
+    if (!empty($result['evidence']['ssh_state']) && $result['evidence']['ssh_state'] !== 'unconfirmed') {
+        return [icct_nms_discovery_ssh_label($result['evidence']['ssh_state']), ''];
+    }
     if (!empty($result['evidence']['method_errors'])) return ['No confirmed response / checks incomplete', ''];
     return ['Not discovered (no response)', ''];
 }
@@ -68,10 +62,14 @@ function icct_nms_manual_outcome(array $job, array $result): array
 /** Never equate an open TCP port or an empty SNMP table with protocol support. */
 function icct_nms_manual_method_result(string $method, array $settings, array $result): array
 {
-    if (!in_array($method, $settings['methods'], true)) return ['Not checked', 'Select an SNMP credential set for table discovery.'];
+    if (!in_array($method, $settings['methods'], true)) return ['Not checked', 'Outside the selected discovery mode.'];
     if ($result['state'] !== 'observed') return ['Not completed', ''];
     $e = $result['evidence'];
     if (isset($e['method_errors'][$method])) return ['Unconfirmed', (string) $e['method_errors'][$method]];
+    if ($method === 'ssh') {
+        $state = $e['ssh_state'] ?? 'unconfirmed';
+        return [ucfirst(str_replace('_',' ', $state)), icct_nms_discovery_ssh_label($state).' · port '.$settings['ssh_port']];
+    }
     if ($method === 'icmp') return !empty($e['icmp']) ? ['Responding', 'Cacti ICMP reachability'] : ['No response', ''];
     if ($method === 'snmp') return !empty($e['snmp']) ? ['Responding', 'SNMP identity returned'] : ['Unconfirmed', 'No SNMP identity returned.'];
     if ($method === 'ports') {

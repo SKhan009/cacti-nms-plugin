@@ -442,7 +442,7 @@
             (row) =>
                 (!protocolFilter.value || row.dataset.protocols.split('|').some(protocol => protocols.includes(protocol))) &&
                 (!statusFilter.value || statuses.get(row).includes(statusFilter.value)) &&
-                (!network.value || row.dataset.network === network.value) &&
+                (!network.value || (row.dataset.networks || row.dataset.network).split('|').includes(network.value)) &&
                 row.textContent.toLowerCase().includes(search.value.trim().toLowerCase()),
         );
         render();

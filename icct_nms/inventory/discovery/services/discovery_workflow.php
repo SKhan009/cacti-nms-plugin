@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/discovery_reuse.php';
+require_once __DIR__ . '/discovery_protocol.php';
 require_once __DIR__ . '/automation_onboarding.php';
 require_once __DIR__ . '/../../../shared/services/discovery_presentation.php';
 
@@ -10,6 +11,7 @@ function icct_nms_scan_methods($manual = false)
     $methods = [
         'icmp' => 'ICMP reachability',
         'snmp' => 'SNMP identity',
+        'ssh' => 'SSH',
         'ports' => 'TCP port scan',
         'cdp' => 'CDP neighbours',
         'lldp' => 'LLDP neighbours',
@@ -78,7 +80,7 @@ function icct_nms_scan_addresses($text)
             if (!filter_var($ip, FILTER_VALIDATE_IP)) {
                 throw new InvalidArgumentException('Range contains an invalid address.');
             }
-            $addresses[inet_ntop(inet_pton($ip))] = true;
+            $addresses[icct_nms_discovery_address_key($ip)] = true;
         }
         if (count($addresses) > 4096) {
             throw new IcctNmsSupplementalScanLimit('Use at most 4096 addresses per supplemental scan.');
@@ -131,6 +133,12 @@ function icct_nms_scan_settings($input)
         }
     }
     $methods = array_values(array_unique($methods));
+    $plan = [];
+    if (isset($input['discovery_mode']) || in_array('ssh', $methods, true)) {
+        $plan = icct_nms_discovery_plan(['scan_methods'=>$methods] + $input, $manual);
+        $methods = $plan['methods'];
+        $input['snmp_id'] = $plan['snmp_id'];
+    }
     $ports = in_array('ports', $methods, true) ? icct_nms_scan_ports($input['ports'] ?? '') : [];
     if ($manual && count($ports) > 16) {
         throw new InvalidArgumentException('A manual discovery can check at most 16 TCP ports.');
@@ -158,7 +166,8 @@ function icct_nms_scan_settings($input)
     ) {
         throw new InvalidArgumentException('Choose a Cacti SNMP credential set for SNMP polling.');
     }
-    return [
+    if (isset($plan['ssh_port'])) $ports = array_values(array_unique([...$ports, $plan['ssh_port']]));
+    return $plan + [
         'name' => $name,
         'methods' => $methods,
         'ports' => $ports,
@@ -221,16 +230,14 @@ function icct_nms_scan_queue($input)
                 [$id, $address],
             );
         }
+        if (!empty($input['network_id'])) {
+            icct_backend_category_execute('UPDATE plugin_icct_nms_scan_jobs SET network_id=? WHERE id=?',
+                [(int)$input['network_id'], $id]);
+        }
         icct_backend_category_execute('COMMIT');
     } catch (Throwable $e) {
         icct_backend_category_execute('ROLLBACK');
         throw $e;
-    }
-    if (!empty($input['network_id'])) {
-        icct_backend_category_execute(
-            'UPDATE plugin_icct_nms_scan_jobs SET network_id=? WHERE id=?',
-            [(int) $input['network_id'], $id],
-        );
     }
     if (PHP_SAPI !== 'cli') {
         icct_nms_scan_dispatch();
@@ -269,7 +276,8 @@ function icct_nms_scan_retry($id)
 function icct_nms_scan_dispatch()
 {
     global $config;
-    $poller = (int) ($config['poller_id'] ?? 1);
+    $poller = (int) ($config['poller_id'] ?? 0);
+    if (!$poller) return;
     if (
         !db_fetch_cell_prepared(
             "SELECT id FROM plugin_icct_nms_scan_jobs WHERE poller_id=? AND state IN ('queued','running') LIMIT 1",
@@ -289,13 +297,14 @@ function icct_nms_scan_dispatch()
 function icct_nms_scan_existing($address, $evidence = [])
 {
     $ids = [];
+    $addressKey = icct_nms_discovery_address_key($address);
     foreach (
         db_fetch_assoc("SELECT id,hostname,snmp_sysName FROM host WHERE deleted='' ")
         as $host
     ) {
-        $literal = @inet_pton($host['hostname']);
+        $literal = icct_nms_discovery_address_key($host['hostname']);
         if (
-            ($literal !== false && inet_ntop($literal) === $address) ||
+            ($literal === $addressKey) ||
             strcasecmp(
                 rtrim($host['hostname'], '.'),
                 rtrim((string) ($evidence['hostname'] ?? $address), '.'),
@@ -337,12 +346,16 @@ function icct_nms_scan_rows($allowedHosts)
         )
         as $r
     ) {
-        $key = $r['poller_id'] . '|' . $r['network_id'] . '|' . $r['address'];
+        $key = $r['poller_id'] . '|' . icct_nms_discovery_address_key($r['address']);
+        $e = json_decode($r['evidence_json'] ?: '{}', true) ?: [];
         if (isset($seen[$key])) {
+            // Preserve network membership for overlapping ranges without a second Add action.
+            $i = $seen[$key];
+            if (!in_array((int)$r['network_id'], $rows[$i]['networks'], true)) {
+                $rows[$i]['networks'][] = (int)$r['network_id'];
+            }
             continue;
         }
-        $seen[$key] = true;
-        $e = json_decode($r['evidence_json'] ?: '{}', true) ?: [];
         // A saved onboarding link survives later hostname and address edits in Device Mgmt.
         $linked = (int) ($r['linked_host'] ?? 0);
         $matched = $linked ? [$linked] : icct_nms_scan_existing($r['address'], $e);
@@ -360,6 +373,7 @@ function icct_nms_scan_rows($allowedHosts)
         if (!empty($e['ports']['open'])) {
             $methods[] = 'TCP';
         }
+        if (in_array($e['ssh_state'] ?? '', ['verified','detected'], true)) $methods[] = 'SSH';
         $r['ambiguous'] = count($matched) > 1;
         $r['host_id'] = $host;
         $r['name'] = $host
@@ -368,12 +382,14 @@ function icct_nms_scan_rows($allowedHosts)
             (trim((string) ($e['hostname'] ?? '')) ?:
             $r['address']));
         $selected = json_decode($r['scan_config'] ?? '{}', true)['methods'] ?? [];
-        $protocolNames = ['icmp'=>'ICMP', 'snmp'=>'SNMP', 'ports'=>'TCP', 'lldp'=>'LLDP', 'cdp'=>'CDP', 'arp'=>'ARP', 'fdb'=>'FDB', 'routes'=>'Routes'];
+        $protocolNames = ['icmp'=>'ICMP', 'snmp'=>'SNMP', 'ports'=>'TCP', 'ssh'=>'SSH', 'lldp'=>'LLDP', 'cdp'=>'CDP', 'arp'=>'ARP', 'fdb'=>'FDB', 'routes'=>'Routes'];
         $r['configured_protocols'] = array_values(array_intersect_key($protocolNames, array_flip($selected)));
         $r['confirmed_protocols'] = $methods;
         $r['method'] = $methods ? implode(' / ', $methods) : 'IP scan';
         $r['reachable'] = !empty($e['reachable']);
-        $r['detail'] = 'Device observation; physical link unconfirmed';
+        $r['ssh_unconfirmed'] = !$r['reachable'] && in_array($e['ssh_state'] ?? '', ['candidate','key_changed'],true);
+        $r['detail'] = isset($e['ssh_state']) ? icct_nms_discovery_ssh_label($e['ssh_state'])
+            : 'Device observation; physical link unconfirmed';
         if (!empty($e['ports']['open'])) {
             $r['detail'] .= ' · Open TCP: ' . implode(', ', $e['ports']['open']);
         }
@@ -383,6 +399,8 @@ function icct_nms_scan_rows($allowedHosts)
         if ($r['error']) {
             $r['detail'] .= ' · ' . $r['error'];
         }
+        $seen[$key] = count($rows);
+        $r['networks'] = [(int)$r['network_id']];
         $rows[] = $r;
     }
     return $rows;
@@ -398,7 +416,13 @@ function icct_nms_scan_wizard_values($resultId)
         throw new InvalidArgumentException('Choose a completed, reachable discovery result.');
     }
     [$type, $additional] = icct_nms_automation_defaults((int) ($job['network_id'] ?? 0));
+    if (in_array($e['ssh_state'] ?? '', ['detected','verified'], true) && !$type) {
+        $additional[] = 'ssh';
+        if (!empty($e['snmp'])) $additional[] = 'snmp';
+        $additional = array_values(array_unique($additional));
+    }
     $defaults = ['onboard_protocols' => $additional, 'linked_host' => (int) ($r['linked_host'] ?? 0)];
+    if (!empty($e['ssh_port'])) $defaults['discovery_ssh_port'] = (int)$e['ssh_port'];
     if ($type) {
         $defaults['category_id'] = $type['category_id'];
         $defaults['device_type'] = $type['name'];
@@ -460,7 +484,8 @@ function icct_nms_scan_wizard_host($resultId)
         $old['availability_method'] = AVAIL_SNMP;
     } else {
         $old['availability_method'] = AVAIL_PING;
-        $old['ping_method'] = PING_ICMP;
+        $old['ping_method'] = !empty($r['evidence']['ssh_port']) ? PING_TCP : PING_ICMP;
+        if ($old['ping_method'] === PING_TCP) $old['ping_port'] = (int)$r['evidence']['ssh_port'];
     }
     return $old;
 }
@@ -499,7 +524,8 @@ function icct_nms_scan_wizard_save($input)
             );
         }
         $e = $r['evidence'];
-        $matches = $r['linked_host'] ? [(int) $r['linked_host']] : icct_nms_scan_existing($r['address'], $e);
+        $matches = icct_nms_scan_existing($r['address'], $e);
+        if ($r['linked_host']) $matches = array_unique([...$matches, (int)$r['linked_host']]);
         if (count($matches) > 1) {
             throw new InvalidArgumentException(
                 'Multiple saved devices match this address. Review them in Device Mgmt.',
@@ -528,6 +554,9 @@ function icct_nms_scan_wizard_save($input)
         }
         // Bulk adds have no wizard POST. Seed protocol state from the same network selection.
         $saved = icct_nms_save_device($id, $old, $input, $prefill['onboard_protocols'] ?? null);
+        if (!empty($e['ssh_port']) && in_array('ssh', $wizardSelection ?? $prefill['onboard_protocols'], true)) {
+            icct_nms_onboarding_insert_meta('discovery_ssh_port_'.$saved, (string)(int)$e['ssh_port']);
+        }
         icct_nms_link_automation_network($saved, (int) $job['network_id']);
         if (empty($e['onboarding_complete'])) {
             $type = [];

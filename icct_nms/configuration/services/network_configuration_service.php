@@ -101,6 +101,7 @@ function icct_nms_network_options()
 function icct_nms_network_defaults($options)
 {
     $defaults = [
+        'discovery_mode' => $options['snmp_id'] ? 'snmp' : 'ssh',
         'id' => 0,
         'name' => '',
         'subnet_range' => '',
@@ -159,6 +160,19 @@ function icct_nms_network_save($input)
     $options = icct_nms_network_options();
     $id = icct_backend_topology_integer($input['network_id'] ?? 0, 0, 16777215, 'Network ID');
     $existing = $id ? icct_nms_network_get($id) : [];
+    $plan = isset($input['discovery_mode']) ? icct_nms_discovery_plan($input, false) : [];
+    if ($plan) {
+        $input['scan_methods_present'] = true;
+        $input['scan_methods'] = $plan['methods'];
+        $input['snmp_id'] = $plan['snmp_id'];
+        if ($plan['discovery_mode'] !== 'snmp') icct_nms_scan_addresses($input['subnet_range'] ?? '');
+        if ($plan['discovery_mode'] === 'ssh') {
+            unset($input['add_to_cacti']);
+            $input['ping_method'] = PING_TCP;
+            $input['ping_port'] = $plan['ssh_port'];
+            $input['ping_timeout'] = $input['scan_timeout'] ?? $input['ping_timeout'] ?? '';
+        }
+    }
     $save = ['id' => $id];
     foreach (
         [
@@ -344,7 +358,7 @@ function icct_nms_network_save($input)
     }
     $extended = null;
     if (!empty($input['scan_methods_present'])) {
-        $extended = icct_nms_scan_settings([
+        $extended = icct_nms_scan_settings($plan + [
             'name' => $save['name'],
             'methods' => $input['scan_methods'] ?? [],
             'ports' => $input['scan_ports'] ?? '',
@@ -377,8 +391,11 @@ function icct_nms_network_save($input)
                         'onboard_type' => $type,
                         'onboard_protocols' => $protocols,
                         'onboard_selection' => $selection,
+                        'discovery_mode' => $extended['discovery_mode'] ?? null,
+                        'ssh_port' => $extended['ssh_port'] ?? null,
                         'scan_methods' => $extended['methods'],
-                        'scan_ports' => implode(',', $extended['ports']),
+                        'scan_ports' => in_array('ports',$extended['methods'],true)
+                            ? implode(',',icct_nms_scan_ports($input['scan_ports'])) : '',
                         'scan_timeout' => $extended['timeout_ms'],
                         'scan_requested_by' => icct_backend_current_user_id(),
                     ],
@@ -445,6 +462,8 @@ function icct_nms_network_run($id): string
                 icct_nms_scan_queue([
                     'name' => $network['name'],
                     'ranges' => $network['subnet_range'],
+                    'discovery_mode' => $network['discovery_mode'] ?? null,
+                    'ssh_port' => $network['ssh_port'] ?? null,
                     'methods' => $network['scan_methods'],
                     'ports' => $network['scan_ports'] ?? '',
                     'timeout_ms' => $network['scan_timeout'] ?? 500,
@@ -455,8 +474,12 @@ function icct_nms_network_run($id): string
                     'network_id' => $network['id'],
                 ]);
             } catch (IcctNmsSupplementalScanLimit $limit) {
+                if (in_array('ssh', $network['scan_methods'], true)) throw $limit;
                 $supplementalSkipped = true;
             }
+        }
+        if (($network['discovery_mode'] ?? '') === 'ssh') {
+            return 'SSH discovery queued on the assigned collector. Review candidates in Discovered Devices.';
         }
         if ((int) $config['poller_id'] === (int) $network['poller_id']) {
             $script = read_config_option('path_webroot') . '/poller_automation.php';

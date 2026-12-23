@@ -8,6 +8,7 @@
     <form action="<?= icct_nms_h($manualUrl) ?>" method="post" class="topology-config-form network-editor">
         <?php icct_nms_token(); ?>
         <input type="hidden" name="action" value="manual_scan">
+        <?php $discoveryForm = $manualForm; require __DIR__.'/discovery_protocol.php'; ?>
         <div class="form-grid">
             <div class="field">
                 <label for="manual-address">IP Address *</label>
@@ -22,16 +23,20 @@
                 </select>
             </div>
             <div class="field">
+                <label for="manual-timeout">Probe timeout (ms)</label>
+                <input id="manual-timeout" name="timeout_ms" type="number" required min="100" max="10000" value="<?= icct_nms_h((string)$manualForm['timeout_ms']) ?>">
+            </div>
+            <div class="field">
                 <label for="manual-snmp">Cacti SNMP Credential Set</label>
                 <select id="manual-snmp" name="snmp_id">
-                    <option value="0" <?= (int) $manualForm['snmp_id'] === 0 ? 'selected' : '' ?>>None — ICMP / TCP only</option>
+                    <option value="0" <?= (int) $manualForm['snmp_id'] === 0 ? 'selected' : '' ?>>Select credential set</option>
                     <?php foreach ($manualCredentials as $id => $name): ?>
                         <option value="<?= (int) $id ?>" <?= (int) $manualForm['snmp_id'] === (int) $id ? 'selected' : '' ?>><?= icct_nms_h($name) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
         </div>
-        <p>Checks ICMP and TCP (22, 80, 443). A saved SNMP set also enables SNMP, CDP, LLDP, ARP, FDB and route discovery. Only the entered IP is probed; reported neighbours are not scanned.</p>
+        <p>Only the entered address is checked. SNMP also collects reported neighbour tables.</p>
         <div class="topology-heading-actions">
             <a class="button" href="<?= icct_nms_h($manualUrl) ?>">Clear</a>
             <button type="submit" class="button primary" <?= !$canDiscover || !$manualPollers || ($manualJob && in_array($manualJob['state'], ['queued','running'], true)) ? 'disabled' : '' ?>>Discover Device</button>
@@ -76,8 +81,9 @@
             <thead><tr><th>Method</th><th>Status</th><th>Evidence</th></tr></thead>
             <tbody>
                 <?php foreach (icct_nms_scan_methods(true) as $method => $label):
+                    if (!in_array($method, $manualSettings['methods'], true)) continue;
                     [$status, $detail] = icct_nms_manual_method_result($method, $manualSettings, $manualResult); ?>
-                    <tr><td><?= icct_nms_h($label) ?></td><td><span class="discovery-tag <?= in_array($status, ['Responding','Observed'], true) ? 'is-good' : '' ?>"><?= icct_nms_h($status) ?></span></td><td><?= icct_nms_h($detail) ?></td></tr>
+                    <tr><td><?= icct_nms_h($label) ?></td><td><span class="discovery-tag <?= in_array($status, ['Responding','Observed','Verified','Detected'], true) ? 'is-good' : '' ?>"><?= icct_nms_h($status) ?></span></td><td><?= icct_nms_h($detail) ?></td></tr>
                 <?php endforeach; ?>
             </tbody>
         </table>
@@ -98,7 +104,7 @@
     <p>These protocols cannot be confirmed by a generic IP discovery. Use the existing Add/Edit Device protocol configuration and readings after registration.</p>
     <table class="action-table site-table">
         <thead><tr><th>Protocol</th><th>Detection requirement</th></tr></thead>
-        <tbody><?php foreach (array_diff_key(icct_nms_protocol_choices(), array_flip(['snmp','cdp','lldp'])) as $protocol => $label): ?>
+        <tbody><?php foreach (array_diff_key(icct_nms_protocol_choices(), array_flip(['snmp','ssh','cdp','lldp'])) as $protocol => $label): ?>
             <tr><td><?= icct_nms_h($label) ?></td><td><?= icct_nms_h(match ($protocol) {
                 'syslog', 'snmp_notifications', 'netflow' => 'Device must send events or flows to the configured receiver.',
                 'serial' => 'Requires a configured serial interface or gateway.',

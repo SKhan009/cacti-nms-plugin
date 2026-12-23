@@ -58,6 +58,7 @@ function icct_nms_discovery_selection_details(array $result, array $job, array $
     if (!empty($e['icmp'])) $protocols[] = 'ICMP';
     if (!empty($e['snmp'])) $protocols[] = 'SNMP';
     if (!empty($e['ports']['open'])) $protocols[] = 'TCP';
+    if (isset($e['ssh_state'])) $protocols[] = icct_nms_discovery_ssh_label($e['ssh_state']);
     foreach (['lldp', 'cdp'] as $protocol) {
         if (!empty($e['neighbors'][$protocol])) $protocols[] = strtoupper($protocol);
     }
@@ -175,6 +176,12 @@ function icct_nms_native_discovery_add(int $id): int
     }
     try {
         $native = icct_nms_native_discovery_candidate($id);
+        $matches = icct_nms_scan_existing($native['ip'], $native);
+        if (count($matches) > 1) throw new InvalidArgumentException('Multiple inventory matches. Review the device first.');
+        if ($matches) {
+            icct_backend_require_device_access($matches[0]);
+            return $matches[0];
+        }
         $networkId = (int) $native['network_id'];
         if (db_fetch_cell_prepared('SELECT COUNT(*) FROM automation_processes WHERE network_id=?', [$networkId])) {
             throw new InvalidArgumentException('Wait for native Cacti discovery to finish before adding this device.');

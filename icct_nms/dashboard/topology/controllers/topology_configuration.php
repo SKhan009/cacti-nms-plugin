@@ -193,12 +193,23 @@ try {
         $coreDevices = db_fetch_assoc(
             'SELECT ' .
                 'd.id,d.network_id,d.hostname,d.ip,d.sysName,d.sysLocation,d.sysDescr,d.os,d.snmp,d.known,d.up,FROM_UNIXTIME(d.time) ' .
-                'AS last_check,n.name AS network,n.ping_method,h.host_id FROM automation_devices d LEFT JOIN automation_networks ' .
+                'AS last_check,n.name AS network,n.poller_id,n.ping_method,h.host_id FROM automation_devices d LEFT JOIN automation_networks ' .
                 "n ON n.id=d.network_id LEFT JOIN (SELECT poller_id,hostname,MIN(id) AS host_id FROM host
                  WHERE deleted='' GROUP BY poller_id,hostname HAVING COUNT(*)=1) h
-                 ON h.poller_id=n.poller_id AND h.hostname=d.ip ORDER BY d.ip",
+                 ON h.poller_id=n.poller_id AND h.hostname=d.ip ORDER BY d.time DESC,d.id DESC",
         );
     }
+    // One canonical address per collector across manual, overlapping and native results.
+    $shown = [];
+    foreach ($scanResults as $row) {
+        $shown[$row['poller_id'].'|'.icct_nms_discovery_address_key($row['address'])] = true;
+    }
+    $coreDevices = array_filter($coreDevices ?? [], static function ($row) use (&$shown) {
+        $key = $row['poller_id'].'|'.icct_nms_discovery_address_key($row['ip']);
+        if (isset($shown[$key])) return false;
+        $shown[$key] = true;
+        return true;
+    });
     $networkOptions = [];
     $networkEdit = null;
     if (

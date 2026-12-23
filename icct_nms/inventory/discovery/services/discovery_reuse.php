@@ -7,7 +7,7 @@ function icct_nms_scan_native_signature(array $network): string
 {
     $fields = array_intersect_key($network, array_flip(['subnet_range','poller_id','snmp_id',
         'ping_method','ping_port','ping_timeout','ping_retries','enabled']));
-    $credentials = db_fetch_assoc_prepared('SELECT * FROM automation_snmp_items WHERE snmp_id=? ORDER BY sequence',
+    $credentials = empty($network['snmp_id']) ? [] : db_fetch_assoc_prepared('SELECT * FROM automation_snmp_items WHERE snmp_id=? ORDER BY sequence',
         [(int) $network['snmp_id']]);
     return hash('sha256', json_encode([$fields,$credentials], JSON_THROW_ON_ERROR));
 }
@@ -21,6 +21,14 @@ function icct_nms_scan_native_context(array $job, array $v): ?array
     if (!$network || $network['enabled'] !== 'on' || (int) $network['poller_id'] !== (int) $job['poller_id'] ||
         (isset($v['native_signature']) && !hash_equals($v['native_signature'], icct_nms_scan_native_signature($network)))) {
         throw new RuntimeException('Native discovery settings changed. Start a new discovery run.');
+    }
+    if (isset($v['discovery_mode'])) {
+        $settings = icct_nms_network_get($job['network_id']);
+        if (($settings['discovery_mode'] ?? '') !== $v['discovery_mode'] ||
+            (int)($settings['ssh_port'] ?? 0) !== (int)($v['ssh_port'] ?? 0)) {
+            throw new RuntimeException('Discovery protocols changed. Run discovery again.');
+        }
+        if ($v['discovery_mode'] === 'ssh' && empty($network['snmp_id'])) return [];
     }
     $after = (int) ($v['native_after'] ?? (strtotime($job['created_at']) - 1));
     if (isset($v['native_run']) && (int) $v['native_run'] !== (int) $network['native_started']) {

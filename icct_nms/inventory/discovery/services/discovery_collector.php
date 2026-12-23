@@ -244,15 +244,31 @@ function icct_nms_scan_probe($row, $v, $deadline)
         $e['reachable'] = $e['icmp'];
     }
     icct_nms_scan_stop($job, $deadline);
-    if (in_array('ports', $v['methods'], true)) {
+    $sshRequested = in_array('ssh', $v['methods'], true);
+    if ($sshRequested || in_array('ports', $v['methods'], true)) {
         try {
-            $e['ports'] = !empty($v['manual_single'])
+            $e['ports'] = (!empty($v['manual_single']) || ($sshRequested && count($v['ports']) === 1))
                 ? icct_nms_scan_native_tcp($address, $v, $job, $deadline)
                 : icct_nms_scan_tcp($address, $v, $job, $deadline);
             if ($e['ports']['open']) $e['reachable'] = true;
         } catch (Throwable $error) {
-            if (empty($v['manual_single'])) throw $error;
+            if (empty($v['manual_single']) && !$sshRequested) throw $error;
             $e['method_errors']['ports'] = 'Cacti TCP reachability check could not complete.';
+        }
+    }
+    if ($sshRequested) {
+        $port = (int)$v['ssh_port'];
+        $e['ssh_state'] = icct_nms_discovery_ssh_state($reuse['host'] ?: null, $port,
+            in_array($port, array_map('intval',$e['ports']['open'] ?? []), true), $v, $address, $deadline);
+        if (($v['discovery_mode'] ?? '') === 'ssh') $e['reachable'] = false;
+        if (in_array($e['ssh_state'], ['verified','detected'], true)) {
+            $e['reachable'] = true;
+            $e['ssh_port'] = $port;
+            require_once __DIR__.'/../../../installation/services/ssh_catalogue.php';
+            $links = json_decode((string)db_fetch_cell_prepared(
+                'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['ssh_health_templates']), true);
+            $suggested = (int)db_fetch_cell_prepared('SELECT id FROM host_template WHERE hash=?',
+                [$links['devices'][0] ?? icct_nms_ssh_catalogue_id('device')]);
         }
     }
     if (empty($v['snmp_id'])) {
@@ -285,7 +301,7 @@ function icct_nms_scan_probe($row, $v, $deadline)
                 $e['hostname'] = $e['sysName'];
             }
             $match = automation_find_os($e['sysDescr'], $e['sysObjectID'], $e['sysName']);
-            $suggested = (int) ($match['host_template'] ?? 0);
+            $suggested = (int) ($match['host_template'] ?? 0) ?: $suggested;
             $e['device_type'] = $match['name'] ?? 'Unmatched';
             $host = $s['host'] ?? array_replace($s['credential'], [
                 'id' => 0,
@@ -395,6 +411,10 @@ function icct_nms_scan_work($poller)
             icct_backend_category_execute("UPDATE plugin_icct_nms_scan_jobs SET state=IF(cancel_requested=1,'cancelled','partial'),last_error=?,finished_at=NOW() WHERE id=?", [$error->getMessage(),$id]);
             return $id;
         }
+        if (!empty($job['network_id']) && ($v['discovery_mode'] ?? '') === 'ssh') {
+            icct_backend_category_execute("UPDATE automation_networks SET last_started=NOW(),up_hosts=0,snmp_hosts=0
+                WHERE id=? AND poller_id=? AND snmp_id=0",[$job['network_id'],$poller]);
+        }
         $deadline = microtime(true) + (int) $v['run_limit'];
         icct_backend_category_execute(
             "UPDATE plugin_icct_nms_scan_jobs SET state='running',started_at=COALESCE(started_at,NOW()),heartbeat=NOW() WHERE id=?",
@@ -425,6 +445,12 @@ function icct_nms_scan_work($poller)
                 );
             }
             icct_nms_scan_stop($id, $deadline);
+            if (!empty($job['network_id']) && ($v['discovery_mode'] ?? '') === 'ssh') {
+                icct_backend_category_execute("UPDATE automation_networks SET up_hosts=(SELECT COUNT(*)
+                    FROM plugin_icct_nms_scan_results WHERE job_id=? AND state='observed'
+                    AND JSON_UNQUOTE(JSON_EXTRACT(evidence_json,'$.ssh_state')) IN ('detected','verified'))
+                    WHERE id=? AND poller_id=? AND snmp_id=0",[$id,$job['network_id'],$poller]);
+            }
             $failed = (int) db_fetch_cell_prepared(
                 "SELECT COUNT(*) FROM plugin_icct_nms_scan_results WHERE job_id=? AND state='failed'",
                 [$id],
@@ -454,6 +480,8 @@ function icct_nms_scan_work($poller)
 /** Mirror native scheduled runs, retaining Cacti's scheduling, notifications and auto-add policy. */
 function icct_nms_scan_native_runs($poller)
 {
+    global $config;
+    require_once $config['base_path'].'/lib/api_automation.php';
     require_once __DIR__ . '/../../../configuration/services/network_configuration_service.php';
     $session = $_SESSION ?? [];
     $lock = 'icct_native_scan_' . (int) $poller;
@@ -461,6 +489,7 @@ function icct_nms_scan_native_runs($poller)
         return;
     }
     try {
+        icct_nms_ssh_networks_due((int)$poller);
         foreach (
             db_fetch_assoc_prepared(
                 "SELECT id,last_started FROM automation_networks WHERE poller_id=? AND enabled='on' AND last_started>'1970-01-01'",
@@ -477,6 +506,7 @@ function icct_nms_scan_native_runs($poller)
                 continue;
             }
             $network = icct_nms_network_get($n['id']);
+            if (($network['discovery_mode'] ?? '') === 'ssh') continue;
             if (empty($network['scan_methods']) || empty($network['scan_requested_by'])) {
                 continue;
             }
@@ -514,6 +544,8 @@ function icct_nms_scan_native_runs($poller)
                     icct_nms_scan_queue([
                         'name' => $network['name'],
                         'ranges' => $network['subnet_range'],
+                        'discovery_mode' => $network['discovery_mode'] ?? null,
+                        'ssh_port' => $network['ssh_port'] ?? null,
                         'methods' => $network['scan_methods'],
                         'ports' => $network['scan_ports'] ?? '',
                         'timeout_ms' => $network['scan_timeout'] ?? 500,
@@ -539,5 +571,29 @@ function icct_nms_scan_native_runs($poller)
     } finally {
         $_SESSION = $session;
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
+    }
+}
+
+/** Cacti skips native networks with no SNMP set. Reuse its due-date logic and the existing queue. */
+function icct_nms_ssh_networks_due(int $poller): void
+{
+    $rows = db_fetch_assoc_prepared("SELECT n.id FROM automation_networks n
+        JOIN plugin_icct_nms_meta m ON m.meta_key=CONCAT('discovery_network_',n.id)
+        WHERE n.enabled='on' AND n.poller_id=? AND n.snmp_id=0 AND n.sched_type<>1
+        AND NOT EXISTS (SELECT 1 FROM plugin_icct_nms_scan_jobs j WHERE j.network_id=n.id AND j.state IN ('queued','running'))",
+        [$poller]);
+    foreach ($rows ?: [] as $row) {
+        $id = (int)$row['id'];
+        try {
+            $network = icct_nms_network_get($id);
+            if (($network['discovery_mode'] ?? '') !== 'ssh' || empty($network['scan_requested_by'])) continue;
+            $user = (int)$network['scan_requested_by'];
+            $_SESSION = ['sess_user_id'=>$user];
+            if (!db_fetch_cell_prepared("SELECT id FROM user_auth WHERE id=? AND enabled='on'",[$user]) ||
+                !is_realm_allowed(23)) continue;
+            if (api_automation_is_time_to_start($id)) icct_nms_network_run($id);
+        } catch (Throwable $error) {
+            cacti_log('SSH discovery network '.$id.': '.$error->getMessage(),false,'ICCT NMS');
+        }
     }
 }

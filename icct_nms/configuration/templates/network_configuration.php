@@ -2,7 +2,7 @@
 
 /** Network configuration forms display persisted collector settings and validation feedback. */
 $networkField = function ($key, $label, $kind = 'text', $tip = '', $extra = '') use ($networkEdit, $networkOptions) {
-    $value = $networkEdit[$key] ?? (['scan_ports' => '22,80,443', 'scan_timeout' => 500][$key] ?? ''); ?>
+    $value = $networkEdit[$key] ?? (['scan_timeout' => 500][$key] ?? ''); ?>
     <div
         class="field"
         <?= $extra ?>>
@@ -159,7 +159,10 @@ $networkField('day_of_month', 'Days of Month', 'multi', 'Select the calendar dat
 $networkField('monthly_week', 'Weeks of Month', 'multi', 'Choose which occurrence of the selected weekday to use each month.', 'data-network-schedules="5"');
 $networkField('monthly_day', 'Days of Week', 'multi', 'Choose the weekdays to use with the selected weeks of the month.', 'data-network-schedules="5"'); ?>
     </div>
-    <h3 data-field-help="Select the checks the collector should run for addresses in this network. You can combine methods.">Discovery Methods</h3>
+    <?php $discoveryForm = $networkEdit; require __DIR__.'/../../inventory/discovery/templates/discovery_protocol.php'; ?>
+    <p data-ssh-review hidden>SSH-only results go to Discovered Devices for review. Verify the device host key before enabling monitoring.</p>
+    <div data-snmp-discovery>
+    <h3 data-field-help="Select the checks the collector should run for addresses in this network. You can combine methods.">Additional checks</h3>
     <input
         type="hidden"
         name="scan_methods_present"
@@ -170,7 +173,7 @@ $networkField('monthly_day', 'Days of Week', 'multi', 'Choose the weekdays to us
         array_intersect($networkEdit['onboard_protocols'] ?? [], ['cdp', 'lldp'])
     ))); ?>
     <div class="network-toggle-grid">
-        <?php foreach (icct_nms_scan_methods() as $key => $label): ?>
+        <?php foreach (icct_nms_scan_methods() as $key => $label): if (in_array($key, ['snmp','ssh'],true)) continue; ?>
             <label class="network-check">
                 <input
                     type="checkbox"
@@ -185,11 +188,15 @@ $networkField('monthly_day', 'Days of Week', 'multi', 'Choose the weekdays to us
             'scan_ports',
             'TCP Ports',
             'text',
-            'Comma-separated ports or ranges, 1–65535. Example: 22,80,443.',
+            'Comma-separated ports or ranges, 1–65535.',
         );
-$networkField('scan_timeout', 'Probe Timeout (ms)', 'number', '100–10000 ms per probe.'); ?>
+?>
     </div>
-    <h3>SNMP Discovery Credentials</h3>
+    </div>
+    <div class="form-grid">
+    <?php $networkField('scan_timeout', 'Probe Timeout (ms)', 'number', '100–10000 ms per probe.'); ?>
+    </div>
+    <h3 data-snmp-discovery>SNMP Discovery Credentials</h3>
     <div class="form-grid">
         <div class="field">
             <label for="network_snmp_id" data-field-help="Required for SNMP, CDP and LLDP discovery. Select a native Cacti SNMP option set independently of the device type preset.">SNMP Credential Set</label>
