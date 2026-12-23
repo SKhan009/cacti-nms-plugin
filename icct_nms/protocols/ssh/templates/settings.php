@@ -23,6 +23,7 @@
         </button>
     </summary>
     <div class="protocol-content">
+        <?php require __DIR__ . '/browser_choice.php'; ?>
         <form
             method="post"
             enctype="multipart/form-data">

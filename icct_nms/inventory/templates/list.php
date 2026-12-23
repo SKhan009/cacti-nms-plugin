@@ -109,7 +109,10 @@
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($devices as $d):
+            <?php
+            require_once __DIR__ . '/../../protocols/ssh/services/console_service.php';
+            $sshMenu = $management ? icct_nms_ssh_menu_links($devices) : [];
+            foreach ($devices as $d):
                 $id = (int) $d['id']; ?>
                 <tr
                     data-name="<?= icct_nms_h($d['description']) ?>"
@@ -184,6 +187,9 @@
                                 <details class="row-menu inventory-row-menu">
                                     <summary aria-label="More actions for <?= icct_nms_h($d['description']) ?>">⋮</summary>
                                     <div class="row-menu-panel">
+                                        <?php if (isset($sshMenu[$id])): ?>
+                                            <a href="<?= icct_nms_h($sshMenu[$id]) ?>">SSH Terminal</a>
+                                        <?php endif; ?>
                                         <?php
                                         $quickTools = icct_backend_diag_selected_labels($id);
                                 foreach (

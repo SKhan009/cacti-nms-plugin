@@ -8,7 +8,7 @@
     data-api-url="protocols/ssh/controllers/ssh_console.php">
     <div class="titlebar">
         <div class="ssh-terminal-heading">
-            <h1>SSH Terminal · <?= icct_nms_h($device['description']) ?></h1>
+            <h1>SSH Terminal</h1>
             <span
                 class="field-info"
                 tabindex="0"
@@ -23,13 +23,19 @@
     <div class="ssh-terminal-content">
         <div class="ssh-terminal-toolbar">
             <div class="ssh-terminal-details">
-                <p><?= icct_nms_h($device['endpoint']) ?> · <?= icct_nms_h($device['username']) ?> · <?= icct_nms_h($device['auth_method']) ?> authentication</p>
-                <p>Host key: <?= icct_nms_h(icct_backend_ssh_fingerprint($device['host_key'])) ?> · Monitoring <?= !empty($device['monitoring']) ? 'on' : 'off' ?></p>
+                <?php
+                $caption = trim($device['description']);
+                if ($caption === '' || filter_var($caption, FILTER_VALIDATE_IP)) {
+                    $caption = filter_var($device['hostname'], FILTER_VALIDATE_IP) ? 'SSH Terminal' : $device['hostname'];
+                }
+                ?>
+                <strong><?= icct_nms_h($caption) ?></strong>
                 <p
                     id="ssh-terminal-status"
                     role="status"
                     aria-live="polite">Disconnected</p>
             </div>
+            <?php require __DIR__ . '/browser_choice.php'; ?>
             <div class="ssh-terminal-actions">
                 <button
                     type="button"
@@ -46,28 +52,6 @@
                     disabled>Disconnect</button>
             </div>
         </div>
-        <details
-            id="ssh-change-audit"
-            hidden>
-            <summary>Record a configuration change</summary>
-            <form id="ssh-change-form">
-                <label class="field">
-                    <span>Setting changed</span>
-                    <input
-                        name="parameter"
-                        required
-                        maxlength="120"
-                        placeholder="Example: GigabitEthernet0/1 description">
-                </label>
-                <p>Enter the setting name only. Keep values and credentials out of the log.</p>
-                <button
-                    type="submit"
-                    class="button">Record change</button>
-                <p
-                    id="ssh-change-status"
-                    role="status"></p>
-            </form>
-        </details>
         <div
             id="ssh-terminal-display"
             class="ssh-terminal-display"

@@ -10,6 +10,7 @@
  */
 
 require_once __DIR__ . '/../syslog_normalize.php';
+require_once __DIR__ . '/../local_sshd.php';
 
 class IcctSyslogStorageException extends RuntimeException {}
 function icct_backend_syslog_execute($sql, $parameters)
@@ -274,7 +275,8 @@ function icct_backend_syslog_ingest(array $record, &$reason = null)
     }
     $source_ip = $normalized['source_ip'];
     $source_host = $normalized['hostname'];
-    $assignment = icct_backend_syslog_match_device($source_ip, $source_host, $normalized);
+    $binding = icct_nms_local_sshd_binding($normalized);
+    $assignment = icct_backend_syslog_match_device($binding, $source_host, $normalized);
     if (!$assignment) {
         // Production default: do not persist arbitrary/unmanaged senders.
         $reason = 'unmapped-source';

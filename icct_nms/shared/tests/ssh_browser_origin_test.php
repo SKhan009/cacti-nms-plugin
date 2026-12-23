@@ -6,7 +6,12 @@ $http = 'http://collector.example:8080';
 $policy = ['origin' => $http, 'expires' => 101];
 $post = ['REQUEST_METHOD'=>'POST', 'HTTP_HOST'=>'collector.example:8080', 'HTTP_ORIGIN'=>$http];
 $secure = ['HTTPS'=>'on', 'HTTP_HOST'=>'collector.example:8443','HTTP_ORIGIN'=>$https] + $post;
+$persistent = ['origin'=>$http, 'persistent'=>true];
 $cases = [
+    [$post, $persistent, 999999, $http],
+    [$post, ['persistent'=>'true'] + $persistent, 100, null],
+    [$post, $persistent + $policy, 102, null],
+    [['HTTP_ORIGIN'=>$https] + $post, $persistent, 100, null],
     [$secure, [], 100, $https],
     [$secure, $policy, 102, $https],
     [$post, $policy, 100, $http],

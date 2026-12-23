@@ -1,0 +1,17 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const source = fs.readFileSync(__dirname + '/../../protocols/ssh/js/browser-choice.js', 'utf8');
+const radios = [{value:'https://collector.example:8443'}, {value:'http://collector.example:8080'}];
+let listener, destination, approved = false;
+const group = {dataset:{}, querySelectorAll:()=>radios, addEventListener:(_,fn)=>{listener=fn;}};
+const location = new URL(radios[0].value + '/site/device.php?id=19&token=secret#protocol');
+location.assign = href => { destination = href; };
+vm.runInNewContext(source, {document:{querySelector:()=>group}, location, URL, window:{confirm:()=>approved}});
+assert.equal(radios[0].checked,true);
+listener({target:radios[1]});
+assert.equal(destination,undefined);
+approved=true;
+listener({target:radios[1]});
+assert.equal(destination, radios[1].value + '/site/device.php?id=19#protocol');
+console.log('PASS: radio selection, cancellation, configured port and safe navigation.');

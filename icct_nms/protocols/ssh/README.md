@@ -32,7 +32,7 @@ Installation Checks verifies the strict native file hashes and the broker socket
 
 Open **Open SSH Terminal (HTTPS)** from the existing device view or its SSH settings. **Test saved credential** performs actual host-key verification and authentication through the broker. **Connect** starts the bundled Guacamole display; **Disconnect** revokes its browser-bound authorization. No password or private key is returned to the browser. Terminal operations retain the device's monitoring switch and never create devices or replace host-key approvals.
 
-Each console requires the native Inventory/protocol and device permissions plus management access. HTTPS, native CSRF tokens, one-use connection tickets, browser-session binding, live permission/revision checks and bounded authorization leases protect every operation. Browser certificate warnings must be reviewed by the user; the plugin does not bypass them or substitute an HTTP terminal.
+Each console requires the native Inventory/protocol and device permissions plus management access. HTTPS by default, native CSRF tokens, one-use connection tickets, browser-session binding, live permission/revision checks and bounded authorization leases protect every operation. Browser certificate warnings must be reviewed by the user; the plugin does not bypass them or substitute an HTTP terminal.
 
 ## Cacti graphs and alarms
 
@@ -88,7 +88,7 @@ The installer checks the broker socket and the Guacamole SSH protocol response a
 configured web user. These checks do not log in to a device. Verify a monitored device
 by checking that its last_success advances after a Cacti poll.
 
-## Temporary HTTP access for isolated Linux tests
+## Optional HTTP access for isolated Linux tests
 
 HTTPS is the default. HTTP exposes the Cacti session, passwords, key uploads and terminal
 traffic to interception or modification. Only use expendable test accounts on an isolated
@@ -99,3 +99,15 @@ cookie settings or redirects. Browser POST requests require the exact enabled or
 
 Run `sudo python3 protocols/ssh/http_test.py disable` to end access early. The time limit is
 checked on each request. Switch to HTTPS before expiry to avoid interrupting a terminal.
+
+For an isolated test network, `sudo python3 protocols/ssh/http_test.py enable --persistent`
+keeps the HTTP option until disabled. The browser connection radios on the SSH form and
+terminal navigate between administrator-approved origins. Switch before editing.
+Idle session timeout and Cacti polling remain independent.
+
+For same-machine SSH logs on RHEL, run
+`sudo bash protocols/syslog/rhel/enable_local_sshd.sh` with the local inventory IPv4
+address if there are several. This enables the standard local journal forwarder if absent.
+Only loopback TCP sshd events use the local address for matching. The original source
+stays in history. Enable Syslog TCP or Both and allow auth/authpriv and informational
+messages. Remove /etc/icct-nms-local-sshd.ip to remove the binding.

@@ -1,5 +1,5 @@
 <?php
-/** Temporary HTTP access is opt-in on the collector. No credentials in this policy. */
+/** HTTP access is opt-in on the collector. No credentials in this policy. */
 function icct_nms_ssh_http_test(): array
 {
     $path = '/etc/icct-nms-ssh-http-test.json';
@@ -11,18 +11,24 @@ function icct_nms_ssh_http_test(): array
     return is_array($policy) ? $policy : [];
 }
 
+function icct_nms_ssh_http_origin(string $configured, array $test, int $now): string
+{
+    $http = $test['origin'] ?? '';
+    $persistent = ($test['persistent'] ?? false) === true && !array_key_exists('expires', $test);
+    if ((!$persistent && (!is_int($test['expires'] ?? null) || $test['expires'] <= $now)) ||
+        !is_string($http) || !preg_match('~^http://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?$~D', $http) ||
+        strtolower((string) parse_url($http, PHP_URL_HOST)) !== strtolower((string) parse_url($configured, PHP_URL_HOST))) {
+        throw new RuntimeException('Use the configured HTTPS address. SSH HTTP test access is off or expired.');
+    }
+    return strtolower($http);
+}
+
 function icct_nms_ssh_browser_origin(string $configured, array $server, array $test, int $now): string
 {
     $tls = !empty($server['HTTPS']) && strtolower($server['HTTPS']) !== 'off';
     $expected = strtolower($configured);
     if (!$tls) {
-        $http = $test['origin'] ?? '';
-        if (!is_int($test['expires'] ?? null) || $test['expires'] <= $now ||
-            !is_string($http) || !preg_match('~^http://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?$~D', $http) ||
-            strtolower((string) parse_url($http, PHP_URL_HOST)) !== strtolower((string) parse_url($configured, PHP_URL_HOST))) {
-            throw new RuntimeException('Use the configured HTTPS address. SSH HTTP test access is off or expired.');
-        }
-        $expected = strtolower($http);
+        $expected = icct_nms_ssh_http_origin($configured, $test, $now);
     }
     $scheme = $tls ? 'https://' : 'http://';
     $defaultPort = $tls ? ':443' : ':80';

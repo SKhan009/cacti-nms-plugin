@@ -44,15 +44,17 @@
 .ssh-terminal-actions .button {
     justify-content: center;
 }
-#ssh-change-audit {
-    margin: 0 0 16px;
+#ssh-terminal-status {
+    display: inline-block;
+    margin-inline-start: 10px;
+    padding: 4px 12px;
+    border-radius: 1rem;
+    background: #e0e0e0;
+    color: #393939;
 }
-#ssh-change-audit summary {
-    cursor: pointer;
-}
-#ssh-change-form {
-    max-width: 480px;
-    padding-block-start: 12px;
+#ssh-terminal-status[data-connected='true'] {
+    color: #044317;
+    background: #a7f0ba;
 }
 .ssh-terminal-display {
     height: 60vh;
@@ -64,5 +66,6 @@
     outline-offset: 3px;
 }
 #ssh-terminal-status[data-error='true'] {
-    color: #b91c1c;
+    color: #750e13;
+    background: #ffd7d9;
 }
