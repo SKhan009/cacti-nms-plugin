@@ -150,12 +150,47 @@ def configure_selinux(plugin):
     )
 
 
+def log_access(base, filename):
+    """Use a mountable dedicated Cacti log directory, never a shared parent like /var/log."""
+    path = pathlib.Path(filename or base / "log/cacti.log")
+    if not path.is_absolute() or path.is_symlink():
+        raise ValueError("Expected an absolute Cacti log path with a regular file.")
+    directory = path.parent.resolve(strict=True)
+    if not directory.is_dir():
+        raise ValueError("Missing Cacti log directory.")
+    log = directory / path.name
+    dedicated = {base / "log", pathlib.Path("/var/log/cacti"), pathlib.Path("/var/log/cacti/log")}
+    return str(log), str(directory if directory in dedicated else log)
+
+
+def check_guacd(web_user, port):
+    """Negotiate only protocol selection. Never supply device details or credentials."""
+    probe = (
+        "import socket,sys\n"
+        "with socket.create_connection(('127.0.0.1',int(sys.argv[1])),5) as s:\n"
+        "    s.sendall(b'6.select,3.ssh;')\n"
+        "    if s.makefile('rb').read(7) != b'4.args,': sys.exit(2)\n"
+    )
+    command = ["runuser", "-u", web_user, "--", sys.executable, "-I", "-c", probe, str(port)]
+    for attempt in range(10):
+        result = subprocess.run(command, capture_output=True, timeout=8)
+        if result.returncode == 0:
+            return
+        if result.returncode == 2:
+            break
+        if attempt < 9:
+            time.sleep(0.3)
+    raise RuntimeError("Guacamole SSH protocol check failed. Check journalctl -u icct-nms-guacd.")
+
+
 def wait_for_broker(command):
     """Type=simple starts before PHP opens its socket; wait only for that same endpoint."""
     for attempt in range(40):
         result = subprocess.run(command, capture_output=True, timeout=5)
         if result.returncode == 0:
-            return
+            if result.stdout.strip().endswith(b"BROKER_CONNECTED"):
+                return
+            raise RuntimeError("Cacti exited before the SSH socket check. Check Cacti log write access.")
         if result.returncode != 2:
             result.check_returncode()
         if attempt < 39:
@@ -215,6 +250,7 @@ def main():
     result = json.loads(
         subprocess.check_output([php, "-r", code, str(base), str(a.poller_id)], text=True)
     )
+    result["log_path"], writable_log = log_access(base, result["log_path"])
     key = state / "master.key"
     config = {
         "control_socket": "/run/icct-nms-ssh/control.sock",
@@ -288,7 +324,7 @@ def main():
         "PHP_BINARY": php,
         "PLUGIN_PATH": str(plugin),
         "CACTI_PATH": str(base),
-        "CACTI_LOG": result["log_path"],
+        "CACTI_LOG_ACCESS": writable_log,
         "STATE_NAME": state.name,
     }.items():
         if any(c in value for c in '\n\r"\\%'):
@@ -365,11 +401,14 @@ def main():
     if shutil.which("restorecon"):
         subprocess.run(["restorecon", "-RF", "/run/icct-nms-ssh", str(config_file)], check=True)
     # A running process alone is insufficient: require the actual local control socket.
-    probe = "require $argv[1].'/include/cli_check.php';require_once $argv[1].'/plugins/icct_nms/shared/services/backend.php';$c=icct_backend_ssh_config();$s=@stream_socket_client('unix://'.$c['control_socket'],$n,$e,3);if(!$s)exit(2);fclose($s);"
+    probe = "require $argv[1].'/include/cli_check.php';require_once $argv[1].'/plugins/icct_nms/shared/services/backend.php';$c=icct_backend_ssh_config();$s=@stream_socket_client('unix://'.$c['control_socket'],$n,$e,3);if(!$s)exit(2);fclose($s);echo 'BROKER_CONNECTED';"
     wait_for_broker(["runuser", "-u", a.web_user, "--", php, "-r", probe, str(base)])
+    check_guacd(a.web_user, a.guacd_port)
     print(
         json.dumps(
             {
+                "broker_socket": "connected",
+                "guacd_ssh_protocol": "accepted",
                 "configuration": str(config_file),
                 "service": "icct-nms-ssh",
                 "guacd_service": "icct-nms-guacd",

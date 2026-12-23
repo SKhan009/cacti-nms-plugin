@@ -76,3 +76,14 @@ The graph inputs read the last validated sample. Collection is asynchronous afte
 so a new installation may need the next graph cycle to display its first sample.
 The status command reports the last cycle on stderr. Claimed means the listener took
 the request. Check each host's last_success to verify successful SSH collection.
+
+## Linux SSH startup checks
+
+Cacti opens its log for append during CLI startup. For a dedicated Cacti log directory
+such as /var/log/cacti, the installer resolves the directory before generating the systemd
+write exception. The ACL stays on the individual file. Other log locations retain a file-only
+exception so a shared directory such as /var/log is never made writable as a whole.
+
+The installer checks the broker socket and the Guacamole SSH protocol response as the
+configured web user. These checks do not log in to a device. Verify a monitored device
+by checking that its last_success advances after a Cacti poll.
