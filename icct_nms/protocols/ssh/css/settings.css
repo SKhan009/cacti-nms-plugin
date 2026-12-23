@@ -53,9 +53,31 @@
     }
 }
 @media (min-width: 601px) {
-    #protocol-ssh form .ssh-auth-row > .field:has([name="secret"]),
-    #device-wizard #protocol-ssh form .ssh-auth-row > .ssh-private-key,
-    #protocol-ssh form .ssh-auth-row > .ssh-private-key {
+    #protocol-ssh form .ssh-auth-row:not(:has([data-ssh-browser])) > .field:has([name="secret"]),
+    #device-wizard #protocol-ssh form .ssh-auth-row:not(:has([data-ssh-browser])) > .ssh-private-key,
+    #protocol-ssh form .ssh-auth-row:not(:has([data-ssh-browser])) > .ssh-private-key {
         grid-column: span 2;
     }
+}
+
+#protocol-ssh .ssh-auth-row > [data-ssh-browser] {
+    display: flex;
+    align-self: end;
+    align-items: center;
+    gap: 24px;
+    min-height: 40px;
+    flex-wrap: wrap;
+}
+#protocol-ssh [data-ssh-browser] label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    cursor: pointer;
+}
+#protocol-ssh [data-ssh-browser] input[type="radio"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: #0f62fe;
 }

@@ -92,6 +92,7 @@
                         'autocomplete="new-password"',
                     ); ?>
                 </div>
+                <?php if (!$presetMode && !empty($wizard)) require __DIR__.'/browser_choice.php'; ?>
             </div>
             <label class="check-row">
                 <input
