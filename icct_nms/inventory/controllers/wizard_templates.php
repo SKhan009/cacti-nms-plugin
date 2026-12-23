@@ -35,6 +35,16 @@ try {
                 $columns[$key] = $field['name'] ?? $key;
             }
         }
+        if (isset($fields['ifIndex'], $fields['ifDescr']) && !$sshInterfaces) {
+            require_once dirname(__DIR__, 2) . '/ports/services/interface_label.php';
+            foreach ($values as $key => $row) {
+                if (!isset($row['ifDescr'], $row['ifIndex'])) continue;
+                $values[$key]['ifDescr'] = icct_nms_interface_label([
+                    'index'=>$row['ifIndex'], 'description'=>$row['ifDescr'],
+                    'name'=>$row['ifName'] ?? '', 'alias'=>$row['ifAlias'] ?? '',
+                ]);
+            }
+        }
         // Match step 6 for graphed state fields. Leave Cacti's other XML columns intact.
         if (isset($fields['ifIndex']) && (isset($fields['ifOperStatus']) || isset($fields['ifAdminStatus']))) {
             foreach (icct_nms_query_ports_view($host)['ports'] as $port) {

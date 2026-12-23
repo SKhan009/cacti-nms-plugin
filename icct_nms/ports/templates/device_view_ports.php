@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../services/interface_label.php';
 /** Device port tabs reuse the shared port model and its monitoring permissions. */
 $serialView = icct_backend_serial_assignment($id);
 if ($serialView && (int) $old['snmp_version'] === 0):
@@ -186,7 +187,7 @@ $ifMibFields = [
                                 // Panel colors use current evidence, not retained status.
                                 $label = !empty($port['placeholder'])
                                         ? (!empty($port['usb_slot']) ? 'USB port ' : 'Slot ') . $port['panel_port']
-                                        : (($port['description'] ?? '') !== '' ? $port['description'] : $port['name']);
+                                        : (!empty($port['hardware']) ? (($port['description'] ?? '') ?: $port['name']) : icct_nms_interface_label($port));
                                 $shortLabel = !empty($port['hardware']) || !empty($port['usb_slot'])
                                     ? $port['panel_port'] : (string) $port['index'];
                                 $portReading = $portDisplay($port);
@@ -280,10 +281,10 @@ $ifMibFields = [
                         $index = (int) ($port['index'] ?? 0);
                         $speed = $fresh ? ($port['speed_bps'] ?? null) : null;
                         $type = $snmp ? ($port['type'] ?? null) : null;
-                        $typeNames = [6=>'ethernetCsmacd', 24=>'softwareLoopback', 53=>'propVirtual', 71=>'ieee80211', 131=>'tunnel', 135=>'l2vlan', 136=>'l3ipvlan', 161=>'ieee8023adLag', 209=>'bridge'];
+                        $typeNames = [1=>'other', 6=>'ethernetCsmacd', 24=>'softwareLoopback', 53=>'propVirtual', 71=>'ieee80211', 131=>'tunnel', 135=>'l2vlan', 136=>'l3ipvlan', 161=>'ieee8023adLag', 209=>'bridge'];
                         $values = [
                             'port_number' => $snmp && $index > 0 ? $index : null,
-                            'description' => $descr !== '' ? $descr : null,
+                            'description' => $snmp ? icct_nms_interface_label($port) : null,
                             'speed_bps' => is_numeric($speed) ? (string) ((float) $speed / 1e9) : null,
                             'type' => $type !== null && (int) $type > 0 ? ($typeNames[(int) $type] ?? (string) $type) : null,
                             'oper' => $portStatusText($portReading, 'oper'),
@@ -295,7 +296,7 @@ $ifMibFields = [
                             <?php foreach ($ifMibFields as $heading => $field):
                                 $value = $values[$field];
                                 ?>
-                                <td<?= in_array($field, ['admin','oper'], true) ? ' class="port-state ' . icct_nms_h(icct_nms_port_field_tone($portReading[$field] ?? null)) . '"' : '' ?>
+                                <td<?= $field === 'description' && $descr !== '' && $descr !== $value ? ' title="' . icct_nms_h('Reported ifDescr: ' . $descr) . '"' : '' ?><?= in_array($field, ['admin','oper'], true) ? ' class="port-state ' . icct_nms_h(icct_nms_port_field_tone($portReading[$field] ?? null)) . '"' : '' ?>
                                     <?= in_array($field, $portReading['retained'], true) && !empty($portReading['reported_at'][$field]) ? 'title="' . icct_nms_h('Last reported ' . date('Y-m-d H:i:s', $portReading['reported_at'][$field])) . '"' : '' ?>><?= icct_nms_h($value ?? 'Not reported') ?></td>
                             <?php endforeach; ?>
                         </tr>

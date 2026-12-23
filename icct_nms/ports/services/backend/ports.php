@@ -33,6 +33,7 @@ function icct_backend_ports_integer($value)
         'lowerlayerdown' => 7,
         'true' => 1,
         'false' => 2,
+        'other' => 1,
         'ethernetcsmacd' => 6,
         'softwareloopback' => 24,
         'propvirtual' => 53,

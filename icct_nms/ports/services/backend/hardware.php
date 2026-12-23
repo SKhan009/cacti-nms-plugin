@@ -185,6 +185,12 @@ function icct_nms_usb_panel_ports($hosts, $observed)
 function icct_nms_config_ports_view($host, bool $rates = false)
 {
     $view = icct_nms_query_ports_view($host, $rates);
+    if (str_starts_with($view['source'] ?? '', 'SNMP')) {
+        require_once __DIR__ . '/../interface_label.php';
+        foreach ($view['ports'] as $key=>$port) {
+            $view['ports'][$key]['displayName'] = icct_nms_interface_label($port);
+        }
+    }
     $view['interface_count'] = count($view['ports']);
     $hardware = icct_nms_hardware_view($host);
     $view['usb_hosts'] = array_values(array_filter($hardware['ports'],

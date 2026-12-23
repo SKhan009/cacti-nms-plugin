@@ -115,20 +115,26 @@ foreach (['automation','manual'] as $mode) {
         "$mode settings did not inherit Device Type overrides");
     verifyPresetSync($ntpBinding['settings']['template_links']['graphs'] === $ntp['graphs'], "$mode NTP graph selection differs");
     $templateId = (int) db_fetch_cell_prepared('SELECT host_template_id FROM host WHERE id=?', [$id]);
+    verifyPresetSync($templateId === $base, "$mode replaced the device template");
     $linked = array_map('intval', array_column(db_fetch_assoc_prepared(
         'SELECT graph_template_id FROM host_template_graph WHERE host_template_id=?', [$templateId]
     ), 'graph_template_id'));
     foreach (array_merge($ntp['queries'], $netflow['queries']) as $query) {
         verifyPresetSync((bool) db_fetch_cell_prepared(
-            'SELECT COUNT(*) FROM host_template_snmp_query htq JOIN snmp_query sq ON sq.id=htq.snmp_query_id
-             WHERE htq.host_template_id=? AND sq.hash=?', [$templateId, $query]
-        ), "$mode omitted a selected data query from the Device Template");
+            'SELECT COUNT(*) FROM host_snmp_query htq JOIN snmp_query sq ON sq.id=htq.snmp_query_id
+             WHERE htq.host_id=? AND sq.hash=?', [$id, $query]
+        ), "$mode omitted a selected data query from the device");
     }
     $instances = array_map('intval', array_column(db_fetch_assoc_prepared(
         'SELECT graph_template_id FROM graph_local WHERE host_id=? ORDER BY id', [$id]
     ), 'graph_template_id'));
     $expected = array_merge($ntpIds, $netflowIds);
-    verifyPresetSync(!array_diff([$baseGraph, ...$expected], $linked), "$mode omitted base or protocol graphs from Device Template");
+    verifyPresetSync(count($linked) === 2 && !array_diff([$baseGraph,$netflowIds[0]], $linked),
+        "$mode modified the shared device template");
+    $attached = array_column(db_fetch_assoc_prepared(
+        'SELECT graph_template_id FROM host_graph WHERE host_id=?', [$id]
+    ), 'graph_template_id');
+    verifyPresetSync(!array_diff($expected, $attached), "$mode omitted device protocol graphs");
     $protocolInstances = array_values(array_diff($instances, [$baseGraph]));
     verifyPresetSync(count($protocolInstances) === count($expected) && !array_diff($expected, $protocolInstances),
         "$mode instantiated unexpected protocol graphs");

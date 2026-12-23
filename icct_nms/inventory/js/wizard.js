@@ -593,12 +593,17 @@
             icctInlineMessage({...JSON.parse(pendingFeedback), context:document.querySelector('#device-data-queries')});
         }
     } catch (_) { /* Feedback storage is optional; the graph state is persisted on the server. */ }
+    const savedTemplateId = basic.elements.host_template_id.value;
     let templateRequest = 0;
     let renderedTemplateId = null;
     async function updateTemplateAssociations() {
-        if (id || basic.dataset.staticPreview) return;
+        if (basic.dataset.staticPreview) return;
         const request = ++templateRequest;
         const requestedTemplateId = basic.elements.host_template_id.value;
+        if (id) {
+            panels.querySelectorAll('[data-template-preview]').forEach(node => node.remove());
+            if (requestedTemplateId === savedTemplateId || !Number(requestedTemplateId)) return;
+        }
         try {
             const response = await fetch(
                 'inventory/controllers/wizard_templates.php?template_id=' +
@@ -612,6 +617,32 @@
             const parsed = new DOMParser();
             const graphDoc = parsed.parseFromString(payload.graphs, 'text/html');
             const queryDoc = parsed.parseFromString(payload.queries, 'text/html');
+            if (id) {
+                // Preview the new selection without discarding saved rows or staging graph creation.
+                for (const [target, doc, selector] of [
+                    [graphList, graphDoc, '[data-graph-name]'],
+                    [document.querySelector('#device-data-queries .table-scroll'), queryDoc, '[data-query-toggle]'],
+                ]) {
+                    const names = [...doc.querySelectorAll(selector)].map(node => {
+                        node.querySelector('.query-number')?.remove();
+                        return node.textContent.trim();
+                    });
+                    if (!target || !names.length) continue;
+                    const preview = document.createElement('div');
+                    preview.dataset.templatePreview = '1';
+                    const caption = document.createElement('strong');
+                    caption.textContent = 'Selected template presets · Save to apply';
+                    const list = document.createElement('ul');
+                    for (const name of names) {
+                        const item = document.createElement('li');
+                        item.textContent = name;
+                        list.append(item);
+                    }
+                    preview.append(caption, list);
+                    target.before(preview);
+                }
+                return;
+            }
             const pendingGraphs = [...graphList.querySelectorAll('[data-graph-draft], [data-graph-draft-update]')]
                 .map(row => ({id: row.dataset.graphTemplateId, name: row.querySelector('[data-graph-name]').textContent}));
             // Inherited removals belong to the template that supplied those rows.
@@ -642,6 +673,7 @@
                 .querySelector('#device-data-queries tbody')
                 .replaceChildren(...queryDoc.querySelector('tbody').childNodes);
         } catch (error) {
+            if (request !== templateRequest) return;
             await icctShowMessage({
                 title: 'Unable to load template',
                 text: error.message,

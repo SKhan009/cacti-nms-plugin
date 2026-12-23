@@ -49,8 +49,6 @@ function plugin_icct_nms_check_config()
     icct_nms_schema_install();
     require_once __DIR__.'/installation/services/ups_core.php';
     icct_install_ups_core();
-    require_once __DIR__ . "/installation/services/generic_laptop.php";
-    icct_install_generic_laptop();
     require_once __DIR__.'/installation/services/core_limits.php';
     icct_upgrade_core_limits();
     require_once __DIR__ . '/chat/services/database.php';

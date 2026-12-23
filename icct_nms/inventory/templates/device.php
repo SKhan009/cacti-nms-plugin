@@ -170,6 +170,10 @@ foreach ($typeProfiles as &$profile) {
     $profile['configured_protocols'] = array_values(array_diff($profile['configured_protocols'] ?? $profile['protocols'], $removedProtocols));
 }
 unset($profile);
+// Only suggest the existing laptop preset for the seeded type without a user rule.
+$laptopPresets = db_fetch_assoc_prepared('SELECT id FROM host_template WHERE hash=? OR name=?',
+    [substr(hash('sha256', 'icct_nms:host_template:generic_laptop'), 0, 32), 'Generic Laptop - NMS']);
+$laptopPreset = count($laptopPresets) === 1 ? (int) $laptopPresets[0]['id'] : 0;
 $deviceRules = array_column(db_fetch_assoc('SELECT id,host_template,availability_method FROM automation_templates'), null, 'id');
 $snmpDefaults = [];
 if (is_realm_allowed(23)) {
@@ -190,7 +194,7 @@ icct_nms_select('Device Type', 'device_type', $typeChoices, $values['device_type
             <script
                 type="application/json"
                 id="device-type-profiles"><?= json_encode(
-                    array_map(static function ($p) use ($deviceRules, $snmpDefaults) {
+                    array_map(static function ($p) use ($deviceRules, $snmpDefaults, $laptopPreset) {
                         $settings = [];
                         foreach ($p['protocol_settings'] ?? [] as $section => $fields) {
                             $allowed = icct_nms_protocol_preset_fields($section);
@@ -203,6 +207,9 @@ icct_nms_select('Device Type', 'device_type', $typeChoices, $values['device_type
                         }
                         $ruleIds = icct_nms_type_selected_ids($p, 'automation_rule_ids', 'automation_rule_id');
                         $rule = $p['matched_rule'] ?? (count($ruleIds) === 1 ? ($deviceRules[$ruleIds[0]] ?? []) : []);
+                        if (!$ruleIds && !$rule && ($p['seed_key'] ?? '') === 'inventory:laptop' && $laptopPreset) {
+                            $rule = ['host_template'=>$laptopPreset];
+                        }
                         if (isset($p['discovery_methods'])) {
                             $settings['snmp_discovery']['methods[]'] = array_values(array_intersect(['arp','fdb','routes'], $p['discovery_methods']));
                         }
