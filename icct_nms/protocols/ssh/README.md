@@ -136,6 +136,48 @@ excluded. Direct operating-system logins remain in Syslog.
 
 ## Use the shared Cacti input for a new metric
 
+### Select a reusable command profile
+
+Use the existing **SSH Metric** field in a Cacti data template. Clone a template
+before editing it if other devices should keep their existing Linux settings.
+Leave the host ID binding and the output field unchanged.
+
+| Command set | CPU | Memory | Uptime |
+| --- | --- | --- | --- |
+| Linux default | cpu_percent | memory_percent | uptime_seconds |
+| Cisco IOS | ios__cpu_percent | ios__memory_percent | ios__uptime_seconds |
+| MikroTik RouterOS | routeros__cpu_percent | routeros__memory_percent | routeros__uptime_seconds |
+
+The double underscore separates the profile name from its metric key. Use one
+profile per host. All enabled SSH sources on that host share one sample. An
+unprefixed key uses the selected profile too. Conflicting profiles fail closed.
+The administrator can install named profiles in /etc/icct-nms-ssh-templates/
+using the same root ownership and permissions as the hash-based files below.
+A local named file takes precedence over a bundled file in cacti/profiles/.
+Only use profiles reviewed for the target device, firmware and read-only role.
+The IOS and RouterOS examples have parser fixture coverage. Test SSH exec support
+and command permissions on the target device before deploying them broadly.
+
+Link the corresponding SSH-only graph templates to the Cacti device template.
+The poller checks enabled, verified hosts, device rule assignments, graph rules,
+explicit selections and removed-graph preferences. Missing graphs get their
+native Cacti sources on the next eligible reconciliation pass. Existing graphs
+are retained. Newly created sources can start collecting on the following poll.
+Keep the Cacti automation graph setting enabled for automatic creation.
+
+### Polling interval changes
+
+Install a matching Cacti data source profile before changing the base poller
+interval. The poller checks active local sources using the shared input and
+updates their profile, step, heartbeat and poller records. Use local RRA
+storage and RRDtool with create --source support. Migration retains a sibling
+backup with the original bytes and last update time. Coarser steps consolidate
+fine data, so retain the backups for full-resolution history. Plan disk space for
+both copies. Check the Cacti log for skipped migrations or missing profiles.
+Use shared/tests/ssh_rrd_history_test.php to exercise disposable RRD files.
+
+### Add commands using a device template hash
+
 1. Choose the Cacti device template and find its stable hash with
    `SELECT name, hash FROM host_template ORDER BY name`. Check all devices using it.
    Each monitored SSH device on that template will run the same commands.
@@ -151,7 +193,7 @@ excluded. Direct operating-system logins remain in Syslog.
    The existing indexed health query still lists only its three standard fields.
 4. After the next successful SSH collection check
    `php protocols/ssh/metrics.php <host_id> load_1m` from the plugin directory.
-   Graphs can consume the previous fresh sample when Cacti reads before collection.
+   The first native call in a new slot refreshes the sample.
    The input returns U for missing or expired values. It never starts a new session.
 
 The [Linux example](cacti/linux-load.example.json) adds two readings from one command.
@@ -187,7 +229,7 @@ In native mode metrics.php groups reads by the configured poller interval.
 The first call starts native_poll.php, which checks the collector assignment. In runtime.php the collection lock prevents two
 requests polling a device concurrently. metric_profile.php validates the template
 and extracts numeric fields. The collector stores them under _metrics in sample_json
-with a revision derived from the template hash and file contents. The broker
+with a revision derived from the selected profile and file contents. The broker
 validates freshness and revisions before merging fields for metrics.php.
 An edited extension cannot publish an old custom reading under a new definition.
 The browser terminal uses a separate ticket and Guacamole session.

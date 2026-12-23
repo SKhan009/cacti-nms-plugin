@@ -34,6 +34,7 @@ try {
     }
     // This lookup checks monitoring, host key, endpoint, freshness and the template revision.
     $sample = icct_backend_ssh_current_sample($id);
+    if (nms_ssh_profile_selector([$metric]) !== null) $metric = explode('__', $metric, 2)[1];
     // Custom gauges may be negative or exceed 100. Their bounds belong to the template.
     $value = $sample[$metric] ?? null;
     if (

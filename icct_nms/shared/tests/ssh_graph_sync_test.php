@@ -8,6 +8,8 @@ function read_config_option($key){return $GLOBALS['automatic'];}
 function db_fetch_row_prepared($sql,$args){return ['id'=>$args[0],'enabled'=>$args[0]===7?'':'on'];}
 function get_matching_hosts($rule,$type,$filter){return $rule['id']===8 && $filter==='h.id=45' ? [['host_id'=>45]] : [];}
 function db_fetch_assoc_prepared($sql,$args){
+    if (str_contains($sql,'HAVING MIN')) return [];
+    if (str_contains($sql,'DISTINCT r.data_template_id')) return [['data_template_id'=>9]];
     if (array_shift($args)!==45 || count(array_unique($args))!==3) throw new Exception('Wrong catalogue');
     return array_map(fn($id)=>['id'=>$id,'assigned'=>$GLOBALS['subset'] && $id===41 ? $id:null],[41,42,43]);
 }

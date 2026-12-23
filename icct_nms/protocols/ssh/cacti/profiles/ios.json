@@ -1,0 +1,14 @@
+{
+  "mode": "replace",
+  "commands": [
+    {"command":"show processes cpu | include CPU utilization","metrics":{
+      "cpu_percent":{"pattern":"~five seconds: *([0-9]+)%~i","min":0,"max":100}
+    }},
+    {"command":"show processes memory | include Processor Pool Total","metrics":{
+      "memory_percent":{"pattern":"~Processor Pool Total: *([0-9]+) *Used: *([0-9]+)~i","format":"used_percent","min":0,"max":100}
+    }},
+    {"command":"show version | include uptime is","metrics":{
+      "uptime_seconds":{"pattern":"~uptime is +([^\\r\\n]+)~i","format":"duration","min":0}
+    }}
+  ]
+}

@@ -17,6 +17,10 @@ function icct_nms_poller_bottom()
             'diagnostics'=>'icct_backend_diag_dispatch',
             'inventory'=>'icct_backend_collect_inventory_values',
             'identity'=>'icct_backend_collect_identity',
+            'SSH profile and graph sync'=>static function () {
+                require_once __DIR__.'/../../protocols/ssh/reconcile.php';
+                nms_ssh_reconcile();
+            },
             'SSH interface query'=>'icct_nms_ssh_reindex_interfaces',
             'ports'=>'icct_backend_collect_ports',
             'port alarms'=>'icct_backend_collect_port_alarms',

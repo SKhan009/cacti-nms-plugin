@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../../presets/services/type_selections.php';
+require_once __DIR__ . '/../../../protocols/ssh/metric_profile.php';
 
 /** The SSH input is non-indexed. Use native host matches, never attach the rule's SNMP query to SSH. */
 function icct_nms_ssh_graph_match(int $id, array $type): bool
@@ -38,7 +39,17 @@ function icct_nms_ssh_graph_hashes(): array
 
 function icct_nms_ssh_graph_templates(int $id, ?array $selection = null): array
 {
-    $hashes = icct_nms_ssh_graph_hashes();
+    // Custom Cacti graphs are eligible only when assigned to this device template
+    // and every data source in the graph uses the SSH input.
+    $custom = db_fetch_assoc_prepared("SELECT gt.id,gt.hash FROM host h
+        JOIN host_template_graph link ON link.host_template_id=h.host_template_id
+        JOIN graph_templates gt ON gt.id=link.graph_template_id
+        JOIN graph_templates_item g ON g.graph_template_id=gt.id AND g.local_graph_id=0
+        JOIN data_template_rrd r ON r.id=g.task_item_id
+        JOIN data_template_data d ON d.data_template_id=r.data_template_id AND d.local_data_id=0
+        JOIN data_input i ON i.id=d.data_input_id WHERE h.id=?
+        GROUP BY gt.id,gt.hash HAVING MIN(i.input_string=?)=1",[$id,NMS_SSH_INPUT]);
+    $hashes = array_values(array_unique(array_merge(icct_nms_ssh_graph_hashes(),array_column($custom,'hash'))));
     $rows = db_fetch_assoc_prepared(
         'SELECT DISTINCT gt.id,gt.hash,htg.graph_template_id AS assigned FROM graph_templates gt
          JOIN host h ON h.id=?
@@ -80,12 +91,14 @@ function icct_nms_sync_ssh_graphs(int $id, array $type): void
             icct_backend_category_execute('INSERT IGNORE INTO host_graph(host_id,graph_template_id) VALUES(?,?)', [$id,$template]);
             if (db_fetch_cell_prepared('SELECT id FROM graph_local WHERE host_id=? AND graph_template_id=? LIMIT 1', [$id,$template])) continue;
             $suggested = [];
-            $sourceTemplate = db_fetch_cell_prepared('SELECT r.data_template_id FROM graph_templates_item i
-                JOIN data_template_rrd r ON r.id=i.task_item_id WHERE i.graph_template_id=? AND i.local_graph_id=0 LIMIT 1',[$template]);
-            if ($sourceTemplate) {
+            $sources = db_fetch_assoc_prepared('SELECT DISTINCT r.data_template_id FROM graph_templates_item i
+                JOIN data_template_rrd r ON r.id=i.task_item_id WHERE i.graph_template_id=? AND i.local_graph_id=0',[$template]);
+            if ($sources) {
                 $profile = db_fetch_cell_prepared('SELECT id FROM data_source_profiles WHERE step=? ORDER BY `default` DESC,id LIMIT 1',[(int)read_config_option('poller_interval')]);
                 if (!$profile) throw new RuntimeException('No Cacti profile matches the polling interval.');
-                $suggested[$template]['data_template'][(int)$sourceTemplate]['data_source_profile_id'] = (int)$profile;
+                foreach ($sources as $source) {
+                    $suggested[$template]['data_template'][(int)$source['data_template_id']]['data_source_profile_id'] = (int)$profile;
+                }
             }
             $created = create_complete_graph_from_template($template, $id, [], $suggested);
             if (empty($created['local_graph_id'])) throw new RuntimeException('Cacti could not create SSH graph template ' . $template);

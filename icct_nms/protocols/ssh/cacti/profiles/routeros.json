@@ -1,0 +1,14 @@
+{
+  "mode":"replace",
+  "commands":[
+    {"command":":put [/system resource get cpu-load]","metrics":{
+      "cpu_percent":{"pattern":"~^\\s*([0-9]+)%?\\s*$~","min":0,"max":100}
+    }},
+    {"command":":put [/system resource get total-memory]; :put [/system resource get free-memory]","metrics":{
+      "memory_percent":{"pattern":"~^\\s*([0-9]+)\\s+([0-9]+)\\s*$~","format":"free_percent","min":0,"max":100}
+    }},
+    {"command":":put [/system resource get uptime]","metrics":{
+      "uptime_seconds":{"pattern":"~^\\s*([^\\r\\n]+)\\s*$~","format":"duration","min":0}
+    }}
+  ]
+}
