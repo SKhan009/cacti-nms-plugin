@@ -47,3 +47,17 @@ The **SSH - NMS Device** template includes the **SSH - NMS Health Metrics** data
 | SSH - NMS Uptime | `uptime_seconds` | Below 600 seconds |
 
 Choose a severity and enable the desired rules in FCAPS. The query and input read the same cached Linux health sample. Stale or unsupported readings return `U`. Devices with different command sets require a compatible collection profile.
+
+## Check SSH monitoring from the Cacti server
+
+Run `php -q protocols/ssh/status.php` from the installed plugin directory as the Cacti poller user.
+Each line reports one assignment. This reads stored state without opening a connection.
+Exit 1 indicates no assignments or a monitoring issue. Exit 2 indicates a setup error.
+A disabled assignment or one with monitoring off is informational.
+
+Enable SSH monitoring for a Linux device and verify the server fingerprint independently before approval.
+The broker uses the assigned Cacti poller and interval. During refresh, only a matching successful
+sample within two intervals is eligible. A failed refresh invalidates it.
+To reproduce a graph read, run `php -q protocols/ssh/metrics.php HOST_ID cpu_percent`
+with the numeric Cacti host ID. The other fields are memory_percent and uptime_seconds.
+The Script/Command input is SSH - NMS Health Reading. Unknown values return U.

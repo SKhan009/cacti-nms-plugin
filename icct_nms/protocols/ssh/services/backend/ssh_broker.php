@@ -13,7 +13,10 @@ function icct_backend_ssh_current_sample($host_id)
     if (
         !(int) $d['monitoring'] ||
         !$s ||
-        $s['status'] !== 'ok' ||
+        // A poll can coincide with a refresh. Keep the previous validated sample only while fresh.
+        !in_array($s['status'], ['ok', 'collecting'], true) ||
+        empty($d['host_key']) ||
+        $d['verified_endpoint'] !== $d['endpoint'] ||
         !$s['sample_time'] ||
         time() - (int) $s['sample_time'] > 2 * (int) $d['interval_seconds'] ||
         time() < (int) $s['sample_time'] ||

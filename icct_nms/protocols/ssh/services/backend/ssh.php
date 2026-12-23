@@ -10,8 +10,12 @@ function icct_backend_ssh_due_devices(int $collector): array
         'SELECT d.host_id FROM plugin_icct_nms_ssh_devices d JOIN host h ON h.id=d.host_id JOIN ' .
         'plugin_icct_nms_ssh_presets p ON p.id=d.preset_id LEFT JOIN plugin_icct_nms_ssh_state s ' .
         'ON s.host_id=d.host_id WHERE h.disabled=\'\' AND h.deleted=\'\' AND h.poller_id=? AND ' .
+        "NOT EXISTS (SELECT 1 FROM plugin_icct_nms_meta m WHERE " .
+        "m.meta_key=CONCAT('protocol_disabled_ssh_',d.host_id) AND m.meta_value='1') AND " .
+        "d.host_key IS NOT NULL AND d.host_key<>'' AND " .
+        "d.verified_endpoint=CONCAT(LOWER(h.hostname),':',p.port) AND " .
         'd.monitoring=1 AND p.enabled=1 AND (s.last_attempt IS NULL OR ' .
-        'TIMESTAMPDIFF(SECOND,s.last_attempt,NOW())>=?) ORDER BY s.last_attempt LIMIT 4',
+        'TIMESTAMPDIFF(SECOND,s.last_attempt,NOW())>=?) ORDER BY s.last_attempt,d.host_id LIMIT 4',
         [$collector, icct_nms_poller_seconds()],
     );
 }
