@@ -1370,7 +1370,6 @@
                 const display = port.display_state || {admin:fresh ? port.admin : null, oper:fresh ? port.oper : null, retained:[], reported_at:{}};
                 const retained = display.retained || [];
                 dot.style.background = portLinkColor(port, fresh);
-                if (retained.length) { dot.style.outline = '2px dashed #8d8d8d'; dot.style.outlineOffset = '2px'; }
                 dot.setAttribute(
                     'aria-label',
                     device.name +
