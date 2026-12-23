@@ -227,6 +227,10 @@ function icct_nms_save_device($id, $old, $input, ?array $networkProtocols = null
             )
             : [];
         icct_nms_rack_place($saved, (int) $values['site_id'], $rack, $units, $peripheral);
+        if (!$id && $profile && $networkProtocols === null) {
+            require_once __DIR__.'/../discovery/services/automation_onboarding.php';
+            icct_nms_automation_host_created(icct_nms_device($saved), 0, $profile, $selected);
+        }
     } catch (Throwable $e) {
         throw new RuntimeException(
             'Device ' .

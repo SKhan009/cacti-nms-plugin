@@ -539,6 +539,18 @@ function icct_nms_save_device_type($input, $file = null, $ownTransaction = true)
                 'image' => $savedImage,
                 'display_modes' => $modes,
             ];
+            $observations = $old['discovery_methods'] ?? null;
+            if (isset($input['type_discovery_present'])) {
+                icct_backend_require_management(23);
+                $observations = $input['type_discovery_methods'] ?? [];
+                if (!is_array($observations) || array_filter($observations, 'is_string') !== $observations ||
+                    array_diff($observations, ['cdp','lldp','arp','fdb','routes'])) {
+                    throw new InvalidArgumentException('Invalid discovery methods.');
+                }
+            }
+            if ($observations !== null && in_array('snmp', $protocols, true)) {
+                $types[$id]['discovery_methods'] = array_values(array_unique($observations));
+            }
             $diagnostics = $old['diagnostics'] ?? null;
             if (isset($input['type_diagnostics_present'])) {
                 $methods = $input['diagnostic_tools'] ?? [];

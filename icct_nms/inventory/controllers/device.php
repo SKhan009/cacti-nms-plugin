@@ -266,7 +266,9 @@ try {
         $values['description'] = $native['sysName'] ?: ($native['hostname'] ?: $native['ip']);
         $values['poller_id'] = $native['poller_id'];
         $values['site_id'] = $native['site_id'];
-        [$type, $prefill['onboard_protocols']] = icct_nms_automation_defaults((int) $native['network_id']);
+        [$type, $prefill['onboard_protocols'], $prefill['discovery_methods']] = icct_nms_automation_defaults((int) $native['network_id']);
+        $match = icct_nms_native_discovery_template($native, $type);
+        if (!empty($match['host_template'])) $values['host_template_id'] = (int)$match['host_template'];
         if ($type) {
             $values['category_id'] = $type['category_id'];
             $values['device_type'] = $type['name'];

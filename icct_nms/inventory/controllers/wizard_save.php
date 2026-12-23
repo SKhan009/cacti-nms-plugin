@@ -74,6 +74,13 @@ try {
                     icct_backend_category_execute('ROLLBACK');
                     throw $error;
                 }
+                // A new manual device can have no SNMP version until this wizard step.
+                $progress = json_decode((string)icct_nms_meta('automation_onboarding_'.$id), true);
+                if (!empty($progress['pending']['snmp']) && (int)($_POST['snmp_version'] ?? 0) > 0) {
+                    $snapshot = icct_nms_onboarding_snapshot((int)$id);
+                    if ($snapshot) icct_nms_automation_host_created(icct_nms_device($id),
+                        (int)$snapshot['network_id'], $snapshot['type']);
+                }
                 break;
             case 'ssh':
                 $verification = icct_nms_save_ssh($id, $_POST, true);

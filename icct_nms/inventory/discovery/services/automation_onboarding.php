@@ -17,7 +17,18 @@ function icct_nms_automation_selection(array $type, array $network): array
         $type['protocols'] = array_values(array_intersect($enabled, $network['onboard_selection']));
     }
     $extras = array_intersect($network['onboard_protocols'] ?? [], ['cdp', 'lldp']);
-    return [$type, array_values(array_unique(array_merge($type['protocols'] ?? [], $extras)))];
+    if (in_array('snmp', $type['protocols'] ?? [], true)) {
+        $extras = array_merge($extras, array_intersect(['cdp','lldp'], $type['discovery_methods'] ?? [],
+            $network['wizard_selection'] ?? ['cdp','lldp']));
+    }
+    if (($network['discovery_mode'] ?? '') === 'ssh') {
+        $extras = [];
+        if ($type) $type['protocols'] = array_values(array_diff($type['protocols'] ?? [], ['snmp','cdp','lldp']));
+    }
+    $observations = array_intersect(['arp','fdb','routes'], array_merge(
+        $network['scan_methods'] ?? [], $type['discovery_methods'] ?? []));
+    if (($network['discovery_mode'] ?? '') === 'ssh') $observations = [];
+    return [$type, array_values(array_unique(array_merge($type['protocols'] ?? [], $extras))), array_values($observations)];
 }
 
 /** The native collector owns the host, its verified SNMP settings and its matched template. */
@@ -41,7 +52,7 @@ function icct_nms_link_automation_network(int $id, int $networkId): void
     }
 }
 
-function icct_nms_automation_host_created(array $host, int $networkId, ?array $chosenType = null, ?array $wizardSelection = null): void
+function icct_nms_automation_host_created(array $host, int $networkId, ?array $chosenType = null, ?array $wizardSelection = null, array $observed = []): void
 {
     $id = (int) $host['id'];
     $lock = 'icct_onboarding_' . $id;
@@ -49,13 +60,13 @@ function icct_nms_automation_host_created(array $host, int $networkId, ?array $c
         throw new RuntimeException('Device onboarding is busy. Retry shortly.');
     }
     try {
-        icct_nms_automation_apply_defaults($host, $networkId, $chosenType, $wizardSelection);
+        icct_nms_automation_apply_defaults($host, $networkId, $chosenType, $wizardSelection, $observed);
     } finally {
         db_fetch_cell_prepared('SELECT RELEASE_LOCK(?)', [$lock]);
     }
 }
 
-function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array $chosenType, ?array $wizardSelection = null): void
+function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array $chosenType, ?array $wizardSelection = null, array $observed = []): void
 {
     $id = (int) $host['id'];
     $snapshot = icct_nms_onboarding_snapshot($id);
@@ -72,27 +83,36 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
         'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', [$statusKey]), true) ?: [];
     if (!empty($status['complete'])) return;
     if (!$snapshot) {
-        [$type, $selected] = icct_nms_automation_defaults($networkId);
+        [$type, $selected, $observations] = icct_nms_automation_defaults($networkId);
         if ($chosenType !== null) {
             $type = $chosenType;
             $network = json_decode((string) db_fetch_cell_prepared(
                 'SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?', ['discovery_network_' . $networkId]), true) ?: [];
             if ($wizardSelection !== null) {
                 // The wizard saves additional protocols separately, with their own credentials.
-                $network['onboard_selection'] = $wizardSelection;
+                $network['wizard_selection'] = $network['onboard_selection'] = $wizardSelection;
                 $network['onboard_protocols'] = array_intersect($network['onboard_protocols'] ?? [], $wizardSelection);
             }
-            [$type, $selected] = icct_nms_automation_selection($type, $network);
+            [$type, $selected, $observations] = icct_nms_automation_selection($type, $network);
         }
         // A network can request neighbour collection without assigning a Device Type.
-        if (!$type && !$selected) return;
+        if (!$type && $observed) {
+            $extras = array_intersect(['cdp','lldp'], $observed, $wizardSelection ?? $observed);
+            $selected = array_values(array_unique(array_merge($selected, $extras)));
+            $observations = array_intersect(['arp','fdb','routes'], $observed);
+        }
+        if (($wizardSelection !== null && !in_array('snmp', $wizardSelection, true)) ||
+            ($type && !in_array('snmp', $selected, true))) {
+            $observations = [];
+        }
+        if (!$type && !$selected && !$observations) return;
         if ($type) {
             $global = icct_nms_protocol_presets();
             foreach (array_unique(array_merge($selected, $type['configured_protocols'] ?? [])) as $protocol) {
                 $type['protocol_settings'][$protocol] = array_replace($global[$protocol] ?? [], $type['protocol_settings'][$protocol] ?? []);
             }
         }
-        $snapshot = ['type'=>$type, 'protocols'=>$selected, 'network_id'=>$networkId];
+        $snapshot = ['type'=>$type, 'protocols'=>$selected, 'observations'=>array_values($observations), 'network_id'=>$networkId];
         icct_nms_onboarding_insert_meta('automation_preset_' . $id, json_encode($snapshot, JSON_THROW_ON_ERROR));
     }
     $type = $snapshot['type'];
@@ -193,6 +213,15 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
         }
     }
     $methods = array_values(array_diff(array_intersect(['cdp', 'lldp'], $selected), icct_nms_removed_protocols($id)));
+    $awaitSnmp = in_array('snmp', $selected, true) && empty($host['snmp_version'])
+        && icct_backend_protocol_enabled($id, 'snmp');
+    if ($awaitSnmp) $pending['snmp'] = 'connection';
+    else unset($pending['snmp']);
+    if (icct_backend_protocol_enabled($id, 'snmp') && !empty($host['snmp_version'])) {
+        $methods = array_merge($methods, $snapshot['observations'] ?? []);
+    } else {
+        $methods = [];
+    }
     if ($methods && empty($done['neighbours'])) {
         require_once __DIR__ . '/../../../protocols/shared/services/protocol_service.php';
         icct_backend_category_execute('START TRANSACTION');
@@ -205,7 +234,7 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
                 $cadence = max(1, (int) read_config_option('poller_interval'));
                 $interval = intdiv(60 + $cadence - 1, $cadence) * $cadence;
                 // CDP and LLDP share one native neighbour assignment; LLDP owns timing when both are selected.
-                $timingProtocol = in_array('lldp', $methods, true) ? 'lldp' : 'cdp';
+                $timingProtocol = in_array('lldp', $methods, true) ? 'lldp' : (in_array('cdp', $methods, true) ? 'cdp' : 'snmp_discovery');
                 $timing = ($type['protocol_settings'][$timingProtocol] ?? []) +
                     (icct_nms_protocol_presets()[$timingProtocol] ?? []);
                 $preset = icct_backend_nd_preset_validate([
@@ -241,7 +270,7 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
             cacti_log('ICCT Automation diagnostics for host ' . $id . ': ' . $error->getMessage(), false, 'ICCT NMS');
         }
     }
-    if ($type && empty($done['graphs']) && !isset($errors['template'])) {
+    if (!$awaitSnmp && $type && empty($done['graphs']) && !isset($errors['template'])) {
         try {
             icct_nms_automation_graph_defaults($host, $type);
             $done['graphs'] = true;
@@ -252,7 +281,7 @@ function icct_nms_automation_apply_defaults(array $host, int $networkId, ?array 
     }
     icct_backend_category_execute(
         'REPLACE INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW())',
-        [$statusKey, json_encode(['complete'=>!$errors, 'done'=>$done, 'pending'=>$pending, 'errors'=>array_keys($errors)], JSON_THROW_ON_ERROR)]);
+        [$statusKey, json_encode(['complete'=>!$errors && !$awaitSnmp, 'done'=>$done, 'pending'=>$pending, 'errors'=>array_keys($errors)], JSON_THROW_ON_ERROR)]);
 }
 
 /** Cacti still owns matching, queries, graph creation and remote-poller propagation. */
@@ -283,19 +312,27 @@ function icct_nms_automation_template_defaults(array $host, array $type): void
     if (!$ids) return;
     $id = (int) $host['id'];
     $identity = db_fetch_row_prepared('SELECT snmp_sysDescr,snmp_sysObjectID,snmp_sysName,host_template_id FROM host WHERE id=?', [$id]);
-    $where = ['at.id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'];
-    $args = $ids;
-    foreach (['snmp_sysDescr'=>'sysDescr', 'snmp_sysObjectID'=>'sysOid', 'snmp_sysName'=>'sysName'] as $key=>$field) {
-        $value = (string) ($identity[$key] ?? '');
-        if ($value === '') continue;
-        $where[] = "(? REGEXP CONCAT('/', at.$field, '/') OR ? LIKE CONCAT('%', at.$field, '%'))";
-        array_push($args, $value, $value);
-    }
-    if (count($where) === 1) return; // No identity evidence: retain the native match, never guess.
-    $rule = db_fetch_row_prepared('SELECT at.host_template FROM automation_templates at
-        JOIN host_template ht ON ht.id=at.host_template WHERE ' . implode(' AND ', $where) . ' ORDER BY at.sequence,at.id LIMIT 1', $args);
+    $rule = icct_nms_selected_device_rule($type, $identity ?: [], false);
     if (!$rule || (int) $rule['host_template'] === (int) $identity['host_template_id']) return;
     global $config;
     require_once $config['base_path'] . '/lib/api_device.php';
     api_device_update_host_template($id, (int) $rule['host_template']);
+}
+
+/** Cacti rule order, limited to the preset. A sole explicit template can seed a reviewed SSH device. */
+function icct_nms_selected_device_rule(array $type, array $identity, bool $allowExplicit = true): array
+{
+    $ids = icct_nms_type_selected_ids($type, 'automation_rule_ids', 'automation_rule_id');
+    if (!$ids) return [];
+    $where = ['at.id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'];
+    $args = $ids;
+    foreach (['snmp_sysDescr'=>'sysDescr', 'snmp_sysObjectID'=>'sysOid', 'snmp_sysName'=>'sysName'] as $key=>$field) {
+        $value = (string) ($identity[$key] ?? $identity[substr($key, 5)] ?? '');
+        if ($value === '') continue;
+        $where[] = "(? REGEXP CONCAT('/', at.$field, '/') OR ? LIKE CONCAT('%', at.$field, '%'))";
+        array_push($args, $value, $value);
+    }
+    if (count($where) === 1 && (!$allowExplicit || count($ids) !== 1)) return [];
+    return db_fetch_row_prepared('SELECT at.host_template,ht.name,at.availability_method FROM automation_templates at
+        JOIN host_template ht ON ht.id=at.host_template WHERE ' . implode(' AND ', $where) . ' ORDER BY at.sequence,at.id LIMIT 1', $args) ?: [];
 }

@@ -21,6 +21,9 @@ checkManual(icct_nms_manual_outcome(['state'=>'completed'],$r)[0]==='Discovered'
 checkManual(icct_nms_manual_method_result('lldp',$v,$r)[0]==='No entries reported', 'Empty table not unsupported');
 checkManual(icct_nms_manual_method_result('cdp',$v,$r)[0]==='Unconfirmed', 'Errors are visible');
 checkManual(icct_nms_manual_method_result('arp',['methods'=>['icmp']],$r)[0]==='Not checked', 'No credential is not a failure');
+$range = icct_nms_discovery_plan(['snmp_id'=>'9','discovery_mode'=>'snmp',
+    'scan_methods'=>['lldp','routes','fdb','arp']],false);
+checkManual(!array_diff(['lldp','routes','arp','fdb'], $range['methods']), 'Range topology methods');
 foreach ([true,false] as $single) {
     $input = ['snmp_id'=>'99','ssh_port'=>'2122','scan_methods'=>['cdp','lldp']];
     $ssh = icct_nms_discovery_plan(['discovery_mode'=>'ssh']+$input,$single);

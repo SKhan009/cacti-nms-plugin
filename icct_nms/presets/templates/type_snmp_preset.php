@@ -16,6 +16,17 @@
     }
     $selectedId = (int) ($typeValues['snmp_id'] ?? $editingType['snmp_ids'][0] ?? $editingType['snmp_id'] ?? 0);
     ?>
+    <fieldset class="device-discovery-observations">
+        <legend>SNMP Network Discovery</legend>
+        <input form="device-type-editor" type="hidden" name="type_discovery_present" value="1">
+        <?php $checkedMethods = isset($typeValues['type_discovery_present'])
+            ? (array)($typeValues['type_discovery_methods'] ?? []) : ($editingType['discovery_methods'] ?? []);
+        foreach (['cdp'=>'CDP neighbours', 'lldp'=>'LLDP neighbours', 'routes'=>'Layer 3 next hops', 'arp'=>'IP neighbours', 'fdb'=>'MAC/FDB table'] as $method=>$label): ?>
+            <label class="check-row"><input type="checkbox" form="device-type-editor"
+                name="type_discovery_methods[]" value="<?= $method ?>"
+                <?= in_array($method, $checkedMethods, true) ? 'checked' : '' ?>> <?= $label ?></label>
+        <?php endforeach; ?>
+    </fieldset>
     <div class="protocol-grid cols-4">
         <label class="field">
             <span class="field-label" data-field-help="Select an SNMP option set from Cacti. Save updates the shared Cacti preset. Options are listed in polling sequence.">Cacti SNMP preset</span>

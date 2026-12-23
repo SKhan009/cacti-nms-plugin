@@ -134,17 +134,8 @@ function icct_nms_native_discovery_template(array $native, array $type): array
     global $config;
     $rules = icct_nms_type_selected_ids($type, 'automation_rule_ids', 'automation_rule_id');
     if ($rules) {
-        $templates = db_fetch_assoc_prepared(
-            'SELECT ht.id AS host_template,ht.name,
-                    IF(MIN(at.availability_method)=MAX(at.availability_method),MIN(at.availability_method),NULL) AS availability_method
-             FROM automation_templates at JOIN host_template ht ON ht.id=at.host_template
-             WHERE at.id IN (' . implode(',', array_fill(0, count($rules), '?')) . ')
-             GROUP BY ht.id,ht.name',
-            $rules,
-        );
-        if (count($templates ?: []) === 1) {
-            return $templates[0];
-        }
+        require_once __DIR__.'/automation_onboarding.php';
+        return icct_nms_selected_device_rule($type, $native);
     }
     if (!empty($native['os'])) {
         $saved = db_fetch_row_prepared(

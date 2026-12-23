@@ -157,6 +157,16 @@ foreach ($typeProfiles as &$profile) {
         $profile['protocols'] = array_values(array_intersect($profile['protocols'] ?? [], $prefill['onboard_protocols']));
     }
     $profile['protocols'] = array_values(array_diff($profile['protocols'] ?? (!empty($profile['snmp_id']) ? ['snmp'] : []), $removedProtocols));
+    if (!$id && !empty($scanResult['evidence']) &&
+        icct_nms_type_selected_ids($profile, 'automation_rule_ids', 'automation_rule_id')) {
+        $profile['matched_rule'] = icct_nms_selected_device_rule($profile, $scanResult['evidence']);
+    }
+    if (!$id && in_array('snmp', $profile['protocols'], true)) {
+        $neighbours = array_intersect(['cdp','lldp'], $profile['discovery_methods'] ?? []);
+        $profile['protocols'] = array_values(array_unique(array_merge($profile['protocols'], $neighbours)));
+        $profile['configured_protocols'] = array_values(array_unique(array_merge(
+            $profile['configured_protocols'] ?? $profile['protocols'], $neighbours)));
+    }
     $profile['configured_protocols'] = array_values(array_diff($profile['configured_protocols'] ?? $profile['protocols'], $removedProtocols));
 }
 unset($profile);
@@ -191,8 +201,12 @@ icct_nms_select('Device Type', 'device_type', $typeChoices, $values['device_type
                         if (empty($p['onboarding_snapshot']) && isset($snmpDefaults[$snmpSource])) {
                             $settings['snmp'] = $snmpDefaults[$snmpSource];
                         }
-                        $rule = $deviceRules[$p['automation_rule_id'] ?? 0] ?? [];
-                        if (empty($p['onboarding_snapshot']) && $rule && in_array('snmp', $p['protocols'] ?? [], true)) {
+                        $ruleIds = icct_nms_type_selected_ids($p, 'automation_rule_ids', 'automation_rule_id');
+                        $rule = $p['matched_rule'] ?? (count($ruleIds) === 1 ? ($deviceRules[$ruleIds[0]] ?? []) : []);
+                        if (isset($p['discovery_methods'])) {
+                            $settings['snmp_discovery']['methods[]'] = array_values(array_intersect(['arp','fdb','routes'], $p['discovery_methods']));
+                        }
+                        if (empty($p['onboarding_snapshot']) && isset($rule['availability_method']) && in_array('snmp', $p['protocols'] ?? [], true)) {
                             $settings['snmp']['availability_method'] = $rule['availability_method'];
                         }
                         return [

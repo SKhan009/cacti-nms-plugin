@@ -31,7 +31,7 @@ function icct_nms_ssh_interface_fields(array $port): array
     return $values;
 }
 
-function icct_nms_ssh_interface_rows(int $id): array
+function icct_nms_ssh_interface_snapshot(int $id): array
 {
     if (!icct_backend_ssh_enabled()) return [];
     $host = db_fetch_row_prepared("SELECT * FROM host WHERE id=? AND deleted='' AND disabled=''", [$id]);
@@ -45,9 +45,16 @@ function icct_nms_ssh_interface_rows(int $id): array
         !icct_nms_ssh_ports_permitted($host, $snapshot)) return [];
     try {
         icct_backend_ssh_current_sample($id);
-    } catch (RuntimeException $error) {
+    } catch (RuntimeException | JsonException $error) {
         return [];
     }
+    return $snapshot;
+}
+
+function icct_nms_ssh_interface_rows(int $id): array
+{
+    $snapshot = icct_nms_ssh_interface_snapshot($id);
+    if (!$snapshot) return [];
     return array_map('icct_nms_ssh_interface_fields', icct_nms_ssh_interface_index($snapshot['ports']));
 }
 

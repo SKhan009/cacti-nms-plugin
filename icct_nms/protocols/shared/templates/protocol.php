@@ -255,7 +255,8 @@ foreach (['cdp', 'lldp', 'snmp', 'snmp_notifications', 'ssh', 'serial', 'syslog'
                 id="confirm-protocols"><?= !empty($wizard) ? 'Apply' : 'Add' ?></button>
         </dialog>
         <?php
-        $savedMethods = $discovery ? icct_backend_nd_host_methods($discovery, false) : [];
+        $savedMethods = $discovery ? icct_backend_nd_host_methods($discovery, false)
+            : (!$presetMode && !$id ? ($prefill['discovery_methods'] ?? []) : []);
 foreach (
     [
         'cdp' => 'CDP (Cisco Discovery Protocol)',

@@ -157,6 +157,20 @@ $meta['automation_onboarding_8']=json_encode(['complete'=>false,'pending'=>['ssh
 icct_nms_onboarding_stage_saved(8,'ssh',[]);
 $status=json_decode($meta['automation_onboarding_8'],true);
 verifyOnboarding($status['complete'] && !$status['pending'] && !$status['errors'],'Saving missing settings clears onboarding status');
+$meta=[]; $assign=[];
+[, $sshOnly, $policy] = icct_nms_automation_selection(['protocols'=>['ssh','snmp'],
+    'discovery_methods'=>['lldp','routes']], ['discovery_mode'=>'ssh']);
+verifyOnboarding($sshOnly===['ssh'] && !$policy, 'SSH discovery does not turn on SNMP through a mixed preset');
+$withTopology=['category_id'=>2,'name'=>'Network','protocols'=>['snmp'],'discovery_methods'=>['lldp','routes']];
+icct_nms_automation_host_created($host,0,$withTopology,['snmp','lldp']);
+verifyOnboarding($assign['neighbours']['methods']===['lldp','routes'],'Manual preset shares topology assignment');
+$meta=['discovery_network_4'=>json_encode(['scan_methods'=>['snmp','routes']])]; $assign=[];
+icct_nms_automation_host_created($host,4);
+verifyOnboarding($assign['neighbours']['methods']===['routes'],'Range without a type retains route discovery');
+$meta=[]; $assign=[];
+icct_nms_automation_host_created($host,0,$withTopology,['ssh']);
+verifyOnboarding(empty($assign['neighbours']),'SSH only never enables SNMP methods');
+$meta=[];
 $templateWrites=[];
 icct_nms_automation_template_defaults($host,['automation_rule_ids'=>[14,15]]);
 verifyOnboarding(!$templateWrites,'Missing device identity must not guess a template');

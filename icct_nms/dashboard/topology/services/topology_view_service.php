@@ -99,7 +99,8 @@ function icct_nms_topology_routes(array $devices, array $reports): array
             $targets = $addresses[$row['ip']] ?? [];
             if (count($targets) !== 1 || $targets[0] === (int) $id) continue;
             $target = $targets[0];
-            $links[] = [
+            $key = json_encode([$id, $target, $row['ip'], $row['local_port']], JSON_THROW_ON_ERROR);
+            $links[$key] = [
                 'source'=>(int) $id, 'target'=>$target, 'protocol'=>'routes',
                 'label'=>'Layer 3 · ' . $names[$id] . ' → ' . $names[$target],
                 'id'=>hash('sha256', json_encode(['routes', $id, $target, $row['ip'], $row['local_port']], JSON_THROW_ON_ERROR)),
@@ -109,7 +110,7 @@ function icct_nms_topology_routes(array $devices, array $reports): array
             ];
         }
     }
-    return $links;
+    return array_values($links);
 }
 
 function icct_nms_topology_data($mapData)
@@ -131,6 +132,10 @@ function icct_nms_topology_data($mapData)
     $index = [];
     $snapshots = [];
     $routeReports = [];
+    require_once __DIR__.'/../../../installation/services/ssh_interfaces.php';
+    $sshHosts = function_exists('icct_backend_ssh_enabled') && icct_backend_ssh_enabled() &&
+        db_fetch_cell("SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key='ssh_schema_version'") === '1' ? array_fill_keys(array_column(db_fetch_assoc(
+        'SELECT host_id FROM plugin_icct_nms_ssh_devices WHERE monitoring=1') ?: [], 'host_id'), true) : [];
     $discoveryHosts = array_column(icct_backend_nd_hosts(), null, 'id');
     $addIdentity = static function ($value, $id) use (&$index) {
         if (is_string($value) && trim($value) !== '') {
@@ -187,6 +192,26 @@ function icct_nms_topology_data($mapData)
         foreach ([$device['name'], $device['address'], $host['snmp_sysName'] ?? ''] as $value) {
             $addIdentity($value, $device['id']);
         }
+        // Use only fresh, permitted observations. Native reports below take precedence per method.
+        $id = (int)$device['id'];
+        $ssh = [];
+        if (isset($sshHosts[$id])) {
+            try {
+                $ssh = icct_nms_ssh_interface_snapshot($id);
+            } catch (Throwable $error) {
+                cacti_log('SSH topology snapshot unavailable for host '.$id, false, 'ICCT NMS');
+            }
+        }
+        if (!empty($ssh['topology'])) {
+            $observed = date('Y-m-d H:i:s', $ssh['time']);
+            if (!empty($ssh['topology']['routes'])) {
+                $routeReports[$id] = ['rows'=>$ssh['topology']['routes'], 'observed'=>$observed];
+            }
+            if (!empty($ssh['topology']['lldp'])) {
+                $snapshots[$id]['lldp'] = ['protocol'=>'lldp', 'collected'=>$observed,
+                    'data'=>['neighbors'=>$ssh['topology']['lldp']]];
+            }
+        }
         $rows = db_fetch_assoc_prepared(
             'SELECT data_json,protocol,status,succeeded_at,config_hash FROM ' .
                 'plugin_icct_nms_discovery_snapshots WHERE host_id=? AND protocol IN (\'cdp\',\'lldp\',\'routes\')',
@@ -205,7 +230,7 @@ function icct_nms_topology_data($mapData)
             foreach ([$payload['name'] ?? '', $payload['identity'] ?? ''] as $value) {
                 $addIdentity($value, $device['id']);
             }
-            $snapshots[$device['id']][] = ['protocol' => $row['protocol'], 'data' => $payload, 'collected' => $row['succeeded_at']];
+            $snapshots[$device['id']][$row['protocol']] = ['protocol' => $row['protocol'], 'data' => $payload, 'collected' => $row['succeeded_at']];
         }
     }
     unset($device);

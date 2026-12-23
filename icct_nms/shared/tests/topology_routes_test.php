@@ -21,6 +21,17 @@ $reports = [5=>['rows'=>icct_backend_nd_observation_history([], $rows, time()), 
 $devices = [['id'=>5,'name'=>'Core','address'=>'192.0.2.1'], ['id'=>2,'name'=>'Edge','address'=>'192.0.2.2']];
 $links = icct_nms_topology_routes($devices, $reports);
 assertRoute(count($links) === 1 && $links[0]['source'] === 5 && $links[0]['target'] === 2, 'Direction and inventory scope');
+require_once __DIR__.'/../../protocols/ssh/topology.php';
+$paths = [['dev'=>'bond7','gateway'=>'192.0.2.2'], ['dev'=>'bond7','gateway'=>'192.0.2.2'],
+    ['dev'=>'removed','gateway'=>'192.0.2.2'], ['dev'=>'bond7','gateway'=>'fe80::1']];
+$peer = ['name'=>'bond7','via'=>'LLDP','chassis'=>[['name'=>[['value'=>'Edge']],
+    'mgmt-ip'=>[['value'=>'192.0.2.2']]]],'port'=>[['id'=>[['value'=>'Gi2']]]]];
+$ssh = icct_nms_ssh_topology([['index'=>88,'name'=>'bond7']],$paths,['lldp'=>[['interface'=>[$peer]]]]);
+assertRoute(count($ssh['routes'])===1 && $ssh['lldp'][0]['local_ifindex']===88 &&
+    $ssh['lldp'][0]['remote_port']==='Gi2' && $ssh['lldp'][0]['management_addresses']===['192.0.2.2'], 'SSH neighbour normalization');
+$via = icct_nms_topology_routes($devices,[5=>['observed'=>'now','rows'=>$ssh['routes']]]);
+assertRoute(count($via)===1 && $via[0]['source_ifindex']===88 && $via[0]['target']===2,'Shared SSH route resolver');
+assertRoute(icct_nms_ssh_topology([],[],[])===['routes'=>[],'lldp'=>[]], 'No inferred SSH links');
 $devices[] = ['id'=>3,'name'=>'Other','address'=>'192.0.2.2'];
 assertRoute(!icct_nms_topology_routes($devices, $reports), 'Ambiguous IP');
 array_pop($devices);

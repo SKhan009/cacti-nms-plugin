@@ -181,7 +181,11 @@
             }
             for (const [section, values] of Object.entries(profile?.protocol_settings || {})) {
                 const action = section === 'snmp_notifications' ? 'trap_sender' : section;
-                const form = forms.find(item => item.elements.action?.value === action);
+                const form = forms.find(item => {
+                    if (section === 'snmp_discovery') return !!item.elements.discovery_policy;
+                    if (section === 'cdp' || section === 'lldp') return item.elements.discovery_protocol?.value === section;
+                    return item.elements.action?.value === action;
+                });
                 if (unconfiguredOnly && (!form || form.closest('.protocol-item')?.hidden ||
                     form.closest('.protocol-item')?.dataset.enabled !== '0')) continue;
                 if (!form || editedProtocols.has(form.closest('.protocol-item')?.id) || ((id || basic.elements.discovery_result) &&
@@ -201,7 +205,9 @@
                         const choice = ['radio', 'checkbox'].includes(field.type);
                         const property = choice ? 'checked' : 'value';
                         const original = field[property];
-                        const applied = choice ? (Array.isArray(value) ? value.map(String).includes(field.value) : String(value) === field.value) :
+                        const applied = section === 'snmp_discovery' && name === 'methods[]'
+                            ? original || value.includes(field.value)
+                            : choice ? (Array.isArray(value) ? value.map(String).includes(field.value) : String(value) === field.value) :
                             (Array.isArray(value) ? JSON.stringify(value) : String(value));
                         field[property] = applied;
                         previousFields.set(field, { property, original, applied: field[property], panel: form.closest('.protocol-item')?.id });

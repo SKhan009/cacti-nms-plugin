@@ -16,11 +16,11 @@ function icct_nms_scan_methods($manual = false)
         'cdp' => 'CDP neighbours',
         'lldp' => 'LLDP neighbours',
     ];
-    return $manual ? $methods + [
+    return $methods + [
         'arp' => 'ARP / IP neighbours',
         'fdb' => 'Bridge MAC / FDB',
         'routes' => 'Layer 3 next hops',
-    ] : $methods;
+    ];
 }
 function icct_nms_scan_ports($text)
 {
@@ -415,13 +415,23 @@ function icct_nms_scan_wizard_values($resultId)
     if ($r['state'] !== 'observed' || empty($e['reachable'])) {
         throw new InvalidArgumentException('Choose a completed, reachable discovery result.');
     }
-    [$type, $additional] = icct_nms_automation_defaults((int) ($job['network_id'] ?? 0));
+    [$type, $additional, $policy] = icct_nms_automation_defaults((int) ($job['network_id'] ?? 0));
     if (in_array($e['ssh_state'] ?? '', ['detected','verified'], true) && !$type) {
         $additional[] = 'ssh';
         if (!empty($e['snmp'])) $additional[] = 'snmp';
         $additional = array_values(array_unique($additional));
     }
-    $defaults = ['onboard_protocols' => $additional, 'linked_host' => (int) ($r['linked_host'] ?? 0)];
+    if (!$type && empty($job['network_id']) && !empty($e['snmp'])) {
+        $policy = array_intersect(['arp','fdb','routes'], array_keys($e['neighbors'] ?? []));
+        $additional = array_unique(array_merge($additional, ['snmp'],
+            array_intersect(['cdp','lldp'], array_keys($e['neighbors'] ?? []))));
+    }
+    if (icct_nms_type_selected_ids($type, 'automation_rule_ids', 'automation_rule_id')) {
+        $rule = icct_nms_selected_device_rule($type, $e);
+        $r['suggested_template'] = $rule['host_template'] ?? 0;
+    }
+    $additional = array_values($additional);
+    $defaults = ['discovery_methods'=>array_values($policy), 'onboard_protocols' => $additional, 'linked_host' => (int) ($r['linked_host'] ?? 0)];
     if (!empty($e['ssh_port'])) $defaults['discovery_ssh_port'] = (int)$e['ssh_port'];
     if ($type) {
         $defaults['category_id'] = $type['category_id'];
@@ -568,7 +578,9 @@ function icct_nms_scan_wizard_save($input)
                 }
             }
             // Use the same onboarding service as native Cacti automation, not a Syslog-only path.
-            icct_nms_automation_host_created(icct_nms_device($saved), (int) $job['network_id'], $type, $wizardSelection);
+            $observed = !$type && empty($job['network_id']) && !empty($e['snmp'])
+                ? array_keys($e['neighbors'] ?? []) : [];
+            icct_nms_automation_host_created(icct_nms_device($saved), (int) $job['network_id'], $type, $wizardSelection, $observed);
         }
         icct_backend_category_execute(
             'UPDATE plugin_icct_nms_scan_results SET host_id=? WHERE id=?',

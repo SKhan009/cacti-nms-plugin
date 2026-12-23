@@ -18,7 +18,7 @@ function icct_nms_discovery_plan(array $input, bool $single): array
         if (!is_scalar($snmp) || !ctype_digit((string)$snmp) || (int)$snmp < 1) {
             throw new InvalidArgumentException('Select a saved SNMP credential set.');
         }
-        $extras = $single ? ['cdp','lldp','arp','fdb','routes'] : ['icmp','cdp','lldp','ports'];
+        $extras = $single ? ['cdp','lldp','arp','fdb','routes'] : ['icmp','cdp','lldp','ports','arp','fdb','routes'];
         $selected = $input['scan_methods'] ?? [];
         if (!is_array($selected) || array_filter($selected, static fn($v)=>!is_string($v))) {
             throw new InvalidArgumentException('Invalid discovery options.');

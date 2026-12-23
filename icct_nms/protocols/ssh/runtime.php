@@ -349,6 +349,15 @@ function icct_backend_ssh_collect($host_id)
             }
         } catch (Throwable $e) { /* Hardware support must not interrupt health monitoring. */ }
 
+        $topology = [];
+        if ($portSample) {
+            try {
+                require_once __DIR__.'/topology.php';
+                $topology = icct_nms_ssh_collect_topology($ssh, $portSample);
+            } catch (Throwable $error) {
+                // Health and interface updates remain independent of optional neighbour data.
+            }
+        }
         $now = icct_backend_ssh_device($host_id);
         if (
             $now['preset_revision'] !== $d['preset_revision'] ||
@@ -385,7 +394,7 @@ function icct_backend_ssh_collect($host_id)
                 $portSample,
                 'SSH Linux interfaces',
                 'ports_ssh_snapshot_',
-                array_intersect_key(
+                ['topology'=>$topology] + array_intersect_key(
                     $d,
                     array_flip(['preset_revision', 'device_revision', 'endpoint']),
                 ),
