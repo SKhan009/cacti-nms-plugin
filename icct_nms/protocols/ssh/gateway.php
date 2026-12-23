@@ -4,6 +4,7 @@
 try {
     require_once __DIR__ . '/bootstrap.php';
     require_once __DIR__ . '/runtime.php';
+    require_once __DIR__ . '/../../shared/services/poll_cycle.php';
     require_once __DIR__ . '/process.php';
     require_once __DIR__ . '/guacamole/protocol.php';
 
@@ -14,6 +15,9 @@ try {
         private $consoles = [];
         private $children = [];
         private $collecting = [];
+        private $pending = [];
+        private $cycleEnd = 0;
+        private $lastCycle = '';
         /**
          * Handles construct.
          */
@@ -21,8 +25,13 @@ try {
         {
             $this->loop = $loop;
             $this->config = $config;
+            // Session expiry only. This timer never starts device collection.
             $loop->addPeriodicTimer(10, function () {
-                $this->schedule();
+                db_execute(
+                    'UPDATE plugin_icct_nms_ssh_sessions SET ' .
+                        'status=\'closed\',ended_at=NOW(),outcome=\'Authorization expired\' WHERE (status=\'issued\' ' .
+                        'AND expires_at<=NOW()) OR (status=\'active\' AND lease_until<=NOW() AND kind=\'console\')',
+                );
             });
             $loop->addPeriodicTimer(1, function () {
                 foreach ($this->consoles as $id => $state) {
@@ -77,6 +86,7 @@ try {
                 }
                 unset($this->children[$key]);
                 $onExit();
+                if ($this->pending) $this->drainCycle();
             });
             $process->stdin->write(json_encode($request, JSON_THROW_ON_ERROR) . "\n");
             return $process;
@@ -216,39 +226,53 @@ try {
             $s['bytes'] = 0;
             $respond(['ok' => true, 'data' => ['messages' => $messages]]);
         }
-        /**
-         * Handles schedule.
-         */
-        public function schedule()
+        /** Accept only the current Cacti request for this broker. No host IDs come from the client. */
+        public function acceptCycle(int $collector, string $nonce): int
         {
-            db_execute(
-                'UPDATE plugin_icct_nms_ssh_sessions SET ' .
-                    'status=\'closed\',ended_at=NOW(),outcome=\'Authorization expired\' WHERE (status=\'issued\' ' .
-                    'AND expires_at<=NOW()) OR (status=\'active\' AND lease_until<=NOW() AND kind=\'console\')',
-            );
-            if (!icct_backend_ssh_enabled()) {
-                return;
+            if ($collector < 1 || $collector !== (int) $this->config['poller_id'] ||
+                !icct_backend_ssh_enabled() || read_config_option('poller_enabled', true) !== 'on') {
+                throw new RuntimeException('Inactive collector.');
             }
-            $rows = icct_backend_ssh_due_devices((int) $this->config['poller_id']);
-            $rows = array_map(fn($row) => $row + ['kind' => 'collect'], $rows);
+            $cycle = icct_nms_pending_cycle($collector);
+            if (!$cycle || !hash_equals($cycle['nonce'], $nonce) ||
+                $cycle['seconds'] !== icct_nms_poller_seconds()) {
+                throw new RuntimeException('Invalid poll request.');
+            }
+            $stamp = $cycle['seconds'] . ':' . $cycle['start'];
+            if ($stamp === $this->lastCycle) return 0;
+            $rows = icct_backend_ssh_due_devices($collector, $cycle['start']);
+            $this->lastCycle = $stamp;
+            $this->cycleEnd = $cycle['expires'];
+            $this->pending = [];
             foreach ($rows as $row) {
-                $hostId = (int) $row['host_id'];
-                $id = $row['kind'] . ':' . $hostId;
-                if (isset($this->collecting[$id]) || count($this->collecting) >= 4) {
-                    continue;
+                $host = (int) $row['host_id'];
+                if (!isset($this->collecting[$host])) $this->pending[$host] = $host;
+            }
+            $count = count($this->pending);
+            $this->drainCycle();
+            return $count;
+        }
+
+        private function drainCycle(): void
+        {
+            while ($this->pending && count($this->collecting) < 4 && count($this->children) < 18) {
+                if (time() >= $this->cycleEnd) {
+                    $this->pending = [];
+                    return;
                 }
-                $this->collecting[$id] = true;
+                $host = array_key_first($this->pending);
+                unset($this->pending[$host]);
+                $this->collecting[$host] = true;
                 try {
                     $this->spawn(
-                        ['kind' => $row['kind'], 'host_id' => $hostId],
-                        function ($m) {},
-                        function () use ($id) {
-                            unset($this->collecting[$id]);
-                        },
-                        true,
+                        ['kind' => 'collect', 'host_id' => $host],
+                        function ($message) {},
+                        function () use ($host) { unset($this->collecting[$host]); },
+                        true
                     );
-                } catch (Throwable $e) {
-                    unset($this->collecting[$id]);
+                } catch (Throwable $error) {
+                    unset($this->collecting[$host]);
+                    error_log('ICCT NMS SSH worker launch failed for host ' . $host);
                 }
             }
         }
@@ -257,6 +281,7 @@ try {
          */
         public function stop()
         {
+            $this->pending = [];
             foreach ($this->children as $child) {
                 $child->terminate();
             }
@@ -341,6 +366,14 @@ try {
                     $plain = icct_backend_ssh_rpc_cipher($plain, $c, true);
                 }
                 $r = json_decode($plain, true, 16, JSON_THROW_ON_ERROR);
+                if (isset($r['poll_cycle'])) {
+                    $count = $app->acceptCycle((int) $r['poll_cycle'], (string) ($r['nonce'] ?? ''));
+                    $sent = true;
+                    $connection->end(icct_backend_ssh_rpc_response(
+                        ['ok' => true, 'data' => ['queued' => $count]], $responseContext
+                    ));
+                    return;
+                }
                 if (isset($r['ntp_collect'])) {
                     $hostId = filter_var($r['ntp_collect'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
                     $nonce = is_string($r['nonce'] ?? null) ? $r['nonce'] : '';

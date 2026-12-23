@@ -62,13 +62,18 @@ try {
     $r = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
     if (in_array($r['kind'] ?? '', ['collect', 'ntp'], true)) {
         if (getenv('NMS_SSH_COLLECTOR') !== '1') {
-            throw new RuntimeException('Collection requires the service scheduler.');
+            throw new RuntimeException('Collection requires the authorized broker.');
         }
         if ($r['kind'] === 'ntp') {
             require_once __DIR__ . '/../ntp/services/ntp_collector.php';
             icct_nms_ntp_collect((int) $r['host_id'], 'ssh', true);
             icct_backend_ssh_emit(['ok' => true, 'data' => ['collected' => true]]);
         } else {
+            $device = icct_backend_ssh_device((int) $r['host_id']);
+            if ((int) $device['poller_id'] !== (int) icct_backend_ssh_config()['poller_id'] ||
+                !icct_backend_ssh_enabled() || read_config_option('poller_enabled', true) !== 'on') {
+                throw new RuntimeException('Inactive or reassigned collector.');
+            }
             icct_backend_ssh_collect((int) $r['host_id']);
         }
         exit();

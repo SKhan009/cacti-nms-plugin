@@ -4,7 +4,7 @@
 require_once __DIR__ . '/../../../../shared/services/polling_cadence.php';
 
 /** Use current Cacti timing, not the legacy interval saved with the assignment. */
-function icct_backend_ssh_due_devices(int $collector): array
+function icct_backend_ssh_due_devices(int $collector, int $start): array
 {
     return db_fetch_assoc_prepared(
         'SELECT d.host_id FROM plugin_icct_nms_ssh_devices d JOIN host h ON h.id=d.host_id JOIN ' .
@@ -15,8 +15,8 @@ function icct_backend_ssh_due_devices(int $collector): array
         "d.host_key IS NOT NULL AND d.host_key<>'' AND " .
         "d.verified_endpoint=CONCAT(LOWER(h.hostname),':',p.port) AND " .
         'd.monitoring=1 AND p.enabled=1 AND (s.last_attempt IS NULL OR ' .
-        'TIMESTAMPDIFF(SECOND,s.last_attempt,NOW())>=?) ORDER BY s.last_attempt,d.host_id LIMIT 4',
-        [$collector, icct_nms_poller_seconds()],
+        'UNIX_TIMESTAMP(s.last_attempt) < ?) ORDER BY s.last_attempt,d.host_id',
+        [$collector, $start],
     );
 }
 

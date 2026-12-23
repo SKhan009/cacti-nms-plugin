@@ -25,7 +25,8 @@ function db_fetch_cell_prepared($sql, $args) {
 function db_fetch_assoc_prepared($sql, $args) {
     if (str_contains($sql, 'plugin_icct_nms_ssh_devices')) {
         checkCadence($args[0] === 7 && !str_contains($sql, '>=d.interval_seconds'), 'SSH must keep collector scope and use current timing');
-        return 120 >= $args[1] ? [['host_id'=>9]] : [];
+        checkCadence(!str_contains($sql, 'LIMIT 4'), 'A cycle must include all assigned hosts');
+        return 880 < $args[1] ? [['host_id'=>9]] : [];
     }
     if (str_contains($sql, 'plugin_icct_nms_config_devices')) return [['host_id'=>9, 'updated_by'=>1]];
     return [];
@@ -56,11 +57,16 @@ foreach ([[10,60,60], [60,60,60], [300,60,300], [60,300,300], [60,90,120], [600,
     checkCadence(icct_backend_ssh_device(9, false)['interval_seconds'] === $base, 'SSH freshness uses the saved assignment interval');
 }
 foreach ([60, 300, 60] as $current) {
-    checkCadence(count(icct_backend_ssh_due_devices(7)) === ($current === 60 ? 1 : 0), 'SSH scheduler did not follow a live interval change');
+    checkCadence(count(icct_backend_ssh_due_devices(7, 1000 - $current)) === ($current === 60 ? 1 : 0), 'SSH failed to respect cycle start');
     $before = $serialReads;
     icct_backend_config_monitor_once(7);
     checkCadence($serialReads - $before === ($current === 60 ? 1 : 0), 'Serial worker retained a cached interval');
 }
+$seen = [];
+$before = $serialReads;
+icct_backend_config_monitor_once(7, $seen);
+icct_backend_config_monitor_once(7, $seen);
+checkCadence($serialReads === $before + 1, 'A serial field was read twice in the same Cacti cycle');
 $current = 0;
 try { icct_nms_poller_seconds(); throw new LogicException('Invalid interval accepted'); }
 catch (RuntimeException $expected) {}

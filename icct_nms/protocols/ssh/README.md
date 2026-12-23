@@ -61,3 +61,18 @@ sample within two intervals is eligible. A failed refresh invalidates it.
 To reproduce a graph read, run `php -q protocols/ssh/metrics.php HOST_ID cpu_percent`
 with the numeric Cacti host ID. The other fields are memory_percent and uptime_seconds.
 The Script/Command input is SSH - NMS Health Reading. Unknown values return U.
+
+## Cacti monitoring cycles (1.4.111)
+
+The existing Cacti poller_bottom hook publishes one request for the local poller.
+The diagnostics listener consumes that request, forwards its nonce to the SSH broker and
+processes configuration fields once per cycle. Both services must be running on the collector.
+The broker checks the request against Cacti, selects enabled, verified assignments and
+starts at most four concurrent health workers. Worker completion drains the remaining queue.
+Unstarted work expires after one polling interval. Console lease checks and session cleanup
+continue without triggering device reads. No additional cron entry is needed.
+
+The graph inputs read the last validated sample. Collection is asynchronous after polling,
+so a new installation may need the next graph cycle to display its first sample.
+The status command reports the last cycle on stderr. Claimed means the listener took
+the request. Check each host's last_success to verify successful SSH collection.

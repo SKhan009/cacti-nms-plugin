@@ -26,7 +26,12 @@ try {
     $revision = hash_file('sha256', __FILE__);
     $key = 'diagnostic_runner_' . $collector;
     $tools = [];
-    $heartbeat = function () use ($lock, $connection, $key, &$tools) {
+    require_once dirname(__DIR__, 3) . '/shared/services/poll_cycle.php';
+    $monitorCycle = null;
+    $seenFields = [];
+    $lastCycleCheck = 0;
+    $heartbeat = function () use ($lock, $connection, $key, &$tools, $collector,
+        &$monitorCycle, &$seenFields, &$lastCycleCheck) {
         if (
             (int) db_fetch_cell_prepared('SELECT IS_USED_LOCK(?)', [$lock]) !== $connection ||
             (int) db_fetch_cell_prepared('SELECT status FROM plugin_config WHERE directory=?', [
@@ -40,6 +45,22 @@ try {
                 'DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
             [$key, json_encode(['tools' => $tools, 'interfaces' => array_keys(icct_backend_diag_local_interfaces()), 'arp_interfaces' => icct_backend_diag_arp_interfaces()])],
         );
+        // The same heartbeat also runs during a long diagnostic command.
+        if (microtime(true) - $lastCycleCheck >= 1) {
+            $lastCycleCheck = microtime(true);
+            try {
+                $cycle = icct_nms_take_cycle($collector);
+                if ($cycle) {
+                    $monitorCycle = $cycle;
+                    $seenFields = [];
+                    if (icct_backend_ssh_due_devices($collector, $cycle['start'])) {
+                        icct_backend_ssh_rpc(['poll_cycle' => $collector, 'nonce' => $cycle['nonce']], 4);
+                    }
+                }
+            } catch (Throwable $error) {
+                cacti_log('ICCT NMS poll dispatch: ' . $error->getMessage(), false, 'ICCT NMS');
+            }
+        }
     };
     // A loopback-only authenticated request channel executes without a stored queue job.
     $rpcServer = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
@@ -54,7 +75,6 @@ try {
         [$rpcKey, json_encode(['port' => $rpcPort, 'token' => $rpcToken])],
     );
     $lastTools = 0;
-    $lastSerial = 0;
     $lastQueueCheck = 0;
     while (
         (int) db_fetch_cell_prepared('SELECT status FROM plugin_config WHERE directory=?', [
@@ -93,9 +113,17 @@ try {
                 $heartbeat,
             );
         }
-        if (time() - $lastSerial >= 10) {
-            icct_backend_config_monitor_once($collector);
-            $lastSerial = time();
+        // Drain only fields requested by Cacti. Leave time for interactive diagnostics between reads.
+        if ($monitorCycle !== null) {
+            try {
+                if (time() >= $monitorCycle['expires'] ||
+                    !icct_backend_config_monitor_once($collector, $seenFields)) {
+                    $monitorCycle = null;
+                }
+            } catch (Throwable $error) {
+                $monitorCycle = null;
+                cacti_log('ICCT NMS configuration cycle failed: ' . $error->getMessage(), false, 'ICCT NMS');
+            }
         }
         $client = @stream_socket_accept($rpcServer, 0);
         if ($client) {

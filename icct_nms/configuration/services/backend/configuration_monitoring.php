@@ -43,7 +43,7 @@ function icct_backend_config_connection_status($host_id)
     return ['connection' => $label, 'status' => $status];
 }
 
-function icct_backend_config_monitor_once($collector)
+function icct_backend_config_monitor_once($collector, ?array &$seenFields = null)
 {
     if (PHP_SAPI !== 'cli') {
         throw new RuntimeException('Scheduled collection is CLI-only.');
@@ -67,7 +67,7 @@ function icct_backend_config_monitor_once($collector)
                     'user_id' => $device['updated_by'],
                 ]);
                 $_SESSION = ['sess_user_id' => (int) $device['updated_by']];
-                $done = icct_backend_serial_mutation(function () use ($device, $collector, $cadence) {
+                $done = icct_backend_serial_mutation(function () use ($device, $collector, $cadence, &$seenFields) {
                     $target = icct_backend_config_target($device['host_id']);
                     if ((int) $target['host']['poller_id'] !== (int) $collector) {
                         return false;
@@ -80,13 +80,15 @@ function icct_backend_config_monitor_once($collector)
                             ? $serialRules['rules']
                             : [];
                     foreach ($target['fields'] as $key => $field) {
+                        $fieldId = $device['host_id'] . ':' . $key;
+                        if (isset($seenFields[$fieldId])) continue;
                         $row = db_fetch_row_prepared(
                             'SELECT signature,status,value_json,TIMESTAMPDIFF(SECOND,observed_at,NOW()) AS age_seconds FROM ' .
                                 'plugin_icct_nms_serial_readings WHERE host_id=? AND field_key=?',
                             [$device['host_id'], $key],
                         );
                         if (
-                            $row &&
+                            $seenFields === null && $row &&
                             hash_equals($target['signature'], $row['signature']) &&
                             (int) $row['age_seconds'] >= 0 &&
                             (int) $row['age_seconds'] <
@@ -94,6 +96,7 @@ function icct_backend_config_monitor_once($collector)
                         ) {
                             continue;
                         }
+                        if ($seenFields !== null) $seenFields[$fieldId] = true;
                         try {
                             $result =
                                 $target['profile']['protocol'] === 'modbus_rtu'
