@@ -192,7 +192,7 @@ function icct_nms_ssh_audit_prefix($id)
     return 'ssh-config-audit-' . (int) $id . '-';
 }
 
-/** List only verified assignments with current evidence of a successful connection. */
+/** A verified SSH assignment can open a terminal even when monitoring is off or stale. */
 function icct_nms_ssh_menu_links(array $devices): array
 {
     if (!$devices || !api_user_realm_auth('protocol.php')) return [];
@@ -200,25 +200,17 @@ function icct_nms_ssh_menu_links(array $devices): array
     try {
         $ids = array_map('intval', array_column($devices, 'id'));
         if (!$ids) return [];
-        $seconds = icct_nms_poller_seconds();
+        $slots = implode(',', array_fill(0, count($ids), '?'));
         $rows = db_fetch_assoc_prepared(
             "SELECT d.host_id FROM plugin_icct_nms_ssh_devices d
              JOIN host h ON h.id=d.host_id
              JOIN plugin_icct_nms_ssh_presets p ON p.id=d.preset_id
-             LEFT JOIN plugin_icct_nms_ssh_state s ON s.host_id=d.host_id
-             WHERE d.host_id IN (" . implode(',', $ids) . ")
+             WHERE d.host_id IN ($slots)
              AND h.deleted='' AND h.disabled='' AND p.enabled=1 AND p.credential_ref<>''
              AND d.host_key<>'' AND d.verified_endpoint=CONCAT(LOWER(h.hostname),':',p.port)
              AND NOT EXISTS (SELECT 1 FROM plugin_icct_nms_meta m
-                 WHERE m.meta_key=CONCAT('protocol_disabled_ssh_',d.host_id) AND m.meta_value='1')
-             AND ((d.monitoring=1 AND s.status IN ('ok','collecting')
-                 AND s.endpoint=d.verified_endpoint AND s.device_revision=d.revision
-                 AND s.preset_revision=p.revision AND UNIX_TIMESTAMP()-UNIX_TIMESTAMP(s.last_success) BETWEEN 0 AND ?)
-             OR EXISTS (SELECT 1 FROM plugin_icct_nms_ssh_sessions c
-                 WHERE c.host_id=d.host_id AND c.kind='console' AND c.status='active'
-                 AND c.user_id=? AND c.lease_until>NOW() AND c.device_revision=d.revision
-                 AND c.preset_revision=p.revision))",
-            [2 * $seconds, icct_backend_current_user_id()]
+                 WHERE m.meta_key=CONCAT('protocol_disabled_ssh_',d.host_id) AND m.meta_value='1')",
+            $ids
         );
         foreach ($rows ?: [] as $row) {
             $id = (int) $row['host_id'];
