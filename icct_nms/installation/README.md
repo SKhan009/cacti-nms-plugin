@@ -10,7 +10,11 @@ and protected from web-account writes. It reports an error if any prerequisite i
 missing and displays the verified result of a submitted job. It does not prompt
 for Linux credentials. On a collector with no such runner, the administrator must
 perform the initial system setup. For a RHEL 9.4 x86_64 collector with one eligible
-IPv4 address, full offline setup now detects the HTTPS origin when it is omitted.
+IPv4 address, full offline setup detects the HTTPS origin when it is omitted.
+With no usable LAN IPv4, it selects `https://localhost` on IPv4 loopback and
+does not open the network firewall. Local-only collectors can also use the
+administrator-approved `https://127.0.0.1` origin. Use the configured HTTPS
+address for SSH passwords, even when Cacti itself was opened over HTTP.
 
 Enable automatically reselects an exact RHEL version and CPU media directory
 when a legacy runner points at a multi-target catalog. It verifies root-controlled

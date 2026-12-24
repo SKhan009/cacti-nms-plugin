@@ -38,7 +38,7 @@
         if ($sshBlocked): ?>
             <p role="alert">
                 <?php if ($sshSecure): ?>
-                    Open Cacti at <strong><?= icct_nms_h($sshSecure) ?></strong> over HTTPS before entering SSH credentials.
+                    <a href="<?= icct_nms_h($sshSecure . ($GLOBALS['config']['url_path'] ?? '/')) ?>">Open Cacti securely (<?= icct_nms_h($sshSecure) ?>)</a> before entering SSH credentials.
                     Save other changes before switching addresses.
                 <?php else: ?>
                     SSH setup is incomplete. Check Installation and the offline activation job before entering credentials.

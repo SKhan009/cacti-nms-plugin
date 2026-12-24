@@ -60,6 +60,8 @@ class OfflineHTTPS(unittest.TestCase):
     def test_auto_origin(self):
         with patch.object(tls.subprocess, "check_output", return_value="127.0.0.1 192.0.2.7 ::1"):
             self.assertEqual(tls.auto_origin(), "https://192.0.2.7")
+        with patch.object(tls.subprocess, "check_output", return_value="127.0.0.1 ::1"):
+            self.assertEqual(tls.auto_origin(), "https://localhost")
         with patch.object(tls.subprocess, "check_output", return_value="192.0.2.7 192.0.2.8"):
             with self.assertRaises(ValueError):
                 tls.auto_origin()
@@ -67,7 +69,7 @@ class OfflineHTTPS(unittest.TestCase):
     def test_real_certificate_and_reuse(self):
         with patch.object(tls, "KEYS", self.tmp), patch.object(tls, "CERTS", self.tmp), patch.object(
                 tls.shutil, "which", return_value=None):
-            for value in ("192.0.2.7", "nms.example.test"):
+            for value in ("192.0.2.7", "nms.example.test", "localhost", "127.0.0.1"):
                 host, port, san = tls.endpoint("https://" + value)
                 cert, key = tls.certificate(host, san)
                 self.assertEqual(key.stat().st_mode & 0o777, 0o600)

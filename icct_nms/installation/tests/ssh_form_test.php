@@ -28,4 +28,8 @@ $testOrigin = 'https://192.0.2.7';
 checkForm('localhost', false, false);
 checkForm('localhost', true, false);
 checkForm('192.0.2.7', true, true);
+$testOrigin = 'https://localhost';
+checkForm('localhost', false, false);
+checkForm('localhost', true, true);
+checkForm('192.0.2.7', true, false);
 echo "SSH form checks passed\n";

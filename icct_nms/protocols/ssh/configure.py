@@ -262,7 +262,10 @@ def reconcile_local_config(path, existing, desired, state, units=pathlib.Path("/
         raise ValueError("Invalid existing SSH configuration.")
     changed = sorted(k for k in set(existing) | set(desired) if existing.get(k) != desired.get(k))
     info = path.lstat()
-    if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022
+    # A copied non-secret config, whatever its desktop owner, is not a
+    # privileged input. Only the explicit administrator-approved desired
+    # settings are written. A live store or existing unit still blocks changes.
+    if (not stat.S_ISREG(info.st_mode)
             or state.exists() or state.is_symlink()
             or any((units / name).exists() or (units / name).is_symlink()
                    for name in ("icct-nms-ssh.service", "icct-nms-guacd.service"))

@@ -49,6 +49,27 @@ class EnableInstall(unittest.TestCase):
             self.assertFalse(config.with_name(config.name + '.before-icct-ssh').exists())
             self.assertEqual(config.stat().st_mode & 0o777, 0o600)
 
+    def test_fresh_copied_config_all_owners(self):
+        config = self.root / 'ssh.config.local.json'
+        existing = dict(origin='https://old', master_key='/var/lib/test/master.key', store_dir='/var/lib/test/secrets')
+        desired = dict(existing, origin='https://localhost')
+        config.write_text(json.dumps(existing))
+        state, units, saved = [self.root / k for k in ('state', 'units', 'saved')]
+        real = Path.lstat
+        for owner in (0, 1000, 1234):
+            with self.subTest(owner=owner):
+                def owned(path):
+                    info = real(path)
+                    if path == config:
+                        return SimpleNamespace(st_uid=owner, st_mode=info.st_mode)
+                    if path == saved:
+                        return SimpleNamespace(st_uid=0, st_mode=info.st_mode)
+                    return info
+                with patch.object(Path, 'lstat', owned):
+                    self.ssh.reconcile_local_config(config, existing, desired, state, units, saved)
+                    self.assertEqual(json.loads(config.read_text()), existing)
+        self.assertEqual(len(list(saved.iterdir())), 3)
+
     def test_ssh_config_replaces_even_identical_inode(self):
         config = self.root / "ssh.config.local.json"
         config.write_text('{"origin":"https://host"}')

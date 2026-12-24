@@ -63,9 +63,17 @@ def auto_origin():
         addr = ipaddress.ip_address(value)
         if addr.version == 4 and not (addr.is_loopback or addr.is_link_local or addr.is_unspecified):
             candidates.add(str(addr))
+    if not candidates:
+        # A collector with no LAN IPv4 can still provide HTTPS to its own desktop.
+        # Never infer a network-facing host from the browser's Host header.
+        return "https://localhost"
     if len(candidates) != 1:
-        raise ValueError("Specify --ssh-origin https://HOST for this collector with multiple or no IPv4 addresses.")
+        raise ValueError("Specify --ssh-origin https://HOST for this collector with multiple IPv4 addresses.")
     return "https://" + candidates.pop()
+
+
+def local_only(host):
+    return host.lower() in ("localhost", "127.0.0.1")
 
 
 def endpoint(origin):
@@ -127,7 +135,9 @@ def certificate(host, san):
 
 
 def render(host, port, cert, key):
-    body = (f"Listen {port} https\n<VirtualHost _default_:{port}>\n"
+    listen = f"127.0.0.1:{port}" if local_only(host) else str(port)
+    virtual = f"127.0.0.1:{port}" if local_only(host) else f"_default_:{port}"
+    body = (f"Listen {listen} https\n<VirtualHost {virtual}>\n"
             f"    ServerName {host}\n    SSLEngine on\n    SSLProtocol -all +TLSv1.2 +TLSv1.3\n"
             f"    SSLCertificateFile {cert}\n    SSLCertificateKeyFile {key}\n</VirtualHost>\n").encode()
     return b"# ICCT managed " + hashlib.sha256(body).hexdigest().encode() + b"\n" + body
@@ -145,6 +155,13 @@ def probe(host, port, cert=None, address="127.0.0.1"):
 def local_interface(host):
     addresses = {item[4][0] for item in socket.getaddrinfo(host, None, socket.AF_INET)}
     interfaces = json.loads(subprocess.check_output(["ip", "-j", "-4", "address", "show", "up"], text=True))
+    if local_only(host):
+        matches = {(link["ifname"], addr["local"]) for link in interfaces
+                   for addr in link.get("addr_info", [])
+                   if "LOOPBACK" in link.get("flags", []) and addr.get("local") == "127.0.0.1"}
+        if addresses != {"127.0.0.1"} or len(matches) != 1:
+            raise ValueError("Local HTTPS requires a verified IPv4 loopback interface.")
+        return matches.pop()
     matches = {(link["ifname"], addr["local"]) for link in interfaces
                for addr in link.get("addr_info", []) if addr.get("scope") == "global"
                and addr.get("local") in addresses and "LOOPBACK" not in link.get("flags", [])}
@@ -251,6 +268,8 @@ def check_access(origin, repair=False):
     if not listeners.strip() or any('"httpd"' not in row for row in listeners.splitlines()):
         raise ValueError(f"Expected only Apache on TCP {port}. Firewall unchanged.")
     probe(host, port, cert, address=address)
+    if local_only(host):
+        return "Verified local HTTPS at " + origin + ". No network firewall changes required."
     return allow_https(interface, address, port, repair)
 
 

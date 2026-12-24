@@ -74,6 +74,24 @@ class FirewallTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 tls.local_interface("203.0.113.1")
 
+    def test_localhost_uses_loopback_and_skips_firewall(self):
+        rows = [{"ifname": "lo", "flags": ["LOOPBACK", "UP"],
+                 "addr_info": [{"scope": "host", "local": "127.0.0.1"}]}]
+        with patch.object(tls.socket, "getaddrinfo", return_value=[(None, None, None, None, ("127.0.0.1", 0))]), \
+                patch.object(tls.subprocess, "check_output", return_value=json.dumps(rows)):
+            self.assertEqual(tls.local_interface("localhost"), ("lo", "127.0.0.1"))
+        for host in ("localhost", "127.0.0.1"):
+            rendered = tls.render(host, 443, "cert", "key")
+            self.assertIn(b"Listen 127.0.0.1:443 https", rendered)
+            self.assertIn(b"<VirtualHost 127.0.0.1:443>", rendered)
+            with patch.object(tls, "local_interface", return_value=("lo", "127.0.0.1")), \
+                    patch.object(tls, "security_files"), patch.object(tls, "http_port"), \
+                    patch.object(tls.subprocess, "check_output", return_value='users:(("httpd",pid=1))'), \
+                    patch.object(tls, "probe") as probe, patch.object(tls, "allow_https") as allow:
+                self.assertIn("No network firewall changes", tls.check_access("https://" + host, True))
+                self.assertEqual(probe.call_args.kwargs["address"], "127.0.0.1")
+                allow.assert_not_called()
+
     def test_tls_failure_never_opens_port(self):
         with patch.object(tls, "local_interface", return_value=("eth1","192.0.2.7")), patch.object(
                 tls, "security_files"), patch.object(tls, "http_port"), patch.object(
