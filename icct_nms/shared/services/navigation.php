@@ -13,6 +13,10 @@ function icct_nms_navigation()
     if (!api_plugin_is_enabled('icct_nms')) {
         return;
     }
+    if (PHP_SAPI !== 'cli' && !empty($_SESSION['sess_user_id']) && is_realm_allowed(26)) {
+        require_once __DIR__ . '/../../installation/services/activation.php';
+        icct_nms_activation_resume();
+    }
     // Reuse Cacti's User Administration permission, including group grants.
     $user_auth_realm_filenames['user_groups.php'] = 1;
     $user_auth_realm_filenames['users.php'] = 1;

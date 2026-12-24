@@ -55,3 +55,45 @@ try {
     rmdir($directory);
 }
 echo "ICCT Enable warnings, runtime directories and full runner checks passed\n";
+
+function db_fetch_cell_prepared($sql,$params,...$rest) {
+    return str_contains($sql,'plugin_config') ? $GLOBALS['enabled'] : $GLOBALS['intent'];
+}
+function db_execute_prepared($sql,$args) {
+    global $intent;
+    if (str_starts_with($sql,'INSERT')) $intent=$args[1];
+    if (str_starts_with($sql,'UPDATE') && $intent===$args[2]) $intent=$args[0];
+    if (str_starts_with($sql,'DELETE') && $intent===$args[1]) $intent='';
+    return true;
+}
+$enabled=1;
+icct_nms_activation_remember();
+$valid=icct_nms_activation_pending();
+if (!$valid) throw new Exception('Missing intent');
+foreach (['expires'=>time()-1,'version'=>'0','id'=>'../bad'] as $field=>$value) {
+    $intent=json_encode([$field=>$value]+json_decode($valid,true));
+    if (icct_nms_activation_pending()!=='') throw new Exception('Unsafe intent');
+}
+$intent=$valid;
+try {
+    icct_nms_activation_dispatch($directory,$valid);
+    throw new Exception('Missing directory accepted');
+} catch (RuntimeException $e) {
+    if ($intent!==$valid) throw new Exception('Retry was lost');
+}
+mkdir($directory,0700);
+try {
+    icct_nms_activation_dispatch($directory,$valid);
+    $job=json_decode(file_get_contents($directory.'/activation.json'),true);
+    if ($job!==['id'=>json_decode($valid,true)['id'],'action'=>'activate','target'=>'all']) throw new Exception('Incorrect job');
+    unlink($directory.'/activation.json');
+    icct_nms_activation_dispatch($directory,$valid);
+    if ($intent!=='' || file_exists($directory.'/activation.json')) throw new Exception('Duplicate job');
+    $enabled=0;
+    $intent=$valid;
+    icct_nms_activation_dispatch($directory,$valid);
+    if (file_exists($directory.'/activation.json')) throw new Exception('Disabled plugin');
+} finally {
+    rmdir($directory);
+}
+echo "Enable retry tests passed\n";

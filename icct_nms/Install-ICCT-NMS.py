@@ -10,7 +10,7 @@ import zipfile
 
 # A desktop administrator approves this fixed installation. No web request can
 # provide a path, executable, setup arguments, or a password to this launcher.
-EXPECTED = '4d230c44fc6ac8ecff47d26e1b93393ca0e12c69588652577d4c459756cbe5aa'
+EXPECTED = 'b30fd31de60ed5fdee7bdfdf5ea02c7184b6c00ffb7474f00954cde0748a38b2'
 STAGE = r"""
 import hashlib, pathlib, subprocess, sys, tempfile, zipfile
 with tempfile.TemporaryDirectory(prefix='icct-release-', dir='/root') as work:

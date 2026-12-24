@@ -61,13 +61,14 @@ try {
         $blocker = icct_nms_activation_blocker(
             icct_nms_package_status($config['base_path']), dirname(__DIR__, 2)
         );
+        $waiting = icct_nms_activation_pending() !== '';
         array_unshift($checks, [
             'feature' => 'Installation',
             'item' => 'Automatic offline system setup',
-            'status' => $blocker === '' ? 'Ready' : 'Needs setup',
-            'detail' => $blocker === ''
+            'status' => $waiting ? 'Pending' : ($blocker === '' ? 'Ready' : 'Needs setup'),
+            'detail' => $waiting ? 'Enable will retry for up to 24 hours through the poller or an installation administrator console visit. ' . $blocker : ($blocker === ''
                 ? 'The trusted offline runner is ready for an Enable request. Individual dependency and service results are measured below.'
-                : 'The Cacti application can remain enabled. Automatic system setup is unavailable: ' . $blocker,
+                : 'The Cacti application can remain enabled. Automatic system setup is unavailable: ' . $blocker),
         ]);
     }
     require dirname(__DIR__, 2) . '/shared/templates/header.php';

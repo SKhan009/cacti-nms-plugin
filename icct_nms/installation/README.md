@@ -1,3 +1,17 @@
+## Enable from Cacti on a managed RHEL collector
+
+Copy the complete icct_nms folder into /usr/share/cacti/plugins with protected
+ownership and permissions preserved. Select Install and Enable. A healthy full
+runner accepts the request immediately. No separate desktop launch is needed.
+When blocked, Enable records a request for 24 hours on this host and release.
+A poller with queue access or an installation administrator opening the Cacti
+console can submit it automatically once the runner and files are ready.
+Check Installation for the reason and actual service status. Failed runner jobs
+are never automatically replayed. After expiry, disable and enable again.
+
+The host administrator must supply the full runner and protected files as
+part of machine deployment. A PHP request cannot bootstrap that authority.
+
 ## Desktop installation for RHEL 9.4 x86_64
 
 When the runner is absent, outdated or the installed source is writable, use

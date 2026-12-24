@@ -31,6 +31,10 @@ function icct_nms_poller_bottom()
     } catch (Throwable $error) {
         cacti_log('ICCT NMS collector: ' . $error->getMessage(), false, 'ICCT NMS');
     }
+    if (function_exists('posix_geteuid') && posix_geteuid() !== 0) {
+        require_once __DIR__ . '/../../installation/services/activation.php';
+        icct_nms_activation_resume();
+    }
     // NTP is collected by its native Cacti Data Input Method, before this alarm pass.
     try {
         icct_nms_backend();
