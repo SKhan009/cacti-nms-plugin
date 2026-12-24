@@ -33,14 +33,69 @@ function icct_nms_activation_is_enable(): bool
         && ($_GET['mode'] ?? '') === 'enable' && ($_GET['id'] ?? '') === 'icct_nms';
 }
 
-function icct_nms_activation_error(string $message): bool
+/** Report privileged installation separately from native Cacti application activation. */
+function icct_nms_activation_blocker(array $status, string $plugin): string
 {
-    cacti_log('ICCT NMS offline installation failed: ' . $message, false, 'ICCT NMS');
-    if (function_exists('raise_message')) {
-        raise_message('icct_nms_activation_error', 'Offline installation failed. ' .
-            htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), MESSAGE_LEVEL_ERROR);
+    $failure = icct_nms_activation_failure($status);
+    // The web application can run from a developer-owned checkout. Privileged
+    // installation cannot execute code or install RPMs controlled by that account.
+    foreach (['setup.php', 'installation/services/checks.php',
+        'installation/cli/setup.py', 'shared/services/backend.php'] as $file) {
+        for ($path = $plugin . '/' . $file; ; $path = dirname($path)) {
+            if (!file_exists($path) || is_link($path) || fileowner($path) !== 0 ||
+                (fileperms($path) & 0022) || is_writable($path)) {
+                $failure = trim($failure . ' Privileged installer input is not protected: ' . $path);
+                break 2;
+            }
+            if ($path === '/') break;
+        }
     }
-    return false;
+    if ($failure === '' && ($status['job']['status'] ?? '') === 'running' &&
+        ($status['job']['action'] ?? '') !== 'activate') {
+        return 'An offline package operation is already running.';
+    }
+    return $failure;
+}
+
+/** Missing OS setup must not prevent a working PHP/database application from enabling. */
+function icct_nms_activation_deferred(string $message): bool
+{
+    cacti_log('ICCT NMS application activation accepted; offline installation not started: ' . $message, false, 'ICCT NMS');
+    if (function_exists('raise_message')) {
+        raise_message('icct_nms_activation_pending',
+            'ICCT NMS application activation accepted. Offline system setup was not completed. ' .
+            htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') .
+            ' Check ICCT NMS Installation for dependency and service status.', MESSAGE_LEVEL_WARN);
+    }
+    return true;
+}
+
+/** Create only the fixed application upload/work directories when PHP can do so. */
+function icct_nms_activation_runtime_directories(string $plugin): array
+{
+    $root = realpath($plugin);
+    $issues = [];
+    foreach (['protocols/snmp/mibs/storage', 'shared/assets/images/device-types/uploads'] as $relative) {
+        $path = $plugin . '/' . $relative;
+        $parent = realpath(dirname($path));
+        if (!$root || !$parent || $parent !== $root . DIRECTORY_SEPARATOR . dirname($relative) || is_link($path)) {
+            $issues[] = 'Unsafe runtime directory: ' . $relative;
+            continue;
+        }
+        if (!is_dir($path) && is_writable($parent)) {
+            @mkdir($path, 0770);
+        }
+        clearstatcache(true, $path);
+        if (is_dir($path) && !is_link($path) && !is_writable($path) &&
+            function_exists('posix_geteuid') && fileowner($path) === posix_geteuid()) {
+            @chmod($path, (fileperms($path) & 0777) | 0700);
+        }
+        clearstatcache(true, $path);
+        if (!is_dir($path) || !is_writable($path)) {
+            $issues[] = 'Runtime directory is not writable by Cacti: ' . $relative;
+        }
+    }
+    return $issues;
 }
 
 /** Cacti writes status=1 only after check_config returns true. */
@@ -52,26 +107,12 @@ function icct_nms_schedule_offline_activation(): bool
     }
     require_once __DIR__ . '/package_jobs.php';
     $root = realpath(dirname(__DIR__, 4));
-    $status = icct_nms_package_status($root);
-    $failure = icct_nms_activation_failure($status);
-    // Report the first unsafe source independently of runner availability.
     $plugin = dirname(__DIR__, 2);
-    foreach (['setup.php', 'installation/services/checks.php',
-        'installation/cli/setup.py', 'shared/services/backend.php'] as $file) {
-        for ($path = $plugin . '/' . $file; ; $path = dirname($path)) {
-            if (!file_exists($path) || is_link($path) || fileowner($path) !== 0 ||
-                (fileperms($path) & 0022) || is_writable($path)) {
-                $failure = trim($failure . ' Unsafe plugin source ownership or permissions: ' . $path);
-                break 2;
-            }
-            if ($path === '/') break;
-        }
-    }
+    $runtimeIssues = icct_nms_activation_runtime_directories($plugin);
+    $status = icct_nms_package_status($root);
+    $failure = icct_nms_activation_blocker($status, $plugin);
     if ($failure !== '') {
-        return icct_nms_activation_error($failure);
-    }
-    if (($status['job']['status'] ?? '') === 'running' && ($status['job']['action'] ?? '') !== 'activate') {
-        return icct_nms_activation_error('An offline package operation is already running.');
+        return icct_nms_activation_deferred(trim($failure . ' ' . implode(' ', $runtimeIssues)));
     }
     global $config;
     $result = $config['url_path'] . 'plugins/icct_nms/installation/controllers/installation.php?view=activation-result&job=';

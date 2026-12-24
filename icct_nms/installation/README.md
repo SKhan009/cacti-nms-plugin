@@ -6,8 +6,13 @@ The main ZIP includes the RHEL 9.4 x86_64 compatibility bundle. Each component m
 
 Cacti Enable submits the complete offline installation only when a restricted,
 fully provisioned local system runner is healthy and the plugin code is root-owned
-and protected from web-account writes. It reports an error if any prerequisite is
-missing and displays the verified result of a submitted job. It does not prompt
+and protected from web-account writes. It displays the verified result of a submitted job. When a developer-owned
+checkout or legacy runner blocks privileged setup, Cacti can still enable the
+working PHP/database application, with an explicit warning and separate
+Installation Checks status. No root operation is attempted on untrusted code or
+media; blocked dependencies are never reported as installed. The Enable hook
+creates the two fixed upload directories if PHP can create them and restores
+owner access only when PHP already owns them. No blanket permission changes. It does not prompt
 for Linux credentials. On a collector with no such runner, the administrator must
 perform the initial system setup. For a RHEL 9.4 x86_64 collector with one eligible
 IPv4 address, full offline setup detects the HTTPS origin when it is omitted.

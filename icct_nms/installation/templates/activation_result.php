@@ -13,6 +13,7 @@ $failed = $activationId === 'submission-failed';
              data-endpoint="<?= icct_nms_h($controller . '?view=package-job') ?>"
              aria-live="polite">
         <h2>ICCT NMS offline installation</h2>
+        <p>Cacti application enabled. System installation status is shown separately below.</p>
         <p data-activation-result role="status"><?= $failed ? 'Installation failed. The offline package request could not be submitted.' : 'Installing and verifying offline dependencies…' ?></p>
         <p><a href="<?= icct_nms_h($base . 'plugins.php') ?>">Plugin Management</a>
             · <a href="<?= icct_nms_h($controller . '?tab=packages') ?>">Offline Packages</a></p>

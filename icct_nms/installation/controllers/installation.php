@@ -4,6 +4,7 @@ require dirname(__DIR__, 2) . '/shared/services/auth.php';
 require_once dirname(__DIR__, 2) . '/shared/services/bootstrap.php';
 require_once dirname(__DIR__) . '/services/checks.php';
 require_once dirname(__DIR__) . '/services/package_jobs.php';
+require_once dirname(__DIR__) . '/services/activation.php';
 
 $isApi = ($_GET['view'] ?? '') === 'package-job';
 try {
@@ -57,6 +58,17 @@ try {
         $status = icct_nms_package_status($config['base_path']);
     } else {
         $checks = icct_nms_installation_checks();
+        $blocker = icct_nms_activation_blocker(
+            icct_nms_package_status($config['base_path']), dirname(__DIR__, 2)
+        );
+        array_unshift($checks, [
+            'feature' => 'Installation',
+            'item' => 'Automatic offline system setup',
+            'status' => $blocker === '' ? 'Ready' : 'Needs setup',
+            'detail' => $blocker === ''
+                ? 'The trusted offline runner is ready for an Enable request. Individual dependency and service results are measured below.'
+                : 'The Cacti application can remain enabled. Automatic system setup is unavailable: ' . $blocker,
+        ]);
     }
     require dirname(__DIR__, 2) . '/shared/templates/header.php';
     require dirname(__DIR__) . '/templates/installation.php';
