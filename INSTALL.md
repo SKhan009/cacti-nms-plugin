@@ -7,10 +7,11 @@ The launcher detects the destination Linux distribution, release and CPU archite
 ## Fresh RHEL 9.4 x86_64 desktop with Cacti installed
 
 1. Have an administrator copy the complete trusted `icct_nms` directory into `/usr/share/cacti/plugins/` as root. Use a clean destination with root-owned files and no group or other write permissions. Keep the bundles directory inaccessible over HTTP.
-2. Open **Prepare ICCT NMS** (`Prepare-ICCT-NMS.desktop`) locally from the copied folder on a desktop that supports application launchers and PolicyKit. Approve the system prompt. Enter the HTTPS origin used in your browser, or press Enter to detect a single IPv4 address. Wait for successful preparation.
-3. In Cacti Plugin Management select **Install**, then **Enable**. Check the offline package job and service status before using SSH.
+2. In Cacti Plugin Management select **Install** and **Enable**. On an existing installation use **Disable** and **Enable** during a maintenance window. Cacti displays a setup notice if the full runner is unavailable. A healthy, authorized runner queues the offline job automatically.
+3. For first authorization, open **Prepare ICCT NMS** (`Prepare-ICCT-NMS.desktop`) from the copied folder in the collector's local file manager. Use a desktop that supports application launchers and has a PolicyKit authentication agent. Approve only the trusted local launcher. Never enter a Linux password on a Cacti page.
+4. The progress window runs the full offline installer, including service setup and the HTTPS firewall check. It uses the collector's single eligible IPv4 address. No commands or second Enable click are needed. Reopen Cacti at its HTTPS address and check Installation. Cancelling the prompt leaves system setup pending.
 
-Preparation validates local media, installs runner prerequisites and provisions the system service. Cacti can then request offline activation without an administrator password. A fresh web process cannot authorize operating system changes. Headless hosts and custom paths use the administrator installer below. For upgrades, refresh the private runner and media from a fresh extraction with the installer. Avoid merging old and new bundle directories.
+If Cacti cannot install the plugin because PHP prerequisites are missing, open the local launcher first. For a remote browser, the collector administrator must perform first authorization locally. For multiple addresses, DNS origins, headless servers or custom paths, use the administrator installer below. For upgrades, preserve existing configuration and data and avoid merging stale offline media. Never run the privileged launcher from a user-writable code tree.
 
 ## RHEL 9.4 x86_64 command-line installation
 

@@ -171,7 +171,7 @@ def copy_source(directory, root, manifest, backup_root=Path("/var/backups/icct-n
                 open(Path(directory) / name, "rb") as source,
             ):
                 shutil.copyfileobj(source, stream)
-            os.chmod(temporary, 0o644)
+            os.chmod(temporary, 0o755 if name == "icct_nms/Prepare-ICCT-NMS.desktop" else 0o644)
             os.replace(temporary, path)
         finally:
             Path(temporary).unlink(missing_ok=True)

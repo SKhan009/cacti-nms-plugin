@@ -106,7 +106,10 @@ def write_managed(path, content):
     path = pathlib.Path(path)
     if path.is_symlink():
         raise ValueError("Refusing service configuration symlink: " + str(path))
-    if path.exists() and path.read_text() == content:
+    # Replace even an identical user-owned local file with a fresh protected
+    # inode. Do not carry an old ACL or writable open descriptor into service.
+    if (path.exists() and path.read_text() == content
+            and (path.name != "ssh.config.local.json" or path.stat().st_uid == 0)):
         return
     # Local SSH settings are backed up privately, never alongside web content.
     if path.exists() and path.name != "ssh.config.local.json":
