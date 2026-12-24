@@ -12,6 +12,15 @@ for Linux credentials. On a collector with no such runner, the administrator mus
 perform the initial system setup. For a RHEL 9.4 x86_64 collector with one eligible
 IPv4 address, full offline setup now detects the HTTPS origin when it is omitted.
 
+Enable automatically reselects an exact RHEL version and CPU media directory
+when a legacy runner points at a multi-target catalog. It verifies root-controlled
+media before making a read-only catalog private, and replaces the generated SSH
+configuration with a new protected inode, including when the copied configuration
+was owned by a desktop user. Existing live credential stores remain protected.
+A desktop-user-owned or web-writable executable/RPM tree is not trusted by root;
+changing ownership alone cannot establish its integrity. A fresh system or an
+old privileged runner must be provisioned from a trusted release by the OS administrator.
+
 For a complete target-specific release, extract outside the web root and run
 `sudo /usr/bin/python3 install.py --offline` once. Standard Cacti paths are detected;
 custom installations add `--cacti-root`. Version 1.4.29 installs only missing RHEL

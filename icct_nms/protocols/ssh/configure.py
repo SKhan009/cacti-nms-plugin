@@ -108,20 +108,28 @@ def write_managed(path, content):
         raise ValueError("Refusing service configuration symlink: " + str(path))
     # Replace even an identical user-owned local file with a fresh protected
     # inode. Do not carry an old ACL or writable open descriptor into service.
-    if (path.exists() and path.read_text() == content
-            and (path.name != "ssh.config.local.json" or path.stat().st_uid == 0)):
+    # A local SSH config is generated from the administrator's approved
+    # settings, not from the copied user's file. Always replace its inode,
+    # even when bytes match, so old ownership, ACLs and open write handles
+    # cannot survive an Enable repair.
+    if path.name != "ssh.config.local.json" and path.exists() and path.read_text() == content:
         return
     # Local SSH settings are backed up privately, never alongside web content.
     if path.exists() and path.name != "ssh.config.local.json":
         saved = path.with_name(path.name + ".before-icct-ssh")
         if not saved.exists():
             shutil.copy2(path, saved)
-    temporary = path.with_name(path.name + ".icct-new")
     mode = 0o600 if path.name == "ssh.config.local.json" else 0o644
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
-    with os.fdopen(fd, "w") as stream:
-        stream.write(content)
-    os.replace(temporary, path)
+    fd, temporary = tempfile.mkstemp(prefix=".icct-new-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            os.fchmod(stream.fileno(), mode)
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        pathlib.Path(temporary).unlink(missing_ok=True)
 
 
 def protect_http_configuration(plugin, family):
@@ -413,6 +421,9 @@ def main():
     key.chmod(0o600)
     config["native_input"] = install_native_input(plugin, php, a.web_user, a.service_user, a.web_group)
     write_managed(config_file, json.dumps(config, indent=2) + "\n")
+    # Remove any inherited named ACL before making the generated file readable
+    # to the approved web group; never preserve a desktop user's write access.
+    subprocess.run(["setfacl", "-b", "--", str(config_file)], check=True)
     os.chown(config_file, 0, group.gr_gid)
     config_file.chmod(0o640)
     unit = (plugin / "protocols/ssh/icct-nms-ssh.service.in").read_text()

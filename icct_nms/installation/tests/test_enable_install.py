@@ -49,6 +49,46 @@ class EnableInstall(unittest.TestCase):
             self.assertFalse(config.with_name(config.name + '.before-icct-ssh').exists())
             self.assertEqual(config.stat().st_mode & 0o777, 0o600)
 
+    def test_ssh_config_replaces_even_identical_inode(self):
+        config = self.root / "ssh.config.local.json"
+        config.write_text('{"origin":"https://host"}')
+        config.chmod(0o666)
+        with config.open("r+") as stale:
+            self.ssh.write_managed(config, '{"origin":"https://host"}')
+            stale.seek(0)
+            stale.write("changed")
+            stale.flush()
+        self.assertEqual(config.read_text(), '{"origin":"https://host"}')
+        self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+
+    def test_select_exact_legacy_catalog(self):
+        target = dict(id='rhel', family='rhel', arch='x86_64', version='9.4')
+        catalog = self.root / "catalog"
+        selected = catalog / 'rhel-9.4-x86_64'
+        for location, spec in ((catalog, dict(target, arch='aarch64')), (selected, target)):
+            (location / 'packages').mkdir(parents=True)
+            (location / 'packages/bundle.json').write_text(json.dumps({'target': spec}))
+        config = {'media': str(catalog)}
+        with patch.object(runner, 'STATE', self.root), patch.object(runner, 'require_root_path'), \
+                patch.object(runner, 'verify_available_media') as verify:
+            self.assertEqual(runner.select_runner_media(config, target), selected)
+            verify.assert_called_once_with(selected, target)
+            self.assertEqual(json.loads((self.root / 'config.json').read_text())['media'], str(selected))
+            self.assertEqual(selected.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(runner.select_runner_media(config, target), selected)
+            verify.assert_called_once()
+
+    def test_untrusted_media_not_promoted(self):
+        target = dict(id='rhel', family='rhel', arch='x86_64', version='9.4')
+        catalog = self.root / "catalog"
+        catalog.mkdir()
+        with patch.object(runner, 'require_root_path', side_effect=ValueError('non-root writes')), \
+                patch.object(runner, 'verify_available_media') as verify:
+            with self.assertRaisesRegex(ValueError, 'non-root writes'):
+                runner.select_runner_media({'media': str(catalog)}, target)
+            verify.assert_not_called()
+            self.assertNotEqual(catalog.stat().st_mode & 0o777, 0o700)
+
     def test_combined_profiles_preserve_receipts(self):
         actual = MagicMock(side_effect=[{'php': ['1']}, {'php': ['1'], 'guacd': ['2']}])
         receipts = {}
@@ -86,6 +126,7 @@ class EnableInstall(unittest.TestCase):
             for name in ('require_private_media', 'native_media', 'current_syslog_port', 'installed_packages',
                          'external_installations', 'package_versions', 'removable_packages'):
                 stack.enter_context(patch.object(runner, name, return_value={}))
+            stack.enter_context(patch.object(runner, 'adopt_bundled_media', return_value=media))
             stack.enter_context(patch.object(activation, 'validate_service_inputs'))
             enabled = stack.enter_context(patch.object(activation, 'enabled'))
             install = stack.enter_context(patch.object(activation, 'install_profiles'))

@@ -63,7 +63,7 @@ class RuntimeInventory(unittest.TestCase):
                 (state / 'requests/pending.json').write_text(json.dumps(request))
                 installed = {'iperf3': ['0:3.9-1.el9.x86_64:123']} if present else {}
                 with (patch.object(runner, 'STATE', state),
-                      patch.object(runner, 'adopt_bundled_media'),
+                      patch.object(runner, 'adopt_bundled_media', return_value=None),
                       patch.object(runner, 'package_scope', return_value=({'base': ['iperf3']}, {'iperf3': 'base'}, set())),
                       patch.object(runner, 'installed_packages', return_value=installed),
                       patch.object(runner, 'external_installations', return_value={}),
@@ -125,6 +125,7 @@ class RuntimeInventory(unittest.TestCase):
                 (media / 'native' / component).mkdir(parents=True)
             config = {'root': str(root), 'media': None}
             with (patch.object(runner, 'STATE', root),
+                  patch.object(runner, 'require_root_path'),
                   patch.object(runner, 'require_private_media') as private,
                   patch.object(runner, 'profiles', return_value={'base': [], 'websocket': []}),
                   patch.object(runner, 'verified_media') as verify,
@@ -135,7 +136,8 @@ class RuntimeInventory(unittest.TestCase):
                 self.assertEqual(native.call_count, 2)
                 self.assertEqual(json.loads((root / 'config.json').read_text())['media'], str(media))
                 runner.adopt_bundled_media(config, target)
-                private.assert_called_once()  # Already verified media is not repeatedly imported.
+                self.assertEqual(private.call_count, 2)  # Recheck path safety on every use.
+                self.assertEqual(verify.call_count, 2)  # Do not repeatedly import verified media.
 
     def test_rejected_media_never_enables_package_actions(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -148,8 +150,9 @@ class RuntimeInventory(unittest.TestCase):
             for component in runner.NATIVE_EXECUTABLES:
                 (media / 'native' / component).mkdir(parents=True)
             config = {'root': str(root), 'media': None}
-            for boundary in ('require_private_media', 'verified_media', 'native_media'):
+            for boundary in ('require_root_path', 'require_private_media', 'verified_media', 'native_media'):
                 with (patch.object(runner, 'STATE', root),
+                      patch.object(runner, 'require_root_path'),
                       patch.object(runner, 'require_private_media'),
                       patch.object(runner, 'profiles', return_value={'base': []}),
                       patch.object(runner, 'verified_media'),

@@ -117,15 +117,63 @@ def acquire_runner_lock(lock, timeout=0):
             time.sleep(min(0.2, remaining))
 
 
-def require_private_media(media):
-    """The privileged runner must only consume bundled media controlled by root."""
-    for path in [*media.parents, media, *media.rglob("*")]:
+def require_root_path(paths):
+    """Never turn previously writable bytes into privileged RPMs or scripts."""
+    for path in paths:
         info = path.lstat()
         if (info.st_uid != 0 or info.st_mode & 0o022
                 or not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode))):
             raise ValueError("Offline media must be on a root-owned path without symlinks or non-root writes: " + str(path))
+
+
+def require_private_media(media):
+    """The privileged runner must only consume bundled media controlled by root."""
+    require_root_path([*media.parents, media, *media.rglob("*")])
     if media.stat().st_mode & 0o077:
         raise ValueError("Offline media directory must be private to root: " + str(media))
+
+
+def select_runner_media(config, target):
+    """Recover a legacy catalog pointer, using only already trusted local media.
+
+    Prefer the exact platform subdirectory over a catalog's different default.
+    A root-owned read-only catalog may be made private, but never chmod/chown
+    previously non-root-writable content into trusted media.
+    """
+    configured = config.get("media")
+    catalog = Path(configured) if configured else (
+        Path(config["root"]) / "plugins/icct_nms/installation/bundles/media")
+    if not catalog.is_absolute():
+        raise ValueError("Offline media must be an absolute administrator-controlled path.")
+    if not catalog.exists() and not catalog.is_symlink():
+        if configured:
+            raise ValueError("Configured offline media is missing: " + str(catalog))
+        return None
+    require_root_path([*catalog.parents, catalog])
+    for candidate in (catalog / host_platform.target_key(target), catalog):
+        manifest = candidate / "packages/bundle.json"
+        if not manifest.exists() and not manifest.is_symlink():
+            continue
+        require_root_path([*manifest.parents, manifest])
+        if json.loads(manifest.read_text()).get("target") != target:
+            continue
+        require_root_path([*candidate.parents, candidate, *candidate.rglob("*")])
+        migrated = str(candidate) != configured
+        public = bool(candidate.stat().st_mode & 0o077)
+        if migrated or public:
+            verify_available_media(candidate, target)
+            if config.get("full_activation"):
+                setup.https_adapter().files(candidate, target)
+        if public:
+            candidate.chmod(0o700)
+        require_private_media(candidate)
+        if migrated:
+            updated = dict(config, media=str(candidate))
+            write_json(STATE / "config.json", updated)
+            config.update(updated)
+        return candidate
+    raise ValueError("No matching verified offline media for " + host_platform.target_key(target) +
+                     " in " + str(catalog))
 
 
 def strict_runtime_verified(binary):
@@ -648,18 +696,8 @@ def removal_plan(config, requested, state, receipts, protected):
 
 
 def adopt_bundled_media(config, target):
-    """Inventory-only runners may adopt verified, administrator-owned media without a shell job."""
-    if config.get("media"):
-        return
-    catalog = Path(config["root"]) / "plugins/icct_nms/installation/bundles/media"
-    candidate = host_platform.matching_media(catalog, target)
-    if candidate is None:
-        return
-    require_private_media(candidate)
-    verify_available_media(candidate, target)
-    updated = dict(config, media=str(candidate))
-    write_json(STATE / "config.json", updated)
-    config.update(updated)
+    """Select the exact trusted catalog even if a legacy pointer already exists."""
+    return select_runner_media(config, target)
 
 
 def repair_request_permissions(config):
@@ -685,14 +723,14 @@ def repair_request_permissions(config):
 def work(target, inventory_only=False):
     config = json.loads((STATE / "config.json").read_text())
     media_error = None
+    media = None
     try:
-        adopt_bundled_media(config, target)
+        media = adopt_bundled_media(config, target)
     except (OSError, ValueError, KeyError) as error:
         media_error = "Bundled media could not be verified: " + str(error)
         LOGGER.warning("%s", media_error)
     grouped, tools, protected = package_scope(target)
     groups = MANIFEST.get("rhel_package_groups", {})
-    media = Path(config["media"]) if config.get("media") else None
     names = set().union(*map(set, grouped.values()))
     path = STATE / "public/status.json"
     pending = STATE / "requests/pending.json"
@@ -773,7 +811,7 @@ def work(target, inventory_only=False):
             refresh()
             if config.get("full_activation"):
                 if not media:
-                    raise ValueError("Missing administrator-staged media.")
+                    raise ValueError(media_error or "Missing administrator-staged media.")
                 require_private_media(media)
                 step("Validating local packages and installing missing requirements.")
                 activation.install_profiles(config, media, target, grouped, receipts, receipts_path,
