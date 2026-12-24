@@ -22,11 +22,11 @@
             if (job?.id === panel.dataset.icctActivation && job.action === 'activate') {
                 seen = true;
                 if (job.status === 'complete') {
-                    if (state.https_activation !== true) {
+                    if (state.available !== true || state.https_activation !== true || state.media_available !== true || state.media_error || job.verified_setup !== true) {
                         finish(false, 'Full HTTPS and SSH setup was not verified.');
                         return;
                     }
-                    finish(true, 'The offline runner verified dependency installation, services, HTTPS and firewall access.');
+                    finish(true, 'All done. The runner verified offline dependencies, SSH, Guacamole and HTTPS access for this host.');
                     return;
                 }
                 if (job.status === 'failed') {

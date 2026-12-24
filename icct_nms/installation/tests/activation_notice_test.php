@@ -27,8 +27,23 @@ function raise_message($id, $message, $level) {
 if (!icct_nms_activation_deferred('Runner missing <test>')) {
     throw new Exception('Developer application activation was blocked');
 }
-if ($notice[2] !== MESSAGE_LEVEL_ERROR || !str_contains($notice[1], 'not completed') ||
-    !str_contains($notice[1], '&lt;test&gt;')) throw new Exception('Misleading or unsafe warning');
+if (isset($notice)) throw new Exception('Pending activation triggered an error popup');
+$id = str_repeat('b',32);
+$last = icct_nms_activation_version().'/'.$id;
+$report = $ready + ['job'=>['action'=>'activate','id'=>$id,'status'=>'complete','verified_setup'=>true]];
+foreach ([
+    [$report,'',false,$last,'Ready'],
+    [$report,'',false,'old/'.$id,'Unconfirmed'],
+    [$report,'unprotected',false,$last,'Needs setup'],
+    [$report,'legacy runner',true,$last,'Pending'],
+] as [$r,$reason,$waiting,$key,$expected]) {
+    [$state,$detail] = icct_nms_activation_summary($r,$reason,$waiting,$key);
+    if ($state !== $expected || str_contains($detail,'All done') !== ($expected==='Ready')) throw new Exception('Unexpected summary '.$state);
+}
+unset($report['job']['verified_setup']);
+if (icct_nms_activation_summary($report,'',false,$last)[0] !== 'Unconfirmed') throw new Exception('Unverified success');
+$report['job']['status']='failed';
+if (icct_nms_activation_summary($report,'',false,$last)[0] !== 'Failed') throw new Exception('Lost failure');
 $directory = sys_get_temp_dir() . '/icct-runtime-' . bin2hex(random_bytes(8));
 mkdir($directory . '/protocols/snmp/mibs', 0750, true);
 mkdir($directory . '/shared/assets/images/device-types', 0750, true);
@@ -61,6 +76,10 @@ function db_fetch_cell_prepared($sql,$params,...$rest) {
 }
 function db_execute_prepared($sql,$args) {
     global $intent;
+    if (str_starts_with($sql,'INSERT') && str_ends_with($args[0],'_last')) {
+        $GLOBALS['tracked']=$args[1];
+        return true;
+    }
     if (str_starts_with($sql,'INSERT')) $intent=$args[1];
     if (str_starts_with($sql,'UPDATE') && $intent===$args[2]) $intent=$args[0];
     if (str_starts_with($sql,'DELETE') && $intent===$args[1]) $intent='';
@@ -86,6 +105,7 @@ try {
     icct_nms_activation_dispatch($directory,$valid);
     $job=json_decode(file_get_contents($directory.'/activation.json'),true);
     if ($job!==['id'=>json_decode($valid,true)['id'],'action'=>'activate','target'=>'all']) throw new Exception('Incorrect job');
+    if ($tracked!==icct_nms_activation_version().'/'.$job['id']) throw new Exception('Job not tracked');
     unlink($directory.'/activation.json');
     icct_nms_activation_dispatch($directory,$valid);
     if ($intent!=='' || file_exists($directory.'/activation.json')) throw new Exception('Duplicate job');

@@ -6,7 +6,12 @@ runner accepts the request immediately. No separate desktop launch is needed.
 When blocked, Enable records a request for 24 hours on this host and release.
 A poller with queue access or an installation administrator opening the Cacti
 console can submit it automatically once the runner and files are ready.
-Check Installation for the reason and actual service status. Failed runner jobs
+A blocked Enable opens Installation Checks with the pending reason. Disable
+cancels a waiting retry and turns off Cacti hooks. It leaves installed packages,
+system services and network settings in place. A package transaction already
+in progress can finish. The runner checks enablement again before configuring
+services and before reporting completion. The last verified Enable result
+applies to this release and job only. Failed runner jobs
 are never automatically replayed. After expiry, disable and enable again.
 
 The host administrator must supply the full runner and protected files as

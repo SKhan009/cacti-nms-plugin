@@ -50,8 +50,7 @@ function icct_nms_activation_blocker(array $status, string $plugin): string
             if ($path === '/') break;
         }
     }
-    if ($failure === '' && ($status['job']['status'] ?? '') === 'running' &&
-        ($status['job']['action'] ?? '') !== 'activate') {
+    if ($failure === '' && ($status['job']['status'] ?? '') === 'running') {
         return 'An offline package operation is already running.';
     }
     return $failure;
@@ -61,12 +60,8 @@ function icct_nms_activation_blocker(array $status, string $plugin): string
 function icct_nms_activation_deferred(string $message): bool
 {
     cacti_log('ICCT NMS application activation accepted; offline installation not started: ' . $message, false, 'ICCT NMS');
-    if (function_exists('raise_message')) {
-        raise_message('icct_nms_activation_pending',
-            'Offline system setup was not completed. Cacti can still enable the application. ' .
-            htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') .
-            ' Automatic retry requires a full system runner and protected installation files.', MESSAGE_LEVEL_ERROR);
-    }
+    // Cacti renders every error-level message as "Action failed" even when
+    // it has enabled the plugin. Show the pending system checks in context.
     return true;
 }
 
@@ -110,13 +105,31 @@ function icct_nms_schedule_offline_activation(): bool
     $plugin = dirname(__DIR__, 2);
     $runtimeIssues = icct_nms_activation_runtime_directories($plugin);
     $status = icct_nms_package_status($root);
+    $running = $status['job'] ?? [];
+    if (!empty($status['available']) && ($running['action'] ?? '') === 'activate'
+        && ($running['status'] ?? '') === 'running' && preg_match('/^[a-f0-9]{32}$/D', $running['id'] ?? '')) {
+        $scheduled = true;
+        global $config;
+        $url = $config['url_path'] . 'plugins/icct_nms/installation/controllers/installation.php?view=activation-result&job=' . $running['id'];
+        register_shutdown_function(static function () use ($url, $running): void {
+            if (icct_nms_activation_enabled()) {
+                icct_nms_activation_clear();
+                icct_nms_activation_track($running['id']);
+                if (!headers_sent()) header('Location: ' . $url, true, 303);
+            }
+        });
+        return true;
+    }
     $failure = icct_nms_activation_blocker($status, $plugin);
+    global $config;
+    $checks = $config['url_path'] . 'plugins/icct_nms/installation/controllers/installation.php';
     if ($failure !== '') {
         $scheduled = true;
-        register_shutdown_function(static function (): void {
+        register_shutdown_function(static function () use ($checks): void {
             try {
                 if (icct_nms_activation_enabled()) {
                     icct_nms_activation_remember();
+                    if (!headers_sent()) header('Location: ' . $checks, true, 303);
                 }
             } catch (Throwable $error) {
                 cacti_log('ICCT NMS could not save Enable request: ' . $error->getMessage(), false, 'ICCT NMS');
@@ -124,8 +137,7 @@ function icct_nms_schedule_offline_activation(): bool
         });
         return icct_nms_activation_deferred(trim($failure . ' ' . implode(' ', $runtimeIssues)));
     }
-    global $config;
-    $result = $config['url_path'] . 'plugins/icct_nms/installation/controllers/installation.php?view=activation-result&job=';
+    $result = $checks . '?view=activation-result&job=';
     $scheduled = true;
     register_shutdown_function(static function () use ($result): void {
         try {
@@ -139,6 +151,7 @@ function icct_nms_schedule_offline_activation(): bool
                 icct_nms_activation_remember();
                 throw $submissionError;
             }
+            icct_nms_activation_track($id);
             if (!headers_sent()) header('Location: ' . $result . $id, true, 303);
         } catch (Throwable $error) {
             cacti_log('ICCT NMS offline activation: ' . $error->getMessage(), false, 'ICCT NMS');
@@ -256,5 +269,36 @@ function icct_nms_activation_dispatch(string $directory, string $raw): void
         throw $error;
     }
     db_execute_prepared('DELETE FROM plugin_icct_nms_meta WHERE meta_key=? AND meta_value=?', [$key,$claim]);
+    icct_nms_activation_track($id);
     cacti_log('ICCT NMS submitted pending offline Enable job ' . $id, false, 'ICCT NMS');
+}
+
+function icct_nms_activation_track(string $id): void
+{
+    db_execute_prepared('INSERT INTO plugin_icct_nms_meta(meta_key,meta_value,updated_at) VALUES(?,?,NOW()) ON DUPLICATE KEY UPDATE meta_value=VALUES(meta_value),updated_at=NOW()',
+        [icct_nms_activation_key().'_last', icct_nms_activation_version().'/'.$id]);
+}
+
+function icct_nms_activation_summary(array $runner, string $blocker, bool $waiting, string $last): array
+{
+    if ($waiting) {
+        return ['Pending', 'Plugin enabled. Offline setup will retry for up to 24 hours. ' . $blocker];
+    }
+    $job = $runner['job'] ?? [];
+    if (($job['action'] ?? '') === 'activate' && preg_match('/^[a-f0-9]{32}$/D', $job['id'] ?? '') &&
+        $last === icct_nms_activation_version().'/'.$job['id']) {
+        if (($job['status'] ?? '') === 'failed') {
+            $steps = $job['steps'] ?? [];
+            return ['Failed', 'Plugin enabled. Offline setup stopped. ' . (end($steps) ?: $blocker)];
+        }
+        if (($job['status'] ?? '') === 'running' && !empty($runner['available'])) {
+            return ['Installing', 'Plugin enabled. Offline setup is running.'];
+        }
+        if ($blocker === '' && ($job['status'] ?? '') === 'complete' &&
+            ($job['verified_setup'] ?? false) === true && icct_nms_activation_prepared($runner)) {
+            return ['Ready', 'All done. The last Enable verified offline packages, SSH, Guacamole and HTTPS access.'];
+        }
+    }
+    if ($blocker !== '') return ['Needs setup', $blocker];
+    return ['Unconfirmed', 'The runner is available. No verified setup result for this release.'];
 }

@@ -36,6 +36,15 @@ function icct_nms_backend_guard(): void
     }
     $userId = (int) ($_SESSION['sess_user_id'] ?? 0);
     if (icct_nms_backend_access_granted($userId)) {
+        if (basename($_SERVER['SCRIPT_FILENAME']) === 'plugins.php' &&
+            ($_GET['mode'] ?? '') === 'disable' && ($_GET['id'] ?? '') === 'icct_nms') {
+            require_once __DIR__ . '/../../installation/services/activation.php';
+            register_shutdown_function(static function (): void {
+                if (!icct_nms_activation_enabled()) {
+                    icct_nms_activation_clear();
+                }
+            });
+        }
         return;
     }
     header('Cache-Control: no-store');

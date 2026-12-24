@@ -860,9 +860,15 @@ def work(target, inventory_only=False):
                 require_private_media(media)
                 native_media(media, target, "guacamole-strict")
                 native.install(strict_dir, grp.getgrgid(config["gid"]).gr_name)
+            if not activation.enabled(config):
+                raise ValueError("Plugin disabled before service configuration.")
             notes = activation.provision_services(config, target)
+            if not activation.enabled(config):
+                raise ValueError("Plugin disabled during offline installation.")
             refresh()
             job["status"] = "complete"
+            job["verified_setup"] = bool(config.get("full_activation") and config.get("ssh")
+                                         and setup.bundled_ssh_policy(target) and media and not media_error)
             step("Common services installed, enabled and verified.", *notes)
             return
         if pending == automatic:
@@ -986,7 +992,7 @@ def work(target, inventory_only=False):
 
 # Only the administrator-installed dispatcher selects a worker. Never import
 # from the web tree or accept release paths or version numbers from a request.
-RUNNER_VERSION = "1.4.134"
+RUNNER_VERSION = "1.4.135"
 WORKER_FILES = (
     *("installation/cli/" + name + ".py" for name in (
         "package_runner", "setup", "native", "host_platform", "activation",

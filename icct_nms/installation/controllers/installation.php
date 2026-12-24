@@ -72,14 +72,14 @@ try {
                 ($updates ? 'Enable checks for a newer protected worker before installation.'
                     : 'Automatic updates require an active, update-capable system runner provisioned by the host administrator.'),
         ]);
-        $waiting = icct_nms_activation_pending() !== '';
+        $last = (string) db_fetch_cell_prepared('SELECT meta_value FROM plugin_icct_nms_meta WHERE meta_key=?',
+            [icct_nms_activation_key().'_last']);
+        [$setupStatus, $detail] = icct_nms_activation_summary($runner, $blocker, icct_nms_activation_pending() !== '', $last);
         array_unshift($checks, [
             'feature' => 'Installation',
             'item' => 'Automatic offline system setup',
-            'status' => $waiting ? 'Pending' : ($blocker === '' ? 'Ready' : 'Needs setup'),
-            'detail' => $waiting ? 'Enable will retry for up to 24 hours through the poller or an installation administrator console visit. ' . $blocker : ($blocker === ''
-                ? 'The trusted offline runner is ready for an Enable request. Individual dependency and service results are measured below.'
-                : 'The Cacti application can remain enabled. Automatic system setup is unavailable: ' . $blocker),
+            'status' => $setupStatus,
+            'detail' => $detail,
         ]);
     }
     require dirname(__DIR__, 2) . '/shared/templates/header.php';

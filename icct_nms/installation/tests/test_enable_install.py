@@ -139,7 +139,7 @@ class EnableInstall(unittest.TestCase):
         media = self.root / 'media'
         for name in ('public', 'requests', 'media/native/guacamole-strict'):
             (self.root / name).mkdir(parents=True)
-        config = dict(uid=os.getuid(), gid=os.getgid(), root=str(self.root), media=str(media), full_activation=True)
+        config = dict(uid=os.getuid(), gid=os.getgid(), root=str(self.root), media=str(media), full_activation=True, ssh={'origin':'https://localhost'})
         runner.write_json(self.root / 'config.json', config)
         target = dict(id='rhel', family='rhel', arch='x86_64', version='9.4')
         with ExitStack() as stack:
@@ -161,6 +161,7 @@ class EnableInstall(unittest.TestCase):
                     runner.work(target)
                 job = json.loads((self.root / 'public/status.json').read_text())['job']
                 self.assertEqual(job['status'], 'complete' if allowed else 'failed', job)
+                self.assertEqual(job.get('verified_setup',False),allowed)
                 self.assertEqual(install.call_count, int(allowed))
                 self.assertEqual(native_install.call_count, 2 * int(allowed))
                 self.assertEqual(start.call_count, int(allowed))
