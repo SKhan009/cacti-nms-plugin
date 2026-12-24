@@ -453,7 +453,7 @@ try {
     return php
 
 
-def configure_selinux_writable(paths):
+def configure_selinux_writable(paths, context="httpd_sys_rw_content_t"):
     getenforce = shutil.which("getenforce")
     if not getenforce:
         return
@@ -471,7 +471,7 @@ def configure_selinux_writable(paths):
         matchpathcon = shutil.which("matchpathcon")
         if matchpathcon:
             expected = subprocess.check_output([matchpathcon, "-n", str(path)], text=True).strip()
-            if ":httpd_sys_rw_content_t:" in expected:
+            if ":" + context + ":" in expected:
                 run([restorecon, "-RF", path])
                 continue
         pattern = re.escape(str(path)) + "(/.*)?"
@@ -482,7 +482,7 @@ def configure_selinux_writable(paths):
                 "fcontext",
                 "-m" if existing else "-a",
                 "-t",
-                "httpd_sys_rw_content_t",
+                context,
                 pattern,
             ]
         )
@@ -773,7 +773,7 @@ def configure_ssh(root, user, group, origin, bundles, service_user, state_direct
             "--web-group",
             group,
             "--poller-id",
-            str(poller_id(root)),
+            str(poller_id(root, user)),
             "--native-bundle",
             ssh_bundle(bundles),
             "--service-user",
@@ -786,9 +786,12 @@ def configure_ssh(root, user, group, origin, bundles, service_user, state_direct
     )
 
 
-def poller_id(root):
+def poller_id(root, user=None):
     code = 'require $argv[1]."/include/cli_check.php";echo (int)$config["poller_id"];'
-    value = subprocess.check_output([shutil.which("php"), "-r", code, str(root)], text=True).strip()
+    command = [shutil.which("php"), "-r", code, str(root)]
+    if user:
+        command = ["runuser", "-u", user, "--", *command]
+    value = subprocess.check_output(command, text=True).strip()
     if not value.isdigit() or int(value) < 1:
         raise ValueError("Cannot identify the native Cacti collector ID.")
     return int(value)

@@ -1,5 +1,7 @@
 """Fixed, administrator-provisioned offline activation of an enabled ICCT plugin."""
 import os
+import configparser
+from urllib.parse import urlsplit, unquote
 from pathlib import Path
 import pwd
 import grp
@@ -67,9 +69,27 @@ def plan_packages(runner, media, target, grouped, installed, external):
     return plan
 
 
+def install_profiles(config, media, target, grouped, receipts, receipts_path, installed, save):
+    """Use the full installer solver, including dependencies supplied by other profiles."""
+    names = set().union(*grouped.values())
+    before = installed(names)
+    components = {name: media / "components" / name for name in grouped if name != "base"}
+    planned = setup.offline_profiles(target, media / "packages", components, ssh_policy=bool(config.get("ssh")))
+    after = installed(names)
+    for name in set(planned) & set(after) - set(before):
+        receipts[name] = after[name]
+    save(receipts_path, receipts)
+
+
 def validate_service_inputs(config):
     root = Path(config["root"])
     plugin = root / "plugins/icct_nms"
+    if config.get("ssh"):
+        for name in ("protocols/ssh/configure.py", "protocols/ssh/native_poll.php",
+                     "protocols/ssh/icct-nms-ssh.service.in", "protocols/ssh/guacamole/icct-nms-guacd.service.in",
+                     "installation/cli/native.py", "installation/cli/setup.py", "installation/cli/host_platform.py",
+                     "installation/dependencies.json"):
+            protected_file(plugin / name)
     for relative in SERVICE_INPUTS:
         protected_file(plugin / relative)
     if Path("/etc/systemd/system/icct-nms-local-exporter.service").exists():
@@ -97,6 +117,56 @@ def enabled(config):
     return True
 
 
+def local_repositories(directory=Path("/etc/yum.repos.d")):
+    """Use only local media roots declared by the administrator. Ignore network mirrors."""
+    for path in sorted(directory.glob("*.repo")):
+        protected_file(path)
+        repo = configparser.ConfigParser(interpolation=None, strict=False)
+        repo.read(path)
+        for section in repo.sections():
+            if not repo.getboolean(section, "enabled", fallback=True):
+                continue
+            for url in repo.get(section, "baseurl", fallback="").split():
+                parsed = urlsplit(url)
+                if parsed.scheme != "file" or parsed.netloc or "$" in url:
+                    continue
+                root = Path(unquote(parsed.path))
+                if root.is_absolute() and (root / "repodata/repomd.xml").is_file():
+                    yield root.resolve().as_uri()
+
+
+def local_mod_ssl():
+    """Install only signed local packages without replacing the running Apache stack."""
+    if subprocess.run(["rpm", "-q", "mod_ssl"], capture_output=True).returncode:
+        import dnf
+        with dnf.Base() as base:
+            base.conf.plugins = False
+            base.conf.install_weak_deps = False
+            urls = sorted(set(local_repositories()))
+            if not urls:
+                raise ValueError("No enabled local file-based AppStream media for mod_ssl.")
+            for index, url in enumerate(urls):
+                repo = base.repos.add_new_repo("icct-local-" + str(index), base.conf, baseurl=[url])
+                repo.gpgcheck = True
+                repo.skip_if_unavailable = False
+            base.fill_sack()
+            installed = {p.name for p in base.sack.query().installed()}
+            base.install("mod_ssl")
+            base.resolve(allow_erasing=False)
+            adding = list(base.transaction.install_set)
+            if (base.transaction.remove_set or any(p.name in installed for p in adding)
+                    or "mod_ssl" not in {p.name for p in adding}):
+                raise ValueError("No compatible missing-only mod_ssl transaction for the installed httpd.")
+            for pkg in adding:
+                if not Path(pkg.localPkg()).is_file() or base.package_signature_check(pkg)[0] != 0:
+                    raise ValueError("Missing or untrusted local RPM: " + pkg.name)
+            base.do_transaction()
+    setup.run(["httpd", "-t"])
+    setup.run(["systemctl", "reload", "httpd"])
+    if "ssl_module" not in subprocess.check_output(["httpd", "-M"], text=True):
+        raise ValueError("Apache has not loaded mod_ssl.")
+
+
 def provision_services(config, target):
     root, plugin = validate_service_inputs(config)
     user = pwd.getpwuid(config["uid"]).pw_name
@@ -114,6 +184,11 @@ def provision_services(config, target):
         setup.configure_peer_discovery(target)
         setup.services(root, user, group)
         notes = []
+        if config.get("ssh"):
+            setup.configure_ssh(root, user, group,
+                                bundles=[str(Path(config["media"]) / "native/guacamole-strict")],
+                                **config["ssh"])
+            notes.append("SSH broker and Guacamole handshake verified. Check site HTTPS separately.")
         for units, instruction in (
             (("icct-nms-trap-receiver.service", "icct-nms-trap-worker.service"),
              "Trap receiver needs a site authorization file and listener."),
@@ -128,6 +203,12 @@ def provision_services(config, target):
                 setup.run(["systemctl", "is-active", *units])
             else:
                 notes.append(instruction)
+        if config.get("local_mod_ssl"):
+            try:
+                local_mod_ssl()
+                notes.append("Apache SSL module loaded. Site certificate trust and firewall access require verification.")
+            except Exception as error:
+                notes.append("HTTPS setup failed: " + str(error)[:450])
         return notes
     finally:
         # Collect readiness after every service start attempt, including failures.

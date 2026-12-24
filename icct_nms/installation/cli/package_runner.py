@@ -23,6 +23,7 @@ from setup import (
 )
 import native
 import activation
+import setup
 import host_platform
 
 STATE = Path("/var/lib/icct-nms-package-runner")
@@ -243,6 +244,10 @@ def provision(args, target):
                             shutil.copyfile(original / name, output)
                         native_media(media, target, component)
         prerequisites = []
+        if getattr(args, "prepare_enable", False):
+            # Cacti runs its PHP requirements check before accepting Enable.
+            required = [name for name in component_packages(target) if name.startswith("php-")]
+            prerequisites.extend(set(required) - set(installed_packages(required)))
         if not shutil.which("setfacl"):
             prerequisites.append("acl")
         if shutil.which("getenforce") and not shutil.which("semanage"):
@@ -261,12 +266,19 @@ def provision(args, target):
         # Limit submission to the PHP account even when it shares a group.
         run(["/usr/bin/setfacl", "-m", "u:" + args.web_user + ":rwx,g::---", request_dir])
         configure_selinux_writable([request_dir])
-        (STATE / "public").mkdir(exist_ok=True, mode=0o755)
+        public = STATE / "public"
+        public.mkdir(exist_ok=True, mode=0o755)
+        if public.is_symlink() or public.stat().st_uid or public.stat().st_mode & 0o022:
+            raise ValueError("Unsafe runner status directory.")
+        public.chmod(0o755)
+        if getattr(args, "prepare_enable", False):
+            configure_selinux_writable([public], context="httpd_sys_content_t")
         program = STATE / "runner/installation"
         (program / "cli").mkdir(parents=True, exist_ok=True)
         for file in [Path(__file__), Path(__file__).with_name("setup.py"), Path(__file__).with_name("native.py"),
                      Path(__file__).with_name("host_platform.py"),
                      Path(__file__).with_name("activation.py"),
+                     Path(__file__).with_name("offline_rpm.py"),
                      Path(__file__).with_name("rpm_backend.py"),
                      Path(__file__).parents[1] / "dependencies.json"]:
             destination = program / ("cli" if file.suffix == ".py" else "") / file.name
@@ -294,7 +306,16 @@ def provision(args, target):
         write_unit(UNIT + ".timer", "[Unit]\nDescription=Check for ICCT NMS package jobs\n"
                    "[Timer]\nOnBootSec=3s\nOnUnitInactiveSec=4s\nAccuracySec=1s\n"
                    "[Install]\nWantedBy=timers.target\n")
-        write_json(STATE / "config.json", {"root": str(root), "uid": uid, "gid": gid, "media": str(media) if media else None})
+        config = {"root": str(root), "uid": uid, "gid": gid, "media": str(media) if media else None}
+        if getattr(args, "prepare_enable", False):
+            config["full_activation"] = True
+            config["local_mod_ssl"] = args.local_mod_ssl
+            if args.ssh_origin:
+                setup.validate_ssh_settings(args.ssh_origin, args.ssh_service_user,
+                                            args.ssh_state_directory, args.ssh_guacd_port)
+                config["ssh"] = dict(origin=args.ssh_origin, service_user=args.ssh_service_user,
+                                     state_directory=args.ssh_state_directory, guacd_port=args.ssh_guacd_port)
+        write_json(STATE / "config.json", config)
     except BaseException:
         if not syslog_only and not use_bundled:
             shutil.rmtree(media)
@@ -727,12 +748,22 @@ def work(target, inventory_only=False):
                 raise ValueError("The plugin is no longer enabled in Cacti.")
             activation.validate_service_inputs(config)
             refresh()
-            plan = activation.plan_packages(
-                sys.modules[__name__], media, target, grouped,
-                state["installed"], state["external"])
+            if config.get("full_activation"):
+                if not media:
+                    raise ValueError("Missing administrator-staged media.")
+                require_private_media(media)
+                step("Validating local packages and installing missing requirements.")
+                activation.install_profiles(config, media, target, grouped, receipts, receipts_path,
+                                            installed_packages, write_json)
+                step("Verified all offline profile requirements against the local RPM database.")
+                plan = []
+            else:
+                plan = activation.plan_packages(
+                    sys.modules[__name__], media, target, grouped,
+                    state["installed"], state["external"])
             for _, requested, files in plan:
                 apply_transaction("install", requested, files, target, lambda *_: None, preview=True)
-            job["total"] = 2 + 2 * len(plan)
+            job["total"] = 4 if config.get("full_activation") else 2 + 2 * len(plan)
             step("Verified missing package profiles for " + target["id"] + " " +
                  target["version"] + " " + target["arch"] + ".")
             for profile, requested, files in plan:
@@ -750,7 +781,9 @@ def work(target, inventory_only=False):
                 write_json(receipts_path, receipts)
                 step("Verified installed RPMs for " + profile + ".")
             # Pathchar requires the same scoped group access as an individual install.
-            if any("icct-nms-pathchar" in selected for _, selected, _ in plan):
+            if config.get("full_activation"):
+                native.install(media / "native/pathchar", grp.getgrgid(config["gid"]).gr_name)
+            elif any("icct-nms-pathchar" in selected for _, selected, _ in plan):
                 binary = Path(native.PROFILES["pathchar"]["prefix"]) / NATIVE_EXECUTABLES["pathchar"]
                 os.chown(binary, 0, config["gid"])
                 run(["/usr/sbin/setcap", "cap_net_raw=ep", binary])
@@ -758,13 +791,13 @@ def work(target, inventory_only=False):
             # created from the matching verified native bundle, not RPM presence.
             strict_dir = media / "native/guacamole-strict" if media else None
             strict_binary = Path(native.PROFILES["guacamole-strict"]["prefix"]) / NATIVE_EXECUTABLES["guacamole-strict"]
-            if strict_dir and strict_dir.is_dir() and not strict_runtime_verified(strict_binary):
+            if strict_dir and strict_dir.is_dir() and (config.get("full_activation") or not strict_runtime_verified(strict_binary)):
                 require_private_media(media)
                 native_media(media, target, "guacamole-strict")
                 native.install(strict_dir, grp.getgrgid(config["gid"]).gr_name)
             notes = activation.provision_services(config, target)
             refresh()
-            job["status"] = "complete"
+            job["status"] = "failed" if any(note.startswith("HTTPS setup failed") for note in notes) else "complete"
             step("Common services installed, enabled and verified.", *notes)
             return
         if pending == automatic:
@@ -896,6 +929,12 @@ def main():
     install.add_argument("--cacti-root", required=True)
     install.add_argument("--web-user", default="apache")
     install.add_argument("--web-group")
+    install.add_argument("--prepare-enable", action="store_true")
+    install.add_argument("--local-mod-ssl", action="store_true")
+    install.add_argument("--ssh-origin")
+    install.add_argument("--ssh-service-user", default="icct-nms-ssh")
+    install.add_argument("--ssh-state-directory", default="/var/lib/icct-nms-ssh")
+    install.add_argument("--ssh-guacd-port", type=int, default=4823)
     install.add_argument("--no-packages", action="store_true", help="Require runner prerequisites to be installed already.")
     install.add_argument('--lock-timeout', type=float, default=60, help='Wait up to this many seconds for an existing runner operation; never interrupt it.')
     commands.add_parser("work")

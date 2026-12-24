@@ -206,6 +206,10 @@ def main():
     parser.add_argument("--application-only", action="store_true")
     parser.add_argument("--web-user")
     parser.add_argument("--web-group")
+    parser.add_argument("--local-mod-ssl", action="store_true",
+                        help="On Enable, also try signed mod_ssl from local file-based system repositories.")
+    parser.add_argument("--prepare-enable", action="store_true",
+                        help="Stage verified RHEL media and the fixed system runner for Cacti Enable.")
     parser.add_argument("--ssh-origin")
     parser.add_argument("--ssh-service-user", default="icct-nms-ssh")
     parser.add_argument("--ssh-state-directory", default="/var/lib/icct-nms-ssh")
@@ -217,6 +221,11 @@ def main():
         help="Apply the history-preserving NetFlow migration during a prepared Cacti maintenance window.",
     )
     args = parser.parse_args()
+    if args.local_mod_ssl and not args.prepare_enable:
+        parser.error("--local-mod-ssl requires --prepare-enable")
+    if args.prepare_enable and (not args.offline or args.allow_partial_media or args.application_only
+                                or args.trap_auth_file or args.trap_listener or args.migrate_netflow_graphs):
+        parser.error("--prepare-enable requires full --offline media without migration or trap options.")
     if args.ssh_origin is not None and not args.ssh_origin.strip():
         parser.error("Supply your Cacti HTTPS origin for SSH.")
     if args.offline and (args.online or args.no_packages or args.application_only):
@@ -296,6 +305,8 @@ def main():
             setup.verify_package_headers(files, target, setup.component_packages(target, component))
     components = manifest.get("native_components", [])
     complete_media = manifest.get("complete_media", False)
+    if args.prepare_enable and (not complete_media or target["family"] != "rhel"):
+        raise ValueError("Enable preparation requires complete RHEL offline media.")
     if complete_media and not args.application_only:
         expected = {
             name for name, spec in setup.MANIFEST["optional_components"].items()
@@ -378,6 +389,20 @@ def install_release(args, directory, root, media, manifest, package_components, 
     destination, backup = copy_source(directory, root, manifest)
     if shutil.which("restorecon"):
         subprocess.run(["restorecon", "-R", str(destination)], check=True)
+    if args.prepare_enable:
+        user = args.web_user or "apache"
+        runner = [sys.executable, "-B", str(destination / "installation/cli/package_runner.py"),
+                  "provision", "--media", str(media), "--cacti-root", str(root),
+                  "--web-user", user, "--web-group", args.web_group or user, "--prepare-enable"]
+        if args.local_mod_ssl:
+            runner.append("--local-mod-ssl")
+        if args.ssh_origin:
+            runner += ["--ssh-origin", args.ssh_origin, "--ssh-service-user", args.ssh_service_user,
+                       "--ssh-state-directory", args.ssh_state_directory,
+                       "--ssh-guacd-port", str(args.ssh_guacd_port)]
+        subprocess.run(runner, check=True)
+        print("Prepared offline activation. Install the plugin in Cacti if new, then click Enable.")
+        return
     command = [
         sys.executable,
         str(destination / "installation/cli/setup.py"),

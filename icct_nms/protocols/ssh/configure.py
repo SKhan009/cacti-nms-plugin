@@ -108,12 +108,14 @@ def write_managed(path, content):
         raise ValueError("Refusing service configuration symlink: " + str(path))
     if path.exists() and path.read_text() == content:
         return
-    if path.exists():
+    # Local SSH settings are backed up privately, never alongside web content.
+    if path.exists() and path.name != "ssh.config.local.json":
         saved = path.with_name(path.name + ".before-icct-ssh")
         if not saved.exists():
             shutil.copy2(path, saved)
     temporary = path.with_name(path.name + ".icct-new")
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    mode = 0o600 if path.name == "ssh.config.local.json" else 0o644
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     with os.fdopen(fd, "w") as stream:
         stream.write(content)
     os.replace(temporary, path)
@@ -242,6 +244,31 @@ def wait_for_broker(command):
     raise RuntimeError("SSH broker did not open its configured socket within the startup deadline.")
 
 
+def reconcile_local_config(path, existing, desired, state, units=pathlib.Path("/etc/systemd/system"),
+                           backups=pathlib.Path("/var/backups/icct-nms-install")):
+    """Back up a copied, uninitialized local config. Never retarget a live credential store."""
+    if not isinstance(existing, dict):
+        raise ValueError("Invalid existing SSH configuration.")
+    changed = sorted(k for k in set(existing) | set(desired) if existing.get(k) != desired.get(k))
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022
+            or state.exists() or state.is_symlink()
+            or any((units / name).exists() or (units / name).is_symlink()
+                   for name in ("icct-nms-ssh.service", "icct-nms-guacd.service"))
+            or any(existing.get(k, desired[k]) != desired[k] for k in ("master_key", "store_dir"))
+            or set(existing) - set(desired) - {"native_input"}):
+        raise ValueError("Protected SSH configuration differs in fields " + ", ".join(changed) +
+                         ". Existing configuration and credentials retained.")
+    backups.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if backups.is_symlink() or backups.lstat().st_uid or backups.lstat().st_mode & 0o022:
+        raise ValueError("Unsafe SSH backup directory.")
+    with tempfile.NamedTemporaryFile(dir=backups, prefix="ssh-config-", delete=False) as out:
+        out.write(path.read_bytes())
+        out.flush()
+        os.fsync(out.fileno())
+    print("Preserved uninitialized SSH config at " + out.name + ". Updating fields " + ", ".join(changed))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cacti-path", required=True)
@@ -292,9 +319,13 @@ def main():
         'json_encode(array("ssh_config"=>$config["icct_backend_ssh_config"]??null,"url_path"=>$config["url_path"],"log_path"=>read_config_option("path_cactilog")));'
     )
     result = json.loads(
-        subprocess.check_output([php, "-r", code, str(base), str(a.poller_id)], text=True)
+        subprocess.check_output(["runuser", "-u", a.web_user, "--", php, "-r", code, str(base), str(a.poller_id)], text=True)
     )
     result["log_path"], writable_log = log_access(base, result["log_path"])
+    if result["log_path"] != "/var/log/cacti.log" and pathlib.Path(result["log_path"]).parent not in {
+        base / "log", pathlib.Path("/var/log/cacti"), pathlib.Path("/var/log/cacti/log")
+    }:
+        p.error("SSH provisioning needs a dedicated Cacti log directory.")
     key = state / "master.key"
     config = {
         "control_socket": "/run/icct-nms-ssh/control.sock",
@@ -325,9 +356,12 @@ def main():
             p.error("Refusing symlink in service configuration: " + checked)
     native = {"php": str(pathlib.Path(php).resolve()), "user": a.service_user, "group": a.web_group}
     if config_file.exists() and json.loads(config_file.read_text()) not in (config, dict(config, native_input=native)):
-        p.error(
-            "Existing SSH configuration differs. Review and retain it; installer will not overwrite it."
-        )
+        if config_file != plugin / "ssh.config.local.json":
+            p.error("Administrator-managed external SSH configuration differs. Existing settings retained.")
+        try:
+            reconcile_local_config(config_file, json.loads(config_file.read_text()), dict(config, native_input=native), state)
+        except ValueError as error:
+            p.error(str(error))
     try:
         user = pwd.getpwnam(a.service_user)
     except KeyError:
@@ -350,6 +384,11 @@ def main():
         "/bin/false",
     ]:
         p.error("Use a dedicated non-root service account without an interactive shell.")
+    protect_http_configuration(plugin, native_manifest["target"]["family"])
+    # Record the reconciled non-secret settings before creating state so a later
+    # interrupted first start can be retried without appearing to retarget a live store.
+    if config_file.exists() and json.loads(config_file.read_text()) not in (config, dict(config, native_input=native)):
+        write_managed(config_file, json.dumps(config, indent=2) + "\n")
     for suffix in ["", "/secrets"]:
         path = pathlib.Path(str(state) + suffix)
         if path.exists() and (path.stat().st_uid != user.pw_uid or path.stat().st_mode & 0o077):
@@ -416,7 +455,6 @@ def main():
     guacd_unit = guacd_unit.replace("@GUACD_BINARY@", str(prefix / "sbin/guacd")).replace(
         "@GUACD_PORT@", str(a.guacd_port)
     )
-    protect_http_configuration(plugin, native_manifest["target"]["family"])
     target = native_manifest["target"]
     configure_selinux(plugin, (target["id"], target["version"], target["arch"]) == ("rhel", "9.4", "x86_64"))
     write_managed("/etc/systemd/system/icct-nms-guacd.service", guacd_unit)
