@@ -409,6 +409,12 @@ def install_release(args, directory, root, media, manifest, package_components, 
                        "--ssh-state-directory", args.ssh_state_directory,
                        "--ssh-guacd-port", str(args.ssh_guacd_port)]
         subprocess.run(runner, check=True)
+        # The new runner has a verified private snapshot. Retire an obsolete
+        # web-tree catalog only after the replacement has published its status.
+        legacy = destination.parent / MEDIA_PATH
+        if (backup and legacy.is_dir() and not legacy.is_symlink() and
+                not legacy.parent.is_symlink() and not legacy.parent.parent.is_symlink()):
+            shutil.move(str(legacy), str(backup.with_suffix(".offline-media")))
         print("Prepared offline activation. Install the plugin in Cacti if new, then click Enable.")
         return
     command = [

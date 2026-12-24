@@ -65,7 +65,7 @@ function icct_nms_activation_deferred(string $message): bool
         raise_message('icct_nms_activation_pending',
             'ICCT NMS application activation accepted. Offline system setup was not completed. ' .
             htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') .
-            ' Check ICCT NMS Installation for dependency and service status.', MESSAGE_LEVEL_WARN);
+            ' For one-time setup, run Install-ICCT-NMS.py from a trusted, freshly extracted release on the collector desktop.', MESSAGE_LEVEL_WARN);
     }
     return true;
 }

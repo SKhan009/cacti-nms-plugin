@@ -1,3 +1,17 @@
+## Desktop installation for RHEL 9.4 x86_64
+
+When the runner is absent, outdated or the installed source is writable, use
+Files to extract the trusted release ZIP into a new folder outside Cacti.
+Right-click Install-ICCT-NMS.py and choose Run as a Program. Linux desktop
+authorization is required once per collector. Never launch it from a live
+plugin directory. The release ZIP includes a checksum for its other files.
+The installer backs up the existing plugin, stages protected code and media
+and updates the runner. Click Install if new, then Enable in Cacti. If already
+active, disable and enable once after preparation succeeds. The runner uses
+the local HTTPS origin, configures SSH and validates HTTPS before firewall
+changes. Application activation alone does not prove OS setup succeeded.
+For development builds regenerate the desktop payload checksum after changes.
+
 # Installation and dependency setup
 
 [RHEL administrator commands for installation, protocols and diagnostics](../READ.md).
