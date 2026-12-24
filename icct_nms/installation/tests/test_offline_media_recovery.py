@@ -93,6 +93,23 @@ class NativeRecovery(unittest.TestCase):
         self.assertEqual(set(payload), set(data["files"]))
         self.assertFalse(self.library.parent.exists())
 
+    def test_reinstall_repairs_code_traversal_only(self):
+        root = self.work / "cacti"
+        (root / "include").mkdir(parents=True)
+        (root / "include/cli_check.php").touch()
+        plugin = root / "plugins/icct_nms"
+        code = plugin / "installation/cli"
+        private = plugin / "protocols/snmp/mibs/storage"
+        code.mkdir(parents=True)
+        private.mkdir(parents=True)
+        for path in (plugin, code.parent, code, private):
+            path.chmod(0o700)
+        manifest = {"files": ["icct_nms/installation/cli/deploy.py"]}
+        deploy.copy_source(INSTALL.parent.parent, root, manifest, self.work / "backup")
+        for path in (plugin, code.parent, code):
+            self.assertEqual(path.stat().st_mode & 0o777, 0o711)
+        self.assertEqual(private.stat().st_mode & 0o777, 0o700)
+
     def test_release_and_staging_preserve_shared_packages(self):
         # Exercise real manifests and native bytes, using small stand-ins for the OS RPMs.
         shutil.copytree(MEDIA / "native/pathchar", self.work / "native/pathchar")

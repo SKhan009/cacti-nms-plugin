@@ -147,7 +147,9 @@ def copy_source(directory, root, manifest, backup_root=Path("/var/backups/icct-n
             )):
                 return  # setup.py manages worker ownership of runtime directories.
             # Existing code directories must not allow replacing protected source files.
-            path.chmod(path.stat().st_mode & 0o7777 & ~0o022)
+            # Allow service accounts to traverse existing code directories even
+            # after extraction with umask 077. Leave private runtime trees alone.
+            path.chmod((path.stat().st_mode & 0o7777 & ~0o022) | 0o711)
             if os.geteuid() == 0:
                 os.chown(path, 0, 0)
             if destination in path.parents:
