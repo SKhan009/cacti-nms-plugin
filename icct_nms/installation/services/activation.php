@@ -34,16 +34,27 @@ function icct_nms_activation_is_enable(): bool
 }
 
 /** Report privileged installation separately from native Cacti application activation. */
-function icct_nms_activation_blocker(array $status, string $plugin): string
+function icct_nms_activation_blocker(array $status, string $plugin, bool $submit = false): string
 {
     $failure = icct_nms_activation_failure($status);
+    // A full runner checks its protected catalog and each byte before replacement.
+    // Older update-capable dispatchers can load this worker only if their own
+    // service inputs and Python files are already protected.
+    $repair = $submit && $failure === '' && !empty($status['permission_repair']);
+    $upgrade = $submit && $failure === '' && !empty($status['runner_updates']) &&
+        in_array($status['runner_version'] ?? '', ['1.4.134','1.4.135'], true);
     // The web application can run from a developer-owned checkout. Privileged
     // installation cannot execute code or install RPMs controlled by that account.
-    foreach (['setup.php', 'installation/services/checks.php',
+    foreach (['installation/runner-release.json', 'setup.php', 'installation/services/checks.php',
         'installation/cli/setup.py', 'shared/services/backend.php'] as $file) {
         for ($path = $plugin . '/' . $file; ; $path = dirname($path)) {
             if (!file_exists($path) || is_link($path) || fileowner($path) !== 0 ||
                 (fileperms($path) & 0022) || is_writable($path)) {
+                if ($path === $plugin . '/' . $file && $file !== 'installation/runner-release.json' &&
+                    ($repair || $upgrade) && ($file !== 'installation/cli/setup.py' || !empty($status['dispatcher_repairs'])) &&
+                    is_file($path) && !is_link($path)) {
+                    continue; // The file can be restored. Its parent must still be checked.
+                }
                 $failure = trim($failure . ' Privileged installer input is not protected: ' . $path);
                 break 2;
             }
@@ -120,7 +131,7 @@ function icct_nms_schedule_offline_activation(): bool
         });
         return true;
     }
-    $failure = icct_nms_activation_blocker($status, $plugin);
+    $failure = icct_nms_activation_blocker($status, $plugin, true);
     global $config;
     $checks = $config['url_path'] . 'plugins/icct_nms/installation/controllers/installation.php';
     if ($failure !== '') {
@@ -245,7 +256,7 @@ function icct_nms_activation_resume(): void
         require_once __DIR__ . '/package_jobs.php';
         $status = icct_nms_package_status(dirname(__DIR__, 4));
         if (($status['job']['status'] ?? '') === 'running' ||
-            icct_nms_activation_blocker($status, dirname(__DIR__, 2)) !== '') return;
+            icct_nms_activation_blocker($status, dirname(__DIR__, 2), true) !== '') return;
         $directory = ICCT_NMS_PACKAGE_STATE . '/requests';
         if (file_exists($directory . '/activation.json')) return;
         // A poller and several console requests can observe the same intent.

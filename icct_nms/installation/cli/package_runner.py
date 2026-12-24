@@ -386,6 +386,7 @@ def provision(args, target):
                    "[Install]\nWantedBy=timers.target\n")
         config = {"root": str(root), "uid": uid, "gid": gid, "media": str(media) if media else None}
         config.update(settings)
+        config["dispatcher_repairs"] = True
         write_json(STATE / "config.json", config)
         (STATE / "active-worker.json").unlink(missing_ok=True)
     except BaseException:
@@ -748,6 +749,8 @@ def work(target, inventory_only=False):
     def refresh():
         state["target"] = target
         state["runner_version"] = RUNNER_VERSION
+        state["permission_repair"] = bool(config.get("full_activation") and config.get("ssh"))
+        state["dispatcher_repairs"] = bool(config.get("dispatcher_repairs"))
         state["runner_updates"] = bool(config.get("full_activation") and config.get("ssh"))
         state["auto_activation_supported"] = True
         state["https_activation"] = bool(config.get("full_activation") and config.get("ssh") and media)
@@ -811,6 +814,10 @@ def work(target, inventory_only=False):
                 raise ValueError("Activation must be submitted through the enable lifecycle.")
             if not activation.enabled(config):
                 raise ValueError("The plugin is no longer enabled in Cacti.")
+            if config.get("full_activation") and config.get("ssh"):
+                repaired = repair_release_files(Path(config["root"]) / "plugins/icct_nms")
+                if repaired:
+                    job["steps"].append("Restored release file permissions: " + ", ".join(repaired))
             activation.validate_service_inputs(config)
             refresh()
             if config.get("full_activation"):
@@ -992,7 +999,7 @@ def work(target, inventory_only=False):
 
 # Only the administrator-installed dispatcher selects a worker. Never import
 # from the web tree or accept release paths or version numbers from a request.
-RUNNER_VERSION = "1.4.135"
+RUNNER_VERSION = "1.4.136"
 WORKER_FILES = (
     *("installation/cli/" + name + ".py" for name in (
         "package_runner", "setup", "native", "host_platform", "activation",
@@ -1000,6 +1007,63 @@ WORKER_FILES = (
     "installation/dependencies.json", "protocols/ssh/guacamole/strict-auth.patch",
     "installation/native-source/pchar-modern-cxx.patch",
 )
+
+
+# Only fixed release inputs may be restored. Never adopt local secrets, user
+# content, RPMs, or filenames supplied by an activation request.
+REPAIR_FILES = tuple(sorted(set((
+    "setup.php", "installation/services/checks.php", "shared/services/backend.php",
+    "protocols/ssh/browser_origin.php", "protocols/ssh/configure.py",
+    "protocols/ssh/native_poll.php", "protocols/ssh/icct-nms-ssh.service.in",
+    "protocols/ssh/guacamole/icct-nms-guacd.service.in",
+    *activation.SERVICE_INPUTS, *WORKER_FILES,
+))))
+
+
+def repair_release_files(plugin):
+    """Replace permission-damaged files from verified bytes on protected paths."""
+    release = plugin / "installation/runner-release.json"
+    activation.protected_file(release)
+    manifest = json.loads(release.read_text())
+    expected = manifest.get("permissions", {})
+    if not isinstance(expected, dict) or set(expected) != set(REPAIR_FILES):
+        raise ValueError("A protected release permission catalog is required.")
+    if worker_version(manifest["version"]) < worker_version(RUNNER_VERSION):
+        raise ValueError("Refusing to repair an older release.")
+    replacements = {}
+    for name in REPAIR_FILES:
+        path = plugin / name
+        require_root_path(path.parents)
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 8388608:
+            raise ValueError("Expected a single regular release file: " + name)
+        with path.open("rb") as source:
+            data = source.read(8388609)
+        if len(data) > 8388608 or hashlib.sha256(data).hexdigest() != expected[name]:
+            raise ValueError("Release bytes changed, refusing permission repair: " + name)
+        if info.st_uid or info.st_gid or stat.S_IMODE(info.st_mode) not in (0o644, 0o755):
+            replacements[name] = data
+    # All files have matched before making the first change. Use fresh inodes
+    # so an existing writer or access ACL cannot modify the installed copy.
+    for name, data in replacements.items():
+        path = plugin / name
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            try:
+                stream.write(data)
+                stream.flush()
+                os.fchown(stream.fileno(), 0, 0)
+                os.fchmod(stream.fileno(), 0o755 if name.endswith(".sh") else 0o644)
+                os.fsync(stream.fileno())
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
+    restorecon = shutil.which("restorecon")
+    if restorecon:
+        run([restorecon, "--", *(plugin / name for name in REPAIR_FILES)])
+    for name in REPAIR_FILES:
+        activation.protected_file(plugin / name)
+    return list(replacements)
 
 
 def worker_version(value):
@@ -1067,7 +1131,9 @@ def dispatch_worker(config, target):
             try:
                 if not activation.enabled(config):
                     raise ValueError("Plugin disabled before runner update.")
-                _, plugin = activation.validate_service_inputs(config)
+                plugin = Path(config["root"]) / "plugins/icct_nms"
+                repair_release_files(plugin)
+                activation.validate_service_inputs(config)
                 current = refresh_worker(plugin, current)
             except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
                 status = STATE / "public/status.json"

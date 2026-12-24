@@ -27,8 +27,17 @@ lock. The catalog must be supplied by the trusted host deployment. A checksum
 alone cannot authorize a developer-owned release. Keep the system dispatcher,
 systemd units, SSH settings and media under administrator control.
 
+On Enable, a 1.4.136 full dispatcher checks the fixed REPAIR_FILES list
+against the protected permission catalog before it upgrades the worker.
+It replaces files with incorrect owner or mode using fresh verified copies,
+then restores SELinux labels. It rejects changed bytes, unprotected parent
+directories, symlinks and hard links. The catalog must remain root-owned
+and protected. A 1.4.134 or 1.4.135 full dispatcher can load the new worker
+to repair setup.php if its own service and worker inputs are already protected.
+A package-only runner cannot perform this migration.
+
 For worker releases, bump RUNNER_VERSION in installation/cli/package_runner.py
-and regenerate the SHA-256 catalog for WORKER_FILES. Changes to the dispatcher,
+and regenerate both SHA-256 maps for WORKER_FILES and REPAIR_FILES. Changes to the dispatcher,
 file list, system units or trust policy require host provisioning. Existing
 legacy services cannot learn this update mechanism from a PHP request.
 

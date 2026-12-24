@@ -149,6 +149,7 @@ class EnableInstall(unittest.TestCase):
                 stack.enter_context(patch.object(runner, name, return_value={}))
             stack.enter_context(patch.object(runner, 'adopt_bundled_media', return_value=media))
             stack.enter_context(patch.object(activation, 'validate_service_inputs'))
+            repair = stack.enter_context(patch.object(runner, 'repair_release_files',return_value=['setup.php']))
             enabled = stack.enter_context(patch.object(activation, 'enabled'))
             install = stack.enter_context(patch.object(activation, 'install_profiles'))
             start = stack.enter_context(patch.object(activation, 'provision_services', return_value=[]))
@@ -162,6 +163,7 @@ class EnableInstall(unittest.TestCase):
                 job = json.loads((self.root / 'public/status.json').read_text())['job']
                 self.assertEqual(job['status'], 'complete' if allowed else 'failed', job)
                 self.assertEqual(job.get('verified_setup',False),allowed)
+                self.assertEqual(repair.call_count, int(allowed))
                 self.assertEqual(install.call_count, int(allowed))
                 self.assertEqual(native_install.call_count, 2 * int(allowed))
                 self.assertEqual(start.call_count, int(allowed))
@@ -260,6 +262,60 @@ class WorkerUpdate(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Incomplete runner update'):
                 runner.refresh_worker(copy,'1.4.100')
             self.assertEqual(json.loads(pointer.read_text())['version'],'1.4.100')
+
+
+class ReleasePermissionRepair(unittest.TestCase):
+    def setUp(self):
+        import shutil
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.plugin = Path(tmp.name)
+        source = Path(__file__).resolve().parents[2]
+        for name in (*runner.REPAIR_FILES, 'installation/runner-release.json'):
+            out = self.plugin / name
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / name, out)
+        self.entry = self.plugin / 'setup.php'
+        self.entry.chmod(0o666)
+        self.inode = self.entry.stat().st_ino
+
+    def test_untrusted_catalog_prevents_all_writes(self):
+        with self.assertRaises(ValueError):
+            runner.repair_release_files(self.plugin)
+        self.assertEqual(self.entry.stat().st_ino, self.inode)
+
+    def repair_fixture(self):
+        # The CI temporary tree is unprivileged. Simulate the trusted parent
+        # and ownership operations, but exercise real digests and file replacement.
+        with patch.object(activation, 'protected_file'), patch.object(runner,'require_root_path'), \
+                patch.object(runner.os,'fchown') as owner, patch.object(runner.shutil,'which',return_value=None):
+            changed = runner.repair_release_files(self.plugin)
+            self.assertTrue(owner.called)
+            return changed
+
+    def test_repair_replaces_inode_and_preserves_upload(self):
+        original = self.entry.read_bytes()
+        upload = self.plugin/'other.txt'
+        upload.write_text('untouched')
+        with self.entry.open('r+b') as old:
+            self.assertIn('setup.php',self.repair_fixture())
+            old.write(b'changed')
+        self.assertEqual(self.entry.read_bytes(),original)
+        self.assertEqual(self.entry.stat().st_mode & 0o777,0o644)
+        self.assertNotEqual(self.entry.stat().st_ino,self.inode)
+        self.assertEqual(upload.read_text(),'untouched')
+
+    def test_bad_digest_or_link_stops_before_repair(self):
+        last = self.plugin/runner.REPAIR_FILES[-1]
+        last.write_bytes(b'bad')
+        with self.assertRaisesRegex(ValueError, 'bytes changed'):
+            self.repair_fixture()
+        self.assertEqual(self.entry.stat().st_ino,self.inode)
+        last.unlink()
+        last.symlink_to(self.entry)
+        with self.assertRaisesRegex(ValueError,'regular release file'):
+            self.repair_fixture()
+        self.assertEqual(self.entry.stat().st_ino,self.inode)
 
 
 if __name__ == '__main__':
