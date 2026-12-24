@@ -10,7 +10,7 @@ import zipfile
 
 # A desktop administrator approves this fixed installation. No web request can
 # provide a path, executable, setup arguments, or a password to this launcher.
-EXPECTED = '46614be6adf6cc648bfb4a04f60a7c76555e9170dc6a5e7c44dfb642931a6a9e'
+EXPECTED = '4d230c44fc6ac8ecff47d26e1b93393ca0e12c69588652577d4c459756cbe5aa'
 STAGE = r"""
 import hashlib, pathlib, subprocess, sys, tempfile, zipfile
 with tempfile.TemporaryDirectory(prefix='icct-release-', dir='/root') as work:
@@ -31,6 +31,8 @@ with tempfile.TemporaryDirectory(prefix='icct-release-', dir='/root') as work:
         files.extractall(work)
     subprocess.run(['/usr/bin/python3', '-I', '-B', str(pathlib.Path(work) / 'install.py'),
                     '--cacti-root', '/usr/share/cacti', '--offline', '--prepare-enable'],
+                   cwd=work, check=True)
+    subprocess.run(['/usr/bin/python3', '-I', '-B', str(pathlib.Path(work) / 'installation/cli/finish_desktop.py')],
                    cwd=work, check=True)
 """
 
@@ -71,13 +73,20 @@ def install(root):
         result = subprocess.run(command, cwd='/', stdin=archive, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, errors='replace')
         if result.returncode:
-            raise ValueError(result.stdout[-1600:] or 'Linux authorization cancelled or unavailable.')
+            lines = [line for line in result.stdout.splitlines()
+                     if 'stopped' in line.lower() or 'error:' in line.lower()]
+            raise ValueError(('\n'.join(lines[:6]) or result.stdout[-1600:] or
+                              'Linux authorization cancelled or unavailable.')[:2000])
+        confirmed = [line for line in result.stdout.splitlines() if line.startswith('Verified offline activation for https://')]
+        if not confirmed:
+            raise ValueError('Installation could not be verified. Check Offline Packages.')
+        return confirmed[-1]
 
 
 if __name__ == '__main__':
     try:
-        install(Path(__file__).resolve().parent)
-        kind, message = '--info', 'Offline runner installed. Open Cacti and click Enable for ICCT NMS. If active, disable and enable it once.'
+        report = install(Path(__file__).resolve().parent)
+        kind, message = '--info', report + '. Open Cacti at this HTTPS address.'
     except (ValueError, OSError, zipfile.BadZipFile) as error:
         kind, message = '--error', str(error)
     print(message)

@@ -6,8 +6,9 @@ Right-click Install-ICCT-NMS.py and choose Run as a Program. Linux desktop
 authorization is required once per collector. Never launch it from a live
 plugin directory. The release ZIP includes a checksum for its other files.
 The installer backs up the existing plugin, stages protected code and media
-and updates the runner. Click Install if new, then Enable in Cacti. If already
-active, disable and enable once after preparation succeeds. The runner uses
+and updates the runner. It installs and enables the application, submits one
+activation, waits for its result and verifies SSH as the Cacti web account.
+Do not copy the download over the installed directory afterward. The runner uses
 the local HTTPS origin, configures SSH and validates HTTPS before firewall
 changes. Application activation alone does not prove OS setup succeeded.
 For development builds regenerate the desktop payload checksum after changes.

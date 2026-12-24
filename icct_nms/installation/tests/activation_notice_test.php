@@ -19,7 +19,7 @@ if (icct_nms_activation_failure(['available'=>false, 'message'=>'']) === '') thr
 if (icct_nms_activation_failure(['available'=>false, 'message'=>'Runner missing']) !== 'Runner missing') {
     throw new Exception('Lost runner error');
 }
-define('MESSAGE_LEVEL_WARN', 2);
+define('MESSAGE_LEVEL_ERROR', 2);
 function cacti_log(...$unused) {}
 function raise_message($id, $message, $level) {
     $GLOBALS['notice'] = [$id, $message, $level];
@@ -27,7 +27,7 @@ function raise_message($id, $message, $level) {
 if (!icct_nms_activation_deferred('Runner missing <test>')) {
     throw new Exception('Developer application activation was blocked');
 }
-if ($notice[2] !== MESSAGE_LEVEL_WARN || !str_contains($notice[1], 'not completed') ||
+if ($notice[2] !== MESSAGE_LEVEL_ERROR || !str_contains($notice[1], 'not completed') ||
     !str_contains($notice[1], '&lt;test&gt;')) throw new Exception('Misleading or unsafe warning');
 $directory = sys_get_temp_dir() . '/icct-runtime-' . bin2hex(random_bytes(8));
 mkdir($directory . '/protocols/snmp/mibs', 0750, true);
