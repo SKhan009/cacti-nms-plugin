@@ -85,7 +85,7 @@ class OfflineHTTPS(unittest.TestCase):
             self.assertEqual(config.read_bytes(), b"existing")
             previous = tls.render("old", 443, "cert", "key")
             config.write_bytes(previous)
-            with patch.object(tls, "certificate", return_value=("newcert", "newkey")), patch.object(
+            with patch.object(tls, "security_files"), patch.object(tls, "certificate", return_value=("newcert", "newkey")), patch.object(
                     tls.shutil, "which", return_value=None), patch.object(tls.subprocess, "run",
                     side_effect=subprocess.CalledProcessError(1, "httpd")):
                 with self.assertRaises(subprocess.CalledProcessError):

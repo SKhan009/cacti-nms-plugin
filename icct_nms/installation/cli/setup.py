@@ -1067,6 +1067,8 @@ def main():
                 args.ssh_state_directory,
                 args.ssh_guacd_port,
             )
+            if args.bundle and bundled_ssh_policy(target):
+                print(https_adapter().check_access(args.ssh_origin, repair=True), flush=True)
     except (ValueError, OSError, subprocess.SubprocessError):
         # Publish measured readiness even if one worker fails to stabilize.
         # Do not mask the original failure with a secondary inventory failure.

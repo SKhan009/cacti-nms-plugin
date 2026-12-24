@@ -169,6 +169,12 @@ def main():
     port = urlsplit(args.ssh_origin).port or 443
     ok, listeners = run('ss', '-H', '-lnt', 'sport = :' + str(port))
     check('Local HTTPS listener (direct hosting)', ok and bool(listeners), listeners)
+    if setup.bundled_ssh_policy(target):
+        try:
+            detail = setup.https_adapter().check_access(args.ssh_origin)
+            check('HTTPS permissions, SELinux port, TLS and firewall', True, detail)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            check('HTTPS permissions, SELinux port, TLS and firewall', False, error)
     url = args.ssh_origin + '/' + (args.url_path.strip('/') + '/' if args.url_path.strip('/') else '')
     command_line = ['curl', '--noproxy', '*', '--max-time', '15', '-sS', '-o', '/dev/null', '-w', '%{http_code}']
     ok, code = run(*command_line, url)

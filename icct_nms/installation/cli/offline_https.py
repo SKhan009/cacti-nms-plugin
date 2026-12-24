@@ -1,6 +1,7 @@
 """Verified EL9.4 HTTPS dependencies and local Apache provisioning."""
 import hashlib
 import ipaddress
+import json
 import os
 from pathlib import Path
 import re
@@ -132,17 +133,130 @@ def render(host, port, cert, key):
     return b"# ICCT managed " + hashlib.sha256(body).hexdigest().encode() + b"\n" + body
 
 
-def probe(host, port, cert=None):
+def probe(host, port, cert=None, address="127.0.0.1"):
     context = ssl.create_default_context(cafile=str(cert) if cert else None)
-    with socket.create_connection(("127.0.0.1", port), timeout=3) as connection:
+    with socket.create_connection((address, port), timeout=3) as connection:
         with context.wrap_socket(connection, server_hostname=host) as secure:
             if cert and secure.getpeercert(binary_form=True) != ssl.PEM_cert_to_DER_cert(cert.read_text()):
                 raise ValueError("Apache is serving a different certificate.")
 
 
+
+def local_interface(host):
+    addresses = {item[4][0] for item in socket.getaddrinfo(host, None, socket.AF_INET)}
+    interfaces = json.loads(subprocess.check_output(["ip", "-j", "-4", "address", "show", "up"], text=True))
+    matches = {(link["ifname"], addr["local"]) for link in interfaces
+               for addr in link.get("addr_info", []) if addr.get("scope") == "global"
+               and addr.get("local") in addresses and "LOOPBACK" not in link.get("flags", [])}
+    if len(matches) != 1:
+        raise ValueError("HTTPS origin must identify exactly one active local IPv4 address. Firewall unchanged.")
+    return matches.pop()
+
+
+def security_files(host, repair=False):
+    """Check Apache configuration and only the key pair managed by this installer."""
+    paths = [(CONFIG, None)]
+    if CONFIG.is_symlink() or not CONFIG.is_file():
+        raise ValueError("Missing or unsafe Apache ssl.conf.")
+    cert = None
+    if CONFIG.read_bytes().startswith(b"# ICCT managed "):
+        suffix = hashlib.sha256(host.encode()).hexdigest()[:20]
+        cert = CERTS / ("icct-" + suffix + ".crt")
+        paths += [(cert, 0o644), (KEYS / ("icct-" + suffix + ".key"), 0o600)]
+    for path, mode in paths:
+        if (path.is_symlink() or not path.is_file() or path.stat().st_uid != 0
+                or path.stat().st_mode & 0o022 or (mode and path.stat().st_mode & 0o777 != mode)):
+            raise ValueError("Unsafe HTTPS ownership or permissions: " + str(path))
+        if repair and shutil.which("restorecon"):
+            subprocess.run(["restorecon", str(path)], check=True)
+        if shutil.which("matchpathcon") and selinux_active():
+            subprocess.run(["matchpathcon", "-V", str(path)], check=True)
+    return cert
+
+
+def selinux_active():
+    return bool(shutil.which("getenforce") and
+                subprocess.check_output(["getenforce"], text=True).strip() in ("Enforcing", "Permissive"))
+
+
+def http_port(port, repair=False):
+    if not selinux_active():
+        return
+    rules = subprocess.check_output(["semanage", "port", "-l"], text=True,
+                                    env=dict(os.environ, LC_ALL="C"))
+    owners = set()
+    for line in rules.splitlines():
+        fields = line.split(None, 2)
+        if len(fields) != 3 or fields[1] != "tcp":
+            continue
+        for low, high in re.findall(r"(\d+)(?:-(\d+))?", fields[2]):
+            if int(low) <= port <= int(high or low):
+                owners.add(fields[0])
+    if "http_port_t" in owners:
+        return
+    conflicts = owners - {"unreserved_port_t", "port_t", "ephemeral_port_t", "reserved_port_t"}
+    if conflicts or not repair or port < 1024:
+        raise ValueError(f"TCP {port} lacks SELinux http_port_t. Existing labels preserved: {sorted(owners)}")
+    subprocess.run(["semanage", "port", "-a", "-t", "http_port_t", "-p", "tcp", str(port)], check=True)
+    return True
+
+
+def firewall(*options, query=False):
+    result = subprocess.run(["firewall-cmd", *options], text=True, capture_output=True,
+                            env=dict(os.environ, LC_ALL="C"), timeout=30)
+    if query and result.returncode in (0, 1):
+        return result.returncode == 0
+    if result.returncode and not (options[0].startswith("--get-zone-of-interface=")
+                                  and result.stdout.strip() == "no zone"):
+        raise ValueError("firewalld: " + (result.stderr or result.stdout).strip())
+    return result.stdout.strip()
+
+
+def allow_https(interface, address, port, repair=False):
+    if not shutil.which("firewall-cmd") or firewall("--state") != "running":
+        raise ValueError("Active firewalld is required for automatic HTTPS access. Firewall unchanged.")
+    zone = firewall("--get-zone-of-interface=" + interface)
+    if zone == "no zone":
+        zone = firewall("--get-default-zone")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", zone):
+        raise ValueError("Cannot determine HTTPS firewalld zone.")
+    rule = f'rule family="ipv4" destination address="{address}" port port="{port}" protocol="tcp" accept'
+    added = []
+    try:
+        for scope in (["--permanent"], []):
+            flags = [*scope, "--zone=" + zone]
+            if (firewall(*flags, f"--query-port={port}/tcp", query=True)
+                    or (port == 443 and firewall(*flags, "--query-service=https", query=True))
+                    or firewall(*flags, "--query-rich-rule=" + rule, query=True)):
+                continue
+            if not repair:
+                raise ValueError(f"Missing {'permanent' if scope else 'runtime'} HTTPS rule in {zone}.")
+            firewall(*flags, "--add-rich-rule=" + rule)
+            added.append(flags)
+            if not firewall(*flags, "--query-rich-rule=" + rule, query=True):
+                raise ValueError("firewalld did not confirm HTTPS access.")
+    except Exception:
+        for flags in reversed(added):
+            firewall(*flags, "--remove-rich-rule=" + rule)
+        raise
+    return f"Verified runtime and permanent firewalld access for {address}:{port}/tcp on {interface} in {zone}."
+
+
+def check_access(origin, repair=False):
+    host, port, _ = endpoint(origin)
+    interface, address = local_interface(host)
+    cert = security_files(host, repair)
+    http_port(port)
+    listeners = subprocess.check_output(["ss", "-H", "-lntp", "sport", "=", ":" + str(port)], text=True)
+    if not listeners.strip() or any('"httpd"' not in row for row in listeners.splitlines()):
+        raise ValueError(f"Expected only Apache on TCP {port}. Firewall unchanged.")
+    probe(host, port, cert, address=address)
+    return allow_https(interface, address, port, repair)
+
+
 def configure(origin):
     host, port, san = endpoint(origin)
-    if CONFIG.is_symlink() or not CONFIG.is_file():
+    if CONFIG.is_symlink() or not CONFIG.is_file() or CONFIG.stat().st_mode & 0o022:
         raise ValueError("Missing or unsafe Apache ssl.conf. Existing Apache configuration retained.")
     original = CONFIG.read_bytes()
     first, _, body = original.partition(b"\n")
@@ -167,8 +281,13 @@ def configure(origin):
                 replace_file(backup, original, 0o600)
         replace_file(CONFIG, desired, 0o644)
     reloaded = False
+    port_added = False
     try:
+        security_files(host, repair=True)
         subprocess.run(["httpd", "-t"], check=True)
+        port_added = http_port(port, repair=True)
+        if port_added:
+            http_port(port)
         subprocess.run(["systemctl", "reload", "httpd"], check=True)
         reloaded = True
         for attempt in range(12):
@@ -180,6 +299,8 @@ def configure(origin):
                     raise
                 time.sleep(0.5)
     except Exception:
+        if port_added:
+            subprocess.run(["semanage", "port", "-d", "-p", "tcp", str(port)], check=False)
         if original != desired:
             replace_file(CONFIG, original, 0o644)
             if reloaded and managed:

@@ -153,6 +153,10 @@ def provision_services(config, target):
                 setup.run(["systemctl", "is-active", *units])
             else:
                 notes.append(instruction)
+        if config.get("ssh") and setup.bundled_ssh_policy(target):
+            if not enabled(config):
+                raise ValueError("Cacti disabled the plugin before the firewall change.")
+            notes.append(setup.https_adapter().check_access(config["ssh"]["origin"], repair=True))
         return notes
     finally:
         # Collect readiness after every service start attempt, including failures.
