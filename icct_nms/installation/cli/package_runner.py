@@ -3,6 +3,7 @@
 
 import argparse
 import fcntl
+import hashlib
 import grp
 import json
 import logging
@@ -386,6 +387,7 @@ def provision(args, target):
         config = {"root": str(root), "uid": uid, "gid": gid, "media": str(media) if media else None}
         config.update(settings)
         write_json(STATE / "config.json", config)
+        (STATE / "active-worker.json").unlink(missing_ok=True)
     except BaseException:
         if not syslog_only and not use_bundled:
             shutil.rmtree(media)
@@ -745,6 +747,8 @@ def work(target, inventory_only=False):
 
     def refresh():
         state["target"] = target
+        state["runner_version"] = RUNNER_VERSION
+        state["runner_updates"] = bool(config.get("full_activation") and config.get("ssh"))
         state["auto_activation_supported"] = True
         state["https_activation"] = bool(config.get("full_activation") and config.get("ssh") and media)
         state.pop("media_error", None)
@@ -980,6 +984,100 @@ def work(target, inventory_only=False):
         pending.unlink(missing_ok=True)
 
 
+# Only the administrator-installed dispatcher selects a worker. Never import
+# from the web tree or accept release paths or version numbers from a request.
+RUNNER_VERSION = "1.4.134"
+WORKER_FILES = (
+    *("installation/cli/" + name + ".py" for name in (
+        "package_runner", "setup", "native", "host_platform", "activation",
+        "offline_rpm", "offline_https", "rpm_backend")),
+    "installation/dependencies.json", "protocols/ssh/guacamole/strict-auth.patch",
+    "installation/native-source/pchar-modern-cxx.patch",
+)
+
+
+def worker_version(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,6}(?:[.][0-9]{1,6}){2}", value):
+        raise ValueError("Invalid runner release version.")
+    return tuple(map(int, value.split(".")))
+
+
+def worker_command(directory, check=False):
+    # Isolated imports from the private snapshot only. The parent owns the runner lock.
+    code = ("import sys; sys.path.insert(0,sys.argv[1]); import package_runner as worker; "
+            "worker.worker_version(worker.RUNNER_VERSION); "
+            "worker.RUNNER_VERSION == sys.argv[2] or sys.exit('Runner version mismatch'); "
+            "callable(worker.work) or sys.exit('Missing worker')")
+    if not check:
+        code += "; worker.work(worker.os_info())"
+    return [sys.executable, "-I", "-B", "-c", code, str(directory / "installation/cli"), directory.name]
+
+
+def refresh_worker(plugin, current):
+    release = plugin / "installation/runner-release.json"
+    activation.protected_file(release)
+    manifest = json.loads(release.read_text())
+    version = manifest["version"]
+    if worker_version(version) < worker_version(current):
+        raise ValueError("Refusing to downgrade the active offline runner.")
+    if version == current:
+        return current
+    if set(manifest["files"]) != set(WORKER_FILES):
+        raise ValueError("Unexpected worker file list.")
+    releases = STATE / "workers"
+    releases.mkdir(mode=0o700, exist_ok=True)
+    destination = releases / version
+    with tempfile.TemporaryDirectory(dir=releases) as temp:
+        stage = Path(temp) / version
+        for name in WORKER_FILES:
+            source = plugin / name
+            activation.protected_file(source)
+            output = stage / name
+            output.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, output)
+            if hashlib.sha256(output.read_bytes()).hexdigest() != manifest["files"][name]:
+                raise ValueError("Incomplete runner update: " + name)
+        subprocess.run(worker_command(stage, check=True), check=True, timeout=30)
+        if destination.exists():
+            # An interrupted commit can leave an unselected snapshot behind.
+            shutil.rmtree(destination)
+        stage.rename(destination)
+    write_json(STATE / "active-worker.json", {"version": version})
+    return version
+
+
+def dispatch_worker(config, target):
+    pointer = STATE / "active-worker.json"
+    current = json.loads(pointer.read_text())["version"] if pointer.exists() else RUNNER_VERSION
+    worker_version(current)
+    automatic = STATE / "requests/activation.json"
+    if (config.get("full_activation") and config.get("ssh") and automatic.exists()
+            and not (STATE / "requests/pending.json").exists()):
+        try:
+            request = read_request(automatic, config["uid"], 86400)
+        except (OSError, ValueError, TypeError):
+            request = None  # Normal work() rejects malformed requests.
+        if request and request["action"] == "activate":
+            try:
+                if not activation.enabled(config):
+                    raise ValueError("Plugin disabled before runner update.")
+                _, plugin = activation.validate_service_inputs(config)
+                current = refresh_worker(plugin, current)
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+                status = STATE / "public/status.json"
+                data = json.loads(status.read_text()) if status.exists() else {}
+                data.update(time=int(time.time()), root=config["root"], runner_version=current,
+                            job=dict(request, status="failed", completed=0, total=4,
+                                     steps=["Runner update stopped: " + str(error)[:500]]))
+                write_json(status, data, 0o644)
+                automatic.unlink(missing_ok=True)
+                return
+    if current == RUNNER_VERSION:
+        work(target)
+    else:
+        subprocess.run(worker_command(STATE / "workers" / current), check=True)
+
+
 def main():
     check_python_runtime()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -1014,8 +1112,9 @@ def main():
         if args.action == "provision":
             provision(args, target)
         else:
-            repair_request_permissions(json.loads((STATE / "config.json").read_text()))
-            work(target)
+            config = json.loads((STATE / "config.json").read_text())
+            repair_request_permissions(config)
+            dispatch_worker(config, target)
 
 
 if __name__ == "__main__":

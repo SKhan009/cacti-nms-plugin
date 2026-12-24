@@ -199,5 +199,67 @@ class EnableInstall(unittest.TestCase):
             self.assertEqual(ssh.call_args.kwargs['bundles'], [str(self.root / 'native/guacamole-strict')])
 
 
+class WorkerUpdate(unittest.TestCase):
+    def test_release_snapshot_and_rollback(self):
+        import hashlib
+        plugin = Path(__file__).resolve().parents[2]
+        manifest = json.loads((plugin/'installation/runner-release.json').read_text())
+        self.assertEqual(manifest['version'],runner.RUNNER_VERSION)
+        self.assertEqual(manifest['files'], {name:hashlib.sha256((plugin/name).read_bytes()).hexdigest()
+                                             for name in runner.WORKER_FILES})
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runner,'STATE',Path(tmp)):
+            pointer = Path(tmp)/'active-worker.json'
+            with self.assertRaises(ValueError):
+                runner.refresh_worker(plugin, '1.4.100')
+            with patch.object(activation,'protected_file') as protect:
+                with self.assertRaises(ValueError):
+                    runner.refresh_worker(plugin, '99.0.0')
+                with patch.object(runner.subprocess,'run',side_effect=OSError('check failed')):
+                    with self.assertRaises(OSError):
+                        runner.refresh_worker(plugin, '1.4.100')
+                self.assertFalse(pointer.exists())
+                version = runner.refresh_worker(plugin,'1.4.100')
+                self.assertEqual(version,runner.RUNNER_VERSION)
+                self.assertEqual(json.loads(pointer.read_text())['version'], version)
+                for name in runner.WORKER_FILES:
+                    protect.assert_any_call(plugin/name)
+                self.assertEqual(runner.refresh_worker(plugin,version),version)
+
+    def test_update_requires_full_enabled_runner(self):
+        import os
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runner,'STATE',Path(tmp)), \
+                patch.object(runner,'work'), patch.object(runner,'refresh_worker') as refresh, \
+                patch.object(activation,'enabled',return_value=False):
+            root=Path(tmp)
+            (root/'requests').mkdir()
+            (root/'public').mkdir()
+            job=root/'requests/activation.json'
+            config=dict(uid=os.getuid(),root=tmp)
+            runner.write_json(job,dict(id='1'*32,action='activate',target='all'))
+            runner.dispatch_worker(config,{})
+            refresh.assert_not_called()
+            config.update(full_activation=True,ssh=True)
+            runner.dispatch_worker(config,{})
+            refresh.assert_not_called()
+            self.assertFalse(job.exists())
+            self.assertEqual(json.loads((root/'public/status.json').read_text())['job']['status'],'failed')
+
+    def test_changed_candidate_preserves_active_pointer(self):
+        import shutil
+        plugin = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runner,'STATE',Path(tmp)), \
+                patch.object(activation,'protected_file'):
+            copy=Path(tmp)/'plugin'
+            for name in (*runner.WORKER_FILES, 'installation/runner-release.json'):
+                (copy/name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(plugin/name,copy/name)
+            pointer=Path(tmp)/'active-worker.json'
+            runner.write_json(pointer,dict(version='1.4.100'))
+            (copy/'installation/cli/setup.py').write_text('changed')
+            with self.assertRaisesRegex(ValueError,'Incomplete runner update'):
+                runner.refresh_worker(copy,'1.4.100')
+            self.assertEqual(json.loads(pointer.read_text())['version'],'1.4.100')
+
+
 if __name__ == '__main__':
     unittest.main()

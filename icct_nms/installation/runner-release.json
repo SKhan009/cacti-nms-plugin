@@ -1,0 +1,16 @@
+{
+  "version": "1.4.134",
+  "files": {
+    "installation/cli/package_runner.py": "4dc45212b11da51a368db58a51e8f851598bd192afb5bc047f9773e0a11cfecf",
+    "installation/cli/setup.py": "462d2134209d7ebd046028179b483bcf4d62e5d1243a8c21ade6dae7de799fa2",
+    "installation/cli/native.py": "11be0cd93274b5ce4d18a264cbad3507af858cbe73b6ab3dbbcae3f886628f32",
+    "installation/cli/host_platform.py": "b7b291ca905e5ad5c514ef1712278830f8fe0b273f266519bb38ebba74b51e83",
+    "installation/cli/activation.py": "3542fd59d5bb01001f67e8d7439adf9e8032c734b83e1d701d42ba3f985504a0",
+    "installation/cli/offline_rpm.py": "dbe62eb2d80a9da1625b8e91c049e09b1ae903270a02eb921c5fc69cbaf32681",
+    "installation/cli/offline_https.py": "fe1b1af09f9ad446571096b50ed60dd29507e34e87fb28b0f9566c5a43d739ea",
+    "installation/cli/rpm_backend.py": "98771b90165c2a4e0827de3bdab515b9728d9eae410824b4a093bb1379def318",
+    "installation/dependencies.json": "eee385c2e2c17bb82a5a09d1b475a2876ac55bb929d1c8fe35d877a50c0d08d3",
+    "protocols/ssh/guacamole/strict-auth.patch": "68d40413442fd99a9d97ba8741ea806806a284147a196a94d319d1c571d91e3c",
+    "installation/native-source/pchar-modern-cxx.patch": "0dc1829dbeb4d87292a5b30d9cbaf368080a6b36affc19fdd115800c3316812d"
+  }
+}

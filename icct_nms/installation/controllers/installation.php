@@ -58,9 +58,20 @@ try {
         $status = icct_nms_package_status($config['base_path']);
     } else {
         $checks = icct_nms_installation_checks();
-        $blocker = icct_nms_activation_blocker(
-            icct_nms_package_status($config['base_path']), dirname(__DIR__, 2)
-        );
+        $runner = icct_nms_package_status($config['base_path']);
+        $blocker = icct_nms_activation_blocker($runner, dirname(__DIR__, 2));
+        $installed = (string) ($runner['runner_version'] ?? 'unknown');
+        $bundled = json_decode((string) @file_get_contents(dirname(__DIR__) . '/runner-release.json'), true);
+        $version = (string) ($bundled['version'] ?? 'unknown');
+        $updates = !empty($runner['available']) && !empty($runner['runner_updates']);
+        array_unshift($checks, [
+            'feature' => 'Installation',
+            'item' => 'Offline runner updates',
+            'status' => $updates && $version !== 'unknown' && $installed === $version ? 'Ready' : 'Needs setup',
+            'detail' => 'Installed worker ' . $installed . '. Bundled worker ' . $version . '. ' .
+                ($updates ? 'Enable checks for a newer protected worker before installation.'
+                    : 'Automatic updates require an active, update-capable system runner provisioned by the host administrator.'),
+        ]);
         $waiting = icct_nms_activation_pending() !== '';
         array_unshift($checks, [
             'feature' => 'Installation',

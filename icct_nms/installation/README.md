@@ -12,6 +12,21 @@ are never automatically replayed. After expiry, disable and enable again.
 The host administrator must supply the full runner and protected files as
 part of machine deployment. A PHP request cannot bootstrap that authority.
 
+## Runner updates on Enable
+
+The full system runner provisioned from 1.4.134 or later checks the protected
+installation/runner-release.json catalog before processing Enable. The dispatcher
+uses a fixed file list and validates ownership, permissions and hashes. It tests
+the candidate in isolation before switching the active worker under the runner
+lock. The catalog must be supplied by the trusted host deployment. A checksum
+alone cannot authorize a developer-owned release. Keep the system dispatcher,
+systemd units, SSH settings and media under administrator control.
+
+For worker releases, bump RUNNER_VERSION in installation/cli/package_runner.py
+and regenerate the SHA-256 catalog for WORKER_FILES. Changes to the dispatcher,
+file list, system units or trust policy require host provisioning. Existing
+legacy services cannot learn this update mechanism from a PHP request.
+
 ## Desktop installation for RHEL 9.4 x86_64
 
 When the runner is absent, outdated or the installed source is writable, use
