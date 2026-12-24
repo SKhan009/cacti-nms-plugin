@@ -44,7 +44,6 @@ REMOVAL_IMPACTS = {
     "lftp": "FTP and LFTP client commands",
     "tftp": "TFTP client commands",
     "openssh-clients": "OpenSSH ssh, scp and sftp client commands",
-    "telnet": "Telnet client commands",
 }
 NATIVE_EXECUTABLES = {"pathchar": "sbin/pchar", "guacamole-strict": "sbin/guacd"}
 

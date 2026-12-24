@@ -22,7 +22,7 @@ function icct_nms_schedule_offline_activation(): void
             if (!is_array($status) || ($status['root'] ?? null) !== $root ||
                 ($status['target']['family'] ?? null) !== 'rhel' ||
                 empty($status['auto_activation_supported'])) {
-                cacti_log('ICCT NMS enabled; offline automatic setup needs the updated administrator-provisioned RHEL runner.', false, 'ICCT NMS');
+                cacti_log('ICCT NMS enabled; offline setup requires administrator preparation. On a fresh standard RHEL desktop, open Prepare ICCT NMS locally, then disable and enable the plugin.', false, 'ICCT NMS');
                 return;
             }
             $directory = $base . '/requests';

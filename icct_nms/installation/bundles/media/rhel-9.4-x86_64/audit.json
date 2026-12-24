@@ -13,10 +13,10 @@
     "pathchar": 1,
     "guacamole-strict": 1,
     "guacamole": 235,
-    "transfer": 87,
+    "transfer": 86,
     "https": 6
   },
-  "unique_rpms": 407,
+  "unique_rpms": 406,
   "dependency_closure": "Base and component profiles audited as recorded below. HTTPS requires a matching installed httpd-core. Offline DNF checks the selected transaction on the collector.",
   "native_components": [
     "pathchar",

@@ -309,7 +309,7 @@
     "rhel_removable_tools": ["traceroute", "iperf3", "netperf"],
     "pending_features": {
         "TACACS+": "Plugin authentication integration is pending.",
-        "Telnet / FTP / TFTP / SFTP": "Client tools are available. Device configuration and file transfer workflows are pending.",
+        "FTP / TFTP / SFTP": "Client tools are available. Device configuration and file transfer workflows are pending.",
         "Vendor-specific protocols": "Device-specific adapters and acceptance tests are required."
     },
     "optional_components": {
@@ -377,12 +377,12 @@
             "category": "Optional services"
         },
         "transfer": {
-            "label": "FTP / TFTP / SFTP / Telnet tools",
+            "label": "FTP / TFTP / SFTP tools",
             "packages": {
-                "rhel": ["lftp", "tftp", "openssh-clients", "telnet"],
-                "debian": ["lftp", "tftp-hpa", "openssh-client", "telnet"]
+                "rhel": ["lftp", "tftp", "openssh-clients"],
+                "debian": ["lftp", "tftp-hpa", "openssh-client"]
             },
-            "binaries": ["lftp", "tftp", "sftp", "telnet"],
+            "binaries": ["lftp", "tftp", "sftp"],
             "note": "Protocol clients only. Device workflows and server configuration are separate.",
             "category": "Optional services"
         }

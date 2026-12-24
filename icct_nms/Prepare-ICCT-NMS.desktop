@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Prepare ICCT NMS
+Comment=Authorize offline setup before enabling ICCT NMS in Cacti
+Exec=/usr/bin/python3 -I -B /usr/share/cacti/plugins/icct_nms/installation/cli/desktop_setup.py
+Icon=system-software-install
+Terminal=true
+Categories=System;

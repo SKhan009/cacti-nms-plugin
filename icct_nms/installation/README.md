@@ -2,7 +2,7 @@
 
 [RHEL administrator commands for installation, protocols and diagnostics](../READ.md).
 
-The combined main ZIP supports RHEL 9.8 aarch64 and RHEL 9.4 x86_64. Each component manifest lists every required RPM. If the component copy is absent, the installer checks the same target’s base catalog for an identical filename and SHA-256, then verifies the file. Distribute each target’s base and component directories together.
+The main ZIP includes the RHEL 9.4 x86_64 compatibility bundle. Each component manifest lists every required RPM. If the component copy is absent, the installer checks the same target’s base catalog for an identical filename and SHA-256, then verifies the file. Distribute each target’s base and component directories together.
 
 For a complete target-specific release, extract outside the web root and run
 `sudo /usr/bin/python3 install.py --offline` once. Standard Cacti paths are detected;
@@ -18,8 +18,7 @@ The launcher discovers matching manifests in platform-specific catalog directori
 `python3 install.py --platform-info` reports the observed host and available media;
 on native Windows use `py -3 install.py --platform-info` (inventory only, not a
 native Windows installation). See the repository `INSTALL.md` for
-build prerequisites and release acceptance. The full GitHub archive includes RHEL 9.8 aarch64 media and an EL 9.4 x86_64 compatibility bundle.
-For the latter, use the exact configured Cacti HTTPS origin in place of the example.
+build prerequisites and release acceptance. For the included EL 9.4 x86_64 bundle, use the exact configured Cacti HTTPS origin in place of the example.
 
 ```sh
 sudo /usr/bin/python3 install.py --cacti-root /usr/share/cacti --offline --ssh-origin https://nms.example.org
@@ -170,13 +169,13 @@ For application-only deployment into an existing externally managed Cacti instal
 
 ### Optional protocol dependencies
 
-Installation Checks now inventories Python WebSocket support, NTP client tools, TACACS+ tools, Apache Guacamole and FTP/TFTP/Telnet clients separately from application integration. Installed dependencies have no Install button. Package-only setup does not configure plugin features, PAM, time sources or firewall rules. Repository package scripts may apply their distribution defaults.
+Installation Checks now inventories Python WebSocket support, NTP client tools, TACACS+ tools, Apache Guacamole and FTP/TFTP/SFTP clients separately from application integration. Installed dependencies have no Install button. Package-only setup does not configure plugin features, PAM, time sources or firewall rules. Repository package scripts may apply their distribution defaults.
 
 Use `setup.py install --component websocket --online` (also `ntp`, `tacacs`, `guacamole`, `transfer`). Build an offline dependency bundle with `setup.py bundle --component websocket --bundle /outside/webroot/websocket-bundle`; install with `setup.py install --component websocket --bundle /outside/webroot/websocket-bundle`. Each bundle is pinned to its component, OS release and architecture; existing base bundles remain compatible.
 
 Guacamole custom builds under `/opt/nms-guacamole/1.6.0` are recognized without replacing the running daemon. A stock guacd package does not satisfy the SSH strict-auth policy. Debian has no automatic Guacamole repository profile; use the approved native build guide. Debian TACACS+ profile installs a client library, while RHEL installs server tools; neither changes login authentication.
 
-BLR §5.2.2.3 requires Telnet, SSH, FTP, TFTP, NTP, TACACS+, NetFlow/IPFIX and SNMP/discovery protocols. §5.3.3.3 requires NTP node statistics (sync, source, offset, jitter, delay), which remain distinct from chrony being installed. BLR §5.2.2.2 specifies Cacti on LAMP, §5.5.1.1.5 names MySQL/MariaDB, and §5.3.1.8 lists the diagnostic tools. Redis is not a named BLR requirement and the plugin has no Redis client integration. Diagnostics persist queued jobs/results in Cacti’s database and retain their authenticated loopback channel for immediate requests. WebSocket support is a separate implementation dependency.
+Project scope under BLR §5.2.2.3 includes SSH, FTP, TFTP, NTP, TACACS+, NetFlow/IPFIX and SNMP/discovery protocols. §5.3.3.3 requires NTP node statistics (sync, source, offset, jitter, delay), which remain distinct from chrony being installed. BLR §5.2.2.2 specifies Cacti on LAMP, §5.5.1.1.5 names MySQL/MariaDB, and §5.3.1.8 lists the diagnostic tools. Redis is not a named BLR requirement and the plugin has no Redis client integration. Diagnostics persist queued jobs/results in Cacti’s database and retain their authenticated loopback channel for immediate requests. WebSocket support is a separate implementation dependency.
 
 Permission checks cover required writable upload directories and critical source files. Keep application source owned by an administrator and not writable by the HTTP/collector account; keep only the documented storage directories writable. Existing service accounts, SELinux enforcement and pchar raw-socket capability are preserved.
 
@@ -207,9 +206,9 @@ python3 installation/cli/package.py --media /path/to/extracted-media --output /t
 
 Extract the ZIP outside the web root. Run `python3 install.py --cacti-root /path/to/cacti --plan` to check the target and list the package and native profiles, then run the same command as root without `--plan`. On RHEL this also provisions the **Offline Packages** runner using the verified media. On a fresh RHEL collector, add `--trap-auth-file /path/to/private-authorization-file --trap-listener udp:COLLECTOR_IP:162` with the actual collector IP to enable the authenticated SNMP trap receiver and worker. Add `--ssh-origin https://nms.example.org` when the SSH broker has a real HTTPS origin. Site authorization files stay separate from the release.
 
-BLR §5.3.2.5.1 includes SFTP. Rebuild the transfer profile to include the OpenSSH client alongside FTP, TFTP and Telnet tools. Device file transfer and Telnet workflows, TACACS+ authentication and vendor-specific adapters require application integration and device acceptance tests.
+BLR §5.3.2.5.1 includes SFTP. The transfer profile includes the OpenSSH client alongside FTP and TFTP tools. Device file transfer workflows, TACACS+ authentication and vendor-specific adapters require application integration and device acceptance tests.
 
-For online setup, `setup.py install --online --all-components` installs the core dependencies plus all available protocol package profiles. This includes Python WebSocket support, NTP tools, TACACS+ tools and FTP/TFTP/Telnet clients. RHEL also offers the distribution Guacamole package; Debian uses the verified native build instead. A package being installed does not imply its application backend is implemented.
+For online setup, `setup.py install --online --all-components` installs the core dependencies plus all available protocol package profiles. This includes Python WebSocket support, NTP tools, TACACS+ tools and FTP/TFTP/SFTP clients. RHEL also offers the distribution Guacamole package; Debian uses the verified native build instead. A package being installed does not imply its application backend is implemented.
 
 For a complete offline release, add repeated `--component-bundle /path/to/profile-bundle` arguments to `package.py` together with the core `--bundle` and native bundles. The resulting archive carries the profile manifests and packages inside the plugin’s private media folder. Its bootstrap validates every selected profile's OS/CPU, component ID and SHA-256 hashes before updating source or invoking a package manager, then automatically forwards them to setup. The read-only `install.py --plan` lists the selected components.
 
