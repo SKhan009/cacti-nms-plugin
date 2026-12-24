@@ -94,7 +94,7 @@ function icct_nms_installation_ssh()
                 ($state['root'] ?? null) === realpath(dirname(__DIR__, 4));
             $detail = $prepared
                 ? 'SSH configuration unavailable. Check the activation job and SSH configuration permissions.'
-                : 'HTTPS and SSH preparation is unconfirmed. Open Prepare ICCT NMS on the collector desktop or ask the administrator to run full offline setup.';
+                : 'HTTPS and SSH installation is incomplete. The local full offline runner is unavailable or has not verified setup.';
         } elseif (isset($socket) && !$socket) {
             $detail = 'The PHP account cannot connect to the SSH broker. Check icct-nms-ssh, socket permissions and SELinux.';
         }

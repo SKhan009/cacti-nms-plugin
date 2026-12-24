@@ -91,3 +91,28 @@ class OfflineHTTPS(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     tls.configure("https://192.0.2.7")
             self.assertEqual(config.read_bytes(), previous)
+
+    def test_factory_ssl_running_with_default_certificate(self):
+        config = self.tmp / "ssl.conf"
+        factory = b"stock configuration"
+        config.write_bytes(factory)
+        import hashlib
+        cert = self.tmp / "certificate.crt"
+        cert.write_text("placeholder")
+        with patch.object(tls, "CONFIG", config), patch.object(
+                tls, "FACTORY", hashlib.sha256(factory).hexdigest()), patch.object(
+                tls, "probe", side_effect=[ssl.SSLCertVerificationError("default certificate"), None]), patch.object(
+                tls, "certificate", return_value=(cert, self.tmp / "key")), patch.object(
+                tls.ssl, "PEM_cert_to_DER_cert", return_value=b"certificate"), patch.object(
+                tls, "security_files"), patch.object(tls, "http_port", return_value=False), patch.object(
+                tls.subprocess, "run"):
+            result = tls.configure("https://192.0.2.7")
+            self.assertIn("Verified https://192.0.2.7", result)
+            self.assertEqual(config.with_name("ssl.conf.icct-original").read_bytes(), factory)
+            self.assertTrue(config.read_bytes().startswith(b"# ICCT managed "))
+        config.write_bytes(b"custom configuration")
+        with patch.object(tls, "CONFIG", config), patch.object(
+                tls, "probe", side_effect=ssl.SSLCertVerificationError("custom certificate")):
+            with self.assertRaisesRegex(ValueError, "retained"):
+                tls.configure("https://192.0.2.7")
+            self.assertEqual(config.read_bytes(), b"custom configuration")

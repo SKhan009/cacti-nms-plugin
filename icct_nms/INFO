@@ -1,7 +1,7 @@
 ; Cacti Plugin Management metadata. Keep version and compatibility aligned with setup.php.
 [info]
 name = icct_nms
-version = 1.4.126
+version = 1.4.127
 longname = ICCT NMS Device Mgmt
 author = NMS Project
 homepage = https://www.cacti.net/

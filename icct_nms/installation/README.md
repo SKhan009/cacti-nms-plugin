@@ -4,6 +4,14 @@
 
 The main ZIP includes the RHEL 9.4 x86_64 compatibility bundle. Each component manifest lists every required RPM. If the component copy is absent, the installer checks the same target’s base catalog for an identical filename and SHA-256, then verifies the file. Distribute each target’s base and component directories together.
 
+Cacti Enable submits the complete offline installation only when a restricted,
+fully provisioned local system runner is healthy and the plugin code is root-owned
+and protected from web-account writes. It reports an error if any prerequisite is
+missing and displays the verified result of a submitted job. It does not prompt
+for Linux credentials. On a collector with no such runner, the administrator must
+perform the initial system setup. For a RHEL 9.4 x86_64 collector with one eligible
+IPv4 address, full offline setup now detects the HTTPS origin when it is omitted.
+
 For a complete target-specific release, extract outside the web root and run
 `sudo /usr/bin/python3 install.py --offline` once. Standard Cacti paths are detected;
 custom installations add `--cacti-root`. Version 1.4.29 installs only missing RHEL

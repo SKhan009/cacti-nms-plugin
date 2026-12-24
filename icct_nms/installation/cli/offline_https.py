@@ -268,6 +268,11 @@ def configure(origin):
             return "Existing trusted HTTPS endpoint verified."
         except ConnectionRefusedError:
             pass
+        except ssl.SSLCertVerificationError as error:
+            # Replace only the pinned factory configuration when it serves
+            # an untrusted default localhost certificate.
+            if not factory:
+                raise ValueError("Existing TLS listener retained. Check its certificate: " + str(error)) from error
         except (OSError, ValueError) as error:
             raise ValueError("Existing TLS listener retained. Check its certificate: " + str(error)) from error
         if not factory:
@@ -303,7 +308,7 @@ def configure(origin):
             subprocess.run(["semanage", "port", "-d", "-p", "tcp", str(port)], check=False)
         if original != desired:
             replace_file(CONFIG, original, 0o644)
-            if reloaded and managed:
+            if reloaded:
                 subprocess.run(["systemctl", "reload", "httpd"], check=True)
         raise
     fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()

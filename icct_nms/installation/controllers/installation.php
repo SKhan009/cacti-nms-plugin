@@ -12,6 +12,17 @@ try {
         exit('Cacti Installation/Upgrades permission is required.');
     }
     icct_nms_backend();
+    if (($_GET['view'] ?? '') === 'activation-result') {
+        header('Cache-Control: no-store');
+        $activationId = $_GET['job'] ?? '';
+        if (!is_string($activationId) || ($activationId !== 'submission-failed' &&
+            !preg_match('/^[a-f0-9]{32}$/D', $activationId))) {
+            http_response_code(400);
+            exit('Invalid offline installation job.');
+        }
+        require dirname(__DIR__) . '/templates/activation_result.php';
+        exit();
+    }
     if ($isApi) {
         header('Content-Type: application/json; charset=UTF-8');
         header('Cache-Control: no-store');
