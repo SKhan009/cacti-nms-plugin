@@ -349,6 +349,13 @@ def main():
         )
     if args.ssh_origin and args.no_packages:
         raise ValueError("Use the full installer when provisioning SSH from the native bundle.")
+    if plan["offline_packages_runner"] and package_components:
+        # Fail unsatisfiable host-specific transactions before copying application files.
+        plan["missing_rpms"] = setup.offline_profiles(
+            target, media / "packages",
+            {name: media / "components" / name for name in package_components},
+            ssh_policy=bool(args.ssh_origin), preview=True,
+        )
     if args.plan:
         if args.migrate_netflow_graphs:
             plan["migrate_netflow_graphs"] = True

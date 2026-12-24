@@ -37,7 +37,11 @@ def install_missing(files, names, target, preview=False):
             if len(matches) != 1:
                 raise ValueError('Expected one compatible bundled RPM for ' + name + '.')
             base.package_install(matches[0])
-        base.resolve(allow_erasing=False)
+        try:
+            base.resolve(allow_erasing=False)
+        except dnf.exceptions.DepsolveError as error:
+            raise ValueError("Cannot satisfy the offline RPM requirements on this machine: "
+                             + str(error)) from error
         adding = {pkg.name for pkg in base.transaction.install_set}
         removing = {pkg.name for pkg in base.transaction.remove_set}
         # Covers upgrades, downgrades, obsoletes, reinstalls and parallel versions.
@@ -52,4 +56,14 @@ def install_missing(files, names, target, preview=False):
         print('Missing packages and dependencies: ' + ', '.join(planned), flush=True)
         if not preview:
             base.do_transaction()
+            # Query a fresh RPM database, not the pre-transaction sack.
+            with dnf.Base() as check:
+                check.conf.plugins = False
+                check.fill_sack(load_system_repo=True, load_available_repos=False)
+                present = {pkg.name for pkg in check.sack.query().installed()
+                           if pkg.arch in (target["arch"], "noarch")}
+            absent = set(names) - present
+            if absent:
+                raise ValueError("Required RPMs missing after installation: " + ", ".join(sorted(absent)))
+            print(f"Verified {len(set(names))} required RPMs on this host.", flush=True)
         return planned

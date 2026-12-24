@@ -291,21 +291,55 @@ def runtime_packages(target, component=None, ssh_policy=False):
     return names
 
 
+def unmanaged_runtime(target, component):
+    binary = MANIFEST["optional_components"].get(component, {}).get("native_binary")
+    if not binary or not Path(binary).exists():
+        return False
+    installed = subprocess.run(
+        ["/usr/bin/rpm", "-q", *component_packages(target, component)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    if installed.returncode:
+        print(f"Existing {component} installation is managed outside RPM. Keeping its files.")
+        return True
+    return False
+
+
+def resolve_rpms(files, names, target, preview=False):
+    spec = importlib.util.spec_from_file_location(
+        "icct_offline_rpm", Path(__file__).with_name("offline_rpm.py"))
+    offline = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(offline)
+    return offline.install_missing(files, sorted(set(names)), target, preview=preview)
+
+
+def offline_profiles(target, bundle, components, ssh_policy=False, preview=False):
+    """Resolve the complete selected RPM set against this host in one transaction."""
+    files, names = {}, set()
+    for component, directory in [(None, bundle), *components.items()]:
+        paths = verify_bundle(directory, target, component)
+        if unmanaged_runtime(target, component):
+            continue
+        names.update(runtime_packages(target, component, ssh_policy))
+        for path in paths:
+            previous = files.setdefault(path.name, path)
+            if (previous != path and hashlib.sha256(previous.read_bytes()).digest()
+                    != hashlib.sha256(path.read_bytes()).digest()):
+                raise ValueError("Conflicting offline package copies: " + path.name)
+    if "guacamole-strict" in components and "guacamole" in components:
+        # The strict ELF needs libwebp.so.7 but its RPM does not declare it.
+        # The distribution Guacamole profile supplies the verified provider.
+        names.add("libwebp")
+    print(f"Offline RPM profiles: base, {', '.join(components)} ({len(files)} distinct RPMs).", flush=True)
+    return resolve_rpms(list(files.values()), names, target, preview=preview)
+
+
 def install_packages(target, bundle, online=False, component=None, ssh_policy=False):
     if bundle and online:
         raise ValueError("--online cannot be combined with --bundle.")
     native_binary = MANIFEST["optional_components"].get(component, {}).get("native_binary")
     if native_binary and online:
         raise ValueError("Use the offline ICCT NMS RPM bundle for this component.")
-    if bundle and target["family"] == "rhel" and native_binary and Path(native_binary).exists():
-        installed = subprocess.run(
-            ["/usr/bin/rpm", "-q", *component_packages(target, component)],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        if installed.returncode:
-            verify_bundle(bundle, target, component)
-            print(f"Existing {component} installation is managed outside RPM. Keeping its files.")
-            return
     if bundle:
         files = (
             verify_bundle(bundle, target, component) if component else verify_bundle(bundle, target)
@@ -313,11 +347,8 @@ def install_packages(target, bundle, online=False, component=None, ssh_policy=Fa
         if target["family"] == "rhel":
             # Share the destination RPM database instead of requesting installation
             # of every dependency in the build machine's downloaded closure.
-            spec = importlib.util.spec_from_file_location(
-                'icct_offline_rpm', Path(__file__).with_name('offline_rpm.py'))
-            offline = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(offline)
-            offline.install_missing(files, runtime_packages(target, component, ssh_policy), target)
+            if not unmanaged_runtime(target, component):
+                resolve_rpms(files, runtime_packages(target, component, ssh_policy), target)
         else:
             # APT 2.6's --no-download breaks local-DEB dependency installation.
             # Empty sources AND lists leave only installed packages and verified local DEBs.
@@ -954,24 +985,18 @@ def main():
         )
     check_cacti_lifecycle(root)
     if not args.application_only and not args.no_packages:
-        if args.ssh_origin:
-            if bundled_ssh_policy(target):
-                ssh_adapter().verified_policy(PLUGIN)
-            install_packages(target, args.bundle, args.online, ssh_policy=True)
+        if args.ssh_origin and bundled_ssh_policy(target):
+            ssh_adapter().verified_policy(PLUGIN)
+        if args.bundle and target["family"] == "rhel" and component_bundles:
+            offline_profiles(target, args.bundle, component_bundles, ssh_policy=bool(args.ssh_origin))
         else:
-            if target["family"] == "rhel":
-                print("Strict SSH SELinux build tools are deferred until explicit --ssh-origin setup; installed policy is preserved.", flush=True)
-            install_packages(target, args.bundle, args.online)
+            install_packages(target, args.bundle, args.online, ssh_policy=bool(args.ssh_origin))
+            for component in selected_components:
+                directory = component_bundles.get(component)
+                install_packages(target, directory, online=directory is None and args.online,
+                                 component=component)
     elif args.bundle:
         raise ValueError("--no-packages cannot be combined with --bundle.")
-    for component in selected_components:
-        directory = component_bundles.get(component)
-        install_packages(
-            target,
-            directory,
-            online=directory is None and args.online,
-            component=component,
-        )
     # Use native Cacti lifecycle APIs; never grant all user realms or create core devices.
     php = preflight(root)
     run([php, root / "cli/plugin_manage.php", "--plugin=icct_nms", "--install"])

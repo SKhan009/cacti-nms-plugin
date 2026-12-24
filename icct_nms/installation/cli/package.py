@@ -53,12 +53,16 @@ def source_files(root):
     files = []
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root)
+        # Native library aliases are checked separately when packaging the selected media.
+        if (relative.parts[:3] == ("installation", "bundles", "media")
+                and relative.parts[-3:-1] == ("payload", "lib") and ".so" in path.name):
+            continue
         if path.is_symlink():
             raise ValueError("Refusing source symlink: " + str(relative))
         if not path.is_file():
             continue
         if any(
-            part in (".git", "__pycache__", "node_modules", ".DS_Store", "tests")
+            part in (".git", ".svn", "__pycache__", "node_modules", ".DS_Store", "tests")
             for part in relative.parts
         ):
             continue
@@ -183,8 +187,11 @@ def build_archive(root, output, bundle=None, native_bundles=None, component_bund
             raise ValueError("Duplicate package component.")
         package_components.append(component)
         for path in setup.verify_bundle(directory, target, component) + [directory / "bundle.json"]:
+            # Compact media references shared RPMs from the verified base catalog.
+            if path.parent == bundle and path.suffix == ".rpm":
+                continue
             component_files.append((path, "components/" + component + "/" + path.name))
-    native_files, native_components = [], []
+    native_files, native_components = {}, []
     if native_bundles:
         native_spec = importlib.util.spec_from_file_location(
             "icct_package_native", root / "installation/cli/native.py"
@@ -196,13 +203,19 @@ def build_archive(root, output, bundle=None, native_bundles=None, component_bund
             native_target = json.loads((directory / "native.json").read_text())["target"]
             if target and native_target != target:
                 raise ValueError("Native and OS package bundles target different systems.")
-            data = native.verify_bundle(directory, native_target)
+            rpm_directory = (media / "components" / directory.name
+                             if media and directory.name in package_components else None)
+            data, payload = native.package_payload(directory, native_target, rpm_directory)
             component = data["component"]
+            if media and directory.name != component:
+                raise ValueError("Native component does not match media directory.")
             if component in native_components:
                 raise ValueError("Duplicate native component.")
             native_components.append(component)
-            for name in ["native.json"] + ["payload/" + name for name in data["files"]]:
-                native_files.append((directory / name, "native/" + component + "/" + name))
+            prefix = "native/" + component + "/"
+            native_files[prefix + "native.json"] = (directory / "native.json").read_bytes()
+            for name, content in payload.items():
+                native_files[prefix + "payload/" + name] = content
     expected = {name for name, spec in setup.MANIFEST['optional_components'].items()
                 if target and spec['packages'][target['family']]}
     complete = bool(media) and set(package_components) == expected and set(native_components) == {'guacamole-strict', 'pathchar'}
@@ -229,7 +242,11 @@ def build_archive(root, output, bundle=None, native_bundles=None, component_bund
                 (path, "packages/" + path.name)
                 for path in packages + ([bundle / "bundle.json"] if bundle else [])
             ]
-            for path, relative in base_files + native_files + component_files:
+            for relative, content in native_files.items():
+                name = MEDIA_PREFIX + relative
+                archive.writestr(name, content)
+                manifest["files"][name] = hashlib.sha256(content).hexdigest()
+            for path, relative in base_files + component_files:
                 name = MEDIA_PREFIX + relative
                 archive.write(path, name)
                 manifest["files"][name] = hashlib.sha256(path.read_bytes()).hexdigest()

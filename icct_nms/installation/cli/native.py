@@ -164,9 +164,11 @@ def build(component, output):
     return manifest
 
 
-def verify_bundle(directory, target):
-    directory = Path(directory).resolve()
-    data = json.loads((directory / "native.json").read_text())
+def read_manifest(directory, target):
+    manifest = directory / "native.json"
+    if manifest.is_symlink():
+        raise ValueError("Refusing native manifest symlink: " + str(manifest))
+    data = json.loads(manifest.read_text())
     component = data.get("component")
     if data.get("format") != 1 or component not in PROFILES or data.get("target") != target:
         raise ValueError("Native bundle component, OS version or CPU differs.")
@@ -181,25 +183,123 @@ def verify_bundle(directory, target):
         raise ValueError("Native bundle is empty.")
     for name, details in data["files"].items():
         parts = PurePosixPath(name).parts
-        path = directory / "payload" / name
         if (
             not parts
+            or name != PurePosixPath(name).as_posix()
             or name.startswith("/")
             or ".." in parts
             or "\\" in name
             or details.get("mode") not in (0o644, 0o755)
         ):
             raise ValueError("Unsafe native payload path or mode.")
-        if (
-            any(p.is_symlink() for p in [path, *path.parents])
-            or not path.is_file()
-            or digest(path) != details["sha256"]
-        ):
-            raise ValueError("Native payload is missing, symlinked or changed: " + name)
     required = "sbin/guacd" if component == "guacamole-strict" else "sbin/pchar"
     if required not in data["files"]:
         raise ValueError("Native executable missing.")
     return data
+
+
+def verify_bundle(directory, target):
+    directory = Path(directory).resolve()
+    data = read_manifest(directory, target)
+    for name, details in data["files"].items():
+        path = directory / "payload" / name
+        if any(p.is_symlink() for p in [path, *path.parents]):
+            raise ValueError("Refusing native payload symlink: " + str(path))
+        if not path.is_file():
+            raise ValueError("Missing native payload file: " + str(path))
+        if digest(path) != details["sha256"]:
+            raise ValueError("Native payload checksum mismatch: " + str(path))
+    return data
+
+
+def rpm_libraries(rpm, component, wanted):
+    """Read only named regular members. Never unpack RPM paths or run scriptlets."""
+    converter = shutil.which("rpm2archive")
+    if not converter:
+        raise ValueError("Missing native libraries and rpm2archive is unavailable. "
+                         "Extract a complete copy of the matching media: " + ", ".join(sorted(wanted)))
+    prefix = PROFILES[component]["prefix"].lstrip("/") + "/"
+    paths = {prefix + name: name for name in wanted}
+    with tempfile.TemporaryFile() as output:
+        subprocess.run([converter, "-"], input=rpm, stdout=output, check=True)
+        output.seek(0)
+        try:
+            with tarfile.open(fileobj=output, mode="r|*") as archive:
+                for member in archive:
+                    name = paths.get(member.name.removeprefix("./"))
+                    if name is None or not member.isfile():
+                        continue
+                    with archive.extractfile(member) as source:
+                        yield name, source.read()
+        except tarfile.TarError as error:
+            raise ValueError("Invalid native RPM archive: " + component) from error
+
+
+def package_payload(directory, target, component_directory=None):
+    """Build a private, fully verified set of regular files without changing the source."""
+    data = read_manifest(directory, target)
+    component = data["component"]
+    files = data["files"]
+    verified, missing = {}, {}
+    with tempfile.TemporaryDirectory(prefix="icct-payload-") as work:
+        staged = Path(work)
+        (staged / "native.json").write_text(json.dumps(data))
+        for name, details in files.items():
+            source = directory / "payload" / name
+            if any(parent.is_symlink() for parent in source.parents):
+                raise ValueError("Refusing native payload directory symlink: " + str(source))
+            dest = staged / "payload" / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            library = Path(name).parent == Path("lib") and ".so" in source.name
+            if source.is_symlink():
+                # Never open the link. Only a declared, byte-identical sibling is an alias.
+                link = os.readlink(source)
+                if (not library or Path(link).name != link or link == source.name
+                        or files.get("lib/" + link) != details):
+                    raise ValueError("Refusing unsafe native payload symlink: " + str(source))
+                missing[name] = "link"
+            elif source.is_file():
+                content = source.read_bytes()
+                if hashlib.sha256(content).hexdigest() == details["sha256"]:
+                    dest.write_bytes(content)
+                    if library:
+                        verified[details["sha256"]] = dest
+                elif library:
+                    missing[name] = "checksum mismatch"
+                else:
+                    raise ValueError("Native payload checksum mismatch: " + str(source))
+            elif library and not source.exists():
+                missing[name] = "missing"
+            else:
+                raise ValueError("Missing or invalid native payload file: " + str(source))
+
+        for name, reason in list(missing.items()):
+            sibling = verified.get(files[name]["sha256"])
+            if sibling:
+                shutil.copyfile(sibling, staged / "payload" / name)
+                print(f"Restored {name} ({reason}) from verified {sibling.name} in staging.", flush=True)
+                del missing[name]
+        if missing and component_directory and target["family"] == "rhel":
+            # The matched component RPM is an independent copy of the strict runtime.
+            packages = setup.verify_bundle(component_directory, target, component)
+            catalog = json.loads((component_directory / "bundle.json").read_text())
+            for package in packages:
+                if not missing:
+                    break
+                rpm = package.read_bytes()
+                if hashlib.sha256(rpm).hexdigest() != catalog["files"][package.name]:
+                    raise ValueError("Changed native RPM: " + str(package))
+                for name, content in rpm_libraries(rpm, component, missing):
+                    if name in missing and hashlib.sha256(content).hexdigest() == files[name]["sha256"]:
+                        (staged / "payload" / name).write_bytes(content)
+                        reason = missing.pop(name)
+                        print(f"Restored {name} ({reason}) from verified {package.name} in staging.", flush=True)
+        if missing:
+            raise ValueError("No verified native library copy in " + str(directory) + ": " +
+                             ", ".join(f"{name} ({why})" for name, why in missing.items()))
+        verify_bundle(staged, target)
+        verify_payload_architecture(staged, data, target)
+        return data, {name: (staged / "payload" / name).read_bytes() for name in files}
 
 
 def verify_payload_architecture(directory, data, target):
@@ -372,7 +472,10 @@ def main():
             )
         )
     elif args.action == "verify":
-        print(json.dumps(verify_bundle(args.bundle, setup.os_info())["target"]))
+        target = setup.os_info()
+        data = verify_bundle(args.bundle, target)
+        verify_payload_architecture(args.bundle, data, target)
+        print(json.dumps(data["target"]))
     else:
         install(args.bundle, args.web_group)
 
