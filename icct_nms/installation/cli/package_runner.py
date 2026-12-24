@@ -232,6 +232,11 @@ def provision(args, target):
                     for file in files:
                         shutil.copyfile(file, destination / file.name)
                     verified_media(media, target, profile)
+            if not use_bundled and (source / "https").is_dir():
+                (media / "https").mkdir()
+                for path in setup.https_adapter().files(source, target):
+                    shutil.copyfile(path, media / "https" / path.name)
+                setup.https_adapter().files(media, target)
             for component in NATIVE_EXECUTABLES:
                 original = source / "native" / component
                 if original.exists() or original.is_symlink():
@@ -279,6 +284,7 @@ def provision(args, target):
                      Path(__file__).with_name("host_platform.py"),
                      Path(__file__).with_name("activation.py"),
                      Path(__file__).with_name("offline_rpm.py"),
+                     Path(__file__).with_name("offline_https.py"),
                      Path(__file__).with_name("rpm_backend.py"),
                      Path(__file__).parents[1] / "dependencies.json"]:
             destination = program / ("cli" if file.suffix == ".py" else "") / file.name
@@ -309,7 +315,6 @@ def provision(args, target):
         config = {"root": str(root), "uid": uid, "gid": gid, "media": str(media) if media else None}
         if getattr(args, "prepare_enable", False):
             config["full_activation"] = True
-            config["local_mod_ssl"] = args.local_mod_ssl
             if args.ssh_origin:
                 setup.validate_ssh_settings(args.ssh_origin, args.ssh_service_user,
                                             args.ssh_state_directory, args.ssh_guacd_port)
@@ -797,7 +802,7 @@ def work(target, inventory_only=False):
                 native.install(strict_dir, grp.getgrgid(config["gid"]).gr_name)
             notes = activation.provision_services(config, target)
             refresh()
-            job["status"] = "failed" if any(note.startswith("HTTPS setup failed") for note in notes) else "complete"
+            job["status"] = "complete"
             step("Common services installed, enabled and verified.", *notes)
             return
         if pending == automatic:

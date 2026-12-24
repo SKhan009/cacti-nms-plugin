@@ -310,7 +310,7 @@ class BundleSafety(unittest.TestCase):
             patch.object(
                 setup,
                 "install_packages",
-                side_effect=lambda *args: events.append("packages"),
+                side_effect=lambda *args, **kwargs: events.append("packages"),
             ),
             patch.object(setup, "preflight", side_effect=preflight),
         ):

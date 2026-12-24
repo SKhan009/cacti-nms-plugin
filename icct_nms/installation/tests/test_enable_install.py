@@ -49,30 +49,6 @@ class EnableInstall(unittest.TestCase):
             self.assertFalse(config.with_name(config.name + '.before-icct-ssh').exists())
             self.assertEqual(config.stat().st_mode & 0o777, 0o600)
 
-    def test_only_local_repos(self):
-        (self.root / 'repodata').mkdir()
-        (self.root / 'repodata/repomd.xml').touch()
-        (self.root / 'test.repo').write_text('[online]\nbaseurl=https://example.org\n'
-            '[offline]\nbaseurl=' + self.root.as_uri() + '\n[disabled]\nenabled=0\nbaseurl=' + self.root.as_uri())
-        with patch.object(activation, 'protected_file'):
-            self.assertEqual(list(activation.local_repositories(self.root)), [self.root.as_uri()])
-
-    def test_ssl_rejects_replacement_and_untrusted_packages(self):
-        dnf = MagicMock()
-        b = dnf.Base.return_value.__enter__.return_value
-        b.sack.query.return_value.installed.return_value = []
-        b.transaction.install_set = [SimpleNamespace(name='mod_ssl', localPkg=lambda: __file__)]
-        b.transaction.remove_set = ['httpd']
-        with patch.dict(sys.modules, dnf=dnf), patch.object(activation, 'local_repositories', return_value=['file:///mnt']), \
-             patch.object(activation.subprocess, 'run', return_value=SimpleNamespace(returncode=1)):
-            with self.assertRaisesRegex(ValueError, 'missing-only'):
-                activation.local_mod_ssl()
-            b.transaction.remove_set = []
-            b.package_signature_check.return_value = (1, 'missing key')
-            with self.assertRaisesRegex(ValueError, 'untrusted'):
-                activation.local_mod_ssl()
-            b.do_transaction.assert_not_called()
-
     def test_combined_profiles_preserve_receipts(self):
         actual = MagicMock(side_effect=[{'php': ['1']}, {'php': ['1'], 'guacd': ['2']}])
         receipts = {}

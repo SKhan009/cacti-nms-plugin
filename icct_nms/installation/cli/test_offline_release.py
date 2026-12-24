@@ -31,7 +31,11 @@ class OfflineTransactions(unittest.TestCase):
         self.base.add_remote_rpms.return_value = [rpm('php-cli'), rpm('iperf3'), rpm('libnew')]
         self.base.transaction.install_set = [rpm('iperf3'), rpm('libnew')]
         self.base.transaction.remove_set = []
-        self.dnf = SimpleNamespace(Base=MagicMock(return_value=self.base))
+        self.after = MagicMock()
+        self.after.__enter__.return_value = self.after
+        self.after.sack.query.return_value.installed.return_value = [rpm('php-cli'), rpm('rrdtool'), rpm('iperf3'), rpm('libnew')]
+        self.dnf = SimpleNamespace(Base=MagicMock(side_effect=lambda: self.after if self.base.do_transaction.called else self.base),
+                                   exceptions=SimpleNamespace(DepsolveError=ValueError))
         self.target = TARGET
         patcher = patch.dict(sys.modules, {'dnf': self.dnf})
         patcher.start()
@@ -44,6 +48,8 @@ class OfflineTransactions(unittest.TestCase):
         self.assertEqual(self.install(), ['iperf3', 'libnew'])
         self.base.fill_sack.assert_called_once_with(load_system_repo=True, load_available_repos=False)
         self.base.read_all_repos.assert_not_called()
+        self.after.fill_sack.assert_called_once_with(load_system_repo=True, load_available_repos=False)
+        self.after.read_all_repos.assert_not_called()
         self.base.download_packages.assert_not_called()
         self.base.package_install.assert_called_once_with(self.base.add_remote_rpms.return_value[1])
         self.base.sack.add_excludes.assert_called_once_with([self.base.add_remote_rpms.return_value[0]])

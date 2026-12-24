@@ -127,16 +127,18 @@ class NativeRecovery(unittest.TestCase):
                     (directory / name).write_bytes(name.encode())
                 catalog[name] = data["files"][name] = hashlib.sha256(name.encode()).hexdigest()
             (directory / "bundle.json").write_text(json.dumps(data))
+        shutil.copytree(MEDIA / "https", self.work / "https")
         archive = self.work / "release.zip"
         manifest = package.build_archive(INSTALL.parent, archive, media=self.work)
         self.assertTrue(manifest["complete_media"])
-        self.assertEqual(len(catalog), sum(k.endswith(".rpm") for k in manifest["files"]))
+        self.assertEqual(len(catalog) + 6, sum(k.endswith(".rpm") for k in manifest["files"]))
         release = self.work / "release"
         with zipfile.ZipFile(archive) as stream:
             stream.extractall(release)
         deploy.verify_release(release)
         media = deploy.stage_offline_media(release, self.work / "staged", manifest, package.MEDIA_PREFIX)
         native.verify_bundle(media / "native" / STRICT, TARGET)
+        self.assertEqual(len(package.setup.https_adapter().files(media, TARGET)), 6)
         components = {name: media / "components" / name for name in profiles if name}
         with patch.object(package.setup, "resolve_rpms") as resolve, patch.object(
                 package.setup, "unmanaged_runtime", return_value=False):

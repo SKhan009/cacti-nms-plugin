@@ -96,6 +96,8 @@ def main():
     if os.geteuid() != 0:
         parser.error('Use sudo /usr/bin/python3 -B verify-install.py for access to the RPM database and private file metadata.')
     adapter = setup.ssh_adapter()
+    if args.ssh_origin == "auto":
+        args.ssh_origin = setup.https_adapter().auto_origin()
     adapter.validate_origin(args.ssh_origin)
     target = host_platform.linux_target()
     print('Host', target)
@@ -168,9 +170,15 @@ def main():
     ok, listeners = run('ss', '-H', '-lnt', 'sport = :' + str(port))
     check('Local HTTPS listener (direct hosting)', ok and bool(listeners), listeners)
     url = args.ssh_origin + '/' + (args.url_path.strip('/') + '/' if args.url_path.strip('/') else '')
-    ok, code = run('curl', '--noproxy', '*', '--max-time', '15', '-sS', '-o', '/dev/null',
-                   '-w', '%{http_code}', url)
-    check('Trusted TLS and Cacti URL response', ok and code in ('200', '301', '302', '303', '307', '308'), code)
+    command_line = ['curl', '--noproxy', '*', '--max-time', '15', '-sS', '-o', '/dev/null', '-w', '%{http_code}']
+    ok, code = run(*command_line, url)
+    label = 'System-trusted TLS and Cacti URL response'
+    host = urlsplit(args.ssh_origin).hostname
+    cert = Path('/etc/pki/tls/certs') / ('icct-' + hashlib.sha256(host.encode()).hexdigest()[:20] + '.crt')
+    if not ok and cert.is_file() and not cert.is_symlink() and cert.stat().st_uid == 0 and not cert.stat().st_mode & 0o022:
+        ok, code = run(*command_line, '--cacert', cert, url)
+        label = 'TLS and Cacti URL using local certificate (client trust still required)'
+    check(label, ok and code in ('200', '301', '302', '303', '307', '308'), code)
     print('Failed checks:', len(failures))
     return int(bool(failures))
 

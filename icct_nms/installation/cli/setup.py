@@ -313,6 +313,14 @@ def resolve_rpms(files, names, target, preview=False):
     return offline.install_missing(files, sorted(set(names)), target, preview=preview)
 
 
+def https_adapter():
+    spec = importlib.util.spec_from_file_location(
+        "icct_offline_https", Path(__file__).with_name("offline_https.py"))
+    adapter = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(adapter)
+    return adapter
+
+
 def offline_profiles(target, bundle, components, ssh_policy=False, preview=False):
     """Resolve the complete selected RPM set against this host in one transaction."""
     files, names = {}, set()
@@ -330,6 +338,12 @@ def offline_profiles(target, bundle, components, ssh_policy=False, preview=False
         # The strict ELF needs libwebp.so.7 but its RPM does not declare it.
         # The distribution Guacamole profile supplies the verified provider.
         names.add("libwebp")
+    if ssh_policy and bundled_ssh_policy(target):
+        selected = https_adapter().select(Path(bundle).parent, target)
+        if selected:
+            verify_package_headers(selected, target, ["mod_ssl", "hostname", "sscg", "libpath_utils"])
+            files.update({path.name: path for path in selected})
+        names.update(["openssl", "mod_ssl"])
     print(f"Offline RPM profiles: base, {', '.join(components)} ({len(files)} distinct RPMs).", flush=True)
     return resolve_rpms(list(files.values()), names, target, preview=preview)
 
@@ -992,6 +1006,8 @@ def main():
             ssh_adapter().verified_policy(PLUGIN)
         if args.bundle and target["family"] == "rhel" and component_bundles:
             offline_profiles(target, args.bundle, component_bundles, ssh_policy=bool(args.ssh_origin))
+            if args.ssh_origin and bundled_ssh_policy(target):
+                https_adapter().configure(args.ssh_origin)
         else:
             install_packages(target, args.bundle, args.online, ssh_policy=bool(args.ssh_origin))
             for component in selected_components:

@@ -1,7 +1,5 @@
 """Fixed, administrator-provisioned offline activation of an enabled ICCT plugin."""
 import os
-import configparser
-from urllib.parse import urlsplit, unquote
 from pathlib import Path
 import pwd
 import grp
@@ -117,56 +115,6 @@ def enabled(config):
     return True
 
 
-def local_repositories(directory=Path("/etc/yum.repos.d")):
-    """Use only local media roots declared by the administrator. Ignore network mirrors."""
-    for path in sorted(directory.glob("*.repo")):
-        protected_file(path)
-        repo = configparser.ConfigParser(interpolation=None, strict=False)
-        repo.read(path)
-        for section in repo.sections():
-            if not repo.getboolean(section, "enabled", fallback=True):
-                continue
-            for url in repo.get(section, "baseurl", fallback="").split():
-                parsed = urlsplit(url)
-                if parsed.scheme != "file" or parsed.netloc or "$" in url:
-                    continue
-                root = Path(unquote(parsed.path))
-                if root.is_absolute() and (root / "repodata/repomd.xml").is_file():
-                    yield root.resolve().as_uri()
-
-
-def local_mod_ssl():
-    """Install only signed local packages without replacing the running Apache stack."""
-    if subprocess.run(["rpm", "-q", "mod_ssl"], capture_output=True).returncode:
-        import dnf
-        with dnf.Base() as base:
-            base.conf.plugins = False
-            base.conf.install_weak_deps = False
-            urls = sorted(set(local_repositories()))
-            if not urls:
-                raise ValueError("No enabled local file-based AppStream media for mod_ssl.")
-            for index, url in enumerate(urls):
-                repo = base.repos.add_new_repo("icct-local-" + str(index), base.conf, baseurl=[url])
-                repo.gpgcheck = True
-                repo.skip_if_unavailable = False
-            base.fill_sack()
-            installed = {p.name for p in base.sack.query().installed()}
-            base.install("mod_ssl")
-            base.resolve(allow_erasing=False)
-            adding = list(base.transaction.install_set)
-            if (base.transaction.remove_set or any(p.name in installed for p in adding)
-                    or "mod_ssl" not in {p.name for p in adding}):
-                raise ValueError("No compatible missing-only mod_ssl transaction for the installed httpd.")
-            for pkg in adding:
-                if not Path(pkg.localPkg()).is_file() or base.package_signature_check(pkg)[0] != 0:
-                    raise ValueError("Missing or untrusted local RPM: " + pkg.name)
-            base.do_transaction()
-    setup.run(["httpd", "-t"])
-    setup.run(["systemctl", "reload", "httpd"])
-    if "ssl_module" not in subprocess.check_output(["httpd", "-M"], text=True):
-        raise ValueError("Apache has not loaded mod_ssl.")
-
-
 def provision_services(config, target):
     root, plugin = validate_service_inputs(config)
     user = pwd.getpwuid(config["uid"]).pw_name
@@ -179,11 +127,13 @@ def provision_services(config, target):
     os.environ["ICCT_DEFER_RUNNER_TO_FULL_INSTALLER"] = "1"
     setup.PLUGIN = plugin
     try:
+        notes = []
+        if config.get("ssh") and setup.bundled_ssh_policy(target):
+            notes.append(setup.https_adapter().configure(config["ssh"]["origin"]))
         setup.receiver_services(root, user, group, target, no_packages=True)
         setup.run([sys.executable, plugin / "installation/cli/ntp_access.py", "install", "--user", user])
         setup.configure_peer_discovery(target)
         setup.services(root, user, group)
-        notes = []
         if config.get("ssh"):
             setup.configure_ssh(root, user, group,
                                 bundles=[str(Path(config["media"]) / "native/guacamole-strict")],
@@ -203,12 +153,6 @@ def provision_services(config, target):
                 setup.run(["systemctl", "is-active", *units])
             else:
                 notes.append(instruction)
-        if config.get("local_mod_ssl"):
-            try:
-                local_mod_ssl()
-                notes.append("Apache SSL module loaded. Site certificate trust and firewall access require verification.")
-            except Exception as error:
-                notes.append("HTTPS setup failed: " + str(error)[:450])
         return notes
     finally:
         # Collect readiness after every service start attempt, including failures.

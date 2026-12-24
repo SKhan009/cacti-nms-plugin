@@ -184,7 +184,7 @@ def stage_offline_media(directory, staging, manifest, prefix):
         if not name.startswith(prefix):
             continue
         relative = name[len(prefix):]
-        if relative.split("/", 1)[0] not in {"packages", "components", "native"}:
+        if relative.split("/", 1)[0] not in {"packages", "components", "native", "https"}:
             continue
         destination = Path(staging) / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -207,10 +207,10 @@ def main():
     parser.add_argument("--web-user")
     parser.add_argument("--web-group")
     parser.add_argument("--local-mod-ssl", action="store_true",
-                        help="On Enable, also try signed mod_ssl from local file-based system repositories.")
+                        help="Compatibility alias for bundled HTTPS. No repositories are used.")
     parser.add_argument("--prepare-enable", action="store_true",
                         help="Stage verified RHEL media and the fixed system runner for Cacti Enable.")
-    parser.add_argument("--ssh-origin")
+    parser.add_argument("--ssh-origin", help="HTTPS origin or auto for a single IPv4 collector.")
     parser.add_argument("--ssh-service-user", default="icct-nms-ssh")
     parser.add_argument("--ssh-state-directory", default="/var/lib/icct-nms-ssh")
     parser.add_argument("--ssh-guacd-port", type=int, default=4823)
@@ -278,6 +278,11 @@ def main():
     destination = validate_destination(root, manifest["files"])
     release_version = check_release_version(directory, root)
     target = setup.os_info()
+    if args.ssh_origin == "auto" or (args.local_mod_ssl and not args.ssh_origin):
+        args.ssh_origin = setup.https_adapter().auto_origin()
+        print("Detected HTTPS origin: " + args.ssh_origin, flush=True)
+    if args.ssh_origin and setup.bundled_ssh_policy(target):
+        setup.https_adapter().endpoint(args.ssh_origin)
     trap_auth = None
     if args.trap_auth_file or args.trap_listener:
         trap_auth = setup.validate_trap_settings(args.trap_auth_file, args.trap_listener, target)

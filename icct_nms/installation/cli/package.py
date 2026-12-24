@@ -191,6 +191,9 @@ def build_archive(root, output, bundle=None, native_bundles=None, component_bund
             if path.parent == bundle and path.suffix == ".rpm":
                 continue
             component_files.append((path, "components/" + component + "/" + path.name))
+    if media and (media / "https").is_dir():
+        for path in setup.https_adapter().files(media, target):
+            component_files.append((path, "https/" + path.name))
     native_files, native_components = {}, []
     if native_bundles:
         native_spec = importlib.util.spec_from_file_location(

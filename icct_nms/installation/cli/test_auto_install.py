@@ -194,11 +194,17 @@ class AutoInstallation(unittest.TestCase):
                 executable = 'sbin/guacd' if name == 'guacamole-strict' else 'sbin/pchar'
                 payload = directory / 'payload' / executable
                 payload.parent.mkdir(parents=True)
-                payload.write_bytes(b'test native fixture; never executed')
+                payload.write_bytes(b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\x00')
+                files = {executable: {'mode': 0o755, 'sha256': native.digest(payload)}}
+                if name == 'guacamole-strict':
+                    lib = directory / 'payload/lib/libguac-client-ssh.so'
+                    lib.parent.mkdir()
+                    lib.write_bytes(payload.read_bytes())
+                    files['lib/libguac-client-ssh.so'] = files[executable]
                 (directory / 'native.json').write_text(json.dumps(dict(
                     format=1, target=target, component=name, version=profile['version'],
                     source_sha256=profile['sha256'], patch_sha256=native.digest(root / profile['patch']),
-                    files={executable: {'mode': 0o755, 'sha256': native.digest(payload)}})))
+                    files=files)))
             result = package.build_archive(root, Path(temp) / 'debian.zip', media=media)
             self.assertEqual(set(result['package_components']), set(names))
             self.assertTrue(result['complete_media'])
