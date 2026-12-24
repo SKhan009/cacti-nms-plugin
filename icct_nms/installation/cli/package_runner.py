@@ -187,6 +187,28 @@ def external_installations(target, installed):
     return result
 
 
+def activation_settings(args, target, previous=None):
+    """Only an administrator can opt a runner into service and firewall setup."""
+    if previous is not None:
+        return {k: previous[k] for k in ("full_activation", "ssh") if k in previous}
+    if not getattr(args, "prepare_enable", False):
+        return {}
+    origin = args.ssh_origin
+    if setup.bundled_ssh_policy(target) and (not origin or origin == "auto"):
+        origin = setup.https_adapter().auto_origin()
+    settings = {"full_activation": True}
+    if origin:
+        setup.validate_ssh_settings(origin, args.ssh_service_user,
+                                    args.ssh_state_directory, args.ssh_guacd_port)
+        if setup.bundled_ssh_policy(target):
+            adapter = setup.https_adapter()
+            host, _, _ = adapter.endpoint(origin)
+            adapter.local_interface(host)
+        settings["ssh"] = dict(origin=origin, service_user=args.ssh_service_user,
+                               state_directory=args.ssh_state_directory, guacd_port=args.ssh_guacd_port)
+    return settings
+
+
 def provision(args, target):
     root = validate_root(args.cacti_root)
     account = pwd.getpwnam(args.web_user)
@@ -206,10 +228,12 @@ def provision(args, target):
     syslog_only = args.syslog_only or (args.no_packages and not args.media and source is None)
     if source is None and not syslog_only:
         raise ValueError("No matching offline media for this OS release and architecture in " + str(location))
+    settings = activation_settings(args, target) if not syslog_only else {}
     if syslog_only:
         previous = STATE / "config.json"
         saved = json.loads(previous.read_text()) if previous.exists() else {}
         media = Path(saved["media"]) if saved.get("media") else None
+        settings = activation_settings(args, target, saved)
     elif use_bundled:
         require_private_media(bundled)
         media = bundled
@@ -312,13 +336,7 @@ def provision(args, target):
                    "[Timer]\nOnBootSec=3s\nOnUnitInactiveSec=4s\nAccuracySec=1s\n"
                    "[Install]\nWantedBy=timers.target\n")
         config = {"root": str(root), "uid": uid, "gid": gid, "media": str(media) if media else None}
-        if getattr(args, "prepare_enable", False):
-            config["full_activation"] = True
-            if args.ssh_origin:
-                setup.validate_ssh_settings(args.ssh_origin, args.ssh_service_user,
-                                            args.ssh_state_directory, args.ssh_guacd_port)
-                config["ssh"] = dict(origin=args.ssh_origin, service_user=args.ssh_service_user,
-                                     state_directory=args.ssh_state_directory, guacd_port=args.ssh_guacd_port)
+        config.update(settings)
         write_json(STATE / "config.json", config)
     except BaseException:
         if not syslog_only and not use_bundled:
@@ -690,6 +708,7 @@ def work(target, inventory_only=False):
     def refresh():
         state["target"] = target
         state["auto_activation_supported"] = True
+        state["https_activation"] = bool(config.get("full_activation") and config.get("ssh") and media)
         state.pop("media_error", None)
         if media_error:
             state["media_error"] = media_error

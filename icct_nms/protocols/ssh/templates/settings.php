@@ -24,6 +24,27 @@
         </button>
     </summary>
     <div class="protocol-content">
+        <?php
+        $sshBlocked = false;
+        $sshSecure = null;
+        if (!$presetMode) {
+            try {
+                $sshSecure = icct_backend_ssh_config()['origin'];
+                icct_nms_ssh_browser_origin($sshSecure, $_SERVER, icct_nms_ssh_http_test(), time());
+            } catch (Throwable $error) {
+                $sshBlocked = true;
+            }
+        }
+        if ($sshBlocked): ?>
+            <p role="alert">
+                <?php if ($sshSecure): ?>
+                    Open Cacti at <strong><?= icct_nms_h($sshSecure) ?></strong> over HTTPS before entering SSH credentials.
+                    Save other changes before switching addresses.
+                <?php else: ?>
+                    SSH setup is incomplete. Check Installation and the offline activation job before entering credentials.
+                <?php endif; ?>
+            </p>
+        <?php else: ?>
         <form
             method="post"
             enctype="multipart/form-data">
@@ -120,5 +141,6 @@
                 <button class="button primary">Save</button>
             </div>
         </form>
+        <?php endif; ?>
     </div>
 </details>

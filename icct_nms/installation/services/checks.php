@@ -87,10 +87,18 @@ function icct_nms_installation_ssh()
                 $c['origin'] . '. Device credentials and host-key approval remain required.',
         ];
     } catch (Throwable $error) {
-        return [
-            'status' => 'Needs setup',
-            'detail' => 'Offline SSH configuration or broker verification failed. Run setup with --ssh-origin and a verified guacamole-strict native bundle.',
-        ];
+        $detail = 'Check the verified Guacamole installation and SSH broker socket in Offline Packages.';
+        if (!isset($c)) {
+            $state = json_decode((string) @file_get_contents('/var/lib/icct-nms-package-runner/public/status.json'), true);
+            $prepared = !empty($state['https_activation']) &&
+                ($state['root'] ?? null) === realpath(dirname(__DIR__, 4));
+            $detail = $prepared
+                ? 'SSH configuration unavailable. Check the activation job and SSH configuration permissions.'
+                : 'HTTPS and SSH preparation is unconfirmed. Have an administrator prepare the full offline bundle with --prepare-enable, then enable ICCT NMS.';
+        } elseif (isset($socket) && !$socket) {
+            $detail = 'The PHP account cannot connect to the SSH broker. Check icct-nms-ssh, socket permissions and SELinux.';
+        }
+        return ['status' => 'Needs setup', 'detail' => $detail];
     }
 }
 

@@ -278,6 +278,8 @@ def main():
     destination = validate_destination(root, manifest["files"])
     release_version = check_release_version(directory, root)
     target = setup.os_info()
+    if args.prepare_enable and setup.bundled_ssh_policy(target) and not args.ssh_origin:
+        args.ssh_origin = "auto"
     if args.ssh_origin == "auto" or (args.local_mod_ssl and not args.ssh_origin):
         args.ssh_origin = setup.https_adapter().auto_origin()
         print("Detected HTTPS origin: " + args.ssh_origin, flush=True)

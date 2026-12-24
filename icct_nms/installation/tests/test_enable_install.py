@@ -103,13 +103,36 @@ class EnableInstall(unittest.TestCase):
                 self.assertEqual(native_install.call_count, 2 * int(allowed))
                 self.assertEqual(start.call_count, int(allowed))
 
+    def test_prepare_discovers_local_origin_and_preserves_it_for_receiver_updates(self):
+        args = SimpleNamespace(prepare_enable=True, ssh_origin=None, ssh_service_user='icct-nms-ssh',
+                               ssh_state_directory='/var/lib/icct-nms-ssh', ssh_guacd_port=4823)
+        target = dict(id='rhel', version='9.4', arch='x86_64', family='rhel')
+        with patch.object(setup, 'https_adapter') as factory:
+            adapter = factory.return_value
+            adapter.auto_origin.return_value = 'https://192.0.2.7'
+            adapter.endpoint.return_value = ('192.0.2.7', 443, 'IP:192.0.2.7')
+            settings = runner.activation_settings(args, target)
+            adapter.local_interface.assert_called_once_with('192.0.2.7')
+            self.assertTrue(settings['full_activation'])
+            self.assertEqual(settings['ssh']['origin'], 'https://192.0.2.7')
+            args.prepare_enable = False
+            self.assertEqual(runner.activation_settings(args, target, dict(settings, media='old')), settings)
+            self.assertEqual(runner.activation_settings(args, target), {})
+            args.prepare_enable = True
+            adapter.local_interface.side_effect = ValueError('not local')
+            with self.assertRaisesRegex(ValueError, 'not local'):
+                runner.activation_settings(args, target)
+
     def test_enable_uses_admin_origin(self):
         config = dict(root=str(self.root), media=str(self.root), uid=1, gid=1, ssh=dict(
             origin='https://host', service_user='icct-nms-ssh', state_directory='/var/lib/icct-nms-ssh', guacd_port=4823))
         with patch.object(activation, 'validate_service_inputs', return_value=(self.root, self.root)), patch.object(
                 setup, 'run'), patch.object(setup, 'receiver_services'), patch.object(setup, 'configure_peer_discovery'), patch.object(
                 setup, 'services'), patch.object(setup, 'configure_ssh') as ssh:
-            activation.provision_services(config, {})
+            with patch.object(setup, 'https_adapter') as factory, patch.object(activation, 'enabled', return_value=True):
+                activation.provision_services(config, dict(id='rhel', version='9.4', arch='x86_64'))
+                factory.return_value.configure.assert_called_once_with('https://host')
+                factory.return_value.check_access.assert_called_once_with('https://host', repair=True)
             self.assertEqual(ssh.call_args.kwargs['origin'], 'https://host')
             self.assertEqual(ssh.call_args.kwargs['bundles'], [str(self.root / 'native/guacamole-strict')])
 

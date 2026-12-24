@@ -1047,6 +1047,12 @@ def main():
                   "--cacti-root", root, "--web-user", user, "--web-group", group]
         if args.bundle:
             runner.extend(["--media", Path(args.bundle).parent])
+            # Keep the administrator's settings for subsequent Cacti Enable jobs.
+            if args.ssh_origin and bundled_ssh_policy(target):
+                runner.extend(["--prepare-enable", "--ssh-origin", args.ssh_origin,
+                               "--ssh-service-user", args.ssh_service_user,
+                               "--ssh-state-directory", args.ssh_state_directory,
+                               "--ssh-guacd-port", str(args.ssh_guacd_port)])
         if args.no_packages:
             runner.append("--no-packages")
         run(runner)
